@@ -27,12 +27,16 @@ def evaluate(lic: License, today: date | None = None) -> tuple[str, str] | None:
 
 
 def check_dependencies(lic: License) -> list[str]:
-    """Balady renewal usually needs a valid civil-defense certificate."""
+    """Balady renewal usually needs a valid civil-defense certificate.
+
+    The latest civil-defense certificate on the branch is the one that counts;
+    older expired records are ignored once a renewed one exists.
+    """
     issues: list[str] = []
     if lic.type == "balady":
         cd = [l for l in lic.branch.licenses if l.type == "civil_defense"]
         if not cd:
             issues.append("لا توجد شهادة دفاع مدني مسجلة لهذا الفرع")
-        elif min(c.expiry_date for c in cd) < lic.expiry_date:
+        elif max(c.expiry_date for c in cd) < lic.expiry_date:
             issues.append("شهادة الدفاع المدني تنتهي قبل ترخيص بلدي — جدّدها أولاً")
     return issues

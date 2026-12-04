@@ -14,7 +14,7 @@ from rich.table import Table
 
 from app.models import Branch, Company, License, RenewalJob, SessionLocal, init_db
 from app.services.checks import run_checks
-from app.services.licenses import create_from_extraction
+from app.services.licenses import ExtractionError, create_from_extraction
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 con = Console()
@@ -61,7 +61,11 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")):
     with con.status("Claude is reading the certificate..."):
         d = extract(file)
     con.print_json(data=d)
-    lic = create_from_extraction(s, b, d, source_file=file)
+    try:
+        lic = create_from_extraction(s, b, d, source_file=file)
+    except ExtractionError as e:
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1)
     con.print(f"[green]✔ Saved license #{lic.id} ({lic.days_left()} days left)[/]")
 
 

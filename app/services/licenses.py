@@ -3,18 +3,43 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.models import Branch, License
+from app.models import LICENSE_TYPES, Branch, License
+
+
+class ExtractionError(ValueError):
+    """Extractor output is unusable. The message is user-facing (Arabic)."""
+
+
+def _parse_date(value: object, label: str, required: bool) -> date | None:
+    if value in (None, ""):
+        if required:
+            raise ExtractionError(
+                f"لم يتم العثور على {label} في الشهادة — راجع الملف أو أدخل التاريخ يدويًا"
+            )
+        return None
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        raise ExtractionError(
+            f"{label} غير صالح ({value}) — المتوقع بالصيغة YYYY-MM-DD"
+        ) from None
 
 
 def create_from_extraction(session: Session, branch: Branch, data: dict,
                            source_file: str | None = None) -> License:
-    """Persist a License built from extractor output. Commits."""
+    """Validate extractor output and persist a License. Commits.
+
+    Raises ExtractionError (Arabic message) if dates are missing or invalid.
+    """
+    expiry = _parse_date(data.get("expiry_date"), "تاريخ الانتهاء", required=True)
+    issue = _parse_date(data.get("issue_date"), "تاريخ الإصدار", required=False)
+    lic_type = data.get("type")
     lic = License(
         branch_id=branch.id,
-        type=data.get("type") or "other",
+        type=lic_type if lic_type in LICENSE_TYPES else "other",
         number=data.get("number"),
-        issue_date=date.fromisoformat(data["issue_date"]) if data.get("issue_date") else None,
-        expiry_date=date.fromisoformat(data["expiry_date"]),
+        issue_date=issue,
+        expiry_date=expiry,
         source_file=source_file,
     )
     session.add(lic)

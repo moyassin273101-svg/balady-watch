@@ -13,7 +13,8 @@ from rich.console import Console
 from rich.table import Table
 
 from app.models import Branch, Company, License, RenewalJob, SessionLocal, init_db
-from app import rules
+from app.services.checks import run_checks
+from app.services.licenses import create_from_extraction
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 con = Console()
@@ -60,10 +61,7 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")):
     with con.status("Claude is reading the certificate..."):
         d = extract(file)
     con.print_json(data=d)
-    lic = License(branch_id=b.id, type=d.get("type") or "other", number=d.get("number"),
-                  issue_date=date.fromisoformat(d["issue_date"]) if d.get("issue_date") else None,
-                  expiry_date=date.fromisoformat(d["expiry_date"]), source_file=file)
-    s.add(lic); s.commit()
+    lic = create_from_extraction(s, b, d, source_file=file)
     con.print(f"[green]✔ Saved license #{lic.id} ({lic.days_left()} days left)[/]")
 
 
@@ -84,7 +82,7 @@ def status():
 @cli.command()
 def check():
     s = SessionLocal()
-    alerts = rules.run(s)
+    alerts = run_checks(s)
     for a in alerts:
         con.print(f"[{COLORS[a.level]}]● {a.level.upper():9}[/] "
                   f"{a.license.branch.name} / {a.license.type}: {a.message}")

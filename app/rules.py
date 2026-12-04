@@ -1,18 +1,22 @@
-"""Alert rules engine: decides what to do based on days left."""
+"""Alert rules engine: pure decisions based on days left and license dependencies."""
 from datetime import date
 
-from .models import Alert, License, RenewalJob
+from .models import License
 
-# (min_days_left_inclusive_upper, level, action)
-RULES = [
+# (max_days_left_inclusive, level, message)
+RULES: list[tuple[int, str, str]] = [
     (7,  "critical", "إنذار أحمر: الترخيص ينتهي خلال أسبوع — خطر غرامة/إغلاق"),
     (30, "escalate", "تصعيد للمدير: الترخيص ينتهي خلال 30 يوم"),
     (60, "warn",     "بدء التجديد: الترخيص ينتهي خلال 60 يوم"),
     (90, "info",     "تذكير: راجع متطلبات التجديد (عقد الإيجار، الدفاع المدني)"),
 ]
 
+# Levels that should push the license into the UiPath renewal queue.
+RENEWAL_LEVELS: frozenset[str] = frozenset({"warn", "escalate", "critical"})
+
 
 def evaluate(lic: License, today: date | None = None) -> tuple[str, str] | None:
+    """Return (level, message) for a license, or None if no alert is due."""
     days = lic.days_left(today)
     if days < 0:
         return "critical", f"منتهي منذ {-days} يوم!"
@@ -24,7 +28,7 @@ def evaluate(lic: License, today: date | None = None) -> tuple[str, str] | None:
 
 def check_dependencies(lic: License) -> list[str]:
     """Balady renewal usually needs a valid civil-defense certificate."""
-    issues = []
+    issues: list[str] = []
     if lic.type == "balady":
         cd = [l for l in lic.branch.licenses if l.type == "civil_defense"]
         if not cd:
@@ -32,23 +36,3 @@ def check_dependencies(lic: License) -> list[str]:
         elif min(c.expiry_date for c in cd) < lic.expiry_date:
             issues.append("شهادة الدفاع المدني تنتهي قبل ترخيص بلدي — جدّدها أولاً")
     return issues
-
-
-def run(session, today: date | None = None) -> list[Alert]:
-    created = []
-    for lic in session.query(License).all():
-        result = evaluate(lic, today)
-        if not result:
-            continue
-        level, msg = result
-        deps = check_dependencies(lic)
-        if deps:
-            msg += " | ⚠ " + " ؛ ".join(deps)
-        alert = Alert(license_id=lic.id, level=level, message=msg)
-        session.add(alert)
-        created.append(alert)
-        if level in ("warn", "escalate", "critical") and lic.status == "active":
-            session.add(RenewalJob(license_id=lic.id))
-            lic.status = "renewing"
-    session.commit()
-    return created

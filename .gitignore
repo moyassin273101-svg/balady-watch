@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Local data & secrets
+*.db
+*.sqlite3
+.env
+uploads/
+
+# Personal tool settings
+.claude/settings.local.json

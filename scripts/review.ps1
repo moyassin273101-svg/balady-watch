@@ -50,7 +50,10 @@ $out = Join-Path ([IO.Path]::GetTempPath()) ("codex-review-" + [guid]::NewGuid()
 Write-Host "Codex review round $round of $branch against $Base ..."
 # Prompt goes through stdin: PowerShell 5.1 mangles quotes in long native arguments.
 $OutputEncoding = $utf8
-$prompt | codex exec --sandbox read-only --ephemeral --color never -C $root -o $out - | Out-Null
+# approval_policy=never: exec mode cannot answer approval prompts; the read-only sandbox
+# still prevents any write.
+$prompt | codex exec --sandbox read-only -c 'approval_policy="never"' --ephemeral `
+    --color never -C $root -o $out - | Out-Null
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) {
     Write-Error "codex exec failed (exit $LASTEXITCODE). If it asks you to log in, run: codex login"
 }

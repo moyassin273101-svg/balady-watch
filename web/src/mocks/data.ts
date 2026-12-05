@@ -83,8 +83,10 @@ const TEMPLATE_BY_KIND: Record<AssetKind, string> = {
   other: "generic_renewal",
 };
 
+/** Local YYYY-MM-DD (toISOString would shift to UTC and lose a day in UTC+3). */
 function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export interface MockDb {

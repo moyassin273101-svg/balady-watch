@@ -9,8 +9,14 @@ const dateTimeFmt = new Intl.DateTimeFormat(LOCALE, {
   minute: "2-digit",
 });
 
-export function formatDate(iso: string): string {
-  return dateFmt.format(new Date(iso));
+/** Parse "YYYY-MM-DD" as a local date; `new Date("YYYY-MM-DD")` would read it as UTC. */
+export function parseLocalDate(value: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(value);
+}
+
+export function formatDate(value: string): string {
+  return dateFmt.format(parseLocalDate(value));
 }
 
 export function formatDateTime(iso: string): string {

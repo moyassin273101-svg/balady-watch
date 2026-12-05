@@ -122,7 +122,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
                  │  My Tasks • Cases • Assets • Reports • Admin (RBAC)   │
                  └───────────────────────────┬───────────────────────────┘
                                              │ REST (OpenAPI)
-   Keycloak (SSO/Roles) ◄──── FastAPI (Core API) ───► PostgreSQL
+   Keycloak (SSO/MFA/AD) ◄─── FastAPI (Core API) ───► PostgreSQL
                                    │   │   │            MinIO (المستندات)
                     ┌──────────────┘   │   └──────────────┐
                     ▼                  ▼                  ▼
@@ -137,6 +137,8 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
    UiPath Orchestrator     Playwright Workers
    (Balady, Salama, D365)  (بوابات بسيطة/قراءة حالة)
 ```
+
+**الهوية والصلاحيات:** Keycloak للهوية بس (الدخول، وكلمة السر، و MFA، وبعدين ربط Active Directory). أما الأدوار (`roles` و `user_roles`)، ونطاق كل مستخدم (فروع/مناطق)، و `assignment_rules` و `delegations`، فكلها في قاعدة بيانات المنصة وبتتطبق بـ Casbin، عشان الأدمن يغيّرها من شاشة في المنصة من غير ما يدخل Keycloak.
 
 **ليه Temporal؟** الـ Case ممكن تفضل شغالة 90 يوم، وتستنى البشر أيام، وتعمل retry، وتتصعّد بتايمر. Temporal بيحفظ حالة كل workflow، فلو السيرفر وقع بيكمل من نفس النقطة، وده بالظبط اللي المشروع محتاجه.
 
@@ -169,10 +171,17 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 
 ## 9. نموذج البيانات (المختصر)
 
+كل الجداول (ما عدا `tenants` نفسه) فيها `tenant_id` من P1. فيه tenant واحد بس دلوقتي (`deraah`).
+
 ```text
 tenants, users, roles, user_roles, delegations
 regions, branches
 assets            (id, branch_id, kind, number, issue_date, expiry_date, status, file_id)
+                   -- كان اسمه licenses؛ kind = balady | civil_defense | commercial_register | ...
+                   -- License فاضل alias لـ Asset في الكود عشان Streamlit
+legacy_renewal_jobs (id, license_id, status, new_expiry_date, log, created_at)
+                   -- renewal_jobs القديم بعد نقله من غير مسح؛ الحالات:
+                   -- queued | waiting_approval | done | failed | cancelled | escalated
 workflow_templates(id, kind, version, is_active)
 template_steps    (id, template_id, seq, name, type, default_role, sla_hours,
                    requires_evidence, check_strategy, email_template_id)

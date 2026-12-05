@@ -206,10 +206,12 @@ def test_ollama_model_missing(fake_ollama, png):
         extract(str(png))
 
 
-def test_ollama_server_error_is_wrapped(fake_ollama, png):
+def test_ollama_server_error_is_unavailable(fake_ollama, png):
     fake_ollama.state["status"] = 500
-    with pytest.raises(ExtractorError, match="عن طريق ollama"):
+    with pytest.raises(ExtractorError, match="مش متاحة دلوقتي") as exc:
         extract(str(png))
+    assert exc.value.kind == "unavailable"
+    assert "HTTP 500" in exc.value.detail
 
 
 def test_ollama_corrupt_pdf(fake_ollama, tmp_path):

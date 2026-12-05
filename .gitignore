@@ -11,6 +11,7 @@ build/
 dist/
 
 # Local data & secrets
+*.log
 *.db
 *.sqlite3
 .env

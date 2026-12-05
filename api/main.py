@@ -2,6 +2,7 @@
 
 Run: uvicorn api.main:app --reload
 """
+import logging
 import os
 import uuid
 from collections.abc import Iterator
@@ -19,6 +20,8 @@ from app.services.licenses import ExtractionError, create_from_extraction
 
 from .schemas import (AlertOut, BranchOut, CheckResult, LicenseOut, RenewalJobOut,
                       UploadResult)
+
+log = logging.getLogger("balady_watch.api")
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 ALLOWED_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
@@ -89,8 +92,10 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
     try:
         data = extractor.extract(str(saved))
     except extractor.ExtractorError as e:
-        raise HTTPException(502, detail=str(e)) from None
+        status = {"rate_limit": 429, "too_large": 413, "unsupported_file": 415}.get(e.kind, 502)
+        raise HTTPException(status, detail=str(e)) from None
     except Exception:
+        log.exception("unexpected extractor failure")
         raise HTTPException(502, detail="تعذّر قراءة الشهادة بالذكاء الاصطناعي — حاول مرة أخرى") from None
 
     try:

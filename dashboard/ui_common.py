@@ -1,4 +1,6 @@
 """Shared Streamlit helpers: RTL styling, DB session, labels and colors."""
+import logging
+import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -45,8 +47,25 @@ html, body, .stApp, .stMarkdown, button, input, textarea, select, label {
 
 def setup() -> None:
     """Call once per run from the entrypoint."""
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO,
+                            format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     st.markdown(_CSS, unsafe_allow_html=True)
     init_db()
+
+
+def show_error(message: str, detail: str = "") -> None:
+    """Arabic error plus a collapsible technical detail block."""
+    st.error(message)
+    if detail:
+        with st.expander("تفاصيل تقنية"):
+            st.code(detail, language=None)
+
+
+def show_exception(message: str, exc: BaseException) -> None:
+    """For unexpected errors: log the traceback and show it under the message."""
+    logging.getLogger("balady_watch.dashboard").exception(message)
+    show_error(message, "".join(traceback.format_exception(exc)))
 
 
 @contextmanager

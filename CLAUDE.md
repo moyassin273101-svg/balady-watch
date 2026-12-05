@@ -47,6 +47,7 @@ python cli.py import samples/licenses_sample.xlsx
 python cli.py status
 python cli.py check
 python cli.py add-license cert.pdf --branch RYD-001
+python cli.py test-llm               # check the configured LLM provider
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
 streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501
@@ -62,7 +63,9 @@ pytest tests/test_rules.py -q        # one file
 - Keep `app/rules.py` free of DB writes; persistence belongs in `app/services/`.
 - Functions that depend on "today" take an optional `today: date | None` so tests can pin dates.
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call (no real LLM calls).
-- Extractor failures raise `ExtractorError` with an Arabic message; callers show it as-is.
+- Extractor failures raise `ExtractorError(message, kind=..., detail=...)`: Arabic message for users,
+  `kind` from `ERROR_KINDS`, `detail` technical (keys redacted). Classify provider errors in
+  `classify_error()`, never in callers. Dashboard shows `detail` in a "تفاصيل تقنية" expander.
 - Tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.
 - Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
 - One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`.

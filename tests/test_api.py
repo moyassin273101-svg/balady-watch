@@ -147,3 +147,15 @@ def test_upload_extractor_error_message_is_passed_through(client, seeded, monkey
     r = _upload(client)
     assert r.status_code == 502
     assert "GEMINI_API_KEY" in r.json()["detail"]
+
+
+@pytest.mark.parametrize(("kind", "status"), [("rate_limit", 429), ("too_large", 413),
+                                              ("auth", 502), ("model_not_found", 502)])
+def test_upload_maps_extractor_error_kinds(client, seeded, monkeypatch, kind, status):
+    from app.extractor import ExtractorError
+
+    def fail(_p):
+        raise ExtractorError("رسالة", kind=kind, detail="tech")
+
+    monkeypatch.setattr("app.extractor.extract", fail)
+    assert _upload(client).status_code == status

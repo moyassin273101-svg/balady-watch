@@ -9,7 +9,7 @@ from app import extractor
 from app.models import Branch
 from app.services.dashboard import LICENSE_TYPE_AR
 from app.services.licenses import ExtractionError, create_from_extraction, uncertain_fields
-from ui_common import db, type_ar
+from ui_common import db, show_error, show_exception, type_ar
 
 UPLOAD_DIR = Path("uploads")
 IMAGE_TYPES = {"png", "jpg", "jpeg", "webp", "gif"}
@@ -35,10 +35,10 @@ if uploaded and st.button("استخراج البيانات بالذكاء الا
         try:
             data = extractor.extract(str(saved))
         except extractor.ExtractorError as e:
-            st.error(str(e))
+            show_error(str(e), e.detail)
             st.stop()
-        except Exception:
-            st.error("تعذّر قراءة الشهادة — حاول تاني")
+        except Exception as e:
+            show_exception("تعذّر قراءة الشهادة — حاول تاني", e)
             st.stop()
     st.session_state["extraction"] = {"data": data, "path": str(saved),
                                       "name": uploaded.name, "branch": branch_code}

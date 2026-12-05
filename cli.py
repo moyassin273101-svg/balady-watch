@@ -7,6 +7,8 @@
   python cli.py status
   python cli.py check
 """
+import logging
+
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -18,6 +20,22 @@ from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
+# Full technical logs (with tracebacks) go to a file so the terminal stays readable.
+LOG_FILE = "balady_watch.log"
+
+
+@cli.callback()
+def _setup_logging() -> None:
+    # No-op when logging is already configured (e.g. under pytest).
+    logging.basicConfig(filename=LOG_FILE, encoding="utf-8", level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def _print_detail(detail: str) -> None:
+    if detail:
+        con.print("[dim]تفاصيل تقنية:[/]")
+        con.print(detail, style="dim", markup=False, highlight=False, soft_wrap=True)
+    con.print(f"[dim]السجل الكامل في {LOG_FILE}[/]")
 con = Console()
 COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "cyan"}
 
@@ -71,6 +89,7 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) 
             d = extract(file)
         except ExtractorError as e:
             con.print(f"[red]✘ {e}[/]")
+            _print_detail(e.detail)
             raise typer.Exit(code=1)
     con.print_json(data=d)
     try:
@@ -79,6 +98,22 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) 
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1)
     con.print(f"[green]✔ Saved license #{lic.id} ({lic.days_left()} days left)[/]")
+
+
+@cli.command("test-llm")
+def test_llm() -> None:
+    """Send a tiny request to the configured LLM provider and report the result."""
+    from app.extractor import check_provider
+
+    with con.status("جاري اختبار الاتصال بالمزوّد..."):
+        r = check_provider()
+    if r.ok:
+        con.print(f"[green]✔ {r.message} — الرد خلال {r.seconds:.1f} ثانية[/]")
+        return
+    con.print(f"[red]✘ {r.provider} ({r.model}) مش شغال[/]")
+    con.print(f"[red]السبب: {r.message}[/]")
+    _print_detail(r.detail)
+    raise typer.Exit(code=1)
 
 
 @cli.command()

@@ -79,3 +79,26 @@ def test_upload_page_save_flow(seeded_ui, monkeypatch, tmp_path):
     assert "تم حفظ الترخيص" in at.success[0].value
     seeded_ui.expire_all()
     assert seeded_ui.query(License).count() == before + 1
+
+
+def test_show_error_has_technical_details_expander():
+    def page():
+        from ui_common import show_error
+        show_error("تجاوزت حد الطلبات", "HTTP 429\nClientError: RESOURCE_EXHAUSTED")
+
+    at = AppTest.from_function(page)
+    at.run()
+    assert not at.exception
+    assert at.error[0].value == "تجاوزت حد الطلبات"
+    assert at.expander[0].label == "تفاصيل تقنية"
+    assert "RESOURCE_EXHAUSTED" in at.code[0].value
+
+
+def test_show_error_without_detail_has_no_expander():
+    def page():
+        from ui_common import show_error
+        show_error("خطأ")
+
+    at = AppTest.from_function(page)
+    at.run()
+    assert len(at.expander) == 0

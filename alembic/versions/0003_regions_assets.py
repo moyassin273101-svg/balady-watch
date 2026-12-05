@@ -16,6 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
+from app.migrations import SchemaStateError
+
 revision: str = "0003_regions_assets"
 down_revision: str | None = "0002_tenants"
 branch_labels: str | Sequence[str] | None = None
@@ -63,7 +65,7 @@ def upgrade() -> None:
     )).all()
     if dupes:
         codes = "، ".join(sorted(code for _, code in dupes))
-        raise RuntimeError(f"أكواد فروع مكررة لازم تتصلّح قبل الترقية: {codes}")
+        raise SchemaStateError(f"أكواد فروع مكررة لازم تتصلّح قبل الترقية: {codes}")
 
     with op.batch_alter_table("branches") as batch:
         batch.add_column(sa.Column("region_id", sa.Integer(), nullable=True))

@@ -29,7 +29,9 @@ def _adopt_unversioned(connection: Connection) -> None:
     tables = set(inspect(connection).get_table_names())
     if not tables or "alembic_version" in tables:
         return
-    if tables == _MVP_TABLES:
+    # Only SQLite: the MVP's create_all gave Postgres default constraint names
+    # (licenses_pkey, ...) that migrations 0003/0004 do not expect.
+    if tables == _MVP_TABLES and connection.dialect.name == "sqlite":
         command.stamp(alembic_config(connection), BASELINE_REVISION)
         return
     raise SchemaStateError(

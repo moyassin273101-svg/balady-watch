@@ -7,8 +7,6 @@ Create Date: 2026-12-05
 Existing rows are assigned to the single tenant "deraah".
 """
 from collections.abc import Sequence
-from datetime import datetime
-
 import sqlalchemy as sa
 from alembic import op
 
@@ -22,13 +20,14 @@ SCOPED_TABLES: tuple[str, ...] = ("companies", "branches", "licenses", "alerts",
 
 
 def upgrade() -> None:
-    tenants = op.create_table(
+    op.create_table(
         "tenants",
         sa.Column("id", sa.String(64), primary_key=True),
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
-    op.bulk_insert(tenants, [{"id": TENANT_ID, "name": "Deraah", "created_at": datetime.utcnow()}])
+    op.execute(sa.text("INSERT INTO tenants (id, name, created_at) "
+                       "VALUES (:id, 'Deraah', CURRENT_TIMESTAMP)").bindparams(id=TENANT_ID))
 
     for table in SCOPED_TABLES:
         with op.batch_alter_table(table) as batch:

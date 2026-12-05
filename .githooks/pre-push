@@ -1,0 +1,15 @@
+#!/bin/sh
+# Block pushes to main. Changes reach main only through reviewed PRs merged by the owner.
+# Installed by scripts/setup-dev.ps1 (git config core.hooksPath .githooks). See AGENTS.md.
+
+protected="refs/heads/main"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = "$protected" ]; then
+        echo "pre-push: pushing to main is blocked." >&2
+        echo "pre-push: push a feat/backend-* or feat/web-* branch and open a PR instead (AGENTS.md)." >&2
+        exit 1
+    fi
+done
+
+exit 0

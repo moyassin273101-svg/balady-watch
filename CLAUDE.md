@@ -81,6 +81,8 @@ pytest tests/test_rules.py -q        # one file
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (Codex review →
   `reviews/<branch>.md`), fix, re-run — **at most two fix rounds**. Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
+- Codex out of quota → the script falls back to `-Reviewer claude` (fresh headless session);
+  see AGENTS.md for which PRs still owe a Codex review after 2026-12-22.
 - Open PRs with `gh pr create`; the body follows `.github/pull_request_template.md`.
 
 ## Code rules

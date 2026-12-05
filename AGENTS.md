@@ -38,6 +38,23 @@ Ignore `docs/archive/` (superseded design).
 4. Commit `reviews/<branch>.md` in the PR. Summarize it in the PR description, and list
    anything still open under "Remaining review findings".
 
+### Temporary reviewer while Codex is unavailable
+
+- `scripts/review.ps1 -Reviewer codex|claude` (default `codex`). If Codex fails because of
+  its usage limit, the script falls back to `claude` automatically.
+- The `claude` reviewer is a fresh headless Claude Code session (`claude -p`) that did not
+  write the code, limited to read-only tools; it uses the same checklist and output format.
+- The review file header records who reviewed (`Reviewed by:`) and flags
+  "Codex review pending" when Codex has not reviewed the branch yet.
+- Codex's limit resets on **2026-12-22**. After that, PRs reviewed by `claude` only get a
+  Codex review (`-Reviewer codex`, committed to the same review file):
+  - **Mandatory** for PRs touching authentication, permissions/roles/scopes, assignment,
+    or tokens (Keycloak/JWT, Casbin, `user_roles`, `action_tokens`, robot callbacks).
+    If the PR is still open, Codex reviews it before merge; if it was already merged, Codex
+    reviews its merged diff (`-Base <merge-base>`) and findings are fixed in a follow-up
+    `fix/backend-*` PR. Track these PRs in the "Codex review owed" list below.
+  - Optional for all other PRs.
+
 ## API contract
 
 - `openapi.json` at the repo root is the contract between backend and frontend.
@@ -66,3 +83,9 @@ Ignore `docs/archive/` (superseded design).
 
 Windows + PowerShell, Python 3.11 (`py -3.11 -m venv .venv`), Docker Desktop.
 Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
+
+### Codex review owed
+
+| PR / branch | Reviewed by | Mandatory? | Codex done |
+|---|---|---|---|
+| `feat/backend-repo-setup` | claude | no | — |

@@ -19,10 +19,14 @@ done
 for db in temporal temporal_visibility; do
     schema=temporal
     [ "$db" = "temporal_visibility" ] && schema=visibility
-    if ! $SQL --db "$db" update-schema --schema-name "postgresql/v12/$schema" 2>/dev/null; then
+    if ! first_err=$($SQL --db "$db" update-schema --schema-name "postgresql/v12/$schema" 2>&1); then
         echo "Initialising schema versioning in $db"
-        $SQL --db "$db" setup-schema -v 0.0
-        $SQL --db "$db" update-schema --schema-name "postgresql/v12/$schema"
+        if ! $SQL --db "$db" setup-schema -v 0.0 ||
+           ! $SQL --db "$db" update-schema --schema-name "postgresql/v12/$schema"; then
+            echo "Schema setup failed for $db. First update-schema error was:" >&2
+            echo "$first_err" >&2
+            exit 1
+        fi
     fi
     echo "Schema up to date: $db"
 done

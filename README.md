@@ -30,9 +30,11 @@ powershell -File scripts/infra.ps1 reset    # إيقاف ومسح البيانا
 
 ### Dashboard (Streamlit)
 ```powershell
-python cli.py seed --reset                  # بيانات العرض
+python cli.py seed --reset                  # بيانات العرض — بيمسح كل الجداول في DATABASE_URL ويبنيها من الـ migrations
 streamlit run dashboard/streamlit_app.py    # http://localhost:8501
 ```
+`DATABASE_URL` في `.env.example` بيشاور على Postgres، فشغّل `infra.ps1 up` الأول؛ أو حط `DATABASE_URL=sqlite:///balady_watch.db` لتشغيل سريع من غير Docker.
+
 الصفحات: الرئيسية (مؤشرات + "محتاج تتصرف النهارده")، جدول التراخيص بالفلاتر، رفع شهادة (يحتاج مزوّد LLM — شوف تحت)، التنبيهات + زرار "تشغيل الفحص".
 
 ### مزوّد الذكاء الاصطناعي (قراءة الشهادات)

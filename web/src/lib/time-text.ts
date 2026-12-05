@@ -32,7 +32,7 @@ export function durationText(ms: number, t: Translate): string {
   if (minutes < 60) return countText("plural.minutes", minutes, t);
   const hours = Math.round(abs / HOUR_MS);
   if (hours < 24) return countText("plural.hours", hours, t);
-  return countText("plural.days", Math.max(1, Math.round(abs / DAY_MS)), t);
+  return countText("plural.days", Math.round(abs / DAY_MS), t);
 }
 
 /** "المتبقي على الموعد 5 ساعات" or "التأخير يومان". */

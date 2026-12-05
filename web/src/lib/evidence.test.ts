@@ -32,11 +32,11 @@ describe("validateEvidence", () => {
 describe("takePickedFile", () => {
   it("returns the file and clears the input so the same file can be picked again", () => {
     const file = { name: "receipt.zip" } as File;
-    const input = { files: [file], value: "C:\fakepath\receipt.zip" };
+    const input = { files: [file], value: String.raw`C:\fakepath\receipt.zip` };
     expect(takePickedFile(input)).toBe(file);
     expect(input.value).toBe("");
     // A second pick of the same file yields it again and clears again.
-    input.value = "C:\fakepath\receipt.zip";
+    input.value = String.raw`C:\fakepath\receipt.zip`;
     expect(takePickedFile(input)).toBe(file);
     expect(input.value).toBe("");
   });

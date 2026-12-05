@@ -1,0 +1,192 @@
+# Balady Watch — local infrastructure (DESIGN.md §7, P1).
+#
+#   powershell -File scripts/infra.ps1 up      (not `up --wait`: one-shot init jobs exit)
+#
+# Services and host ports:
+#   postgres    5432   app DB "balady" + keycloak + temporal (one instance, separate DBs/roles)
+#   keycloak    8180   identity only (realm "deraah"); admin console http://localhost:8180
+#   temporal    7233   workflow engine (gRPC);  temporal-ui http://localhost:8088
+#   seaweedfs   8333   S3 API for documents (bucket created by seaweedfs-init); filer UI :8888
+#   mailpit     8025   test inbox UI; SMTP on 1025
+# Every secret comes from .env (see .env.example). Host ports bind to 127.0.0.1 only.
+# Nothing here is meant for production.
+
+name: balady-watch
+
+x-temporal-db-env: &temporal-db-env
+  DB: postgres12
+  DB_PORT: "5432"
+  POSTGRES_SEEDS: postgres
+  POSTGRES_USER: temporal
+  POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD in .env}
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-balady}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-balady}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      TEMPORAL_DB_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD in .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: on first start the image runs a socket-only temporary server for the
+      # init scripts, then restarts; a socket check would report healthy too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_PORT: "8080"
+      KC_HOSTNAME: http://localhost:8180
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
+      # Substituted into ${KC_DEMO_PASSWORD} placeholders of the realm import.
+      KC_DEMO_PASSWORD: ${KC_DEMO_PASSWORD:?set KC_DEMO_PASSWORD in .env}
+    ports: ["127.0.0.1:8180:8080"]
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      # The image has no curl; talk HTTP to the management port over bash's /dev/tcp.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": "UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  temporal-schema:
+    image: temporalio/admin-tools:1.32.2
+    environment: *temporal-db-env
+    entrypoint: ["sh", "/setup-schema.sh"]
+    volumes:
+      - ./temporal/setup-schema.sh:/setup-schema.sh:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  temporal:
+    image: temporalio/server:1.32.2
+    restart: unless-stopped
+    environment:
+      <<: *temporal-db-env
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      BIND_ON_IP: 0.0.0.0
+      TEMPORAL_BROADCAST_ADDRESS: 127.0.0.1
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/balady.yaml
+      # Local dev only: no authorizer on the Temporal frontend (port bound to 127.0.0.1).
+      TEMPORAL_ALLOW_NO_AUTH: "true"
+    ports: ["127.0.0.1:7233:7233"]
+    volumes:
+      - ./temporal/dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/balady.yaml:ro
+    depends_on:
+      temporal-schema: { condition: service_completed_successfully }
+    healthcheck:
+      # The server image has no temporal CLI: check the gRPC port here; temporal-namespace
+      # (admin-tools image) waits for SERVING before creating the namespace.
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  temporal-namespace:
+    image: temporalio/admin-tools:1.32.2
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-balady}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        for i in $$(seq 1 60); do
+          temporal operator cluster health 2>/dev/null | grep -q SERVING && break;
+          echo "waiting for temporal ($$i)"; sleep 2;
+        done;
+        temporal operator cluster health | grep -q SERVING &&
+        { temporal operator namespace describe -n "$$TEMPORAL_NAMESPACE" >/dev/null 2>&1 ||
+          temporal operator namespace create -n "$$TEMPORAL_NAMESPACE" --retention 30d; }
+    depends_on:
+      temporal: { condition: service_healthy }
+    restart: "no"
+
+  temporal-ui:
+    image: temporalio/ui:2.59.0
+    restart: unless-stopped
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_DEFAULT_NAMESPACE: ${TEMPORAL_NAMESPACE:-balady}
+    ports: ["127.0.0.1:8088:8080"]
+    depends_on:
+      temporal-namespace: { condition: service_completed_successfully }
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.56
+    restart: unless-stopped
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
+    entrypoint: ["sh", "/render-s3-config.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+    ports: ["127.0.0.1:8333:8333", "127.0.0.1:8888:8888"]
+    volumes:
+      - seaweedfs-data:/data
+      - ./seaweedfs/render-s3-config.sh:/render-s3-config.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz && wget -q -O /dev/null http://127.0.0.1:8888/"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.56
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-documents}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        echo "s3.bucket.list" | weed shell -master=seaweedfs:9333 | grep -qw "$$S3_BUCKET" ||
+        echo "s3.bucket.create -name $$S3_BUCKET" | weed shell -master=seaweedfs:9333
+    depends_on:
+      seaweedfs: { condition: service_healthy }
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+    environment:
+      MP_MAX_MESSAGES: "5000"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  seaweedfs-data:

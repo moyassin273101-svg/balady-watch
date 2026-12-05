@@ -67,6 +67,32 @@ jobs:
         # Exit code 5 = no tests collected (none exist yet before P1).
         run: pytest -m integration -q || [ $? -eq 5 ]
 
+  infra:
+    name: Infra (docker compose up + smoke checks)
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Start infrastructure (fresh volumes, generated secrets)
+        shell: pwsh
+        run: ./scripts/infra.ps1 up
+      - name: Smoke checks
+        shell: pwsh
+        run: ./scripts/infra.ps1 smoke
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env logs --tail 100
+      - name: Stop
+        if: always()
+        run: docker compose -f infra/docker-compose.yml --env-file .env down -v
+
   web:
     name: Web (lint + build)
     runs-on: ubuntu-latest

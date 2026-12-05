@@ -61,6 +61,6 @@ Do not report style preferences that are not on this list as blockers.
 ## 8. Tests
 1. New behavior has tests; bug fixes have a regression test.
 2. Unit tests use in-memory SQLite fixtures from `tests/conftest.py`, never `balady_watch.db`.
-3. Unit tests never call the network (LLM, SMTP, Keycloak, MinIO are mocked).
+3. Unit tests never call the network (LLM, SMTP, Keycloak, S3 are mocked).
 4. Tests needing Postgres or Temporal are marked `@pytest.mark.integration`.
 5. Tests pin dates (`today=`), not the real clock.

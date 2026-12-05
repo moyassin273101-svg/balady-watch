@@ -122,8 +122,8 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
                  │  My Tasks • Cases • Assets • Reports • Admin (RBAC)   │
                  └───────────────────────────┬───────────────────────────┘
                                              │ REST (OpenAPI)
-   Keycloak (SSO/Roles) ◄──── FastAPI (Core API) ───► PostgreSQL
-                                   │   │   │            MinIO (المستندات)
+   Keycloak (SSO/MFA/AD) ◄─── FastAPI (Core API) ───► PostgreSQL
+                                   │   │   │            SeaweedFS/S3 (المستندات)
                     ┌──────────────┘   │   └──────────────┐
                     ▼                  ▼                  ▼
             Temporal (Workflows)   Notification Svc    LLM Gateway
@@ -138,6 +138,8 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
    (Balady, Salama, D365)  (بوابات بسيطة/قراءة حالة)
 ```
 
+**الهوية والصلاحيات:** Keycloak للهوية بس (الدخول، وكلمة السر، و MFA، وبعدين ربط Active Directory). أما الأدوار (`roles` و `user_roles`)، ونطاق كل مستخدم (فروع/مناطق)، و `assignment_rules` و `delegations`، فكلها في قاعدة بيانات المنصة وبتتطبق بـ Casbin، عشان الأدمن يغيّرها من شاشة في المنصة من غير ما يدخل Keycloak.
+
 **ليه Temporal؟** الـ Case ممكن تفضل شغالة 90 يوم، وتستنى البشر أيام، وتعمل retry، وتتصعّد بتايمر. Temporal بيحفظ حالة كل workflow، فلو السيرفر وقع بيكمل من نفس النقطة، وده بالظبط اللي المشروع محتاجه.
 
 ## 8. المكونات المفتوحة المصدر (GitHub)
@@ -150,7 +152,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 | Backend | **FastAPI** + SQLAlchemy + Alembic | fastapi/fastapi |
 | Frontend / لوحة الإدارة | **Refine** (React) أو Next.js | refinedev/refine |
 | قاعدة البيانات | **PostgreSQL** | postgres/postgres |
-| تخزين المستندات | **MinIO** (S3) | minio/minio |
+| تخزين المستندات | **SeaweedFS** (S3 API، والكود بيكلم S3 بس) | seaweedfs/seaweedfs |
 | الإشعارات | **Apprise** | caronc/apprise |
 | قوالب الإيميل | **Jinja2** + **MJML** | pallets/jinja, mjmlio/mjml |
 | أتمتة متصفح مفتوحة | **Playwright** | microsoft/playwright-python |
@@ -163,16 +165,23 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 | تتبع الأخطاء | **GlitchTip** (بديل Sentry مفتوح) | glitchtip |
 | التشغيل | **Docker Compose** (ثم Kubernetes) | docker/compose |
 
-راجع رخصة كل أداة قبل البيع كـ SaaS. بعضها رخصته AGPL أو فيها شروط على الاستضافة لعملاء خارجيين (مثلًا MinIO و Metabase)، فلازم تتراجع مع القانونية.
+راجع رخصة كل أداة قبل البيع كـ SaaS. بعضها رخصته AGPL أو فيها شروط على الاستضافة لعملاء خارجيين (مثلًا Metabase، وده سبب اختيار SeaweedFS بدل MinIO)، فلازم تتراجع مع القانونية.
 
 **UiPath** فاضل هو المكوّن التجاري الوحيد، للبوابات اللي محتاجة نفاذ والروبوت عندك أصلًا. وPlaywright بديل مفتوح للخطوات البسيطة.
 
 ## 9. نموذج البيانات (المختصر)
 
+كل الجداول (ما عدا `tenants` نفسه) فيها `tenant_id` من P1. فيه tenant واحد بس دلوقتي (`deraah`).
+
 ```text
 tenants, users, roles, user_roles, delegations
 regions, branches
 assets            (id, branch_id, kind, number, issue_date, expiry_date, status, file_id)
+                   -- كان اسمه licenses؛ kind = balady | civil_defense | commercial_register | ...
+                   -- License فاضل alias لـ Asset في الكود عشان Streamlit
+legacy_renewal_jobs (id, license_id, status, new_expiry_date, log, created_at)
+                   -- renewal_jobs القديم بعد نقله من غير مسح؛ الحالات:
+                   -- queued | waiting_approval | done | failed | cancelled | escalated
 workflow_templates(id, kind, version, is_active)
 template_steps    (id, template_id, seq, name, type, default_role, sla_hours,
                    requires_evidence, check_strategy, email_template_id)
@@ -182,7 +191,7 @@ cases             (id, asset_id, template_id, temporal_workflow_id, state, opene
 tasks             (id, case_id, step_id, assignee_id, state, due_at, completed_by,
                    completed_at, evidence_file_id, check_result, attempts)
 approvals         (id, task_id, amount, decision, decided_by, decided_at, token)
-documents/files   (id, case_id, kind, minio_key, uploaded_by, extracted_json)
+documents/files   (id, case_id, kind, s3_key, uploaded_by, extracted_json)
 notifications     (id, task_id, channel, to, subject, sent_at, status)
 audit_log         (id, actor, action, entity, entity_id, before, after, at)
 robot_runs        (id, task_id, orchestrator_job_id, status, screenshot_key, error)
@@ -202,7 +211,7 @@ robot_runs        (id, task_id, orchestrator_job_id, status, screenshot_key, err
 
 | المرحلة | المحتوى | معيار الانتهاء |
 |---|---|---|
-| **P1 — الأساس** | Docker Compose (Postgres, MinIO, Keycloak, Temporal) + نقل الـ models + Alembic + المستخدمين والأدوار | `docker compose up` يشغّل كل حاجة، والدخول بـ Keycloak |
+| **P1 — الأساس** | Docker Compose (Postgres, SeaweedFS, Keycloak, Temporal, Mailpit) + نقل الـ models + Alembic + المستخدمين والأدوار | `docker compose up` يشغّل كل حاجة، والدخول بـ Keycloak |
 | **P2 — محرك الحالات** | Templates + Steps + Temporal workflow + tasks بشرية + إيميل (Mailpit للتجربة) + "تم" + agent_check | Case بلدي تمشي من 90 يوم لحد الإغلاق، بروبوت mock وموظفين وهميين |
 | **P3 — الصلاحيات والتعيين** | Assignment Matrix + التفويض + Casbin + Audit | الأدمن يغيّر المسؤول، والمهام الجديدة تروح للشخص الجديد |
 | **P4 — الواجهة** | Next.js/Refine: My Tasks و Cases و Assets و Admin (بدل Streamlit) | القسم يقدر يشتغل من الواجهة بس |

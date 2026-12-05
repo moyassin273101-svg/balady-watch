@@ -1,0 +1,3 @@
+# Temporal dynamic config for local development. Empty on purpose; add overrides here.
+# Format: https://github.com/temporalio/temporal/blob/main/config/dynamicconfig/README.md
+{}

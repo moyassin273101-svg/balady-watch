@@ -11,6 +11,23 @@ python cli.py check                       # تشغيل التنبيهات + طا
 python cli.py add-license cert.pdf --branch RYD-001   # استخراج بالـ AI
 ```
 
+### البنية المحلية (Docker Compose)
+```powershell
+powershell -File scripts/infra.ps1 up       # بيكمّل الأسرار الناقصة في .env بقيم عشوائية ويشغّل كل حاجة لحد ما تبقى healthy
+powershell -File scripts/infra.ps1 status   # الحالة
+powershell -File scripts/infra.ps1 down     # إيقاف (البيانات بتفضل)
+powershell -File scripts/infra.ps1 reset    # إيقاف ومسح البيانات (بيسأل الأول)
+```
+| الخدمة | العنوان | ملاحظات |
+|---|---|---|
+| Postgres 16 | `localhost:5432` | قاعدة `balady` للمنصة، وقواعد منفصلة لـ Keycloak و Temporal |
+| Keycloak | http://localhost:8180 | للهوية بس. realm اسمه `deraah`، ومستخدمين تجريبيين `*@deraah.test` بكلمة السر `KC_DEMO_PASSWORD` |
+| Temporal | `localhost:7233`، والـ UI على http://localhost:8088 | namespace `balady` |
+| SeaweedFS (S3) | http://localhost:8333 | bucket اسمه `documents`، والمفاتيح `S3_ACCESS_KEY` و `S3_SECRET_KEY` |
+| Mailpit | http://localhost:8025 | SMTP على `localhost:1025` |
+
+كل البورتات مربوطة على `127.0.0.1` بس، والإعداد ده للتطوير المحلي مش للإنتاج.
+
 ### Dashboard (Streamlit)
 ```powershell
 python cli.py seed --reset                  # بيانات العرض

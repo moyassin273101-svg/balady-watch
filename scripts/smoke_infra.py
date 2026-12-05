@@ -38,7 +38,7 @@ def env(name: str, default: str = "") -> str:
 def check_postgres() -> str:
     import psycopg
 
-    host = "localhost"
+    host = "127.0.0.1"  # not localhost: IPv6 first on Windows stalls (see .env.example)
     with psycopg.connect(host=host, port=5432, dbname=env("POSTGRES_DB", "balady"),
                          user=env("POSTGRES_USER", "balady"),
                          password=env("POSTGRES_PASSWORD"), connect_timeout=5) as conn:

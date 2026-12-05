@@ -88,6 +88,8 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
 
     try:
         data = extractor.extract(str(saved))
+    except extractor.ExtractorError as e:
+        raise HTTPException(502, detail=str(e)) from None
     except Exception:
         raise HTTPException(502, detail="تعذّر قراءة الشهادة بالذكاء الاصطناعي — حاول مرة أخرى") from None
 

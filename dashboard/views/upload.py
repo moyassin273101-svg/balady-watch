@@ -34,8 +34,11 @@ if uploaded and st.button("استخراج البيانات بالذكاء الا
     with st.spinner("جاري قراءة الشهادة..."):
         try:
             data = extractor.extract(str(saved))
+        except extractor.ExtractorError as e:
+            st.error(str(e))
+            st.stop()
         except Exception:
-            st.error("تعذّر قراءة الشهادة — تأكد من الاتصال ومن ANTHROPIC_API_KEY وحاول تاني")
+            st.error("تعذّر قراءة الشهادة — حاول تاني")
             st.stop()
     st.session_state["extraction"] = {"data": data, "path": str(saved),
                                       "name": uploaded.name, "branch": branch_code}
@@ -54,6 +57,7 @@ with preview_col:
         st.image(ext["path"], width="stretch")
     else:
         st.info(f"📄 {ext['name']} (PDF)")
+    st.caption(f"المزوّد: {extractor.current_provider()}")
     conf = data.get("confidence")
     if conf is not None:
         st.caption(f"ثقة الاستخراج: {float(conf):.0%}")

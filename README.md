@@ -3,7 +3,7 @@
 ```powershell
 python -m venv .venv   # Python 3.11+; .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-$env:ANTHROPIC_API_KEY = "sk-ant-..."   # see .env.example
+Copy-Item .env.example .env              # واملا مفتاح المزوّد (شوف تحت)
 python cli.py seed                        # بيانات تجريبية (20 فرع) — أضف --reset لمسح القديم
 python cli.py import samples/licenses_sample.xlsx   # استيراد من Excel
 python cli.py status                      # جدول التراخيص
@@ -16,7 +16,18 @@ python cli.py add-license cert.pdf --branch RYD-001   # استخراج بالـ 
 python cli.py seed --reset                  # بيانات العرض
 streamlit run dashboard/streamlit_app.py    # http://localhost:8501
 ```
-الصفحات: الرئيسية (مؤشرات + "محتاج تتصرف النهارده")، جدول التراخيص بالفلاتر، رفع شهادة (يحتاج `ANTHROPIC_API_KEY`)، التنبيهات + زرار "تشغيل الفحص".
+الصفحات: الرئيسية (مؤشرات + "محتاج تتصرف النهارده")، جدول التراخيص بالفلاتر، رفع شهادة (يحتاج مزوّد LLM — شوف تحت)، التنبيهات + زرار "تشغيل الفحص".
+
+### مزوّد الذكاء الاصطناعي (قراءة الشهادات)
+بيتحدد من `LLM_PROVIDER` في `.env` — الافتراضي `gemini`. كلهم بنفس الـ prompt ونفس شكل الـ JSON.
+
+| `LLM_PROVIDER` | المطلوب في `.env` | ملاحظات |
+|---|---|---|
+| `gemini` (افتراضي) | `GEMINI_API_KEY` (من https://aistudio.google.com/apikey)، اختياري `GEMINI_MODEL` | الافتراضي `gemini-3.8-flash`، بيقرأ صور و PDF |
+| `anthropic` | `ANTHROPIC_API_KEY`، اختياري `CLAUDE_MODEL` | بيقرأ صور و PDF |
+| `ollama` | `OLLAMA_HOST` (افتراضي `http://localhost:11434`)، `OLLAMA_MODEL` (افتراضي `qwen2.5vl`) | محلي ومن غير مفتاح: `ollama pull qwen2.5vl`. الـ PDF بتتحول أول صفحة منه لصورة |
+
+لو فيه مشكلة (مفتاح ناقص، Ollama مش شغال، موديل مش موجود، رد مش JSON) بتظهر رسالة عربي واضحة في الـ CLI والـ API والـ Dashboard.
 
 ### استيراد Excel
 أول شيت، وصف العناوين لازم يكون:
@@ -46,7 +57,7 @@ pytest
 
 Structure:
 - `app/models.py` — schema (companies, branches, licenses, alerts, renewal_jobs)
-- `app/extractor.py` — Claude Vision extraction (Hijri → Gregorian)
+- `app/extractor.py` — vision LLM extraction via Gemini / Anthropic / Ollama (Hijri → Gregorian)
 - `app/rules.py` — 90/60/30/7-day rules + civil-defense dependency check (pure)
 - `app/services/` — DB use cases shared by CLI, API and dashboard (`checks`, `licenses`, `dashboard`, `importer`, `seed`)
 - `dashboard/` — Streamlit dashboard (Arabic RTL)

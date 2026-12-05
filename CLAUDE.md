@@ -8,7 +8,8 @@ It:
 - checks dependencies (a Balady license needs a valid Civil Defense certificate
   that does not expire before it),
 - queues renewal jobs (`renewal_jobs`) for a UiPath robot to process,
-- extracts license data from certificate images/PDFs with Claude Vision
+- extracts license data from certificate images/PDFs with a vision LLM
+  (LLM_PROVIDER = gemini | anthropic | ollama, default gemini)
   (Hijri dates converted to Gregorian).
 
 ## Layout
@@ -16,7 +17,7 @@ It:
 app/
   models.py          SQLAlchemy schema: companies, branches, licenses, alerts, renewal_jobs
   rules.py           Pure rules: evaluate(), check_dependencies() — no DB writes
-  extractor.py       Claude Vision certificate extraction -> dict
+  extractor.py       vision-LLM extraction -> dict; providers selected by LLM_PROVIDER
   services/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
     licenses.py      create_from_extraction(), uncertain_fields()
@@ -39,7 +40,7 @@ Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases)
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-Copy-Item .env.example .env          # then set ANTHROPIC_API_KEY
+Copy-Item .env.example .env          # then set GEMINI_API_KEY (or another provider)
 
 python cli.py seed --reset           # demo data (20 branches)
 python cli.py import samples/licenses_sample.xlsx
@@ -60,7 +61,8 @@ pytest tests/test_rules.py -q        # one file
 - Code, identifiers, comments, docstrings, and commit messages are in **English**.
 - Keep `app/rules.py` free of DB writes; persistence belongs in `app/services/`.
 - Functions that depend on "today" take an optional `today: date | None` so tests can pin dates.
-- Tests never call the network: mock `app.extractor.extract` (no real Anthropic calls).
+- Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call (no real LLM calls).
+- Extractor failures raise `ExtractorError` with an Arabic message; callers show it as-is.
 - Tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.
 - Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
 - One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`.

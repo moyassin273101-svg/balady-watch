@@ -135,3 +135,15 @@ def test_upload_extractor_failure_returns_502(client, seeded, monkeypatch):
     r = _upload(client)
     assert r.status_code == 502
     assert "تعذّر" in r.json()["detail"]
+
+
+def test_upload_extractor_error_message_is_passed_through(client, seeded, monkeypatch):
+    from app.extractor import ExtractorError
+
+    def no_key(_p):
+        raise ExtractorError("GEMINI_API_KEY غير مضبوط في ملف .env")
+
+    monkeypatch.setattr("app.extractor.extract", no_key)
+    r = _upload(client)
+    assert r.status_code == 502
+    assert "GEMINI_API_KEY" in r.json()["detail"]

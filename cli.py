@@ -61,13 +61,17 @@ def import_cmd(file: str,
 
 @cli.command("add-license")
 def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) -> None:
-    from app.extractor import extract
+    from app.extractor import ExtractorError, extract
     s = SessionLocal()
     b = s.query(Branch).filter_by(code=branch).first()
     if not b:
         raise typer.BadParameter(f"Branch {branch} not found")
-    with con.status("Claude is reading the certificate..."):
-        d = extract(file)
+    with con.status("جاري قراءة الشهادة..."):
+        try:
+            d = extract(file)
+        except ExtractorError as e:
+            con.print(f"[red]✘ {e}[/]")
+            raise typer.Exit(code=1)
     con.print_json(data=d)
     try:
         lic = create_from_extraction(s, b, d, source_file=file)

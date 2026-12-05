@@ -25,3 +25,25 @@ _Reviewer: claude (fallback: Codex usage limit) - main...2b06533 on 2026-12-05 1
 - The `balady-dev` password-grant client is clearly marked as local-only. Make sure a future prod realm export doesn't copy it.
 - The compose file's header comment (line 3) still suggests `up -d --wait`, which `infra.ps1` deliberately avoids because of the one-shot init jobs. Align the comment with the script.
 - This PR doesn't touch auth code, Casbin or tokens, so a Codex review after 2026-12-22 is optional, not mandatory.
+
+## Round 2
+
+_Reviewer: claude (fallback: Codex usage limit) - main...66f04b1 on 2026-12-05 18:59._
+
+I couldn't run a test of PowerShell 5.1 here, so finding 1 is based on how 5.1 is known to behave rather than a test run. Here is the review.
+
+### Verdict
+`changes requested`
+
+### Findings
+1. **[major]** scripts/infra.ps1:65 (`& docker volume inspect balady-watch_postgres-data *> $null`) — rule 1.1: this probably breaks the first `up` on a fresh clone. The documented command is `powershell -File scripts/infra.ps1 up`, which runs Windows PowerShell 5.1, and the script sets `$ErrorActionPreference = "Stop"`. In 5.1, when you redirect a native command's stderr (`*>` includes `2>`), each stderr line becomes an error record. With Stop set, that ends the script. On a fresh clone the volume doesn't exist, so `docker volume inspect` writes "Error: No such volume" to stderr. This code also only runs when DB secrets are being generated, which is exactly the first run. So `up` would likely stop with a NativeCommandError before it writes `.env`. CI runs the script under `pwsh` (7.x), which doesn't have this behaviour, so the CI `infra` job won't catch it. I couldn't run 5.1 in this session to confirm. Fix: don't redirect stderr while Stop is in effect. For example, set `$ErrorActionPreference = "Continue"` just around that call, or check `(& docker volume ls -q --filter name=^balady-watch_postgres-data$)` instead, which writes nothing to stderr. Then run `powershell -File scripts/infra.ps1 up` on a clean machine with 5.1.
+2. **[minor]** scripts/infra.ps1:84 (`docker compose ps -a --format json | ForEach-Object { $_ | ConvertFrom-Json }`) — rule 1.1: this parsing assumes Compose prints one JSON object per line, which Compose ≥ 2.21 does. Older Compose prints a single JSON array. Windows PowerShell 5.1's `ConvertFrom-Json` doesn't unpack that array, so `$r.Service`/`$r.State` would be empty. Every service would then count as pending and `up` would time out after 300 s with a misleading message. Fix: wrap the output (`@(... | ConvertFrom-Json)`) and flatten nested arrays, or require a minimum Docker Compose version in the README.
+3. **[nit]** infra/postgres/init/01-databases.sh:8,11 — rule 3.2 / 3.7: `KEYCLOAK_DB_PASSWORD`/`TEMPORAL_DB_PASSWORD` go into the SQL string as `'${...}'`. Generated secrets are letters and digits only, so this is safe by default. A hand-set password containing `'` would break the init script, and the error would show the start of the password in the logs. Fix: pass the passwords as psql variables and use `:'kc_pw'`, or document that passwords must be letters and digits only in `.env.example`.
+4. **[nit]** infra/temporal/setup-schema.sh:22 — rule 1.2: the first `update-schema` call sends its stderr to `/dev/null`. If it fails for any reason other than "no versioning yet" (a failed migration, a wrong password), the script falls through to `setup-schema -v 0.0`, and that error is what you see. The real cause is lost. Fix: save the first error to a variable, and print it if the fallback also fails.
+
+### Notes
+- All round-1 findings are fixed. The smoke test now ignores Keycloak's built-in roles, refuses to generate DB passwords when the Postgres volume already exists, and checks every DB role login. The schema password now comes from `SQL_PASSWORD`, and the compose header comment matches the script.
+- DESIGN.md §7, §8, §9 (`minio_key`) and the P1 exit criterion in §11 still say MinIO, while the code uses SeaweedFS. DECISIONS.md records this as pending owner approval. List it under "Requests to other owners" or open questions in the PR.
+- The Temporal healthcheck uses `nc -z` inside `temporalio/server:1.32.2`. The image's `nc` should be confirmed, since otherwise the service never becomes healthy. If CI's `infra` job passes, that confirms it.
+- This branch also carries the design amendment (commit `e57cd30`, identity-only Keycloak, tenancy, assets). Point it out in the PR description so the owner reviews the DESIGN.md text on its own.
+- The PR adds no auth code, Casbin, `user_roles` or token handling; the realm import only defines demo identities and clients. A Codex review after 2026-12-22 is optional, not mandatory.

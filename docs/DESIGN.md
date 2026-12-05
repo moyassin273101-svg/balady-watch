@@ -123,7 +123,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
                  └───────────────────────────┬───────────────────────────┘
                                              │ REST (OpenAPI)
    Keycloak (SSO/MFA/AD) ◄─── FastAPI (Core API) ───► PostgreSQL
-                                   │   │   │            MinIO (المستندات)
+                                   │   │   │            SeaweedFS/S3 (المستندات)
                     ┌──────────────┘   │   └──────────────┐
                     ▼                  ▼                  ▼
             Temporal (Workflows)   Notification Svc    LLM Gateway
@@ -152,7 +152,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 | Backend | **FastAPI** + SQLAlchemy + Alembic | fastapi/fastapi |
 | Frontend / لوحة الإدارة | **Refine** (React) أو Next.js | refinedev/refine |
 | قاعدة البيانات | **PostgreSQL** | postgres/postgres |
-| تخزين المستندات | **MinIO** (S3) | minio/minio |
+| تخزين المستندات | **SeaweedFS** (S3 API، والكود بيكلم S3 بس) | seaweedfs/seaweedfs |
 | الإشعارات | **Apprise** | caronc/apprise |
 | قوالب الإيميل | **Jinja2** + **MJML** | pallets/jinja, mjmlio/mjml |
 | أتمتة متصفح مفتوحة | **Playwright** | microsoft/playwright-python |
@@ -165,7 +165,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 | تتبع الأخطاء | **GlitchTip** (بديل Sentry مفتوح) | glitchtip |
 | التشغيل | **Docker Compose** (ثم Kubernetes) | docker/compose |
 
-راجع رخصة كل أداة قبل البيع كـ SaaS. بعضها رخصته AGPL أو فيها شروط على الاستضافة لعملاء خارجيين (مثلًا MinIO و Metabase)، فلازم تتراجع مع القانونية.
+راجع رخصة كل أداة قبل البيع كـ SaaS. بعضها رخصته AGPL أو فيها شروط على الاستضافة لعملاء خارجيين (مثلًا Metabase، وده سبب اختيار SeaweedFS بدل MinIO)، فلازم تتراجع مع القانونية.
 
 **UiPath** فاضل هو المكوّن التجاري الوحيد، للبوابات اللي محتاجة نفاذ والروبوت عندك أصلًا. وPlaywright بديل مفتوح للخطوات البسيطة.
 
@@ -191,7 +191,7 @@ cases             (id, asset_id, template_id, temporal_workflow_id, state, opene
 tasks             (id, case_id, step_id, assignee_id, state, due_at, completed_by,
                    completed_at, evidence_file_id, check_result, attempts)
 approvals         (id, task_id, amount, decision, decided_by, decided_at, token)
-documents/files   (id, case_id, kind, minio_key, uploaded_by, extracted_json)
+documents/files   (id, case_id, kind, s3_key, uploaded_by, extracted_json)
 notifications     (id, task_id, channel, to, subject, sent_at, status)
 audit_log         (id, actor, action, entity, entity_id, before, after, at)
 robot_runs        (id, task_id, orchestrator_job_id, status, screenshot_key, error)
@@ -211,7 +211,7 @@ robot_runs        (id, task_id, orchestrator_job_id, status, screenshot_key, err
 
 | المرحلة | المحتوى | معيار الانتهاء |
 |---|---|---|
-| **P1 — الأساس** | Docker Compose (Postgres, MinIO, Keycloak, Temporal) + نقل الـ models + Alembic + المستخدمين والأدوار | `docker compose up` يشغّل كل حاجة، والدخول بـ Keycloak |
+| **P1 — الأساس** | Docker Compose (Postgres, SeaweedFS, Keycloak, Temporal, Mailpit) + نقل الـ models + Alembic + المستخدمين والأدوار | `docker compose up` يشغّل كل حاجة، والدخول بـ Keycloak |
 | **P2 — محرك الحالات** | Templates + Steps + Temporal workflow + tasks بشرية + إيميل (Mailpit للتجربة) + "تم" + agent_check | Case بلدي تمشي من 90 يوم لحد الإغلاق، بروبوت mock وموظفين وهميين |
 | **P3 — الصلاحيات والتعيين** | Assignment Matrix + التفويض + Casbin + Audit | الأدمن يغيّر المسؤول، والمهام الجديدة تروح للشخص الجديد |
 | **P4 — الواجهة** | Next.js/Refine: My Tasks و Cases و Assets و Admin (بدل Streamlit) | القسم يقدر يشتغل من الواجهة بس |

@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Cancel superseded PR runs only; every push to main keeps its own completed run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (unit tests + API contract)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Unit tests
+        run: pytest -q   # addopts excludes integration tests
+      - name: openapi.json is up to date
+        run: python cli.py export-openapi --check
+
+  integration:
+    name: "Backend - integration (Postgres; Temporal added in P2)"
+    runs-on: ubuntu-latest
+    needs: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: balady
+          POSTGRES_PASSWORD: balady
+          POSTGRES_DB: balady
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U balady"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://balady:balady@localhost:5432/balady
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Migrations upgrade/downgrade round-trip
+        if: hashFiles('alembic.ini') != ''
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+      - name: Integration tests
+        # Exit code 5 = no tests collected (none exist yet before P1).
+        run: pytest -m integration -q || [ $? -eq 5 ]
+
+  web:
+    name: Web (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip until web/ is scaffolded
+        if: hashFiles('web/package.json') == ''
+        working-directory: .
+        run: echo "web/package.json not found; skipping web checks."
+      - uses: actions/setup-node@v4
+        if: hashFiles('web/package.json') != ''
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        if: hashFiles('web/package.json') != ''
+        run: npm ci
+      - name: Lint
+        if: hashFiles('web/package.json') != ''
+        run: npm run lint --if-present
+      - name: Build
+        if: hashFiles('web/package.json') != ''
+        run: npm run build --if-present

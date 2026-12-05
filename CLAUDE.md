@@ -1,16 +1,24 @@
 # CLAUDE.md — Balady Watch
 
 ## What this is
-Balady Watch is a SaaS that monitors branch licenses for Saudi retail chains:
-Balady (municipal), Civil Defense, Commercial Register, and signboard licenses.
-It:
+Balady Watch is a SaaS licensing-operations platform for Saudi retail chains: Balady
+(municipal), Civil Defense, Commercial Register and signboard licenses, plus operational
+contracts (maintenance, cleaning). The approved design is **`docs/DESIGN.md` (v2)** — read it
+first; ignore `docs/archive/`. Team rules, ownership and locked decisions are in
+**`AGENTS.md`** — they override anything here that conflicts.
+
+Target (v2): every asset at ≤ 90 days opens a renewal **Case** that runs a workflow template
+on Temporal; steps are `robot` (UiPath/Playwright), `human` (email task + "done" button),
+`approval`, and `agent_check` (rules + LLM + read robot). Keycloak = identity only; roles,
+scopes and assignment live in the platform DB (Casbin).
+
+Current code (MVP, being migrated phase by phase per DESIGN.md §11):
 - alerts before expiry at 90 / 60 / 30 / 7 days (and when already expired),
-- checks dependencies (a Balady license needs a valid Civil Defense certificate
-  that does not expire before it),
-- queues renewal jobs (`renewal_jobs`) for a UiPath robot to process,
-- extracts license data from certificate images/PDFs with a vision LLM
-  (LLM_PROVIDER = gemini | anthropic | ollama, default gemini)
-  (Hijri dates converted to Gregorian).
+- dependency checks (a Balady license needs a valid Civil Defense certificate that does not
+  expire before it),
+- a `renewal_jobs` queue for UiPath (**legacy**: moved to a legacy table in P1, replaced by Cases in P2),
+- license extraction from certificate images/PDFs with a vision LLM
+  (LLM_PROVIDER = gemini | anthropic | ollama, default gemini; Hijri → Gregorian).
 
 ## Layout
 ```
@@ -26,21 +34,30 @@ app/
     seed.py          seed_demo(): 20 demo branches
 api/
   main.py            FastAPI app (branches, licenses, upload, check, renewal-jobs)
-dashboard/
-  streamlit_app.py   Streamlit entrypoint (Arabic RTL), pages in dashboard/views/
+  openapi_export.py  render/export openapi.json (the API contract)
+dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
+docs/
+  DESIGN.md          approved design v2 (the reference)
+  REVIEW_CHECKLIST.md  rules Codex reviews every PR against
+reviews/             Codex review output per branch (committed in each PR)
+scripts/             review.ps1 (Codex review), setup-dev.ps1 (git hooks)
 samples/             licenses_sample.xlsx (import template)
-tests/               pytest (in-memory SQLite, no network)
-web/                 production web frontend (not started)
-cli.py               Typer CLI (init, seed, import, status, check, add-license)
+tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
+web/                 Next.js + Refine frontend — owned by Kimi, do not edit
+openapi.json         generated API contract consumed by web/
+cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
+Planned (P1/P2): `infra/` (Docker Compose), `alembic/` (migrations), `workflows/` (Temporal).
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
-`cli.py`, `api/` and `dashboard/` are thin layers over services (the dashboard calls services directly, not the API) — do not duplicate logic there.
+`cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
+duplicate logic there.
 
-## Commands (Windows PowerShell, Python 3.11+)
+## Commands (Windows PowerShell, Python 3.11)
 ```powershell
-python -m venv .venv; .\.venv\Scripts\Activate.ps1
+py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 Copy-Item .env.example .env          # then set GEMINI_API_KEY (or another provider)
+powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push hook
 
 python cli.py seed --reset           # demo data (20 branches)
 python cli.py import samples/licenses_sample.xlsx
@@ -48,24 +65,42 @@ python cli.py status
 python cli.py check
 python cli.py add-license cert.pdf --branch RYD-001
 python cli.py test-llm               # check the configured LLM provider
+python cli.py export-openapi         # regenerate openapi.json after any API change
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
 streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501
 
-pytest                               # run all tests
+pytest                               # unit tests (integration excluded by default)
+pytest -m integration                # needs Postgres/Temporal (CI, or after docker compose up)
 pytest tests/test_rules.py -q        # one file
 ```
 
+## Workflow (see AGENTS.md)
+- Work on `feat/backend-<topic>` branches. Never push to `main`, never `--no-verify`,
+  never merge a PR yourself.
+- Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (Codex review →
+  `reviews/<branch>.md`), fix, re-run — **at most two fix rounds**. Commit the review file,
+  summarize it in the PR, and list what is left under "Remaining review findings".
+- Codex out of quota → the script falls back to `-Reviewer claude` (fresh headless session);
+  see AGENTS.md for which PRs still owe a Codex review after 2026-12-22.
+- Open PRs with `gh pr create`; the body follows `.github/pull_request_template.md`.
+
 ## Code rules
 - Type hints on every function signature (params and return).
-- User-facing messages (alerts, API error `detail`, CLI output meant for end users) are in **Arabic**.
+- User-facing messages (alerts, API error `detail`, CLI output meant for end users, emails)
+  are in **Arabic**.
 - Code, identifiers, comments, docstrings, and commit messages are in **English**.
 - Keep `app/rules.py` free of DB writes; persistence belongs in `app/services/`.
 - Functions that depend on "today" take an optional `today: date | None` so tests can pin dates.
-- Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call (no real LLM calls).
+- Every tenant-owned table has `tenant_id` and every query filters by it (single tenant `deraah`).
+- Tokens (email links, robot callbacks) are stored as SHA-256 hashes only.
+- Any API change regenerates `openapi.json` in the same PR (CI checks it).
+- Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call
+  (no real LLM calls); mock SMTP, Keycloak and MinIO in unit tests.
+- Unit tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.
+  Tests that need Postgres or Temporal are marked `@pytest.mark.integration` and run in CI.
 - Extractor failures raise `ExtractorError(message, kind=..., detail=...)`: Arabic message for users,
   `kind` from `ERROR_KINDS`, `detail` technical (keys redacted). Classify provider errors in
   `classify_error()`, never in callers. Dashboard shows `detail` in a "تفاصيل تقنية" expander.
-- Tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.
 - Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
 - One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`.

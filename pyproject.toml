@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
     "anthropic>=0.40",
     "google-genai>=1.0",
     "httpx>=0.27",
@@ -18,7 +19,10 @@ dependencies = [
     "python-dotenv>=1.0",
     "typer>=0.12",
     "rich>=13",
-    "fastapi>=0.110",
+    # Pinned to a minor: openapi.json (the web/ contract) must render identically
+    # locally and in CI. Bump both together and re-run: python cli.py export-openapi
+    "fastapi>=0.165,<0.166",
+    "pydantic>=2.14,<2.15",
     "uvicorn[standard]>=0.29",
     "python-multipart>=0.0.9",
     "streamlit>=1.40",
@@ -34,3 +38,8 @@ include = ["app*", "api*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Plain `pytest` runs unit tests only; CI runs `pytest -m integration` separately.
+addopts = "-m 'not integration'"
+markers = [
+    "integration: needs Postgres and/or Temporal (runs in CI; locally after docker compose up)",
+]

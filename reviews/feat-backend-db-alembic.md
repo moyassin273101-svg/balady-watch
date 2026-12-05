@@ -47,3 +47,23 @@ _Reviewer: claude (fallback: Codex usage limit) - main...e9562ed on 2026-12-06 0
 - `/renewal-jobs` is only marked `deprecated` and given a new summary, and `openapi.json` was regenerated. Even so, mention the deprecation under breaking/contract changes in the PR description (rule 6.3) so Kimi knows.
 - `seed --reset` now drops every table for every tenant, not just demo data. The help text says so, but consider asking for confirmation once real tenant data lives in Postgres.
 - I did not run `pytest`: running it was not approved in this session, and the reviewer is not allowed to write files such as the pytest cache. CI must confirm that the `integration` Postgres tests pass.
+
+## Round 3
+
+_Reviewer: claude (fallback: Codex usage limit) - main...92e2b31 on 2026-12-06 00:20._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** dashboard/views/upload.py:21, dashboard/views/upload.py:104 — rule 3.1: these two Streamlit queries still don't filter by tenant. The branch picker runs `s.query(Branch).order_by(Branch.code).all()`, and saving runs `s.query(Branch).filter_by(code=...).one()`. This diff makes branch codes unique per tenant (`uq_branches_tenant_id_code`) and scopes every other caller (API, CLI, services). Here, once a second tenant has the same code, `.one()` raises `MultipleResultsFound`, and the picker shows other tenants' branches. These files are not in the diff, but the diff's schema change is what breaks them. Fix: add `tenant_id=current_tenant()` to both queries. That counts as a bug fix, so it's allowed in the frozen `dashboard/`. If you'd rather leave it, list it under "Remaining review findings".
+2. **[minor]** app/services/seed.py:51-58 — rule 1.2/1.3: `seed_demo(reset=True)` with `DEFAULT_TENANT` set to anything other than `deraah` deletes all data and only fails afterwards. `reset_schema(engine)` drops every table and commits. Then `ensure_tenant(session, tid)` raises `UnknownTenantError`, because only `deraah` is recreated, by migration 0002. The user ends up with an empty database and an error. Fix: check the tenant before the destructive step (for example, refuse `reset` when `tid != DEFAULT_TENANT_ID`). Add a regression test.
+3. **[nit]** alembic/versions/0001_baseline.py:22-58 — rule 4.3: the baseline creates its constraints without names. They only come out as `pk_licenses`, `fk_licenses_branch_id_branches` and so on because `env.py` passes the live `Base.metadata` naming convention to Alembic. Migration 0003 then renames those exact names on Postgres. If `NAMING_CONVENTION` in `app/db.py` ever changes, already-released migrations will produce different names and 0003/0004 will fail. Fix: name the 0001 constraints explicitly (`sa.PrimaryKeyConstraint("id", name="pk_licenses")`, `sa.ForeignKey(..., name=...)`), or add a comment in `app/db.py` that the convention is frozen.
+4. **[nit]** app/migrations.py:15-16 — rule 7.2: `SchemaStateError`'s docstring says it means "the database has tables Alembic does not know about". Migration 0003 now also raises it for duplicate branch codes. Fix: change the docstring to "the database is in a state migrations cannot upgrade safely".
+5. **[nit]** cli.py:22-24 — the new `app.migrations`, `app.services.tenants` and `app.tenancy` imports come after the `app.services.*` block instead of in sorted order. Fix: sort the imports.
+
+### Notes
+- None of the API endpoints check authentication or authorization yet (rule 3.4). The comment in `api/main.py` says this lands in P1 PR 3, so it isn't counted as a finding here. Note it in the PR description so the owner can track it.
+- Downgrading migration 0004 drops `new_expiry_date` along with its data. That's acceptable for a downgrade, but it's worth one line in the PR description.
+- `.env.example` builds `DATABASE_URL` from `${POSTGRES_*}`. That only works because `python-dotenv` expands variables by default. If `.env` is ever loaded some other way (for example by a shell export script), the URL won't be expanded.
+- This branch has only had the `claude` reviewer so far. It doesn't touch auth, roles or tokens, so a Codex review after 2026-12-22 is optional.

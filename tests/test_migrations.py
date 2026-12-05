@@ -125,6 +125,43 @@ def test_unversioned_mvp_database_is_adopted(sqlite_engine: Engine) -> None:
         assert c.execute(text("SELECT kind FROM assets")).scalar_one() == "balady"
 
 
+def test_duplicate_branch_codes_stop_the_upgrade_clearly(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), BASELINE_REVISION)
+    _insert_mvp_rows(sqlite_engine)
+    with sqlite_engine.begin() as c:
+        c.execute(text("INSERT INTO branches (id, company_id, code, name) "
+                       "VALUES (2, 1, 'RYD-001', 'مكرر')"))
+    with pytest.raises(RuntimeError, match="RYD-001"):
+        upgrade_to_head(sqlite_engine)
+
+
+def test_mvp_tables_plus_extras_are_refused(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), BASELINE_REVISION)
+        c.execute(text("DROP TABLE alembic_version"))
+        c.execute(text("CREATE TABLE tenants (id VARCHAR(64) PRIMARY KEY)"))
+    with pytest.raises(SchemaStateError):
+        upgrade_to_head(sqlite_engine)
+
+
+@pytest.mark.integration
+def test_postgres_constraint_names_follow_the_convention(pg_engine: Engine) -> None:
+    """Renamed tables must not keep constraint names from their old table."""
+    upgrade_to_head(pg_engine)
+    insp = inspect(pg_engine)
+    for table in Base.metadata.sorted_tables:
+        expected_fks = {fk.name for fk in table.foreign_key_constraints}
+        actual_fks = {fk["name"] for fk in insp.get_foreign_keys(table.name)}
+        assert actual_fks == expected_fks, table.name
+        assert insp.get_pk_constraint(table.name)["name"] == table.primary_key.name, table.name
+    with pg_engine.connect() as c:
+        seqs = set(c.execute(text(
+            "SELECT relname FROM pg_class WHERE relkind = 'S'")).scalars())
+    assert {"assets_id_seq", "legacy_renewal_jobs_id_seq"} <= seqs
+    assert not seqs & {"licenses_id_seq", "renewal_jobs_id_seq"}
+
+
 def test_unknown_unversioned_tables_are_refused(sqlite_engine: Engine) -> None:
     with sqlite_engine.begin() as c:
         c.execute(text("CREATE TABLE something_else (id INTEGER PRIMARY KEY)"))

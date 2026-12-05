@@ -1,0 +1,142 @@
+"""Alembic migrations: schema matches the models, downgrades work, MVP data survives.
+
+Every check runs on SQLite (unit) and on Postgres (integration: needs DATABASE_URL to point
+at a Postgres server whose user may CREATE DATABASE; each test gets a throwaway database).
+"""
+import os
+import uuid
+from collections.abc import Iterator
+from datetime import date
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import Engine, make_url
+
+import app.models  # noqa: F401 - registers models on Base.metadata
+from app.db import Base
+from app.migrations import (BASELINE_REVISION, SchemaStateError, alembic_config,
+                            downgrade_to_base, reset_schema, upgrade_to_head)
+
+HEAD_TABLES = {"alembic_version", "alerts", "assets", "branches", "companies",
+               "legacy_renewal_jobs", "regions", "tenants"}
+
+
+@pytest.fixture
+def sqlite_engine(tmp_path) -> Iterator[Engine]:
+    eng = create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture
+def pg_engine() -> Iterator[Engine]:
+    url = os.getenv("DATABASE_URL", "")
+    if not url.startswith("postgresql"):
+        pytest.skip("DATABASE_URL is not a Postgres URL")
+    admin = create_engine(url, isolation_level="AUTOCOMMIT")
+    name = f"migtest_{uuid.uuid4().hex[:10]}"
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    eng = create_engine(make_url(url).set(database=name))
+    try:
+        yield eng
+    finally:
+        eng.dispose()
+        with admin.connect() as c:
+            c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+BACKENDS = [
+    pytest.param("sqlite_engine", id="sqlite"),
+    pytest.param("pg_engine", id="postgres", marks=pytest.mark.integration),
+]
+
+
+def _diff(engine: Engine) -> list:
+    with engine.connect() as c:
+        return compare_metadata(MigrationContext.configure(c, opts={"compare_type": True}),
+                                Base.metadata)
+
+
+def _insert_mvp_rows(engine: Engine) -> None:
+    """Rows as the pre-v2 MVP wrote them (schema at 0001_baseline)."""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO companies (id, name) VALUES (1, 'Demo Retail')"))
+        c.execute(text("INSERT INTO branches (id, company_id, code, name, city) "
+                       "VALUES (1, 1, 'RYD-001', 'فرع العليا', 'الرياض')"))
+        c.execute(text("INSERT INTO licenses (id, branch_id, type, number, expiry_date, status) "
+                       "VALUES (1, 1, 'balady', 'B-1', :d, 'renewing')"),
+                  {"d": date(2027, 1, 31)})
+        c.execute(text("INSERT INTO alerts (id, license_id, level, message) "
+                       "VALUES (1, 1, 'warn', 'تنبيه')"))
+        c.execute(text("INSERT INTO renewal_jobs (id, license_id, status, log) "
+                       "VALUES (1, 1, 'queued', '')"))
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_upgrade_matches_models_and_downgrades(backend: str, request) -> None:
+    engine = request.getfixturevalue(backend)
+    upgrade_to_head(engine)
+    assert set(inspect(engine).get_table_names()) == HEAD_TABLES
+    assert _diff(engine) == []
+    downgrade_to_base(engine)
+    assert set(inspect(engine).get_table_names()) == {"alembic_version"}
+    upgrade_to_head(engine)
+    assert _diff(engine) == []
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_mvp_data_survives_upgrade(backend: str, request) -> None:
+    engine = request.getfixturevalue(backend)
+    with engine.begin() as c:
+        command.upgrade(alembic_config(c), BASELINE_REVISION)
+    _insert_mvp_rows(engine)
+
+    upgrade_to_head(engine)
+
+    with engine.connect() as c:
+        asset = c.execute(text("SELECT tenant_id, kind, number, status FROM assets")).one()
+        assert tuple(asset) == ("deraah", "balady", "B-1", "renewing")
+        alert = c.execute(text("SELECT tenant_id, asset_id FROM alerts")).one()
+        assert tuple(alert) == ("deraah", 1)
+        job = c.execute(text(
+            "SELECT tenant_id, license_id, status, new_expiry_date FROM legacy_renewal_jobs")).one()
+        assert tuple(job) == ("deraah", 1, "queued", None)
+        branch = c.execute(text("SELECT tenant_id, region_id FROM branches")).one()
+        assert tuple(branch) == ("deraah", None)
+        assert c.execute(text("SELECT id FROM tenants")).scalars().all() == ["deraah"]
+
+
+def test_unversioned_mvp_database_is_adopted(sqlite_engine: Engine) -> None:
+    """A SQLite DB made by the MVP's create_all (no alembic_version) keeps its data."""
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), BASELINE_REVISION)
+    _insert_mvp_rows(sqlite_engine)
+    with sqlite_engine.begin() as c:
+        c.execute(text("DROP TABLE alembic_version"))
+
+    upgrade_to_head(sqlite_engine)
+
+    with sqlite_engine.connect() as c:
+        assert c.execute(text("SELECT kind FROM assets")).scalar_one() == "balady"
+
+
+def test_unknown_unversioned_tables_are_refused(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        c.execute(text("CREATE TABLE something_else (id INTEGER PRIMARY KEY)"))
+    with pytest.raises(SchemaStateError, match="migrations"):
+        upgrade_to_head(sqlite_engine)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_reset_schema_rebuilds_from_migrations(backend: str, request) -> None:
+    engine = request.getfixturevalue(backend)
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE leftover (id INTEGER PRIMARY KEY)"))
+    reset_schema(engine)
+    assert set(inspect(engine).get_table_names()) == HEAD_TABLES
+    assert _diff(engine) == []

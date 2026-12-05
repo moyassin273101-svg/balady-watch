@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 import api.main as api_main
 from app.models import Branch, Company, License
+from app.tenancy import DEFAULT_TENANT_ID as T
 
 
 @pytest.fixture
@@ -25,18 +26,18 @@ def client(session_factory, monkeypatch, tmp_path):
 
 @pytest.fixture
 def seeded(session):
-    co = Company(name="Demo")
+    co = Company(tenant_id=T, name="Demo")
     session.add(co)
     session.flush()
-    b1 = Branch(company_id=co.id, code="RYD-001", name="فرع العليا", city="الرياض")
-    b2 = Branch(company_id=co.id, code="JED-014", name="فرع التحلية", city="جدة")
+    b1 = Branch(tenant_id=T, company_id=co.id, code="RYD-001", name="فرع العليا", city="الرياض")
+    b2 = Branch(tenant_id=T, company_id=co.id, code="JED-014", name="فرع التحلية", city="جدة")
     session.add_all([b1, b2])
     session.flush()
     t = date.today()
     session.add_all([
-        License(branch_id=b1.id, type="balady", expiry_date=t + timedelta(days=5)),
-        License(branch_id=b1.id, type="civil_defense", expiry_date=t + timedelta(days=200)),
-        License(branch_id=b2.id, type="balady", expiry_date=t + timedelta(days=400),
+        License(tenant_id=T, branch_id=b1.id, type="balady", expiry_date=t + timedelta(days=5)),
+        License(tenant_id=T, branch_id=b1.id, type="civil_defense", expiry_date=t + timedelta(days=200)),
+        License(tenant_id=T, branch_id=b2.id, type="balady", expiry_date=t + timedelta(days=400),
                 status="renewing"),
     ])
     session.commit()

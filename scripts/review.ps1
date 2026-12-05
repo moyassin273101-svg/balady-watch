@@ -1,20 +1,29 @@
 <#
 .SYNOPSIS
-  Run a non-interactive Codex review of the current branch against docs/REVIEW_CHECKLIST.md.
+  Run a non-interactive review of the current branch against docs/REVIEW_CHECKLIST.md.
 
 .DESCRIPTION
-  Codex reads `git diff <Base>...HEAD` itself (read-only sandbox) and its answer is appended
-  to reviews/<branch>.md as "Round N". Commit that file in the PR. At most two fix rounds
-  (rounds 1-3: the initial review plus two re-reviews after fixes).
+  The reviewer reads `git diff <Base>...HEAD` itself, read-only, and its answer is appended
+  to reviews/<branch>.md as "Round N" (`/` in the branch name becomes `-`). Commit that file
+  in the PR. At most 3 rounds per reviewer: the initial review plus two fix rounds.
+
+  -Reviewer codex  (default) Codex CLI. If Codex fails because of its usage limit, the
+                   review falls back to claude automatically.
+  -Reviewer claude Claude Code headless (`claude -p`): a fresh session with no context from
+                   the author, limited to read-only tools. Temporary reviewer while Codex is
+                   unavailable; see AGENTS.md for when a later Codex review is mandatory.
 
 .EXAMPLE
-  powershell -File scripts/review.ps1            # next round, base = main
-  powershell -File scripts/review.ps1 -Base main
+  powershell -File scripts/review.ps1
+  powershell -File scripts/review.ps1 -Reviewer claude
 #>
 param(
+    [ValidateSet("codex", "claude")]
+    [string]$Reviewer = "codex",
     [string]$Base = "main"
 )
 $ErrorActionPreference = "Stop"
+$utf8 = New-Object System.Text.UTF8Encoding($false)
 
 $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
@@ -24,50 +33,101 @@ if ($branch -eq "main" -or $branch -eq "HEAD") {
     Write-Error "Run the review from a feature branch, not '$branch'."
 }
 if (git status --porcelain -- . ":(exclude)reviews") {
-    Write-Error "Commit your changes first: Codex reviews committed history ($Base...HEAD)."
-}
-if (-not (Get-Command codex -ErrorAction SilentlyContinue)) {
-    Write-Error "Codex CLI not found. Install it: npm i -g @openai/codex"
+    Write-Error "Commit your changes first: the reviewer reads committed history ($Base...HEAD)."
 }
 
 $reviewDir = Join-Path $root "reviews"
 New-Item -ItemType Directory -Force $reviewDir | Out-Null
 $reviewFile = Join-Path $reviewDir (($branch -replace "/", "-") + ".md")
-$utf8 = New-Object System.Text.UTF8Encoding($false)
-
-$round = 1
+$sections = ""
 if (Test-Path $reviewFile) {
     $existing = [IO.File]::ReadAllText($reviewFile, $utf8)
-    $round = ([regex]::Matches($existing, "(?m)^## Round \d+")).Count + 1
+    $idx = $existing.IndexOf("## Round ")
+    if ($idx -ge 0) { $sections = $existing.Substring($idx).TrimEnd() }
 }
-if ($round -gt 3) {
-    Write-Error "Already ran 3 rounds (review + two fix rounds). List what is left in the PR description."
+
+function Get-RoundsBy([string]$name) {
+    return ([regex]::Matches($sections, "(?m)^_Reviewer: $name\b")).Count
 }
 
 $prompt = [IO.File]::ReadAllText((Join-Path $root "scripts/review_prompt.md"), $utf8).Replace("{BASE}", $Base)
-$out = Join-Path ([IO.Path]::GetTempPath()) ("codex-review-" + [guid]::NewGuid().ToString("N") + ".md")
+$tmp = [IO.Path]::GetTempPath()
+$id = [guid]::NewGuid().ToString("N")
+$promptFile = Join-Path $tmp "review-prompt-$id.md"
+$outFile = Join-Path $tmp "review-out-$id.md"
+$logFile = Join-Path $tmp "review-log-$id.txt"
+[IO.File]::WriteAllText($promptFile, $prompt, $utf8)
 
-Write-Host "Codex review round $round of $branch against $Base ..."
-# Prompt goes through stdin: PowerShell 5.1 mangles quotes in long native arguments.
-$OutputEncoding = $utf8
-# approval_policy=never: exec mode cannot answer approval prompts; the read-only sandbox
-# still prevents any write.
-$prompt | codex exec --sandbox read-only -c 'approval_policy="never"' --ephemeral `
-    --color never -C $root -o $out - | Out-Null
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) {
-    Write-Error "codex exec failed (exit $LASTEXITCODE). If it asks you to log in, run: codex login"
+function Invoke-Codex {
+    # Returns "ok", "limit" or "error". The prompt goes through stdin: PowerShell 5.1 mangles
+    # quotes in long native arguments. approval_policy=never because exec mode cannot answer
+    # approval prompts; the read-only sandbox still prevents any write.
+    if (-not (Get-Command codex -ErrorAction SilentlyContinue)) {
+        Write-Warning "Codex CLI not found (npm i -g @openai/codex)."
+        return "error"
+    }
+    cmd /c "codex exec --sandbox read-only -c approval_policy=never --ephemeral --color never -C `"$root`" -o `"$outFile`" - < `"$promptFile`" > `"$logFile`" 2>&1"
+    $code = $LASTEXITCODE
+    $log = if (Test-Path $logFile) { [IO.File]::ReadAllText($logFile, $utf8) } else { "" }
+    if ($code -eq 0 -and (Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) { return "ok" }
+    if ($log -match "usage limit|rate limit|quota") { return "limit" }
+    Write-Warning ("codex exec failed (exit $code):`n" + ($log -split "`n" | Select-Object -Last 15 | Out-String))
+    return "error"
 }
 
+function Invoke-Claude {
+    # Fresh headless session: no context from the author; read-only tools plus git read commands.
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+        Write-Warning "Claude Code CLI not found."
+        return "error"
+    }
+    $tools = "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+    cmd /c "claude -p --no-session-persistence --tools Read,Grep,Glob,Bash --allowedTools `"$tools`" < `"$promptFile`" > `"$outFile`" 2> `"$logFile`""
+    $code = $LASTEXITCODE
+    if ($code -eq 0 -and (Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) { return "ok" }
+    $log = if (Test-Path $logFile) { [IO.File]::ReadAllText($logFile, $utf8) } else { "" }
+    Write-Warning "claude -p failed (exit $code): $log"
+    return "error"
+}
+
+$used = $Reviewer
+$note = ""
+try {
+    if ($Reviewer -eq "codex") {
+        if ((Get-RoundsBy "codex") -ge 3) { Write-Error "Codex already ran 3 rounds on this branch." }
+        Write-Host "Codex review of $branch against $Base ..."
+        $result = Invoke-Codex
+        if ($result -eq "limit") {
+            Write-Warning "Codex hit its usage limit; falling back to the claude reviewer."
+            $used = "claude"
+            $note = " (fallback: Codex usage limit)"
+        } elseif ($result -ne "ok") {
+            Write-Error "Codex review failed. If it asks you to log in, run: codex login"
+        }
+    }
+    if ($used -eq "claude") {
+        if ((Get-RoundsBy "claude") -ge 3) { Write-Error "Claude already ran 3 rounds on this branch." }
+        Write-Host "Claude review of $branch against $Base (fresh session) ..."
+        if ((Invoke-Claude) -ne "ok") { Write-Error "Claude review failed." }
+    }
+    $body = [IO.File]::ReadAllText($outFile, $utf8).Trim()
+} finally {
+    Remove-Item $promptFile, $outFile, $logFile -ErrorAction SilentlyContinue
+}
+
+$round = ([regex]::Matches($sections, "(?m)^## Round \d+")).Count + 1
 $head = (git rev-parse --short HEAD).Trim()
 $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm")
-$body = [IO.File]::ReadAllText($out, $utf8).Trim()
-Remove-Item $out
+$section = "## Round $round`n`n_Reviewer: $used$note - $Base...$head on $stamp._`n`n$body"
+$sections = if ($sections) { "$sections`n`n$section" } else { $section }
 
-$section = "## Round $round`n`n_Reviewed $Base...$head on $stamp by Codex._`n`n$body`n"
-if ($round -eq 1) {
-    $text = "# Review: $branch`n`nChecklist: docs/REVIEW_CHECKLIST.md`n`n$section"
-} else {
-    $text = $existing.TrimEnd() + "`n`n$section"
+# Header: who reviewed, and whether the Codex review is still owed (AGENTS.md).
+$reviewers = @("codex", "claude") | Where-Object { (Get-RoundsBy $_) -gt 0 }
+$header = "# Review: $branch`n`n**Reviewed by:** $($reviewers -join ', ')  `n**Checklist:** docs/REVIEW_CHECKLIST.md"
+if ((Get-RoundsBy "codex") -eq 0) {
+    $header += "`n`n> **Codex review pending.** Reviewed by claude only. Re-run with ``-Reviewer codex`` " +
+               "once the Codex limit resets; mandatory if this PR touches auth, " +
+               "permissions or tokens (AGENTS.md)."
 }
-[IO.File]::WriteAllText($reviewFile, $text, $utf8)
-Write-Host "Saved $reviewFile"
+[IO.File]::WriteAllText($reviewFile, "$header`n`n$sections`n", $utf8)
+Write-Host "Saved $reviewFile (round $round, reviewer: $used)"

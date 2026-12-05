@@ -19,6 +19,7 @@ from app.services.checks import run_checks
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
+from app.migrations import SchemaStateError
 from app.services.tenants import UnknownTenantError
 from app.tenancy import current_tenant
 
@@ -43,9 +44,18 @@ con = Console()
 COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "cyan"}
 
 
+def _init_db_or_exit() -> None:
+    """Upgrade the schema; on a database migrations refuse, print why (Arabic) and exit."""
+    try:
+        init_db()
+    except SchemaStateError as e:
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1)
+
+
 @cli.command()
 def init() -> None:
-    init_db()
+    _init_db_or_exit()
     con.print("[green]✔ Database ready[/]")
 
 
@@ -53,14 +63,15 @@ def init() -> None:
 def seed(reset: bool = typer.Option(
         False, "--reset",
         help="Drop ALL tables (every tenant) in DATABASE_URL and rebuild them first")) -> None:
-    init_db()
+    if not reset:  # --reset rebuilds the schema itself, even when migrations would refuse it
+        _init_db_or_exit()
     s = SessionLocal()
     try:
         n = seed_demo(s, reset=reset)
     except SeedError as e:
         con.print(f"[yellow]{e}[/]")
         raise typer.Exit(code=1)
-    except UnknownTenantError as e:
+    except (UnknownTenantError, SchemaStateError) as e:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1)
     con.print(f"[green]✔ تمت إضافة {n} فرع تجريبي[/]")
@@ -70,7 +81,7 @@ def seed(reset: bool = typer.Option(
 def import_cmd(file: str,
                company: str = typer.Option("Demo Retail", help="Company name")) -> None:
     """Import branches and licenses from an Excel file."""
-    init_db()
+    _init_db_or_exit()
     s = SessionLocal()
     try:
         r = import_excel(s, file, company_name=company)

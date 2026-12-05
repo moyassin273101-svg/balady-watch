@@ -16,14 +16,18 @@ Current code (MVP, being migrated phase by phase per DESIGN.md §11):
 - alerts before expiry at 90 / 60 / 30 / 7 days (and when already expired),
 - dependency checks (a Balady license needs a valid Civil Defense certificate that does not
   expire before it),
-- a `renewal_jobs` queue for UiPath (**legacy**: moved to a legacy table in P1, replaced by Cases in P2),
+- a renewal queue for UiPath (**legacy**: table `legacy_renewal_jobs` since P1, replaced by Cases in P2),
 - license extraction from certificate images/PDFs with a vision LLM
   (LLM_PROVIDER = gemini | anthropic | ollama, default gemini; Hijri → Gregorian).
 
 ## Layout
 ```
 app/
-  models.py          SQLAlchemy schema: companies, branches, licenses, alerts, renewal_jobs
+  db.py              engine, SessionLocal, Base (naming convention), init_db() = alembic upgrade
+  tenancy.py         current_tenant(): tenant slug for queries/new rows (default "deraah")
+  migrations.py      upgrade_to_head / reset_schema / adopt pre-Alembic MVP SQLite DBs
+  models/            tenancy (tenants, TenantScoped), org (companies, regions, branches),
+                     assets (assets + License alias, alerts), legacy (legacy_renewal_jobs)
   rules.py           Pure rules: evaluate(), check_dependencies() — no DB writes
   extractor.py       vision-LLM extraction -> dict; providers selected by LLM_PROVIDER
   services/
@@ -32,6 +36,7 @@ app/
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
     importer.py      import_excel(): bulk branches + licenses from .xlsx
     seed.py          seed_demo(): 20 demo branches
+    tenants.py       ensure_tenant()
 api/
   main.py            FastAPI app (branches, licenses, upload, check, renewal-jobs)
   openapi_export.py  render/export openapi.json (the API contract)
@@ -49,7 +54,8 @@ web/                 Next.js + Refine frontend — owned by Kimi, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
-Planned (P1/P2): `alembic/` (migrations), `workflows/` (Temporal).
+alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy)
+Planned (P2): `workflows/` (Temporal).
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
 `cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
 duplicate logic there.
@@ -64,6 +70,8 @@ powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push 
 powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets in .env)
 powershell -File scripts/infra.ps1 smoke   # functional checks of every service
 
+alembic upgrade head                 # schema (also run by init/seed/import and API startup)
+alembic revision -m "add x"          # new migration: write upgrade AND downgrade by hand
 python cli.py seed --reset           # demo data (20 branches)
 python cli.py import samples/licenses_sample.xlsx
 python cli.py status
@@ -97,7 +105,11 @@ pytest tests/test_rules.py -q        # one file
 - Code, identifiers, comments, docstrings, and commit messages are in **English**.
 - Keep `app/rules.py` free of DB writes; persistence belongs in `app/services/`.
 - Functions that depend on "today" take an optional `today: date | None` so tests can pin dates.
-- Every tenant-owned table has `tenant_id` and every query filters by it (single tenant `deraah`).
+- Every tenant-owned table uses `TenantScoped`; set `tenant_id` explicitly on every insert and
+  filter by it in every query (services take `tenant_id: str | None` → `current_tenant()`).
+- Schema changes go through an Alembic migration with a working `downgrade`; keep
+  `tests/test_migrations.py` green (models must equal `upgrade head` on SQLite and Postgres).
+- Local Postgres URLs use `127.0.0.1`, never `localhost` (IPv6-first stalls on Windows).
 - Tokens (email links, robot callbacks) are stored as SHA-256 hashes only.
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call

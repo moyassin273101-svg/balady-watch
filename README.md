@@ -20,7 +20,7 @@ powershell -File scripts/infra.ps1 reset    # إيقاف ومسح البيانا
 ```
 | الخدمة | العنوان | ملاحظات |
 |---|---|---|
-| Postgres 16 | `localhost:5432` | قاعدة `balady` للمنصة، وقواعد منفصلة لـ Keycloak و Temporal |
+| Postgres 16 | `127.0.0.1:5432` | قاعدة `balady` للمنصة، وقواعد منفصلة لـ Keycloak و Temporal |
 | Keycloak | http://localhost:8180 | للهوية بس. realm اسمه `deraah`، ومستخدمين تجريبيين `*@deraah.test` بكلمة السر `KC_DEMO_PASSWORD` |
 | Temporal | `localhost:7233`، والـ UI على http://localhost:8088 | namespace `balady` |
 | SeaweedFS (S3) | http://localhost:8333 | bucket اسمه `documents`، والمفاتيح `S3_ACCESS_KEY` و `S3_SECRET_KEY` |

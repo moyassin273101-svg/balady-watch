@@ -3,7 +3,7 @@
 /*
  * Design tokens. Status tones are shared by every screen:
  *   ok        green   سليم
- *   warning   yellow  قرّب
+ *   warning   yellow  يقترب
  *   escalated orange  تصعيد
  *   danger    red     منتهي / خطر
  * Each tone has a solid colour, a soft background and an ink (text) colour.

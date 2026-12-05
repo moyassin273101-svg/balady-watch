@@ -89,9 +89,9 @@ export function TaskInbox() {
 
 function TaskList({ tasks }: { tasks: TaskOut[] }) {
   const t = useTranslate();
-  // Only rendered on the client once data has loaded, so "now" is request time.
-  // eslint-disable-next-line react-hooks/purity
-  const now = new Date(Date.now());
+  // Read once per mount so order and tones stay stable across re-renders. This component
+  // only renders on the client after data loads, so "now" is the visit time.
+  const [now] = useState(() => new Date());
 
   if (tasks.length === 0) {
     return <p className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">{t("tasks.none")}</p>;
@@ -110,11 +110,21 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
   const t = useTranslate();
   const { mutate, mutation } = useUpdate<TaskOut>();
   const isPending = mutation.isPending;
+  const [evidence, setEvidence] = useState<File | null>(null);
+  const [failed, setFailed] = useState(false);
   const tone = taskTone(task, now);
   const actionable = task.state === "open" || task.state === "returned";
+  const missingEvidence = task.requires_evidence && evidence === null;
 
   const markDone = (): void => {
-    mutate({ resource: "tasks", id: task.id, values: { state: "submitted" } });
+    if (missingEvidence) return;
+    setFailed(false);
+    // Mock only: the evidence file name stands in for the upload until the backend
+    // publishes the task-completion endpoint (evidence_file_id).
+    mutate(
+      { resource: "tasks", id: task.id, values: { state: "submitted", evidence_name: evidence?.name ?? null } },
+      { onError: () => setFailed(true) },
+    );
   };
 
   return (
@@ -172,13 +182,31 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
         </p>
       )}
 
-      <div className="mt-3 flex items-center justify-end gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
         {task.state === "submitted" && <span className="text-sm text-muted">{t("tasks.submittedNote")}</span>}
+        {failed && (
+          <span role="alert" className="text-sm text-danger-ink">
+            {t("tasks.submitError")}
+          </span>
+        )}
+        {actionable && task.requires_evidence && (
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-1.5 text-sm text-muted hover:bg-canvas">
+            <Paperclip className="size-4" aria-hidden />
+            <span className="max-w-48 truncate">{evidence?.name ?? t("tasks.attachEvidence")}</span>
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              className="sr-only"
+              onChange={(e) => setEvidence(e.target.files?.[0] ?? null)}
+            />
+          </label>
+        )}
         {actionable && (
           <button
             type="button"
             onClick={markDone}
-            disabled={isPending}
+            disabled={isPending || missingEvidence}
+            title={missingEvidence ? t("tasks.evidenceFirst") : undefined}
             className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
           >
             {isPending ? t("tasks.submitting") : t("tasks.markDone")}

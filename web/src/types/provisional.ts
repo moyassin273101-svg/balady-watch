@@ -88,6 +88,8 @@ export interface TaskOut {
   /** How many times agent_check returned the task (escalates after 2). */
   attempts: number;
   return_reason: string | null;
+  /** Mock only: name of the attached proof until uploads (evidence_file_id) exist. */
+  evidence_name?: string | null;
   expiry_date: string;
   days_left: number;
 }

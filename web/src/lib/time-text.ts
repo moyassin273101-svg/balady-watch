@@ -3,7 +3,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** "باقي 12 يوم" / "منتهي من 3 يوم" / "ينتهي النهارده". */
+/** "متبقٍ 12 يوم" / "منتهٍ منذ 3 يوم" / "ينتهي اليوم". */
 export function daysLeftText(daysLeft: number, t: Translate): string {
   if (daysLeft === 0) return t("time.expiresToday");
   if (daysLeft < 0) return t("time.expiredAgo", { count: -daysLeft });

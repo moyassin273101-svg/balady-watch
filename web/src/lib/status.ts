@@ -13,8 +13,9 @@ export const TONE_SEVERITY: Record<StatusTone, number> = {
 };
 
 /**
- * Days-left thresholds, aligned with the backend alert rules (app/rules.py):
- * a renewal case opens at 90 days, escalation at 30, red alert at 7.
+ * Days-left thresholds: <= 90 warning, <= 30 escalated, <= 7 danger.
+ * app/rules.py has four tiers (90 info / 60 warn / 30 escalate / 7 critical); the UI has
+ * only one yellow tone, so the 90 and 60 tiers are deliberately merged into "warning".
  */
 export const DAYS_LEFT_THRESHOLDS = { warning: 90, escalated: 30, danger: 7 } as const;
 

@@ -3,13 +3,13 @@
     "name": "بلدي ووتش",
     "tagline": "منصة عمليات التراخيص",
     "comingSoon": "قريبًا",
-    "comingSoonBody": "الشاشة دي لسه بتتبني وهتتضاف في مرحلة جاية.",
+    "comingSoonBody": "هذه الشاشة قيد التطوير وستُضاف في مرحلة لاحقة.",
     "loading": "جارِ التحميل…",
     "error": "حصل خطأ أثناء تحميل البيانات.",
-    "empty": "مفيش بيانات.",
-    "mockNotice": "بيانات تجريبية — مش متصلة بالـ API لسه",
+    "empty": "لا توجد بيانات.",
+    "mockNotice": "بيانات تجريبية — غير متصلة بالـ API بعد",
     "openMenu": "فتح القائمة",
-    "closeMenu": "قفل القائمة"
+    "closeMenu": "إغلاق القائمة"
   },
   "nav": {
     "tasks": "مهامي",
@@ -33,7 +33,7 @@
   },
   "status": {
     "ok": "سليم",
-    "warning": "قرّب",
+    "warning": "يقترب",
     "escalated": "تصعيد",
     "danger": "منتهي / خطر"
   },
@@ -67,9 +67,9 @@
     "completed": "مكتملة"
   },
   "time": {
-    "daysLeft": "باقي {{count}} يوم",
-    "expiredAgo": "منتهي من {{count}} يوم",
-    "expiresToday": "ينتهي النهارده",
+    "daysLeft": "متبقٍ {{count}} يوم",
+    "expiredAgo": "منتهٍ منذ {{count}} يوم",
+    "expiresToday": "ينتهي اليوم",
     "dueIn": "الموعد خلال {{value}}",
     "overdueBy": "متأخرة {{value}}",
     "hours": "{{count}} ساعة",
@@ -78,7 +78,7 @@
   },
   "tasks": {
     "title": "مهامي",
-    "subtitle": "كل مهامك مرتبة بالأولوية: المتأخر الأول، وبعده الأقرب في الموعد.",
+    "subtitle": "مهامك مرتبة حسب الأولوية: المتأخرة أولًا، ثم الأقرب موعدًا.",
     "openCount": "{{count}} مهمة مفتوحة",
     "case": "الحالة",
     "branch": "الفرع",
@@ -87,19 +87,22 @@
     "due": "آخر موعد",
     "expiry": "انتهاء الأصل",
     "evidenceRequired": "مطلوب رفع إثبات",
-    "attempts": "رجعت {{count}} مرة",
+    "attempts": "أُعيدت {{count}} مرة",
     "returnReason": "سبب الإرجاع",
     "markDone": "تم التنفيذ",
     "submitting": "جارِ الإرسال…",
-    "submittedNote": "اتبعتت للتحقق — الـ Agent هيراجعها",
+    "submittedNote": "أُرسلت للتحقق — سيراجعها الـ Agent",
     "filterActive": "المفتوحة",
     "filterSubmitted": "بانتظار التحقق",
     "filterAll": "الكل",
-    "none": "مفيش مهام هنا."
+    "none": "لا توجد مهام هنا.",
+    "attachEvidence": "إرفاق الإثبات",
+    "evidenceFirst": "أرفق الإثبات أولًا",
+    "submitError": "تعذّر إرسال المهمة، حاول مرة أخرى."
   },
   "cases": {
     "title": "الحالات",
-    "subtitle": "كل حالات التجديد الشغالة، على حسب المرحلة.",
+    "subtitle": "جميع حالات التجديد الجارية حسب المرحلة.",
     "viewKanban": "Kanban",
     "viewTable": "جدول",
     "number": "رقم الحالة",
@@ -110,6 +113,6 @@
     "assignee": "المسؤول",
     "expiry": "انتهاء الأصل",
     "unassigned": "غير معيّن",
-    "emptyColumn": "مفيش حالات"
+    "emptyColumn": "لا توجد حالات"
   }
 }

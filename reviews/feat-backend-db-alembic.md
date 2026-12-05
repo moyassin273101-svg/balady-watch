@@ -25,3 +25,25 @@ _Reviewer: claude (fallback: Codex usage limit) - main...a4f3745 on 2026-12-06 0
 - The `/renewal-jobs` deprecation (`deprecated: true` plus the new summary) is in `openapi.json`. Mention it in the PR description as a contract change for `web/`, per rule 6.3, even though it is not breaking.
 - The API endpoints still have no authentication or authorization (rule 3.4). This PR did not introduce that gap, and the code comments defer it to P1 PR 3. Keep it on the list for that PR.
 - The tests cover the main risks well: models match `upgrade head` on SQLite and Postgres, MVP data survives the upgrade, the downgrade round-trip works, and the tenant-isolation tests pass.
+
+## Round 2
+
+_Reviewer: claude (fallback: Codex usage limit) - main...e9562ed on 2026-12-06 00:17._
+
+### Verdict
+`changes requested`
+
+### Findings
+1. **[major]** cli.py:56 (with app/migrations.py:607) — rule 1.2: `seed` calls `init_db()` before `seed_demo(reset=True)`. On a database that `_adopt_unversioned` refuses (`SchemaStateError`), or an MVP database with duplicate branch codes (the `RuntimeError` from 0003), `init_db()` fails first, so `--reset` never runs. `SchemaStateError` is also not caught, so the user gets a raw traceback, and its Arabic message says "use seed --reset", which cannot work. Fix: when `reset` is true, skip `init_db()` and let `reset_schema()` rebuild the schema. Catch `SchemaStateError` and the duplicate-code error in `init`/`seed`/`import` and print the Arabic message. Add a regression test that runs `seed --reset` on a database with unknown tables.
+2. **[minor]** app/migrations.py:599-606 — rule 4.3: `_adopt_unversioned` stamps any MVP-shaped database at `0001_baseline` on any backend, but adoption only works on SQLite (the docstrings in 0001 and the test both say SQLite). A Postgres database built by the MVP's `create_all` has default constraint names (`licenses_pkey`, `licenses_branch_id_fkey`). Migration 0003 then fails at `ALTER TABLE assets RENAME CONSTRAINT "pk_licenses"`, partway through the upgrade. Fix: adopt only when `connection.dialect.name == "sqlite"`. Otherwise raise `SchemaStateError` with an Arabic message, or rename the default-named constraints before stamping.
+3. **[minor]** app/tenancy.py:1254 — rule 3.2: this adds a new env var, `DEFAULT_TENANT`, which is not documented in `.env.example`. Fix: add a commented `# DEFAULT_TENANT=deraah` entry that explains it must name an existing tenant.
+4. **[minor]** .env.example:27 — rule 1.1: the example now defaults `DATABASE_URL` to Postgres. `Copy-Item .env.example .env` followed by `python cli.py seed`, without running `infra.ps1 up` first, now gives a connection error with an empty password. Before this change it worked on SQLite. Fix: say in CLAUDE.md/README that `infra.ps1 up` is now required before `seed`/`init`, or comment out this line and keep the SQLite line as the default.
+5. **[nit]** alembic/versions/0002_tenants.py:255 — rule 1.1: `datetime.utcnow()` makes the tenant row's `created_at` depend on when the migration ran. That is harmless, but `sa.func.now()` or a fixed timestamp keeps the migration reproducible and avoids the 3.12 deprecation.
+6. **[nit]** commit 3aba99b — rule 7.5: "scope services, API and CLI by tenant **and** deprecate /renewal-jobs" holds two logical changes. Split them in future PRs.
+
+### Notes
+- Tenant scoping looks complete for every query and insert in the diff: API, CLI, the checks/dashboard/importer/seed/licenses services, and alert dedupe. `TenantScoped` has no default, so a missing `tenant_id` on an insert fails loudly. Good.
+- The migration chain keeps the legacy queue's data: `renewal_jobs` is moved to `legacy_renewal_jobs`, and `cancelled`/`escalated` plus `new_expiry_date` are kept, as the locked decisions require. Every migration has a downgrade, and the SQLite + Postgres model/migration equality test is a strong guard.
+- `/renewal-jobs` is only marked `deprecated` and given a new summary, and `openapi.json` was regenerated. Even so, mention the deprecation under breaking/contract changes in the PR description (rule 6.3) so Kimi knows.
+- `seed --reset` now drops every table for every tenant, not just demo data. The help text says so, but consider asking for confirmation once real tenant data lives in Postgres.
+- I did not run `pytest`: running it was not approved in this session, and the reviewer is not allowed to write files such as the pytest cache. CI must confirm that the `integration` Postgres tests pass.

@@ -1,0 +1,190 @@
+"use client";
+
+import { useList, useTranslate, useUpdate } from "@refinedev/core";
+import { Clock, Paperclip, RotateCcw } from "lucide-react";
+import { useState } from "react";
+
+import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
+import { StepTypeIcon } from "@/components/ui/step-type-icon";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { slaProgress, TONE_SEVERITY, toneFromDaysLeft, toneFromSla, worstTone, type StatusTone } from "@/lib/status";
+import { daysLeftText, dueText } from "@/lib/time-text";
+import { CURRENT_USER } from "@/mocks/data";
+import type { TaskOut, TaskState } from "@/types";
+
+type Filter = "active" | "submitted" | "all";
+
+const FILTER_STATES: Record<Filter, TaskState[]> = {
+  active: ["open", "returned"],
+  submitted: ["submitted"],
+  all: ["open", "returned", "submitted", "completed"],
+};
+
+const FILTER_LABELS: Record<Filter, string> = {
+  active: "tasks.filterActive",
+  submitted: "tasks.filterSubmitted",
+  all: "tasks.filterAll",
+};
+
+/** A task's tone is the worse of its SLA tone and its asset's expiry tone. */
+function taskTone(task: TaskOut, now: Date): StatusTone {
+  return worstTone(toneFromSla(slaProgress(task.opened_at, task.due_at, now)), toneFromDaysLeft(task.days_left));
+}
+
+/** Priority: most severe tone first, then the nearest due date. */
+function byPriority(now: Date) {
+  return (a: TaskOut, b: TaskOut): number =>
+    TONE_SEVERITY[taskTone(b, now)] - TONE_SEVERITY[taskTone(a, now)] ||
+    new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
+}
+
+export function TaskInbox() {
+  const t = useTranslate();
+  const [filter, setFilter] = useState<Filter>("active");
+  const { result, query } = useList<TaskOut>({
+    resource: "tasks",
+    filters: [{ field: "assignee_name", operator: "eq", value: CURRENT_USER.name }],
+    pagination: { mode: "off" },
+  });
+
+  const all = result.data;
+  const visible = all.filter((task) => FILTER_STATES[filter].includes(task.state));
+  const activeCount = all.filter((task) => FILTER_STATES.active.includes(task.state)).length;
+
+  return (
+    <section>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">{t("tasks.title")}</h1>
+          <p className="mt-1 text-sm text-muted">{t("tasks.subtitle")}</p>
+        </div>
+        {query.isSuccess && (
+          <span className="text-sm font-medium text-muted">{t("tasks.openCount", { count: activeCount })}</span>
+        )}
+      </header>
+
+      <div role="tablist" className="mb-4 inline-flex rounded-lg border border-line bg-surface p-1">
+        {(Object.keys(FILTER_STATES) as Filter[]).map((key) => (
+          <button
+            key={key}
+            role="tab"
+            type="button"
+            aria-selected={filter === key}
+            onClick={() => setFilter(key)}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+              filter === key ? "bg-brand text-white" : "text-muted hover:text-ink"
+            }`}
+          >
+            {t(FILTER_LABELS[key])}
+          </button>
+        ))}
+      </div>
+
+      {query.isLoading && <p className="text-muted">{t("app.loading")}</p>}
+      {query.isError && <p className="text-danger-ink">{t("app.error")}</p>}
+      {query.isSuccess && <TaskList tasks={visible} />}
+    </section>
+  );
+}
+
+function TaskList({ tasks }: { tasks: TaskOut[] }) {
+  const t = useTranslate();
+  // Only rendered on the client once data has loaded, so "now" is request time.
+  // eslint-disable-next-line react-hooks/purity
+  const now = new Date(Date.now());
+
+  if (tasks.length === 0) {
+    return <p className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">{t("tasks.none")}</p>;
+  }
+
+  return (
+    <ul className="space-y-3">
+      {[...tasks].sort(byPriority(now)).map((task) => (
+        <TaskCard key={task.id} task={task} now={now} />
+      ))}
+    </ul>
+  );
+}
+
+function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
+  const t = useTranslate();
+  const { mutate, mutation } = useUpdate<TaskOut>();
+  const isPending = mutation.isPending;
+  const tone = taskTone(task, now);
+  const actionable = task.state === "open" || task.state === "returned";
+
+  const markDone = (): void => {
+    mutate({ resource: "tasks", id: task.id, values: { state: "submitted" } });
+  };
+
+  return (
+    <li className={`rounded-xl border border-line border-s-4 bg-surface p-4 shadow-sm ${TONE_CLASSES[tone].border}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span className="font-mono" dir="ltr">{task.case_number}</span>
+            <span aria-hidden>•</span>
+            <span>{task.branch_name} ({task.branch_code})</span>
+            <span aria-hidden>•</span>
+            <span>{t(`assetKinds.${task.asset_kind}`)}</span>
+          </div>
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <StepTypeIcon type={task.step_type} className="size-4 text-muted" />
+            {task.step_name}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <StatusBadge tone={tone}>{t(`status.${tone}`)}</StatusBadge>
+            <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">
+              {t(`taskStates.${task.state}`)}
+            </span>
+            {task.requires_evidence && (
+              <span className="inline-flex items-center gap-1 text-xs text-muted">
+                <Paperclip className="size-3.5" aria-hidden />
+                {t("tasks.evidenceRequired")}
+              </span>
+            )}
+            {task.attempts > 0 && (
+              <span className="inline-flex items-center gap-1 text-xs text-escalated-ink">
+                <RotateCcw className="size-3.5" aria-hidden />
+                {t("tasks.attempts", { count: task.attempts })}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <dl className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-1 text-sm">
+          <dt className="text-muted">{t("tasks.due")}</dt>
+          <dd className="flex items-center gap-1 font-medium">
+            <Clock className="size-3.5 text-muted" aria-hidden />
+            <span title={formatDateTime(task.due_at)}>{dueText(task.due_at, now, t)}</span>
+          </dd>
+          <dt className="text-muted">{t("tasks.expiry")}</dt>
+          <dd className="font-medium" title={formatDate(task.expiry_date)}>
+            {daysLeftText(task.days_left, t)}
+          </dd>
+        </dl>
+      </div>
+
+      {task.return_reason && task.state === "returned" && (
+        <p className="mt-3 rounded-lg bg-escalated-soft px-3 py-2 text-sm text-escalated-ink">
+          <span className="font-semibold">{t("tasks.returnReason")}: </span>
+          {task.return_reason}
+        </p>
+      )}
+
+      <div className="mt-3 flex items-center justify-end gap-3">
+        {task.state === "submitted" && <span className="text-sm text-muted">{t("tasks.submittedNote")}</span>}
+        {actionable && (
+          <button
+            type="button"
+            onClick={markDone}
+            disabled={isPending}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+          >
+            {isPending ? t("tasks.submitting") : t("tasks.markDone")}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

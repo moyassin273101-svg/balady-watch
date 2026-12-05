@@ -22,6 +22,11 @@ Ignore `docs/archive/` (superseded design).
 - `main` is protected by a local pre-push hook (`.githooks/pre-push`). Never push to `main`,
   never bypass the hook (`--no-verify`), never merge your own PR.
 - One-time setup per clone: `powershell -File scripts/setup-dev.ps1`.
+- **One working tree per agent.** Claude works in `balady-watch/`, Kimi in the worktree
+  `balady-watch-web/`. Never run `git checkout`/`switch`/`worktree add` from another
+  agent's folder: it changes that agent's branch under it. Create worktrees from your own
+  folder (`git -C ../balady-watch-web ...`), and check `git branch --show-current` before
+  every commit.
 - Branch names: `feat/backend-<topic>` (Claude), `feat/web-<topic>` (Kimi). Fixes may use
   `fix/backend-<topic>` / `fix/web-<topic>`.
 - Commits: one logical change each, conventional prefixes (`feat:`, `fix:`, `test:`,

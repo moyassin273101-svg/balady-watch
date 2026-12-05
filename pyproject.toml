@@ -34,3 +34,6 @@ include = ["app*", "api*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "integration: needs Postgres and/or Temporal (runs in CI; locally after docker compose up)",
+]

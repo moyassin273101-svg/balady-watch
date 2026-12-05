@@ -47,3 +47,25 @@ I couldn't run a test of PowerShell 5.1 here, so finding 1 is based on how 5.1 i
 - The Temporal healthcheck uses `nc -z` inside `temporalio/server:1.32.2`. The image's `nc` should be confirmed, since otherwise the service never becomes healthy. If CI's `infra` job passes, that confirms it.
 - This branch also carries the design amendment (commit `e57cd30`, identity-only Keycloak, tenancy, assets). Point it out in the PR description so the owner reviews the DESIGN.md text on its own.
 - The PR adds no auth code, Casbin, `user_roles` or token handling; the realm import only defines demo identities and clients. A Codex review after 2026-12-22 is optional, not mandatory.
+
+## Round 3
+
+_Reviewer: claude (fallback: Codex usage limit) - main...b003c34 on 2026-12-05 19:02._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[nit]** infra/postgres/init/01-databases.sh:8 — rule 1.1: the `psql` line has a run of spaces in the middle (`--dbname "$POSTGRES_DB"      -v kc_pw=...`). This looks like a leftover line join from the round-2 fix. It works, but it makes the line hard to read and diff. Fix: split it into a proper `\` continuation, one option group per line.
+2. **[nit]** infra/temporal/setup-schema.sh:4-5,21-24 — rule 1.2: the header says `setup-schema -v 0.0` "is skipped once versioning exists". That only holds when the first `update-schema` succeeds. If it fails on an already-initialised DB for some other reason, such as a transient connection error, the fallback runs `setup-schema -v 0.0` against existing schema tables. Today the round-2 fix surfaces the original error, so this is a misleading comment rather than a bug. Fix: reword the comment to say the fallback is for an empty DB only. Optionally, check for `schema_version` with a `psql`/`temporal-sql-tool` query before falling back.
+
+### Notes
+- All round-2 findings are fixed:
+  - The volume probe now uses `docker volume ls --filter`, which writes nothing to stderr, so it is safe on PowerShell 5.1.
+  - The `compose ps` JSON is flattened for both the per-line and the array output formats.
+  - The DB passwords go to `psql` as `:'var'` variables.
+  - The first Temporal schema error is kept when the fallback fails.
+- The fixes for PowerShell 5.1 can't be tested in CI, because the `infra` job uses `pwsh`. Before opening the PR, run `powershell -File scripts/infra.ps1 up` once from a clean clone with no `.env` and no volumes, and say in the PR that you did.
+- DESIGN.md §7 (the diagram line next to the edited Keycloak line), §8, §9 (`minio_key`) and §11 still say MinIO. Per DECISIONS.md, the change to SeaweedFS is waiting for owner approval. List it under "Requests to other owners" or open questions in the PR.
+- The branch commits are authored as `your-email@example.com` (a placeholder git `user.email`). Not a checklist rule, but set a real author identity before the owner merges.
+- The PR adds no auth code, Casbin, `user_roles` or token handling; the realm import only defines demo identities and clients. A Codex review after 2026-12-22 is optional, not mandatory.

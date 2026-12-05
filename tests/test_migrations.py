@@ -132,7 +132,7 @@ def test_duplicate_branch_codes_stop_the_upgrade_clearly(sqlite_engine: Engine) 
     with sqlite_engine.begin() as c:
         c.execute(text("INSERT INTO branches (id, company_id, code, name) "
                        "VALUES (2, 1, 'RYD-001', 'مكرر')"))
-    with pytest.raises(RuntimeError, match="RYD-001"):
+    with pytest.raises(SchemaStateError, match="RYD-001"):
         upgrade_to_head(sqlite_engine)
 
 
@@ -177,3 +177,37 @@ def test_reset_schema_rebuilds_from_migrations(backend: str, request) -> None:
     reset_schema(engine)
     assert set(inspect(engine).get_table_names()) == HEAD_TABLES
     assert _diff(engine) == []
+
+
+def test_cli_seed_reset_recovers_a_refused_database(sqlite_engine: Engine, monkeypatch) -> None:
+    """--reset must not run the migrations first: they refuse this DB, reset rebuilds it."""
+    from sqlalchemy.orm import sessionmaker
+    from typer.testing import CliRunner
+
+    import cli
+
+    with sqlite_engine.begin() as c:
+        c.execute(text("CREATE TABLE something_else (id INTEGER PRIMARY KEY)"))
+    monkeypatch.setattr(cli, "SessionLocal", sessionmaker(bind=sqlite_engine))
+    monkeypatch.setattr(cli, "init_db", lambda: upgrade_to_head(sqlite_engine))
+
+    refused = CliRunner().invoke(cli.cli, ["seed"])
+    assert refused.exit_code == 1 and "migrations" in refused.output
+    assert isinstance(refused.exception, SystemExit)
+
+    result = CliRunner().invoke(cli.cli, ["seed", "--reset"])
+    assert result.exit_code == 0, result.output
+    assert set(inspect(sqlite_engine).get_table_names()) == HEAD_TABLES
+
+
+def test_cli_init_reports_refused_database(monkeypatch) -> None:
+    from typer.testing import CliRunner
+
+    import cli
+
+    def refuse() -> None:
+        raise SchemaStateError("قاعدة بيانات غير معروفة")
+
+    monkeypatch.setattr(cli, "init_db", refuse)
+    result = CliRunner().invoke(cli.cli, ["init"])
+    assert result.exit_code == 1 and "قاعدة بيانات غير معروفة" in result.output

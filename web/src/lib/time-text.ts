@@ -1,6 +1,8 @@
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 const arabicPlural = new Intl.PluralRules("ar");
 
@@ -20,15 +22,17 @@ export function daysLeftText(daysLeft: number, t: Translate): string {
 }
 
 /**
- * Coarse human duration in days, hours or minutes. Each unit is chosen from the value
- * already rounded to the smaller unit, so 23.6 h reads "يوم واحد", not "24 ساعة".
+ * Coarse human duration in days, hours or minutes. The unit is chosen after rounding
+ * (23.6 h reads "يوم واحد", not "24 ساعة"), but every shown value is rounded once from
+ * the raw duration, so 35.5 h reads "يوم واحد", not "يومان".
  */
 export function durationText(ms: number, t: Translate): string {
-  const minutes = Math.max(1, Math.round(Math.abs(ms) / MINUTE_MS));
+  const abs = Math.abs(ms);
+  const minutes = Math.max(1, Math.round(abs / MINUTE_MS));
   if (minutes < 60) return countText("plural.minutes", minutes, t);
-  const hours = Math.round(minutes / 60);
+  const hours = Math.round(abs / HOUR_MS);
   if (hours < 24) return countText("plural.hours", hours, t);
-  return countText("plural.days", Math.round(hours / 24), t);
+  return countText("plural.days", Math.max(1, Math.round(abs / DAY_MS)), t);
 }
 
 /** "المتبقي على الموعد 5 ساعات" or "التأخير يومان". */

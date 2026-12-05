@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canSubmitTask, MAX_EVIDENCE_BYTES, validateEvidence } from "./evidence";
+import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence } from "./evidence";
 
 describe("canSubmitTask", () => {
   it.each([
@@ -26,5 +26,23 @@ describe("validateEvidence", () => {
     expect(validateEvidence({ type: "application/zip", size: 10 })).toBe("type");
     expect(validateEvidence({ type: "", size: 10 })).toBe("type");
     expect(validateEvidence({ type: "image/jpeg", size: MAX_EVIDENCE_BYTES + 1 })).toBe("size");
+  });
+});
+
+describe("takePickedFile", () => {
+  it("returns the file and clears the input so the same file can be picked again", () => {
+    const file = { name: "receipt.zip" } as File;
+    const input = { files: [file], value: "C:\fakepath\receipt.zip" };
+    expect(takePickedFile(input)).toBe(file);
+    expect(input.value).toBe("");
+    // A second pick of the same file yields it again and clears again.
+    input.value = "C:\fakepath\receipt.zip";
+    expect(takePickedFile(input)).toBe(file);
+    expect(input.value).toBe("");
+  });
+
+  it("returns null when the dialog is cancelled", () => {
+    const input = { files: [] as File[], value: "" };
+    expect(takePickedFile(input)).toBeNull();
   });
 });

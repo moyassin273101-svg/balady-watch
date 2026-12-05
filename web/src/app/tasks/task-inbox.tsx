@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
-import { canSubmitTask, MAX_EVIDENCE_BYTES, validateEvidence, type EvidenceError } from "@/lib/evidence";
+import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { slaProgress, TONE_SEVERITY, toneFromDaysLeft, toneFromSla, worstTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
@@ -215,11 +215,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
               type="file"
               accept="image/*,application/pdf"
               className="sr-only"
-              onChange={(e) => {
-                pickEvidence(e.target.files?.[0] ?? null);
-                // Reset so choosing the same file again still fires onChange and is re-checked.
-                e.target.value = "";
-              }}
+              onChange={(e) => pickEvidence(takePickedFile(e.target))}
             />
           </label>
         )}

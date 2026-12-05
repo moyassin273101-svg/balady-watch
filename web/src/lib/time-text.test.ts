@@ -1,31 +1,51 @@
 import { describe, expect, it } from "vitest";
 
 import { translate } from "@/i18n/provider";
-import { daysLeftText, dueText, durationText } from "./time-text";
+import { countText, daysLeftText, dueText, durationText } from "./time-text";
 
 const HOUR = 60 * 60 * 1000;
 
+describe("countText (Arabic number agreement)", () => {
+  it.each([
+    [1, "يوم واحد"],
+    [2, "يومان"],
+    [3, "3 أيام"],
+    [10, "10 أيام"],
+    [11, "11 يومًا"],
+    [99, "99 يومًا"],
+    [100, "100 يوم"],
+  ])("%i days -> %s", (n, text) => {
+    expect(countText("plural.days", n, translate)).toBe(text);
+  });
+
+  it("handles hours, minutes and times", () => {
+    expect(countText("plural.hours", 5, translate)).toBe("5 ساعات");
+    expect(countText("plural.minutes", 2, translate)).toBe("دقيقتان");
+    expect(countText("plural.times", 1, translate)).toBe("مرة واحدة");
+  });
+});
+
 describe("daysLeftText", () => {
   it("covers future, today and expired", () => {
-    expect(daysLeftText(12, translate)).toBe("متبقٍ 12 يوم");
+    expect(daysLeftText(12, translate)).toBe("المتبقي 12 يومًا");
     expect(daysLeftText(0, translate)).toBe("ينتهي اليوم");
-    expect(daysLeftText(-3, translate)).toBe("منتهٍ منذ 3 يوم");
+    expect(daysLeftText(-3, translate)).toBe("منتهٍ، مضى 3 أيام");
   });
 });
 
 describe("durationText", () => {
   it("picks days, hours or minutes", () => {
-    expect(durationText(2 * 24 * HOUR, translate)).toBe("2 يوم");
-    expect(durationText(5 * HOUR, translate)).toBe("5 ساعة");
-    expect(durationText(10 * 60 * 1000, translate)).toBe("10 دقيقة");
-    expect(durationText(1000, translate)).toBe("1 دقيقة");
+    expect(durationText(2 * 24 * HOUR, translate)).toBe("يومان");
+    expect(durationText(5 * HOUR, translate)).toBe("5 ساعات");
+    expect(durationText(10 * 60 * 1000, translate)).toBe("10 دقائق");
+    expect(durationText(1000, translate)).toBe("دقيقة واحدة");
   });
 });
 
 describe("dueText", () => {
   const now = new Date("2026-12-05T12:00:00Z");
   it("says due-in or overdue", () => {
-    expect(dueText("2026-12-05T17:00:00Z", now, translate)).toBe("الموعد خلال 5 ساعة");
-    expect(dueText("2026-12-04T12:00:00Z", now, translate)).toBe("متأخرة 1 يوم");
+    expect(dueText("2026-12-05T17:00:00Z", now, translate)).toBe("المتبقي على الموعد 5 ساعات");
+    expect(dueText("2026-12-04T12:00:00Z", now, translate)).toBe("التأخير يوم واحد");
   });
 });

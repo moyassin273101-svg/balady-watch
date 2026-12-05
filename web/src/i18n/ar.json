@@ -5,9 +5,9 @@
     "comingSoon": "قريبًا",
     "comingSoonBody": "هذه الشاشة قيد التطوير وستُضاف في مرحلة لاحقة.",
     "loading": "جارِ التحميل…",
-    "error": "حصل خطأ أثناء تحميل البيانات.",
+    "error": "حدث خطأ أثناء تحميل البيانات.",
     "empty": "لا توجد بيانات.",
-    "mockNotice": "بيانات تجريبية — غير متصلة بالـ API بعد",
+    "mockNotice": "بيانات تجريبية — غير متصلة بالخادم بعد",
     "openMenu": "فتح القائمة",
     "closeMenu": "إغلاق القائمة"
   },
@@ -50,7 +50,7 @@
     "robot": "روبوت",
     "human": "مهمة بشرية",
     "approval": "اعتماد",
-    "agent_check": "تحقق الـ Agent"
+    "agent_check": "التحقق الآلي"
   },
   "caseStates": {
     "new": "جديدة",
@@ -67,14 +67,11 @@
     "completed": "مكتملة"
   },
   "time": {
-    "daysLeft": "متبقٍ {{count}} يوم",
-    "expiredAgo": "منتهٍ منذ {{count}} يوم",
+    "daysLeft": "المتبقي {{value}}",
+    "expiredAgo": "منتهٍ، مضى {{value}}",
     "expiresToday": "ينتهي اليوم",
-    "dueIn": "الموعد خلال {{value}}",
-    "overdueBy": "متأخرة {{value}}",
-    "hours": "{{count}} ساعة",
-    "days": "{{count}} يوم",
-    "minutes": "{{count}} دقيقة"
+    "dueIn": "المتبقي على الموعد {{value}}",
+    "overdueBy": "التأخير {{value}}"
   },
   "tasks": {
     "title": "مهامي",
@@ -87,23 +84,25 @@
     "due": "آخر موعد",
     "expiry": "انتهاء الأصل",
     "evidenceRequired": "مطلوب رفع إثبات",
-    "attempts": "أُعيدت {{count}} مرة",
+    "attempts": "أُعيدت للتعديل: {{value}}",
     "returnReason": "سبب الإرجاع",
     "markDone": "تم التنفيذ",
     "submitting": "جارِ الإرسال…",
-    "submittedNote": "أُرسلت للتحقق — سيراجعها الـ Agent",
+    "submittedNote": "أُرسلت للتحقق الآلي",
     "filterActive": "المفتوحة",
     "filterSubmitted": "بانتظار التحقق",
     "filterAll": "الكل",
     "none": "لا توجد مهام هنا.",
     "attachEvidence": "إرفاق الإثبات",
     "evidenceFirst": "أرفق الإثبات أولًا",
-    "submitError": "تعذّر إرسال المهمة، حاول مرة أخرى."
+    "submitError": "تعذّر إرسال المهمة، حاول مرة أخرى.",
+    "evidenceType": "نوع الملف غير مدعوم، أرفق صورة أو ملف PDF.",
+    "evidenceSize": "حجم الملف أكبر من {{mb}} ميجابايت."
   },
   "cases": {
     "title": "الحالات",
     "subtitle": "جميع حالات التجديد الجارية حسب المرحلة.",
-    "viewKanban": "Kanban",
+    "viewKanban": "لوحة المراحل",
     "viewTable": "جدول",
     "number": "رقم الحالة",
     "branch": "الفرع",
@@ -114,5 +113,39 @@
     "expiry": "انتهاء الأصل",
     "unassigned": "غير معيّن",
     "emptyColumn": "لا توجد حالات"
+  },
+  "plural": {
+    "days": {
+      "zero": "{{count}} يوم",
+      "one": "يوم واحد",
+      "two": "يومان",
+      "few": "{{count}} أيام",
+      "many": "{{count}} يومًا",
+      "other": "{{count}} يوم"
+    },
+    "hours": {
+      "zero": "{{count}} ساعة",
+      "one": "ساعة واحدة",
+      "two": "ساعتان",
+      "few": "{{count}} ساعات",
+      "many": "{{count}} ساعة",
+      "other": "{{count}} ساعة"
+    },
+    "minutes": {
+      "zero": "{{count}} دقيقة",
+      "one": "دقيقة واحدة",
+      "two": "دقيقتان",
+      "few": "{{count}} دقائق",
+      "many": "{{count}} دقيقة",
+      "other": "{{count}} دقيقة"
+    },
+    "times": {
+      "zero": "{{count}} مرة",
+      "one": "مرة واحدة",
+      "two": "مرتان",
+      "few": "{{count}} مرات",
+      "many": "{{count}} مرة",
+      "other": "{{count}} مرة"
+    }
   }
 }

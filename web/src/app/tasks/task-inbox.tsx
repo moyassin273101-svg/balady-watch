@@ -215,7 +215,11 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
               type="file"
               accept="image/*,application/pdf"
               className="sr-only"
-              onChange={(e) => pickEvidence(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                pickEvidence(e.target.files?.[0] ?? null);
+                // Reset so choosing the same file again still fires onChange and is re-checked.
+                e.target.value = "";
+              }}
             />
           </label>
         )}

@@ -1,0 +1,67 @@
+# AGENTS.md — Balady Watch team rules
+
+Read this before touching the repo. It applies to every agent and human on the team.
+The approved design is `docs/DESIGN.md` (v2) — it is the reference for everything.
+Ignore `docs/archive/` (superseded design).
+
+## Team and ownership
+
+| Who | Role | Owns (may edit) |
+|---|---|---|
+| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
+| Kimi | Frontend | `web/` only (Next.js + Refine) |
+| Codex | Code reviewer | Nothing. Reviews diffs and writes `reviews/<branch>.md`; never edits code |
+| Mohamed (owner) | Product owner | Everything; the only one who merges into `main` |
+
+- Do not edit files outside your area. If you need a change there, write it in your PR
+  description under "Requests to other owners".
+- `dashboard/` (Streamlit) is **frozen**: bug fixes only, until `web/` replaces it.
+
+## Branches and pull requests
+
+- `main` is protected by a local pre-push hook (`.githooks/pre-push`). Never push to `main`,
+  never bypass the hook (`--no-verify`), never merge your own PR.
+- One-time setup per clone: `powershell -File scripts/setup-dev.ps1`.
+- Branch names: `feat/backend-<topic>` (Claude), `feat/web-<topic>` (Kimi). Fixes may use
+  `fix/backend-<topic>` / `fix/web-<topic>`.
+- Commits: one logical change each, conventional prefixes (`feat:`, `fix:`, `test:`,
+  `refactor:`, `docs:`, `chore:`), in English.
+- Every PR uses `.github/pull_request_template.md` and must pass CI.
+
+## Review process (before opening a PR)
+
+1. Tests pass locally (`pytest`).
+2. Run `powershell -File scripts/review.ps1`. Codex reviews `git diff main...HEAD` against
+   `docs/REVIEW_CHECKLIST.md`, non-interactively, and writes `reviews/<branch>.md`.
+3. Fix the findings, then re-run the review. **At most two fix rounds.**
+4. Commit `reviews/<branch>.md` in the PR. Summarize it in the PR description, and list
+   anything still open under "Remaining review findings".
+
+## API contract
+
+- `openapi.json` at the repo root is the contract between backend and frontend.
+- The backend regenerates it in the same PR as any API change:
+  `python cli.py export-openapi`. CI fails if it is out of date.
+- `web/` consumes `openapi.json` (generated types/clients). Kimi never edits it and never
+  mocks an endpoint that contradicts it; missing endpoints are requested from the backend.
+
+## Locked decisions (amend `docs/DESIGN.md` where they differ)
+
+- **Identity vs. authorization:** Keycloak handles identity only (login, password, MFA,
+  later Active Directory). Roles, `user_roles`, user scope (branches/regions),
+  `assignment_rules` and `delegations` live in the platform DB and are enforced with
+  Casbin, so admins manage them from the platform UI. The first admin is created with
+  `python cli.py create-admin <email>`. Every role/assignment change is written to `audit_log`.
+- **Tenancy:** every table has `tenant_id` from P1. Single tenant `deraah`; no SaaS UI yet.
+- **Assets:** `licenses` becomes `assets` with a `kind` column; `License` stays as an alias
+  so the Streamlit dashboard keeps working.
+- **Legacy queue:** `renewal_jobs` is moved to a legacy table, never deleted. Keep the
+  `cancelled` and `escalated` states and `new_expiry_date` on `done`.
+- **Tokens** (email action links, robot callbacks) are stored as SHA-256 hashes only.
+- **Tests:** unit tests use in-memory SQLite and never touch the network. Tests that need
+  Postgres or Temporal are marked `@pytest.mark.integration` and run in CI.
+
+## Environment
+
+Windows + PowerShell, Python 3.11 (`py -3.11 -m venv .venv`), Docker Desktop.
+Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).

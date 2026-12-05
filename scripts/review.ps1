@@ -51,6 +51,10 @@ function Get-RoundsBy([string]$name) {
     return ([regex]::Matches($sections, "(?m)^_Reviewer: $name\b")).Count
 }
 
+function Get-TotalRounds {
+    return ([regex]::Matches($sections, "(?m)^## Round \d+")).Count
+}
+
 $prompt = [IO.File]::ReadAllText((Join-Path $root "scripts/review_prompt.md"), $utf8).Replace("{BASE}", $Base)
 $tmp = [IO.Path]::GetTempPath()
 $id = [guid]::NewGuid().ToString("N")

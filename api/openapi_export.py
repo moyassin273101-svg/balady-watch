@@ -4,7 +4,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-DEFAULT_PATH = Path("openapi.json")
+# Resolved from this module so the command works from any working directory.
+DEFAULT_PATH = Path(__file__).resolve().parents[1] / "openapi.json"
 
 
 def render_openapi(app: FastAPI | None = None) -> str:

@@ -6,6 +6,7 @@
   python cli.py add-license FILE --branch CODE
   python cli.py status
   python cli.py check
+  python cli.py export-openapi [--check]   # openapi.json (API contract for web/)
 """
 import logging
 
@@ -114,6 +115,28 @@ def test_llm() -> None:
     con.print(f"[red]السبب: {r.message}[/]")
     _print_detail(r.detail)
     raise typer.Exit(code=1)
+
+
+@cli.command("export-openapi")
+def export_openapi_cmd(
+    path: str = typer.Option("openapi.json", help="Output file"),
+    check_only: bool = typer.Option(False, "--check",
+                                    help="Fail if the file is out of date; do not write"),
+) -> None:
+    """Write the API's OpenAPI schema (the contract consumed by web/)."""
+    from pathlib import Path
+
+    from api.openapi_export import export_openapi, is_up_to_date
+
+    target = Path(path)
+    if check_only:
+        if not is_up_to_date(target):
+            con.print(f"[red]✘ {path} is out of date — run: python cli.py export-openapi[/]")
+            raise typer.Exit(code=1)
+        con.print(f"[green]✔ {path} is up to date[/]")
+        return
+    changed = export_openapi(target)
+    con.print(f"[green]✔ {path} {'updated' if changed else 'already up to date'}[/]")
 
 
 @cli.command()

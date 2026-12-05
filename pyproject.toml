@@ -37,6 +37,8 @@ include = ["app*", "api*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Plain `pytest` runs unit tests only; CI runs `pytest -m integration` separately.
+addopts = "-m 'not integration'"
 markers = [
     "integration: needs Postgres and/or Temporal (runs in CI; locally after docker compose up)",
 ]

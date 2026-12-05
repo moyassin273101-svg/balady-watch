@@ -30,7 +30,7 @@ Ignore `docs/archive/` (superseded design).
 
 ## Review process (before opening a PR)
 
-1. Tests pass locally (`pytest`).
+1. Unit tests pass locally (`pytest`; integration tests are excluded by default).
 2. Run `powershell -File scripts/review.ps1`. Codex reviews `git diff main...HEAD` against
    `docs/REVIEW_CHECKLIST.md`, non-interactively, and appends a round to `reviews/<branch>.md`
    (`/` in the branch name becomes `-`, e.g. `reviews/feat-backend-repo-setup.md`).

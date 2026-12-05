@@ -70,7 +70,7 @@ python cli.py export-openapi         # regenerate openapi.json after any API cha
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
 streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501
 
-pytest -m "not integration"          # unit tests (what runs on every change)
+pytest                               # unit tests (integration excluded by default)
 pytest -m integration                # needs Postgres/Temporal (CI, or after docker compose up)
 pytest tests/test_rules.py -q        # one file
 ```

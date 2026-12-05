@@ -62,7 +62,7 @@ export function TaskInbox() {
           <p className="mt-1 text-sm text-muted">{t("tasks.subtitle")}</p>
         </div>
         {query.isSuccess && (
-          <span className="text-sm font-medium text-muted">{t("tasks.openCount", { count: activeCount })}</span>
+          <span className="text-sm font-medium text-muted">{countText("plural.openTasks", activeCount, t)}</span>
         )}
       </header>
 

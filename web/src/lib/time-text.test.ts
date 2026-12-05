@@ -23,6 +23,16 @@ describe("countText (Arabic number agreement)", () => {
     expect(countText("plural.minutes", 2, translate)).toBe("دقيقتان");
     expect(countText("plural.times", 1, translate)).toBe("مرة واحدة");
   });
+
+  it.each([
+    [0, "لا توجد مهام مفتوحة"],
+    [1, "مهمة واحدة مفتوحة"],
+    [2, "مهمتان مفتوحتان"],
+    [3, "3 مهام مفتوحة"],
+    [11, "11 مهمة مفتوحة"],
+  ])("%i open tasks -> %s", (n, text) => {
+    expect(countText("plural.openTasks", n, translate)).toBe(text);
+  });
 });
 
 describe("daysLeftText", () => {

@@ -30,7 +30,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# boto3: S3 client for scripts/smoke_infra.py (moves to main deps when documents land in P2)
+dev = ["pytest>=8", "boto3>=1.35"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "api*"]

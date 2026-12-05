@@ -32,7 +32,8 @@ Ignore `docs/archive/` (superseded design).
 
 1. Tests pass locally (`pytest`).
 2. Run `powershell -File scripts/review.ps1`. Codex reviews `git diff main...HEAD` against
-   `docs/REVIEW_CHECKLIST.md`, non-interactively, and writes `reviews/<branch>.md`.
+   `docs/REVIEW_CHECKLIST.md`, non-interactively, and appends a round to `reviews/<branch>.md`
+   (`/` in the branch name becomes `-`, e.g. `reviews/feat-backend-repo-setup.md`).
 3. Fix the findings, then re-run the review. **At most two fix rounds.**
 4. Commit `reviews/<branch>.md` in the PR. Summarize it in the PR description, and list
    anything still open under "Remaining review findings".

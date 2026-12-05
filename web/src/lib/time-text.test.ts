@@ -50,6 +50,13 @@ describe("durationText", () => {
     expect(durationText(10 * 60 * 1000, translate)).toBe("10 دقائق");
     expect(durationText(1000, translate)).toBe("دقيقة واحدة");
   });
+
+  it("chooses the unit after rounding at unit boundaries", () => {
+    expect(durationText(23.6 * HOUR, translate)).toBe("يوم واحد");
+    expect(durationText(59.7 * 60 * 1000, translate)).toBe("ساعة واحدة");
+    expect(durationText(23.4 * HOUR, translate)).toBe("23 ساعة");
+    expect(durationText(59.4 * 60 * 1000, translate)).toBe("59 دقيقة");
+  });
 });
 
 describe("dueText", () => {

@@ -2,10 +2,11 @@
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from app import rules
 from app.models import Alert, Branch, License
+from app.tenancy import current_tenant
 
 LICENSE_TYPE_AR: dict[str, str] = {
     "balady": "بلدي",
@@ -107,12 +108,17 @@ class AlertRow:
     message: str
 
 
-def _all_licenses(session: Session) -> list[License]:
-    return session.query(License).join(Branch).order_by(License.expiry_date).all()
+def _licenses(session: Session, tenant_id: str | None) -> Query:
+    return session.query(License).filter(License.tenant_id == current_tenant(tenant_id))
 
 
-def kpis(session: Session, today: date | None = None) -> Kpis:
-    lics = session.query(License).all()
+def _all_licenses(session: Session, tenant_id: str | None = None) -> list[License]:
+    return _licenses(session, tenant_id).join(Branch).order_by(License.expiry_date).all()
+
+
+def kpis(session: Session, today: date | None = None,
+         tenant_id: str | None = None) -> Kpis:
+    lics = _licenses(session, tenant_id).all()
     days = [l.days_left(today) for l in lics]
     return Kpis(
         total=len(lics),
@@ -122,11 +128,12 @@ def kpis(session: Session, today: date | None = None) -> Kpis:
     )
 
 
-def action_items(session: Session, today: date | None = None) -> list[ActionItem]:
+def action_items(session: Session, today: date | None = None,
+                 tenant_id: str | None = None) -> list[ActionItem]:
     """Licenses needing action now: critical/escalate, or any alert with a
     dependency problem. Most severe first, then fewest days left."""
     items: list[ActionItem] = []
-    for lic in _all_licenses(session):
+    for lic in _all_licenses(session, tenant_id):
         result = rules.evaluate(lic, today)
         if not result:
             continue
@@ -146,9 +153,9 @@ def action_items(session: Session, today: date | None = None) -> list[ActionItem
 
 def license_rows(session: Session, today: date | None = None, *,
                  city: str | None = None, type_: str | None = None,
-                 state: str | None = None) -> list[LicenseRow]:
+                 state: str | None = None, tenant_id: str | None = None) -> list[LicenseRow]:
     rows: list[LicenseRow] = []
-    for lic in _all_licenses(session):
+    for lic in _all_licenses(session, tenant_id):
         b = lic.branch
         days = lic.days_left(today)
         row = LicenseRow(
@@ -166,13 +173,15 @@ def license_rows(session: Session, today: date | None = None, *,
     return rows
 
 
-def cities(session: Session) -> list[str]:
-    return sorted({c for (c,) in session.query(Branch.city).distinct() if c})
+def cities(session: Session, tenant_id: str | None = None) -> list[str]:
+    q = session.query(Branch.city).filter(Branch.tenant_id == current_tenant(tenant_id))
+    return sorted({c for (c,) in q.distinct() if c})
 
 
-def dependency_warnings(session: Session) -> list[DependencyWarning]:
+def dependency_warnings(session: Session,
+                        tenant_id: str | None = None) -> list[DependencyWarning]:
     out: list[DependencyWarning] = []
-    for lic in session.query(License).filter(License.type == "balady").all():
+    for lic in _licenses(session, tenant_id).filter(License.type == "balady").all():
         issues = rules.check_dependencies(lic)
         if issues:
             b = lic.branch
@@ -184,8 +193,10 @@ def dependency_warnings(session: Session) -> list[DependencyWarning]:
     return out
 
 
-def recent_alerts(session: Session, limit: int = 100) -> list[AlertRow]:
+def recent_alerts(session: Session, limit: int = 100,
+                  tenant_id: str | None = None) -> list[AlertRow]:
     q = (session.query(Alert, License, Branch)
+         .filter(Alert.tenant_id == current_tenant(tenant_id))
          .join(License, Alert.license_id == License.id)
          .join(Branch, License.branch_id == Branch.id)
          .order_by(Alert.created_at.desc(), Alert.id.desc())

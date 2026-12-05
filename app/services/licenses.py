@@ -53,6 +53,7 @@ def create_from_extraction(session: Session, branch: Branch, data: dict,
     issue = _parse_date(data.get("issue_date"), "تاريخ الإصدار", required=False)
     lic_type = data.get("type")
     lic = License(
+        tenant_id=branch.tenant_id,
         branch_id=branch.id,
         type=lic_type if lic_type in LICENSE_TYPES else "other",
         number=data.get("number"),

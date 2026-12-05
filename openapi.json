@@ -445,6 +445,7 @@
     },
     "/renewal-jobs": {
       "get": {
+        "deprecated": true,
         "operationId": "list_renewal_jobs_renewal_jobs_get",
         "parameters": [
           {
@@ -490,7 +491,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Renewal Jobs"
+        "summary": "Legacy MVP renewal queue (read-only; replaced by Cases in P2)"
       }
     }
   }

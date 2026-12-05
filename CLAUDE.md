@@ -40,14 +40,16 @@ docs/
   DESIGN.md          approved design v2 (the reference)
   REVIEW_CHECKLIST.md  rules Codex reviews every PR against
 reviews/             Codex review output per branch (committed in each PR)
-scripts/             review.ps1 (Codex review), setup-dev.ps1 (git hooks)
+infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
+scripts/             review.ps1 (Codex review), setup-dev.ps1 (git hooks),
+                     infra.ps1 (up/down/reset/status/logs/smoke), smoke_infra.py
 samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
 web/                 Next.js + Refine frontend — owned by Kimi, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
-Planned (P1/P2): `infra/` (Docker Compose), `alembic/` (migrations), `workflows/` (Temporal).
+Planned (P1/P2): `alembic/` (migrations), `workflows/` (Temporal).
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
 `cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
 duplicate logic there.
@@ -58,6 +60,9 @@ py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 Copy-Item .env.example .env          # then set GEMINI_API_KEY (or another provider)
 powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push hook
+
+powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets in .env)
+powershell -File scripts/infra.ps1 smoke   # functional checks of every service
 
 python cli.py seed --reset           # demo data (20 branches)
 python cli.py import samples/licenses_sample.xlsx

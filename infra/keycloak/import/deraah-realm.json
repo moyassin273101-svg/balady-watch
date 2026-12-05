@@ -1,0 +1,149 @@
+{
+  "realm": "deraah",
+  "displayName": "Balady Watch — Deraah",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "bruteForceProtected": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["ar", "en"],
+  "defaultLocale": "ar",
+  "accessTokenLifespan": 900,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@balady-watch.local",
+    "fromDisplayName": "Balady Watch"
+  },
+  "clients": [
+    {
+      "clientId": "balady-web",
+      "name": "Balady Watch web app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://localhost:3000/*" },
+      "protocolMappers": [
+        {
+          "name": "audience-balady-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "balady-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "balady-dev",
+      "name": "Local development and tests only (password grant)",
+      "description": "Lets scripts and integration tests get tokens without a browser. Never enable outside local dev.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "audience-balady-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "balady-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin@deraah.test",
+      "email": "admin@deraah.test",
+      "emailVerified": true,
+      "firstName": "مدير",
+      "lastName": "النظام",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "licensing.manager@deraah.test",
+      "email": "licensing.manager@deraah.test",
+      "emailVerified": true,
+      "firstName": "مدير",
+      "lastName": "التراخيص",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "riyadh.manager@deraah.test",
+      "email": "riyadh.manager@deraah.test",
+      "emailVerified": true,
+      "firstName": "مدير",
+      "lastName": "منطقة الرياض",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "finance@deraah.test",
+      "email": "finance@deraah.test",
+      "emailVerified": true,
+      "firstName": "المدير",
+      "lastName": "المالي",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "accountant@deraah.test",
+      "email": "accountant@deraah.test",
+      "emailVerified": true,
+      "firstName": "المحاسب",
+      "lastName": "",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "officer.ryd001@deraah.test",
+      "email": "officer.ryd001@deraah.test",
+      "emailVerified": true,
+      "firstName": "مسؤول",
+      "lastName": "فرع العليا",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "procurement@deraah.test",
+      "email": "procurement@deraah.test",
+      "emailVerified": true,
+      "firstName": "المشتريات",
+      "lastName": "",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "viewer@deraah.test",
+      "email": "viewer@deraah.test",
+      "emailVerified": true,
+      "firstName": "الإدارة",
+      "lastName": "العليا",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    }
+  ]
+}

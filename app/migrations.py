@@ -29,7 +29,7 @@ def _adopt_unversioned(connection: Connection) -> None:
     tables = set(inspect(connection).get_table_names())
     if not tables or "alembic_version" in tables:
         return
-    if _MVP_TABLES <= tables:
+    if tables == _MVP_TABLES:
         command.stamp(alembic_config(connection), BASELINE_REVISION)
         return
     raise SchemaStateError(

@@ -1,3 +1,6 @@
+> Project rules live in the root `../AGENTS.md` and take precedence over this file.
+> Do not upgrade dependencies (including Next.js upgrade reminders) without the owner's approval.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

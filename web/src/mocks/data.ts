@@ -53,7 +53,7 @@ const SEEDS: CaseSeed[] = [
   { branchId: 2, kind: "civil_defense", daysLeft: 22, state: "waiting_human", step: { name: "استكمال المستندات الناقصة", type: "human" }, assignee: CURRENT_USER.name,
     task: { state: "returned", slaHours: 120, usedFraction: 1.1, evidence: true, attempts: 1, reason: "عقد الإيجار المرفوع منتهي، ارفع النسخة المجددة." } },
   { branchId: 3, kind: "balady", daysLeft: 41, state: "waiting_human", step: { name: "موافقة نفاذ", type: "human" }, assignee: CURRENT_USER.name,
-    task: { state: "open", slaHours: 1, usedFraction: 0.6, evidence: false } },
+    task: { state: "open", slaHours: 5 / 60, usedFraction: 0.6, evidence: false } },  // DESIGN.md §3: 5 minutes
   { branchId: 4, kind: "signboard", daysLeft: 58, state: "waiting_human", step: { name: "السداد عبر سداد", type: "human" }, assignee: CURRENT_USER.name,
     task: { state: "open", slaHours: 48, usedFraction: 0.2, evidence: true } },
   { branchId: 5, kind: "commercial_register", daysLeft: 74, state: "waiting_human", step: { name: "استكمال المستندات الناقصة", type: "human" }, assignee: CURRENT_USER.name,

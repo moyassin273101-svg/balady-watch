@@ -19,6 +19,7 @@ from app.services.checks import run_checks
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
+from app.services.tenants import UnknownTenantError
 from app.tenancy import current_tenant
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
@@ -49,13 +50,18 @@ def init() -> None:
 
 
 @cli.command()
-def seed(reset: bool = typer.Option(False, "--reset", help="Wipe the DB first")) -> None:
+def seed(reset: bool = typer.Option(
+        False, "--reset",
+        help="Drop ALL tables (every tenant) in DATABASE_URL and rebuild them first")) -> None:
     init_db()
     s = SessionLocal()
     try:
         n = seed_demo(s, reset=reset)
     except SeedError as e:
         con.print(f"[yellow]{e}[/]")
+        raise typer.Exit(code=1)
+    except UnknownTenantError as e:
+        con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1)
     con.print(f"[green]✔ تمت إضافة {n} فرع تجريبي[/]")
 
@@ -68,7 +74,7 @@ def import_cmd(file: str,
     s = SessionLocal()
     try:
         r = import_excel(s, file, company_name=company)
-    except ImportFileError as e:
+    except (ImportFileError, UnknownTenantError) as e:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1)
     con.print(f"[green]✔ فروع جديدة: {r.branches_created} • تراخيص جديدة: "

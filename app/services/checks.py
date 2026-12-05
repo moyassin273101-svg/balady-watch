@@ -14,10 +14,12 @@ def _alert_timestamp(day: date) -> datetime:
     return now if now.date() == day else datetime.combine(day, time.min)
 
 
-def _already_alerted(session: Session, license_id: int, level: str, day: date) -> bool:
+def _already_alerted(session: Session, tenant_id: str, license_id: int, level: str,
+                     day: date) -> bool:
     start = datetime.combine(day, time.min)
     end = start + timedelta(days=1)
     return session.query(Alert.id).filter(
+        Alert.tenant_id == tenant_id,
         Alert.license_id == license_id,
         Alert.level == level,
         Alert.created_at >= start,
@@ -43,7 +45,7 @@ def run_checks(session: Session, today: date | None = None,
         if level in rules.RENEWAL_LEVELS and lic.status == "active":
             session.add(RenewalJob(tenant_id=lic.tenant_id, license_id=lic.id))
             lic.status = "renewing"
-        if _already_alerted(session, lic.id, level, day):
+        if _already_alerted(session, tid, lic.id, level, day):
             continue
         deps = rules.check_dependencies(lic)
         if deps:

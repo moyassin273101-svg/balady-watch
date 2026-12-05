@@ -61,8 +61,9 @@ function Initialize-EnvFile {
     # would no longer match the existing volume and Keycloak/Temporal would fail to log in.
     $dbSecrets = @($added | Where-Object { $_ -in @("POSTGRES_PASSWORD", "KEYCLOAK_DB_PASSWORD", "TEMPORAL_DB_PASSWORD") })
     if ($dbSecrets.Count) {
-        & docker volume inspect balady-watch_postgres-data *> $null
-        if ($LASTEXITCODE -eq 0) {
+        # `volume ls` writes nothing to stderr when the volume is missing (PS 5.1-safe).
+        $volume = & docker volume ls -q --filter "name=^balady-watch_postgres-data$"
+        if ($volume) {
             Write-Error ("$($dbSecrets -join ', ') missing from .env but the Postgres volume already " +
                 "exists with the old passwords. Restore them in .env, or wipe the data: scripts/infra.ps1 reset")
         }
@@ -80,7 +81,9 @@ $oneShot = @("temporal-schema", "temporal-namespace", "seaweedfs-init")
 function Wait-Healthy([int]$TimeoutSeconds) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        $rows = & docker @compose ps -a --format json | ForEach-Object { $_ | ConvertFrom-Json }
+        # Compose >= 2.21 prints one JSON object per line; older versions print one array.
+        $rows = @(& docker @compose ps -a --format json | ForEach-Object { $_ | ConvertFrom-Json } |
+            ForEach-Object { $_ })
         $pending = @()
         foreach ($r in $rows) {
             if ($oneShot -contains $r.Service) {

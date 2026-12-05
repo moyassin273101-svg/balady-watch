@@ -1,0 +1,115 @@
+{
+  "app": {
+    "name": "بلدي ووتش",
+    "tagline": "منصة عمليات التراخيص",
+    "comingSoon": "قريبًا",
+    "comingSoonBody": "الشاشة دي لسه بتتبني وهتتضاف في مرحلة جاية.",
+    "loading": "جارِ التحميل…",
+    "error": "حصل خطأ أثناء تحميل البيانات.",
+    "empty": "مفيش بيانات.",
+    "mockNotice": "بيانات تجريبية — مش متصلة بالـ API لسه",
+    "openMenu": "فتح القائمة",
+    "closeMenu": "قفل القائمة"
+  },
+  "nav": {
+    "tasks": "مهامي",
+    "cases": "الحالات",
+    "assets": "الأصول",
+    "branches": "الفروع",
+    "calendar": "التقويم",
+    "reports": "التقارير",
+    "admin": "الأدمن",
+    "audit": "سجل الأحداث"
+  },
+  "roles": {
+    "admin": "أدمن",
+    "licensing_manager": "مدير التراخيص",
+    "regional_manager": "مدير المنطقة",
+    "finance_approver": "المعتمد المالي",
+    "accountant": "محاسب",
+    "branch_officer": "مسؤول الفرع",
+    "procurement": "المشتريات",
+    "viewer": "مشاهد"
+  },
+  "status": {
+    "ok": "سليم",
+    "warning": "قرّب",
+    "escalated": "تصعيد",
+    "danger": "منتهي / خطر"
+  },
+  "assetKinds": {
+    "balady": "رخصة بلدي",
+    "civil_defense": "الدفاع المدني",
+    "commercial_register": "السجل التجاري",
+    "signboard": "رخصة لوحة",
+    "maintenance_contract": "عقد صيانة",
+    "cleaning_contract": "عقد نظافة",
+    "other": "أخرى"
+  },
+  "stepTypes": {
+    "robot": "روبوت",
+    "human": "مهمة بشرية",
+    "approval": "اعتماد",
+    "agent_check": "تحقق الـ Agent"
+  },
+  "caseStates": {
+    "new": "جديدة",
+    "in_progress": "قيد التنفيذ",
+    "waiting_human": "بانتظار إجراء بشري",
+    "verifying": "قيد التحقق",
+    "escalated": "مصعّدة",
+    "closed": "مغلقة"
+  },
+  "taskStates": {
+    "open": "مفتوحة",
+    "returned": "مرتجعة",
+    "submitted": "بانتظار التحقق",
+    "completed": "مكتملة"
+  },
+  "time": {
+    "daysLeft": "باقي {{count}} يوم",
+    "expiredAgo": "منتهي من {{count}} يوم",
+    "expiresToday": "ينتهي النهارده",
+    "dueIn": "الموعد خلال {{value}}",
+    "overdueBy": "متأخرة {{value}}",
+    "hours": "{{count}} ساعة",
+    "days": "{{count}} يوم",
+    "minutes": "{{count}} دقيقة"
+  },
+  "tasks": {
+    "title": "مهامي",
+    "subtitle": "كل مهامك مرتبة بالأولوية: المتأخر الأول، وبعده الأقرب في الموعد.",
+    "openCount": "{{count}} مهمة مفتوحة",
+    "case": "الحالة",
+    "branch": "الفرع",
+    "asset": "الأصل",
+    "step": "الخطوة",
+    "due": "آخر موعد",
+    "expiry": "انتهاء الأصل",
+    "evidenceRequired": "مطلوب رفع إثبات",
+    "attempts": "رجعت {{count}} مرة",
+    "returnReason": "سبب الإرجاع",
+    "markDone": "تم التنفيذ",
+    "submitting": "جارِ الإرسال…",
+    "submittedNote": "اتبعتت للتحقق — الـ Agent هيراجعها",
+    "filterActive": "المفتوحة",
+    "filterSubmitted": "بانتظار التحقق",
+    "filterAll": "الكل",
+    "none": "مفيش مهام هنا."
+  },
+  "cases": {
+    "title": "الحالات",
+    "subtitle": "كل حالات التجديد الشغالة، على حسب المرحلة.",
+    "viewKanban": "Kanban",
+    "viewTable": "جدول",
+    "number": "رقم الحالة",
+    "branch": "الفرع",
+    "asset": "الأصل",
+    "state": "المرحلة",
+    "currentStep": "الخطوة الحالية",
+    "assignee": "المسؤول",
+    "expiry": "انتهاء الأصل",
+    "unassigned": "غير معيّن",
+    "emptyColumn": "مفيش حالات"
+  }
+}

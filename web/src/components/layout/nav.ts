@@ -1,0 +1,23 @@
+import {
+  CalendarDays,
+  ChartColumn,
+  Files,
+  ListTodo,
+  ScrollText,
+  ShieldCheck,
+  SquareKanban,
+  Store,
+  type LucideIcon,
+} from "lucide-react";
+
+/** Sidebar order follows DESIGN.md §6. */
+export const NAV_ITEMS: { href: string; labelKey: string; icon: LucideIcon }[] = [
+  { href: "/tasks", labelKey: "nav.tasks", icon: ListTodo },
+  { href: "/cases", labelKey: "nav.cases", icon: SquareKanban },
+  { href: "/assets", labelKey: "nav.assets", icon: Files },
+  { href: "/branches", labelKey: "nav.branches", icon: Store },
+  { href: "/calendar", labelKey: "nav.calendar", icon: CalendarDays },
+  { href: "/reports", labelKey: "nav.reports", icon: ChartColumn },
+  { href: "/admin", labelKey: "nav.admin", icon: ShieldCheck },
+  { href: "/audit", labelKey: "nav.audit", icon: ScrollText },
+];

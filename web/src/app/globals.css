@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Status tones are shared by every screen:
+ *   ok        green   سليم
+ *   warning   yellow  يقترب
+ *   escalated orange  تصعيد
+ *   danger    red     منتهي / خطر
+ * Each tone has a solid colour, a soft background and an ink (text) colour.
+ */
+@theme {
+  --font-sans: var(--font-plex-arabic), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-line: #e3e6eb;
+  --color-ink: #1c2430;
+  --color-muted: #667085;
+
+  --color-brand: #0f6b5c;
+  --color-brand-soft: #e3f2ef;
+
+  --color-ok: #16a34a;
+  --color-ok-soft: #dcfce7;
+  --color-ok-ink: #166534;
+
+  --color-warning: #eab308;
+  --color-warning-soft: #fef9c3;
+  --color-warning-ink: #854d0e;
+
+  --color-escalated: #f97316;
+  --color-escalated-soft: #ffedd5;
+  --color-escalated-ink: #9a3412;
+
+  --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
+  --color-danger-ink: #991b1b;
+}

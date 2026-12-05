@@ -44,3 +44,26 @@ _Reviewer: claude (fallback: Codex usage limit) - main...5dac285 on 2026-12-05 1
 - `test_committed_contract_is_up_to_date` imports `api.main`, which imports `app.models` and creates an SQLAlchemy engine for `sqlite:///balady_watch.db`. It does not connect, because `init_db()` only runs in the lifespan handler, so rule 8.2 holds. Keep it that way: never call `init_db()` or open a session when the module is imported.
 - If a `-Reviewer codex` catch-up run on a branch with 3 claude rounds hits the usage limit, the claude fallback stops with "Round limit reached". That is correct, but the message doesn't say Codex was the one that failed. Consider saying so.
 - I did not run `scripts/review.ps1` itself (that would mean starting nested reviewer processes). The header line saying a Codex review is still owed and the round numbering are checked only against the round-1 file committed on this branch.
+
+## Round 3
+
+_Reviewer: claude (fallback: Codex usage limit) - main...ecc8d4e on 2026-12-05 18:11._
+
+This is the third review round, after rounds 1 and 2. Below are the open findings and two new ones in the docs and CI.
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** docs/DESIGN.md:125 — rule 3.4 / AGENTS.md "Locked decisions" (amend `docs/DESIGN.md` where they differ): the architecture diagram still says `Keycloak (SSO/Roles)`. AGENTS.md locks Keycloak to identity only, with roles, `user_roles`, scope and assignment kept in the platform DB and enforced by Casbin. This PR adds both documents, so the approved design contradicts the rule written next to it. P1/P3 authors who follow DESIGN.md could put roles in Keycloak. Fix: change the label to `Keycloak (SSO/Identity)`. Add a sentence in §10 that roles and scope live in the DB (Casbin) and are managed from the platform UI.
+2. **[minor]** docs/DESIGN.md:173-188 — rules 3.1 / 4.2: the §9 data model has no `tenant_id` on tenant-owned tables (`assets`, `cases`, `tasks`, …). It also doesn't mention the legacy `renewal_jobs` table or that `License` stays as an alias for `assets`. All three are locked decisions for P1 in AGENTS.md. Fix: add a note to §9 that every table carries `tenant_id` (single tenant `deraah`), `renewal_jobs` moves to a legacy table and is never deleted, and `License` remains an alias of `assets`.
+3. **[nit]** .github/workflows/ci.yml:49 — rules 3.2 / 4.3 (open since round 1): `DATABASE_URL` uses the `postgresql+psycopg` driver, but `psycopg` is not in `pyproject.toml`. `DATABASE_URL` is also not documented in `.env.example`. Nothing breaks yet, but the job will fail on import once P1 adds migrations or integration tests. Fix: add `psycopg[binary]` (and `alembic`) in the P1 PR, or now under an extra, and document `DATABASE_URL` in `.env.example`.
+4. **[nit]** .github/workflows/ci.yml:34-48 — rule 8.4: the job is named "integration: Postgres / Temporal", but only a Postgres service is defined. Temporal-marked tests will have no server to connect to in CI. Fix: in P1, add a Temporal service (e.g. `temporalio/auto-setup` or the dev server in a step), or use `temporalio.testing.WorkflowEnvironment.start_time_skipping()` in those tests. Until then, rename the job to match.
+5. **[nit]** .github/workflows/ci.yml:8-10 — rule 1.1: `concurrency.cancel-in-progress: true` also applies to `push` on `main`. Two merges close together will cancel the first merge's CI run, so a `main` commit can end up with no completed check. Fix: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`.
+
+### Notes
+- Round 2 findings 2–4 are fixed. `review_prompt.md` now forbids `--output`. `addopts = "-m 'not integration'"` makes plain `pytest` the unit-only gate. `DEFAULT_PATH` is resolved from the module. The round-limit message now says when Codex was the one that failed.
+- `pytest -m integration` in CI correctly overrides the `addopts` marker, because the last `-m` wins. Once P1 adds real integration tests, remove the `|| [ $? -eq 5 ]` allowance.
+- The web job uses `cache: npm` with `web/package-lock.json`. If Kimi adds `package.json` without a lockfile, `setup-node` and `npm ci` will fail. Tell Kimi to commit the lockfile from the start.
+- `export-openapi` CLI output is in English. That's acceptable under rule 7.2, because the command is for developers and CI.
+- I did not run `scripts/review.ps1`, CI, or `pytest`. I only read the diff and the files above.

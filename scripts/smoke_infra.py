@@ -1,9 +1,9 @@
 """Smoke-test the local infrastructure started by `scripts/infra.ps1 up`.
 
 Checks each service does its job, not just that the container is up:
-  postgres  app/keycloak/temporal databases exist and accept logins
+  postgres  app/keycloak/temporal databases exist; each service role logs in
   keycloak  a demo user logs in (realm "deraah"); the token targets balady-api and
-            carries no realm roles (roles live in the platform DB)
+            carries no app roles (roles live in the platform DB)
   temporal  the namespace exists (via the admin-tools image on the compose network)
   s3        put/get/delete an object in the documents bucket (SeaweedFS)
   mailpit   an email sent over SMTP shows up in the Mailpit API
@@ -46,10 +46,18 @@ def check_postgres() -> str:
     missing = {env("POSTGRES_DB", "balady"), "keycloak", "temporal", "temporal_visibility"} - names
     if missing:
         raise AssertionError(f"missing databases: {sorted(missing)}")
-    with psycopg.connect(host=host, port=5432, dbname="keycloak", user="keycloak",
-                         password=env("KEYCLOAK_DB_PASSWORD"), connect_timeout=5):
-        pass
-    return "databases balady, keycloak, temporal, temporal_visibility"
+    for db, user, secret in (("keycloak", "keycloak", "KEYCLOAK_DB_PASSWORD"),
+                             ("temporal", "temporal", "TEMPORAL_DB_PASSWORD"),
+                             ("temporal_visibility", "temporal", "TEMPORAL_DB_PASSWORD")):
+        with psycopg.connect(host=host, port=5432, dbname=db, user=user,
+                             password=env(secret), connect_timeout=5):
+            pass
+    return "databases exist; keycloak and temporal roles log in"
+
+
+# Roles Keycloak gives every user on its own; anything else means someone defined app
+# roles in Keycloak, which the locked decisions forbid (AGENTS.md).
+KEYCLOAK_BUILTIN_ROLES = {"default-roles-deraah", "offline_access", "uma_authorization"}
 
 
 def _jwt_claims(token: str) -> dict:
@@ -72,9 +80,11 @@ def check_keycloak() -> str:
     aud = claims.get("aud")
     if "balady-api" not in (aud if isinstance(aud, list) else [aud]):
         raise AssertionError(f"token audience is {aud!r}, expected balady-api")
-    if claims.get("realm_access", {}).get("roles"):
-        raise AssertionError("token carries realm roles; roles must live in the platform DB")
-    return f"login OK as {claims.get('email')} (aud=balady-api, no realm roles)"
+    roles = set(claims.get("realm_access", {}).get("roles", [])) - KEYCLOAK_BUILTIN_ROLES
+    if roles:
+        raise AssertionError(f"token carries realm roles {sorted(roles)}; "
+                             "roles must live in the platform DB")
+    return f"login OK as {claims.get('email')} (aud=balady-api, no app roles)"
 
 
 def check_temporal() -> str:

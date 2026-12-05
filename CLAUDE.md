@@ -19,15 +19,21 @@ app/
   extractor.py       Claude Vision certificate extraction -> dict
   services/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
-    licenses.py      create_from_extraction(): validated extractor output -> License
+    licenses.py      create_from_extraction(), uncertain_fields()
+    dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
+    importer.py      import_excel(): bulk branches + licenses from .xlsx
+    seed.py          seed_demo(): 20 demo branches
 api/
   main.py            FastAPI app (branches, licenses, upload, check, renewal-jobs)
+dashboard/
+  streamlit_app.py   Streamlit entrypoint (Arabic RTL), pages in dashboard/views/
+samples/             licenses_sample.xlsx (import template)
 tests/               pytest (in-memory SQLite, no network)
-web/                 dashboard (not started)
-cli.py               Typer CLI (init, seed, status, check, add-license)
+web/                 production web frontend (not started)
+cli.py               Typer CLI (init, seed, import, status, check, add-license)
 ```
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
-`cli.py` and `api/` are thin layers over services — do not duplicate logic there.
+`cli.py`, `api/` and `dashboard/` are thin layers over services (the dashboard calls services directly, not the API) — do not duplicate logic there.
 
 ## Commands (Windows PowerShell, Python 3.11+)
 ```powershell
@@ -35,12 +41,14 @@ python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 Copy-Item .env.example .env          # then set ANTHROPIC_API_KEY
 
-python cli.py seed                   # demo data
+python cli.py seed --reset           # demo data (20 branches)
+python cli.py import samples/licenses_sample.xlsx
 python cli.py status
 python cli.py check
 python cli.py add-license cert.pdf --branch RYD-001
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
+streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501
 
 pytest                               # run all tests
 pytest tests/test_rules.py -q        # one file

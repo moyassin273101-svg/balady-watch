@@ -6,6 +6,24 @@ from sqlalchemy.orm import Session
 from app.models import LICENSE_TYPES, Branch, License
 
 
+# Fields shown for review after extraction.
+REVIEW_FIELDS: tuple[str, ...] = ("type", "number", "issue_date", "expiry_date")
+LOW_CONFIDENCE = 0.7
+
+
+def uncertain_fields(data: dict) -> set[str]:
+    """Fields the user should double-check: flagged by the model, missing,
+    or all of them when overall confidence is low."""
+    flagged = {f for f in data.get("uncertain_fields") or [] if f in REVIEW_FIELDS}
+    missing = {f for f in REVIEW_FIELDS if data.get(f) in (None, "")}
+    try:
+        confidence = float(data.get("confidence"))
+    except (TypeError, ValueError):
+        confidence = 0.0
+    low = set(REVIEW_FIELDS) if confidence < LOW_CONFIDENCE else set()
+    return flagged | missing | low
+
+
 class ExtractionError(ValueError):
     """Extractor output is unusable. The message is user-facing (Arabic)."""
 

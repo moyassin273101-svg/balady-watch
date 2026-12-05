@@ -1,20 +1,21 @@
 """Balady Watch CLI.
 
   python cli.py init
-  python cli.py seed                 # demo data
+  python cli.py seed [--reset]       # demo data (20 branches)
+  python cli.py import FILE.xlsx     # bulk import branches + licenses
   python cli.py add-license FILE --branch CODE
   python cli.py status
   python cli.py check
 """
-from datetime import date, timedelta
-
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from app.models import Branch, Company, License, RenewalJob, SessionLocal, init_db
+from app.models import Branch, License, RenewalJob, SessionLocal, init_db
 from app.services.checks import run_checks
+from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
+from app.services.seed import SeedError, seed_demo
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 con = Console()
@@ -22,37 +23,44 @@ COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "c
 
 
 @cli.command()
-def init():
+def init() -> None:
     init_db()
     con.print("[green]✔ Database ready[/]")
 
 
 @cli.command()
-def seed():
+def seed(reset: bool = typer.Option(False, "--reset", help="Wipe the DB first")) -> None:
     init_db()
     s = SessionLocal()
-    co = Company(name="Demo Retail")
-    s.add(co); s.flush()
-    t = date.today()
-    data = [
-        ("RYD-001", "فرع العليا", "الرياض", [("balady", 5), ("civil_defense", 200)]),
-        ("JED-014", "فرع التحلية", "جدة", [("balady", 45), ("civil_defense", 20)]),
-        ("DMM-007", "فرع الشاطئ", "الدمام", [("balady", 85), ("commercial_register", 25)]),
-        ("HAS-002", "فرع المبرز", "الأحساء", [("balady", -3), ("civil_defense", 300)]),
-        ("ABH-003", "فرع المنسك", "أبها", [("balady", 400), ("civil_defense", 400)]),
-    ]
-    for code, name, city, lics in data:
-        b = Branch(company_id=co.id, code=code, name=name, city=city)
-        s.add(b); s.flush()
-        for typ, days in lics:
-            s.add(License(branch_id=b.id, type=typ, number=f"{code}-{typ[:3].upper()}",
-                          expiry_date=t + timedelta(days=days)))
-    s.commit()
-    con.print("[green]✔ Seeded 5 branches[/]")
+    try:
+        n = seed_demo(s, reset=reset)
+    except SeedError as e:
+        con.print(f"[yellow]{e}[/]")
+        raise typer.Exit(code=1)
+    con.print(f"[green]✔ تمت إضافة {n} فرع تجريبي[/]")
+
+
+@cli.command("import")
+def import_cmd(file: str,
+               company: str = typer.Option("Demo Retail", help="Company name")) -> None:
+    """Import branches and licenses from an Excel file."""
+    init_db()
+    s = SessionLocal()
+    try:
+        r = import_excel(s, file, company_name=company)
+    except ImportFileError as e:
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1)
+    con.print(f"[green]✔ فروع جديدة: {r.branches_created} • تراخيص جديدة: "
+              f"{r.licenses_created} • تراخيص محدّثة: {r.licenses_updated}[/]")
+    for err in r.errors:
+        con.print(f"[yellow]⚠ صف {err.row}: {err.message}[/]")
+    if r.errors:
+        raise typer.Exit(code=2)
 
 
 @cli.command("add-license")
-def add_license(file: str, branch: str = typer.Option(..., help="Branch code")):
+def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) -> None:
     from app.extractor import extract
     s = SessionLocal()
     b = s.query(Branch).filter_by(code=branch).first()
@@ -70,7 +78,7 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")):
 
 
 @cli.command()
-def status():
+def status() -> None:
     s = SessionLocal()
     t = Table(title="حالة التراخيص")
     for c in ["الفرع", "المدينة", "النوع", "ينتهي", "متبقي", "الحالة"]:
@@ -84,7 +92,7 @@ def status():
 
 
 @cli.command()
-def check():
+def check() -> None:
     s = SessionLocal()
     alerts = run_checks(s)
     for a in alerts:

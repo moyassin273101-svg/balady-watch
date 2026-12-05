@@ -1,0 +1,72 @@
+"""Demo data: 20 branches across Saudi cities with a realistic mix of states."""
+from datetime import date, timedelta
+
+from sqlalchemy.orm import Session
+
+from app.models import Base, Branch, Company, License, RenewalJob
+
+DEMO_COMPANY = "Demo Retail"
+
+# (code, branch name, city, {license_type: days_until_expiry}, renewing_types)
+# Scenarios covered: expired, critical (<=7), escalate (<=30), warn (<=60),
+# info (<=90), healthy, Balady without Civil Defense, Civil Defense expiring
+# before Balady, and licenses already in the renewal queue.
+DEMO_BRANCHES: list[tuple[str, str, str, dict[str, int], tuple[str, ...]]] = [
+    ("RYD-001", "فرع العليا", "الرياض", {"balady": 5, "civil_defense": 200, "commercial_register": 310}, ()),
+    ("RYD-002", "فرع النخيل", "الرياض", {"balady": 240, "civil_defense": 260, "commercial_register": 180, "signboard": 22}, ()),
+    ("JED-014", "فرع التحلية", "جدة", {"balady": 45, "civil_defense": 20, "commercial_register": 400}, ()),
+    ("JED-021", "فرع الروضة", "جدة", {"balady": -12, "civil_defense": 150, "commercial_register": 95}, ("balady",)),
+    ("DMM-007", "فرع الشاطئ", "الدمام", {"balady": 85, "commercial_register": 25}, ()),
+    ("KHB-003", "فرع الكورنيش", "الخبر", {"balady": 300, "civil_defense": 330, "commercial_register": 290}, ()),
+    ("MKH-005", "فرع العزيزية", "مكة المكرمة", {"balady": 28, "civil_defense": 14, "commercial_register": 120}, ("balady",)),
+    ("MED-002", "فرع قباء", "المدينة المنورة", {"balady": 60, "civil_defense": 400, "signboard": -5}, ()),
+    ("TIF-001", "فرع شهار", "الطائف", {"balady": 180, "civil_defense": 190, "commercial_register": 2}, ()),
+    ("ABH-003", "فرع المنسك", "أبها", {"balady": 400, "civil_defense": 400, "commercial_register": 365}, ()),
+    ("KMS-004", "فرع الضيافة", "خميس مشيط", {"balady": 75, "civil_defense": 70, "commercial_register": 200}, ()),
+    ("TBK-001", "فرع المروج", "تبوك", {"balady": 7, "civil_defense": 3, "commercial_register": 260}, ()),
+    ("HAL-002", "فرع السمراء", "حائل", {"balady": 150, "civil_defense": 160, "commercial_register": 55}, ()),
+    ("BRD-006", "فرع الريان", "بريدة", {"balady": 33, "civil_defense": 210, "commercial_register": 340}, ()),
+    ("UNZ-001", "فرع الصفاء", "عنيزة", {"balady": 210, "civil_defense": 220, "signboard": 40}, ()),
+    ("HAS-002", "فرع المبرز", "الأحساء", {"balady": -3, "civil_defense": 300, "commercial_register": 15}, ()),
+    ("JZN-001", "فرع الشاطئ الجنوبي", "جازان", {"balady": 19, "commercial_register": 280}, ()),
+    ("NJR-001", "فرع الفيصلية", "نجران", {"balady": 365, "civil_defense": 380, "commercial_register": 330}, ()),
+    ("JBL-003", "فرع الفناتير", "الجبيل", {"balady": 52, "civil_defense": 90, "commercial_register": -30}, ("commercial_register",)),
+    ("YNB-001", "فرع النخيل", "ينبع", {"balady": 120, "civil_defense": 110, "commercial_register": 88}, ()),
+]
+
+
+class SeedError(RuntimeError):
+    """Raised when the DB already has data and reset was not requested."""
+
+
+def seed_demo(session: Session, today: date | None = None, reset: bool = False) -> int:
+    """Create demo data. Returns the number of branches created. Commits."""
+    if reset:
+        engine = session.get_bind()
+        session.close()
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+    elif session.query(Branch).count():
+        raise SeedError("قاعدة البيانات فيها بيانات بالفعل — استخدم --reset لمسحها وإعادة التعبئة")
+
+    t = today or date.today()
+    company = Company(name=DEMO_COMPANY)
+    session.add(company)
+    session.flush()
+    for code, name, city, lics, renewing in DEMO_BRANCHES:
+        branch = Branch(company_id=company.id, code=code, name=name, city=city,
+                        municipality=f"أمانة {city}")
+        session.add(branch)
+        session.flush()
+        for lic_type, days in lics.items():
+            lic = License(branch_id=branch.id, type=lic_type,
+                          number=f"{code}-{lic_type[:3].upper()}",
+                          issue_date=t + timedelta(days=days - 365),
+                          expiry_date=t + timedelta(days=days),
+                          status="renewing" if lic_type in renewing else "active")
+            session.add(lic)
+            session.flush()
+            if lic_type in renewing:
+                session.add(RenewalJob(license_id=lic.id))
+    session.commit()
+    return len(DEMO_BRANCHES)

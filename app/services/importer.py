@@ -1,0 +1,181 @@
+"""Bulk import of branches and licenses from an Excel sheet.
+
+Expected header row (Arabic, first sheet):
+    كود الفرع | اسم الفرع | المدينة | نوع الترخيص | رقم الترخيص | تاريخ الانتهاء
+
+Rows with errors are skipped and reported; valid rows are imported.
+Existing branches are matched by code; existing licenses by (branch, type, number)
+and their expiry date is updated.
+"""
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+from sqlalchemy.orm import Session
+
+from app.models import LICENSE_TYPES, Branch, Company, License
+
+COL_CODE = "كود الفرع"
+COL_NAME = "اسم الفرع"
+COL_CITY = "المدينة"
+COL_TYPE = "نوع الترخيص"
+COL_NUMBER = "رقم الترخيص"
+COL_EXPIRY = "تاريخ الانتهاء"
+HEADERS: list[str] = [COL_CODE, COL_NAME, COL_CITY, COL_TYPE, COL_NUMBER, COL_EXPIRY]
+
+TYPE_ALIASES: dict[str, str] = {
+    "بلدي": "balady",
+    "رخصة بلدي": "balady",
+    "رخصة بلدية": "balady",
+    "دفاع مدني": "civil_defense",
+    "الدفاع المدني": "civil_defense",
+    "سجل تجاري": "commercial_register",
+    "السجل التجاري": "commercial_register",
+    "لوحة": "signboard",
+    "رخصة لوحة": "signboard",
+    "أخرى": "other",
+    **{t: t for t in LICENSE_TYPES},
+}
+
+
+class ImportFileError(ValueError):
+    """The file itself is unusable (unreadable, missing columns). Arabic message."""
+
+
+@dataclass(frozen=True)
+class RowError:
+    row: int
+    message: str
+
+
+@dataclass
+class ImportReport:
+    branches_created: int = 0
+    licenses_created: int = 0
+    licenses_updated: int = 0
+    errors: list[RowError] = field(default_factory=list)
+
+
+def _text(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def _parse_date(value: object) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    s = _text(value)
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _get_company(session: Session, name: str) -> Company:
+    company = session.query(Company).filter_by(name=name).first()
+    if not company:
+        company = Company(name=name)
+        session.add(company)
+        session.flush()
+    return company
+
+
+def import_excel(session: Session, path: str | Path,
+                 company_name: str = "Demo Retail") -> ImportReport:
+    """Import rows from the first sheet of an .xlsx file. Commits."""
+    try:
+        wb = load_workbook(path, read_only=True, data_only=True)
+    except Exception:
+        raise ImportFileError("تعذّر فتح ملف Excel — تأكد إنه بصيغة .xlsx") from None
+    ws = wb.worksheets[0]
+    rows = ws.iter_rows(values_only=True)
+    header = [_text(h) for h in next(rows, ())]
+    missing = [h for h in HEADERS if h not in header]
+    if missing:
+        wb.close()
+        raise ImportFileError("أعمدة ناقصة في الملف: " + "، ".join(missing))
+    idx = {h: header.index(h) for h in HEADERS}
+
+    report = ImportReport()
+    company = _get_company(session, company_name)
+    branches = {b.code: b for b in session.query(Branch).all()}
+
+    for row_no, values in enumerate(rows, start=2):
+        cell = lambda col: values[idx[col]] if idx[col] < len(values) else None  # noqa: E731
+        if all(_text(v) == "" for v in values):
+            continue
+        code = _text(cell(COL_CODE))
+        name = _text(cell(COL_NAME))
+        city = _text(cell(COL_CITY))
+        raw_type = _text(cell(COL_TYPE))
+        number = _text(cell(COL_NUMBER)) or None
+        expiry = _parse_date(cell(COL_EXPIRY))
+
+        if not code:
+            report.errors.append(RowError(row_no, "كود الفرع فاضي"))
+            continue
+        lic_type = TYPE_ALIASES.get(raw_type)
+        if not lic_type:
+            report.errors.append(RowError(row_no, f"نوع ترخيص غير معروف: {raw_type or '(فاضي)'}"))
+            continue
+        if not expiry:
+            report.errors.append(RowError(
+                row_no, "تاريخ الانتهاء فاضي أو غير صالح (المتوقع YYYY-MM-DD أو DD/MM/YYYY)"))
+            continue
+
+        branch = branches.get(code)
+        if branch is None:
+            if not name:
+                report.errors.append(RowError(row_no, f"اسم الفرع مطلوب للفرع الجديد {code}"))
+                continue
+            branch = Branch(company_id=company.id, code=code, name=name, city=city or None)
+            session.add(branch)
+            session.flush()
+            branches[code] = branch
+            report.branches_created += 1
+        else:
+            if name:
+                branch.name = name
+            if city:
+                branch.city = city
+
+        existing = session.query(License).filter_by(
+            branch_id=branch.id, type=lic_type, number=number).first()
+        if existing:
+            if existing.expiry_date != expiry:
+                existing.expiry_date = expiry
+                report.licenses_updated += 1
+        else:
+            session.add(License(branch_id=branch.id, type=lic_type, number=number,
+                                expiry_date=expiry, source_file=str(path)))
+            report.licenses_created += 1
+        session.flush()
+
+    wb.close()
+    session.commit()
+    return report
+
+
+def write_template(path: str | Path, rows: list[list[object]] | None = None) -> Path:
+    """Write an .xlsx with the expected headers (and optional rows)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "التراخيص"
+    ws.sheet_view.rightToLeft = True
+    ws.append(HEADERS)
+    for r in rows or []:
+        ws.append(r)
+    for col, width in zip("ABCDEF", (12, 22, 16, 16, 18, 16)):
+        ws.column_dimensions[col].width = width
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(out)
+    return out

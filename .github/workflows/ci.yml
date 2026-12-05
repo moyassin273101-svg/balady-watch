@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded PR runs only; every push to main keeps its own completed run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
         run: python cli.py export-openapi --check
 
   integration:
-    name: Backend (integration: Postgres / Temporal)
+    name: "Backend - integration (Postgres; Temporal added in P2)"
     runs-on: ubuntu-latest
     needs: backend
     services:

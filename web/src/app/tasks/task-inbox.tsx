@@ -6,9 +6,10 @@ import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
+import { canSubmitTask, MAX_EVIDENCE_BYTES, validateEvidence, type EvidenceError } from "@/lib/evidence";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { slaProgress, TONE_SEVERITY, toneFromDaysLeft, toneFromSla, worstTone, type StatusTone } from "@/lib/status";
-import { daysLeftText, dueText } from "@/lib/time-text";
+import { countText, daysLeftText, dueText } from "@/lib/time-text";
 import { CURRENT_USER } from "@/mocks/data";
 import type { TaskOut, TaskState } from "@/types";
 
@@ -43,6 +44,8 @@ export function TaskInbox() {
   const [filter, setFilter] = useState<Filter>("active");
   const { result, query } = useList<TaskOut>({
     resource: "tasks",
+    // MOCK ONLY: the real API must scope tasks to the authenticated user server-side
+    // (requested as GET /me/tasks); never filter by display name against the API.
     filters: [{ field: "assignee_name", operator: "eq", value: CURRENT_USER.name }],
     pagination: { mode: "off" },
   });
@@ -111,13 +114,21 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
   const { mutate, mutation } = useUpdate<TaskOut>();
   const isPending = mutation.isPending;
   const [evidence, setEvidence] = useState<File | null>(null);
+  const [evidenceError, setEvidenceError] = useState<EvidenceError | null>(null);
   const [failed, setFailed] = useState(false);
   const tone = taskTone(task, now);
   const actionable = task.state === "open" || task.state === "returned";
-  const missingEvidence = task.requires_evidence && evidence === null;
+  const canSubmit = canSubmitTask(task, evidence !== null);
+  const missingEvidence = actionable && !canSubmit;
+
+  const pickEvidence = (file: File | null): void => {
+    const error = file ? validateEvidence(file) : null;
+    setEvidenceError(error);
+    setEvidence(error ? null : file);
+  };
 
   const markDone = (): void => {
-    if (missingEvidence) return;
+    if (!canSubmit) return;
     setFailed(false);
     // Mock only: the evidence file name stands in for the upload until the backend
     // publishes the task-completion endpoint (evidence_file_id).
@@ -156,7 +167,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
             {task.attempts > 0 && (
               <span className="inline-flex items-center gap-1 text-xs text-escalated-ink">
                 <RotateCcw className="size-3.5" aria-hidden />
-                {t("tasks.attempts", { count: task.attempts })}
+                {t("tasks.attempts", { value: countText("plural.times", task.attempts, t) })}
               </span>
             )}
           </div>
@@ -184,6 +195,13 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
 
       <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
         {task.state === "submitted" && <span className="text-sm text-muted">{t("tasks.submittedNote")}</span>}
+        {evidenceError && (
+          <span role="alert" className="text-sm text-danger-ink">
+            {evidenceError === "type"
+              ? t("tasks.evidenceType")
+              : t("tasks.evidenceSize", { mb: MAX_EVIDENCE_BYTES / (1024 * 1024) })}
+          </span>
+        )}
         {failed && (
           <span role="alert" className="text-sm text-danger-ink">
             {t("tasks.submitError")}
@@ -197,7 +215,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
               type="file"
               accept="image/*,application/pdf"
               className="sr-only"
-              onChange={(e) => setEvidence(e.target.files?.[0] ?? null)}
+              onChange={(e) => pickEvidence(e.target.files?.[0] ?? null)}
             />
           </label>
         )}

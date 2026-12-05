@@ -44,6 +44,8 @@ Ignore `docs/archive/` (superseded design).
   its usage limit, the script falls back to `claude` automatically.
 - The `claude` reviewer is a fresh headless Claude Code session (`claude -p`) that did not
   write the code, limited to read-only tools; it uses the same checklist and output format.
+- Round limit: 3 rounds in total per branch (review + two fix rounds). A branch reviewed by
+  `claude` may additionally get up to 3 owed Codex rounds.
 - The review file header records who reviewed (`Reviewed by:`) and flags
   "Codex review pending" when Codex has not reviewed the branch yet.
 - Codex's limit resets on **2026-12-22**. After that, PRs reviewed by `claude` only get a

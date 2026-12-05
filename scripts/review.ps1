@@ -5,7 +5,8 @@
 .DESCRIPTION
   The reviewer reads `git diff <Base>...HEAD` itself, read-only, and its answer is appended
   to reviews/<branch>.md as "Round N" (`/` in the branch name becomes `-`). Commit that file
-  in the PR. At most 3 rounds per reviewer: the initial review plus two fix rounds.
+  in the PR. At most 3 rounds in total (the initial review plus two fix rounds); a branch
+  reviewed by claude may additionally get up to 3 owed Codex rounds (AGENTS.md).
 
   -Reviewer codex  (default) Codex CLI. If Codex fails because of its usage limit, the
                    review falls back to claude automatically.
@@ -70,7 +71,12 @@ function Invoke-Codex {
     $code = $LASTEXITCODE
     $log = if (Test-Path $logFile) { [IO.File]::ReadAllText($logFile, $utf8) } else { "" }
     if ($code -eq 0 -and (Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) { return "ok" }
-    if ($log -match "usage limit|rate limit|quota") { return "limit" }
+    # Codex's own quota error, e.g. "You've hit your usage limit. Upgrade to Plus ...".
+    if ($log -match "hit your usage limit") {
+        Write-Warning ("Codex output:`n" + ($log -split "`n" | Where-Object { $_ -match "ERROR" } |
+            Select-Object -Last 2 | Out-String))
+        return "limit"
+    }
     Write-Warning ("codex exec failed (exit $code):`n" + ($log -split "`n" | Select-Object -Last 15 | Out-String))
     return "error"
 }
@@ -94,7 +100,13 @@ $used = $Reviewer
 $note = ""
 try {
     if ($Reviewer -eq "codex") {
-        if ((Get-RoundsBy "codex") -ge 3) { Write-Error "Codex already ran 3 rounds on this branch." }
+        # Normal cycle: 3 rounds in total (review + two fix rounds). A branch that claude
+        # reviewed while Codex was out of quota may still get its owed Codex rounds (max 3).
+        $codexRounds = Get-RoundsBy "codex"
+        $catchUp = (Get-RoundsBy "claude") -gt 0
+        if ($codexRounds -ge 3 -or ((Get-TotalRounds) -ge 3 -and -not $catchUp)) {
+            Write-Error "Round limit reached. List what is left in the PR description."
+        }
         Write-Host "Codex review of $branch against $Base ..."
         $result = Invoke-Codex
         if ($result -eq "limit") {
@@ -106,7 +118,9 @@ try {
         }
     }
     if ($used -eq "claude") {
-        if ((Get-RoundsBy "claude") -ge 3) { Write-Error "Claude already ran 3 rounds on this branch." }
+        if ((Get-TotalRounds) -ge 3) {
+            Write-Error "Round limit reached (3). List what is left in the PR description."
+        }
         Write-Host "Claude review of $branch against $Base (fresh session) ..."
         if ((Invoke-Claude) -ne "ok") { Write-Error "Claude review failed." }
     }

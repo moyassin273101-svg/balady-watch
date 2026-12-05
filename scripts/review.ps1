@@ -123,7 +123,8 @@ try {
     }
     if ($used -eq "claude") {
         if ((Get-TotalRounds) -ge 3) {
-            Write-Error "Round limit reached (3). List what is left in the PR description."
+            $why = if ($note) { " Codex could not run (usage limit), and" } else { "" }
+            Write-Error "Round limit reached:$why claude already ran 3 rounds. List what is left in the PR description."
         }
         Write-Host "Claude review of $branch against $Base (fresh session) ..."
         if ((Invoke-Claude) -ne "ok") { Write-Error "Claude review failed." }

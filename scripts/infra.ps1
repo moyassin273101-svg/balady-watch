@@ -57,6 +57,16 @@ function Initialize-EnvFile {
         }
         $added += $name
     }
+    # DB role passwords are set only when the Postgres volume is first created; a new value
+    # would no longer match the existing volume and Keycloak/Temporal would fail to log in.
+    $dbSecrets = @($added | Where-Object { $_ -in @("POSTGRES_PASSWORD", "KEYCLOAK_DB_PASSWORD", "TEMPORAL_DB_PASSWORD") })
+    if ($dbSecrets.Count) {
+        & docker volume inspect balady-watch_postgres-data *> $null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Error ("$($dbSecrets -join ', ') missing from .env but the Postgres volume already " +
+                "exists with the old passwords. Restore them in .env, or wipe the data: scripts/infra.ps1 reset")
+        }
+    }
     if ($added.Count) {
         [IO.File]::WriteAllText($envFile, $text, $utf8)
         Write-Host "Generated in .env: $($added -join ', ')"

@@ -101,7 +101,7 @@ pytest tests/test_rules.py -q        # one file
 - Tokens (email links, robot callbacks) are stored as SHA-256 hashes only.
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call
-  (no real LLM calls); mock SMTP, Keycloak and MinIO in unit tests.
+  (no real LLM calls); mock SMTP, Keycloak and S3 in unit tests.
 - Unit tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.
   Tests that need Postgres or Temporal are marked `@pytest.mark.integration` and run in CI.
 - Extractor failures raise `ExtractorError(message, kind=..., detail=...)`: Arabic message for users,

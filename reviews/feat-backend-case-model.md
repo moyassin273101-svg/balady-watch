@@ -1,8 +1,8 @@
 # Review: feat/backend-case-model
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -30,3 +30,29 @@ approve with nits
 - New tables use `TenantScoped`, and the new queries filter by tenant and `branch_scope`. Out-of-scope ids return 404 rather than 403, so existence is not leaked.
 - `TemplateMismatchError` is a `RuntimeError` raised from `ensure_templates()`. If it fires inside `/check`, the API returns a 500 with no Arabic `detail`. Consider catching it at the API layer.
 - This PR changes permissions (`cases:read` in `app/authz.py`), so a Codex round is owed after 2026-12-22 (AGENTS.md table).
+
+## Round 2
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...2903822a02c4 on 2026-12-07 02:58._
+
+### Verdict
+approve with nits
+
+### Findings
+
+1. **[minor]** `app/services/checks.py` (`run_daily`) — rule 1.2/1.3: `run_checks` and `open_due_cases` now share one transaction. If case opening raises (for example a template mismatch), the alerts and legacy renewal jobs roll back with it. A failure in the new case feature can then block the MVP's alerting. Fix: wrap case opening in a savepoint or a second transaction that runs after the alerts commit. If the shared fate is intentional, say so in a docstring and add a test that pins it.
+
+2. **[minor]** `api/main.py` (`/check`) and `cli.py` (`check`) — rules 1.2 and 7.2: neither layer catches a failure from `run_daily`, such as a template mismatch. The user would get a raw 500 or a traceback instead of a message in Arabic. Fix: catch the expected exceptions and return an Arabic `detail`, or an Arabic CLI error.
+
+3. **[minor]** `tests/test_cases.py` (`api_world`, `test_check_opens_cases`) — rule 8.5: these tests use `date.today()` instead of a pinned date, so they can drift as the clock moves. Fix: pin the date, or have the API under test read its "today" from an injectable source.
+
+4. **[minor]** `app/services/assets.py` (`list_assets`) — rule 3.1: the `Region` outer join and the `Region.code == f.region` filter have no explicit `tenant_id` condition. `list_cases` already filters this way. Fix: add `Region.tenant_id == tid` to the join condition.
+
+5. **[nit]** `api/main.py` (CORS middleware) — `allow_methods=["*"]` and `allow_headers=["*"]` are broader than the web client needs. Fix: list only the methods and headers it uses, and keep `X-Total-Count` in `expose_headers`.
+
+### Notes
+- `Principal.can_any` exists in `app/services/access.py:46`, so the diff's use of it resolves.
+- The robot-callback token that passes through the browser (docs only in this PR) needs a security review in P2.2 against rule 3.3: hashed, one-time and bound to the case.
+- `docs/API_CONTRACT_P2.md` includes P2.2 robot content that goes beyond P2.1 scope. It is harmless as documentation, but make sure it is labelled as planned.
+- `/check` gains the field `cases_opened`. This is additive, and `openapi.json` is regenerated.
+- Migration 0007 has a working `downgrade`, and `tests/test_migrations.py` is updated.

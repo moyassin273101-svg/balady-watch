@@ -1,0 +1,9 @@
+# gitleaks: default rules plus narrow allowlists for known fake test values.
+# Used by the pre-commit hook and the CI "Secrets scan" job.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake key in tests/test_extractor_errors.py (checks that keys are redacted)"
+regexTarget = "match"
+regexes = ['''AIzaSECRET123456''']

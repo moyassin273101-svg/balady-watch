@@ -1,0 +1,21 @@
+# Pre-commit checks (AGENTS.md "Review gate"). Run by .githooks/pre-commit on staged files;
+# never skip them (`--no-verify` is forbidden). Run on everything: pre-commit run --all-files
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks            # secrets in staged changes (config: .gitleaks.toml)
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check          # config: [tool.ruff] in pyproject.toml
+
+  - repo: local
+    hooks:
+      - id: eslint-web
+        name: eslint (web/, with web/'s own config)
+        language: python
+        entry: python scripts/hooks/eslint_web.py
+        files: ^web/.*\.(js|jsx|mjs|cjs|ts|tsx)$
+        require_serial: true    # one eslint run (and one message) per commit

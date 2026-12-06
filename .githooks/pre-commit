@@ -1,0 +1,22 @@
+#!/bin/sh
+# Pre-commit checks: gitleaks (secrets), ruff (Python), eslint (web/, web's own config).
+# Config: .pre-commit-config.yaml. Installed by scripts/setup-dev.ps1. Never use --no-verify.
+
+root=$(git rev-parse --show-toplevel)
+# A worktree (e.g. balady-watch-web) has no venv of its own: use the main clone's.
+common=$(cd "$root" && cd "$(git rev-parse --git-common-dir)/.." && pwd)
+
+for dir in "$root" "$common"; do
+    for exe in "$dir/.venv/Scripts/pre-commit.exe" "$dir/.venv/bin/pre-commit"; do
+        if [ -x "$exe" ]; then
+            exec "$exe" run --hook-stage pre-commit
+        fi
+    done
+done
+if command -v pre-commit >/dev/null 2>&1; then
+    exec pre-commit run --hook-stage pre-commit
+fi
+
+echo "pre-commit: the pre-commit tool is not installed, so the commit is blocked." >&2
+echo "pre-commit: run   pip install -e \".[dev]\"   in the repo's .venv, then commit again." >&2
+exit 1

@@ -109,9 +109,9 @@ class UserCreate(BaseModel):
 
 
 class GrantCreate(BaseModel):
-    role: str
+    role: str = Field(max_length=64)
     scope_type: Literal["global", "region", "branch"] = "global"
-    scope_code: str | None = Field(default=None,
+    scope_code: str | None = Field(default=None, max_length=64,
                                    description="Region or branch code; empty for global")
 
 

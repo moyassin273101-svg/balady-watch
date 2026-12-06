@@ -33,9 +33,11 @@ INDEPENDENT = ("opencode", "gemini", "claude", "codex")
 BLOCKING = ("blocker", "major")
 
 ROUND_RE = re.compile(r"(?m)^## Round (\d+)\s*$")
-# Searched inside one round only. DOTALL: a reviewer line that was split (e.g. a stray CR in
-# an older file) still reads as one line instead of falling back to reviewer "?".
-REVIEWER_RE = re.compile(r"(?ms)^_Reviewer: (\S+).*? - \S+?\.\.\.([0-9a-f]{7,40}) on ")
+# A reviewer line that was split (e.g. a stray CR in an older file) still reads as one line,
+# but the match never crosses a blank line: a damaged line cannot borrow an anchor from the
+# findings below it (it falls back to reviewer "?", which the gate refuses).
+REVIEWER_RE = re.compile(r"(?m)^_Reviewer: (\S+)(?:[^\n]|\n(?!\s*\n))*? - \S+?\.\.\."
+                         r"([0-9a-f]{7,40}) on ")
 FINDINGS_RE = re.compile(r"(?ims)^#{2,4}\s*Findings\s*$(.*?)(?=^#{1,4}\s|\Z)")
 SEVERITY_RE = re.compile(r"\[\s*(blocker|major|minor|nit)\s*\]", re.IGNORECASE)
 ITEM_RE = re.compile(r"^\s*(?:\d+[.)]|[-*+])\s+(.*)$")

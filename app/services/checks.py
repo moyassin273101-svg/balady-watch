@@ -66,7 +66,9 @@ def run_checks(session: Session, today: date | None = None,
 def run_daily(session: Session, today: date | None = None,
               tenant_id: str | None = None) -> tuple[list[Alert], list[Case]]:
     """The daily check: alerts + legacy renewal jobs, then renewal cases for assets inside
-    the 90-day window. One transaction: both are saved or neither. Commits."""
+    the 90-day window. One transaction on purpose: both are saved or neither, so a re-run
+    after a failure sees the same state (pinned by test_run_daily_saves_alerts_and_cases_
+    together). Commits."""
     try:
         alerts = run_checks(session, today, tenant_id, commit=False)
         opened = open_due_cases(session, today, tenant_id, commit=False)

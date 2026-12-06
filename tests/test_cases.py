@@ -398,3 +398,29 @@ def test_cors_exposes_the_total_header(api_client: TestClient,
     r = api_client.get("/assets", headers={**auth(VIEWER), "Origin": "http://localhost:3000"})
     assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert "X-Total-Count" in r.headers["access-control-expose-headers"]
+
+
+def test_check_reports_a_template_mismatch_in_arabic(api_client: TestClient,
+                                                      monkeypatch: pytest.MonkeyPatch,
+                                                      grant) -> None:
+    import api.main as api_main
+    from app.services.templates import TemplateMismatchError
+    grant(ADMIN, "admin")
+
+    def mismatch(*_args: object, **_kw: object) -> None:
+        raise TemplateMismatchError("balady_renewal v1 differs")
+
+    monkeypatch.setattr(api_main, "run_daily", mismatch)
+    r = api_client.post("/check", headers=auth(ADMIN))
+    assert r.status_code == 500 and "قالب التجديد" in r.json()["detail"]
+
+
+def test_region_filter_ignores_other_tenants_regions(session: Session,
+                                                     org: dict[str, int]) -> None:
+    from app.models import Tenant
+    session.add(Tenant(id="other", name="Other"))
+    session.flush()
+    session.add(Region(tenant_id="other", code="central", name="x"))
+    session.commit()
+    _asset(session, org["JED-014"], "balady", 10)
+    assert list_assets(session, None, AssetFilters(region="central"), today=TODAY)[1] == 0

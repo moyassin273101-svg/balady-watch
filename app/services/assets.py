@@ -40,7 +40,7 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
     running = aliased(Case)
     q = (select(Asset, running.id)
          .join(Branch, Asset.branch_id == Branch.id)
-         .outerjoin(Region, Branch.region_id == Region.id)
+         .outerjoin(Region, (Branch.region_id == Region.id) & (Region.tenant_id == tid))
          .outerjoin(running, (running.asset_id == Asset.id) & (running.tenant_id == tid)
                     & running.state.in_(ACTIVE_CASE_STATES))
          .where(Asset.tenant_id == tid, Branch.tenant_id == tid))

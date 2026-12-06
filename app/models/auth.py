@@ -26,8 +26,8 @@ class User(TenantScoped, Base):
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     last_login_at = Column(DateTime)
-    roles = relationship("UserRole", back_populates="user", foreign_keys="UserRole.user_id",
-                         cascade="all, delete-orphan")
+    # No delete cascade: grants are only removed through users.revoke_role (audited).
+    roles = relationship("UserRole", back_populates="user", foreign_keys="UserRole.user_id")
 
 
 class Role(TenantScoped, Base):

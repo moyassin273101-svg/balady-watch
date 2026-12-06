@@ -59,12 +59,19 @@ def grant_view(session: Session, grant: UserRole) -> dict[str, Any]:
             "scope_type": grant.scope_type, "scope_code": scope_code(session, grant)}
 
 
+def scope_target(session: Session, grant: UserRole) -> Region | Branch | None:
+    """The region/branch a grant is limited to (same tenant); None for global grants or
+    when the target no longer exists."""
+    if grant.scope_type == "global":
+        return None
+    model = Region if grant.scope_type == "region" else Branch
+    return session.query(model).filter_by(tenant_id=grant.tenant_id,
+                                          id=grant.scope_id).one_or_none()
+
+
 def scope_code(session: Session, grant: UserRole) -> str | None:
-    if grant.scope_type == "region":
-        return session.get(Region, grant.scope_id).code
-    if grant.scope_type == "branch":
-        return session.get(Branch, grant.scope_id).code
-    return None
+    target = scope_target(session, grant)
+    return target.code if target is not None else None
 
 
 def create_user(session: Session, tenant_id: str, email: str, display_name: str | None,
@@ -122,12 +129,14 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
     return grant
 
 
-def _active_global_admins(session: Session, tenant_id: str) -> int:
-    return (session.query(UserRole).join(Role, UserRole.role_id == Role.id)
-            .join(User, UserRole.user_id == User.id)
-            .filter(UserRole.tenant_id == tenant_id, Role.key == "admin",
-                    UserRole.scope_type == "global", User.is_active.is_(True))
-            .count())
+def _other_active_global_admins(session: Session, tenant_id: str, user_id: int) -> int:
+    """Active users other than user_id who hold a global admin grant."""
+    return (session.query(User.id).join(UserRole, UserRole.user_id == User.id)
+            .join(Role, UserRole.role_id == Role.id)
+            .filter(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id,
+                    Role.key == "admin", UserRole.scope_type == "global",
+                    User.is_active.is_(True), User.id != user_id)
+            .distinct().count())
 
 
 def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
@@ -137,8 +146,8 @@ def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
                                               id=grant_id).one_or_none()
     if grant is None:
         raise UserAdminError("الصلاحية دي مش موجودة عند المستخدم", "not_found")
-    if (grant.role.key == "admin" and grant.scope_type == "global"
-            and _active_global_admins(session, tenant_id) <= 1):
+    if (grant.role.key == "admin" and grant.scope_type == "global" and user.is_active
+            and not _other_active_global_admins(session, tenant_id, user.id)):
         raise UserAdminError("لازم يفضل مدير نظام واحد على الأقل — ضيف أدمن تاني الأول",
                              "conflict")
     before = {**grant_view(session, grant), "email": user.email}
@@ -159,7 +168,8 @@ def create_admin(session: Session, email: str, display_name: str | None = None,
     if user is None:
         user = create_user(session, tid, email, display_name, audit.CLI)
     already = (session.query(UserRole).join(Role, UserRole.role_id == Role.id)
-               .filter(UserRole.user_id == user.id, Role.key == "admin",
+               .filter(UserRole.tenant_id == tid, Role.tenant_id == tid,
+                       UserRole.user_id == user.id, Role.key == "admin",
                        UserRole.scope_type == "global").count())
     if already:
         return user, False

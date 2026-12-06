@@ -292,3 +292,40 @@ def test_only_active_admin_cannot_drop_admin_even_if_inactive_admins_exist(sessi
     session.commit()
     with pytest.raises(UserAdminError):
         revoke_role(session, T, active.id, ga.id, audit.CLI)
+
+
+# --- Parallel first requests ----------------------------------------------------------
+
+
+def _miss_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first by-sub lookup misses, as if a parallel request had not committed yet."""
+    import app.services.users as users_mod
+    real = users_mod._find_by_sub
+    calls = {"n": 0}
+
+    def fake(session: Session, sub: str) -> User | None:
+        calls["n"] += 1
+        return None if calls["n"] == 1 else real(session, sub)
+
+    monkeypatch.setattr(users_mod, "_find_by_sub", fake)
+
+
+def test_parallel_first_login_reuses_the_winner(session, monkeypatch) -> None:
+    winner = sync_login(session, T, CLAIMS)          # the other request, already committed
+    session.commit()
+    _miss_once(monkeypatch)
+    user = sync_login(session, T, CLAIMS)            # insert collides -> re-read, no 500
+    session.commit()
+    assert user.id == winner.id
+    assert session.query(User).count() == 1
+    assert _actions(session) == ["user.first_login"]
+
+
+def test_parallel_link_writes_one_audit_row(session, org, monkeypatch) -> None:
+    pre = _user(session, "new@deraah.test")
+    sync_login(session, T, CLAIMS)                   # the other request linked it
+    session.commit()
+    _miss_once(monkeypatch)
+    user = sync_login(session, T, CLAIMS)
+    assert user.id == pre.id
+    assert _actions(session).count("user.link") == 1

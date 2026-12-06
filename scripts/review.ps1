@@ -1,27 +1,42 @@
 <#
 .SYNOPSIS
-  Run a non-interactive review of the current branch against docs/REVIEW_CHECKLIST.md.
+  Independent, non-interactive review of the current branch against docs/REVIEW_CHECKLIST.md.
 
 .DESCRIPTION
-  The reviewer reads `git diff <Base>...HEAD` itself, read-only, and its answer is appended
-  to reviews/<branch>.md as "Round N" (`/` in the branch name becomes `-`). Commit that file
-  in the PR. At most 3 rounds in total (the initial review plus two fix rounds); a branch
-  reviewed by claude may additionally get up to 3 owed Codex rounds (AGENTS.md).
+  The reviewer's answer is appended to reviews/<branch>.md as "Round N" (`/` in the branch
+  name becomes `-`). Commit that file: the pre-push gate (scripts/review_gate.py) refuses a
+  push whose code commits are not covered by a committed round. At most 3 rounds per branch
+  (review + two fix rounds); a branch may additionally get up to 3 owed Codex rounds.
 
-  -Reviewer codex  (default) Codex CLI. If Codex fails because of its usage limit, the
-                   review falls back to claude automatically.
-  -Reviewer claude Claude Code headless (`claude -p`): a fresh session with no context from
-                   the author, limited to read-only tools. Temporary reviewer while Codex is
-                   unavailable; see AGENTS.md for when a later Codex review is mandatory.
+  Reviewers are tried in order; a usage/rate limit, timeout, missing CLI or malformed answer
+  moves on to the next one. The chain comes from env (or .env, REVIEW_* keys only):
+
+    feat|fix/backend-*  REVIEW_MODEL_BACKEND           opencode/deepseek-v4.1-flash-free
+                        REVIEW_MODEL_BACKEND_FALLBACK  opencode/mimo-v2.6-flash-free
+                        gemini/<REVIEW_MODEL_GEMINI>   gemini-3.8-flash (google-genai)
+                        claude/<REVIEW_MODEL_CLAUDE>   claude -p, read-only tools
+    feat|fix/web-*      REVIEW_MODEL_WEB               claude (= claude/<REVIEW_MODEL_CLAUDE>)
+                        REVIEW_MODEL_WEB_FALLBACK      opencode/mimo-v2.6-flash-free
+
+  A reviewer is never the model that wrote the code: candidates equal to
+  REVIEW_AUTHOR_MODEL_BACKEND / REVIEW_AUTHOR_MODEL_WEB are skipped.
+
+  Fails closed: if every reviewer fails, nothing is written and the script exits 1 with the
+  reason for each one. If opencode or codex asks for an interactive login, it stops at once
+  (log in yourself, then re-run). The file header records who reviewed and why it moved on.
+
+  -Reviewer codex|opencode|claude|gemini runs only that reviewer (no fallback), e.g. the owed
+  Codex review: powershell -File scripts/review.ps1 -Reviewer codex
 
 .EXAMPLE
   powershell -File scripts/review.ps1
-  powershell -File scripts/review.ps1 -Reviewer claude
+  powershell -File scripts/review.ps1 -Reviewer codex
 #>
 param(
-    [ValidateSet("codex", "claude")]
-    [string]$Reviewer = "codex",
-    [string]$Base = "main"
+    [ValidateSet("auto", "opencode", "gemini", "claude", "codex")]
+    [string]$Reviewer = "auto",
+    [string]$Base = "main",
+    [switch]$Gate          # called by the pre-push gate
 )
 $ErrorActionPreference = "Stop"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -29,14 +44,59 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
 
-$branch = (git rev-parse --abbrev-ref HEAD).Trim()
-if ($branch -eq "main" -or $branch -eq "HEAD") {
-    Write-Error "Run the review from a feature branch, not '$branch'."
-}
-if (git status --porcelain -- . ":(exclude)reviews") {
-    Write-Error "Commit your changes first: the reviewer reads committed history ($Base...HEAD)."
+function Fail([string]$message) {
+    [Console]::Error.WriteLine("")
+    [Console]::Error.WriteLine("REVIEW FAILED: $message")
+    if ($Gate) { [Console]::Error.WriteLine("The push is blocked.") }
+    exit 1
 }
 
+$branch = (git rev-parse --abbrev-ref HEAD).Trim()
+if ($branch -eq "main" -or $branch -eq "HEAD") { Fail "run the review from a feature branch, not '$branch'." }
+if (git status --porcelain -- . ":(exclude)reviews") {
+    Fail "commit your changes first: the reviewer reads committed history ($Base...HEAD)."
+}
+
+# --- settings: process env first, then REVIEW_* keys from .env (no other key is read) ----------
+$dotenv = @{}
+$envFile = Join-Path $root ".env"
+if (Test-Path $envFile) {
+    foreach ($line in [IO.File]::ReadAllLines($envFile, $utf8)) {
+        if ($line -match '^\s*(REVIEW_[A-Z_]+)\s*=\s*(.*?)\s*$') { $dotenv[$Matches[1]] = $Matches[2].Trim('"', "'") }
+    }
+}
+function Setting([string]$name, [string]$default) {
+    $v = [Environment]::GetEnvironmentVariable($name)
+    if ($v) { return $v }
+    if ($dotenv.ContainsKey($name) -and $dotenv[$name]) { return $dotenv[$name] }
+    return $default
+}
+$timeoutSec = [int](Setting "REVIEW_TIMEOUT_SEC" "900")
+$claudeModel = Setting "REVIEW_MODEL_CLAUDE" "claude-sonnet-5-5"
+$geminiModel = Setting "REVIEW_MODEL_GEMINI" "gemini-3.8-flash"
+$isWeb = $branch -match '^(feat|fix)/web-'
+
+function Normalize-Spec([string]$spec) {
+    if ($spec -eq "claude") { return "claude/$claudeModel" }
+    if ($spec -eq "gemini") { return "gemini/$geminiModel" }
+    return $spec
+}
+if ($isWeb) {
+    $author = Setting "REVIEW_AUTHOR_MODEL_WEB" ""
+    $chain = @((Setting "REVIEW_MODEL_WEB" "claude"), (Setting "REVIEW_MODEL_WEB_FALLBACK" "opencode/mimo-v2.6-flash-free"))
+} else {
+    $author = Setting "REVIEW_AUTHOR_MODEL_BACKEND" "claude-opus-5-5"
+    $chain = @((Setting "REVIEW_MODEL_BACKEND" "opencode/deepseek-v4.1-flash-free"),
+               (Setting "REVIEW_MODEL_BACKEND_FALLBACK" "opencode/mimo-v2.6-flash-free"),
+               "gemini", "claude")
+}
+$chain = @($chain | ForEach-Object { Normalize-Spec $_ })
+if ($Reviewer -ne "auto") {
+    $pick = @($chain | Where-Object { $_ -like "$Reviewer*" } | Select-Object -First 1)
+    $chain = if ($pick.Count) { $pick } elseif ($Reviewer -eq "codex") { @("codex") } else { @(Normalize-Spec $Reviewer) }
+}
+
+# --- existing rounds -----------------------------------------------------------------------------
 $reviewDir = Join-Path $root "reviews"
 New-Item -ItemType Directory -Force $reviewDir | Out-Null
 $reviewFile = Join-Path $reviewDir (($branch -replace "/", "-") + ".md")
@@ -46,107 +106,160 @@ if (Test-Path $reviewFile) {
     $idx = $existing.IndexOf("## Round ")
     if ($idx -ge 0) { $sections = $existing.Substring($idx).TrimEnd() }
 }
-
-function Get-RoundsBy([string]$name) {
-    return ([regex]::Matches($sections, "(?m)^_Reviewer: $name\b")).Count
+$total = ([regex]::Matches($sections, "(?m)^## Round \d+")).Count
+$codexRounds = ([regex]::Matches($sections, "(?m)^_Reviewer: codex\b")).Count
+if ($Reviewer -eq "codex") {
+    if ($codexRounds -ge 3) { Fail "Codex already ran 3 rounds on this branch." }
+} elseif ($total - $codexRounds -ge 3) {
+    Fail "round limit reached (3 rounds). List what is left under 'Remaining review findings' in the PR, and ask the owner about any blocker/major."
 }
 
-function Get-TotalRounds {
-    return ([regex]::Matches($sections, "(?m)^## Round \d+")).Count
-}
-
+# --- inputs for the reviewers --------------------------------------------------------------------
 $prompt = [IO.File]::ReadAllText((Join-Path $root "scripts/review_prompt.md"), $utf8).Replace("{BASE}", $Base)
-$tmp = [IO.Path]::GetTempPath()
-$id = [guid]::NewGuid().ToString("N")
-$promptFile = Join-Path $tmp "review-prompt-$id.md"
-$outFile = Join-Path $tmp "review-out-$id.md"
-$logFile = Join-Path $tmp "review-log-$id.txt"
+$work = Join-Path ([IO.Path]::GetTempPath()) ("review-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory $work | Out-Null
+$promptFile = Join-Path $work "review-prompt.md"
+$diffFile = Join-Path $work "change-under-review.diff"
+$outFile = Join-Path $work "out.md"
+$logFile = Join-Path $work "log.txt"
 [IO.File]::WriteAllText($promptFile, $prompt, $utf8)
+# cmd redirection keeps git's UTF-8 bytes (PowerShell 5.1 would re-encode them).
+cmd /c "git log --oneline $Base..HEAD > `"$diffFile`" && git diff -U10 $Base...HEAD -- . `":(exclude)reviews`" >> `"$diffFile`""
+if ($LASTEXITCODE -ne 0) { Fail "could not compute git diff $Base...HEAD." }
 
-function Invoke-Codex {
-    # Returns "ok", "limit" or "error". The prompt goes through stdin: PowerShell 5.1 mangles
-    # quotes in long native arguments. approval_policy=never because exec mode cannot answer
-    # approval prompts; the read-only sandbox still prevents any write.
-    if (-not (Get-Command codex -ErrorAction SilentlyContinue)) {
-        Write-Warning "Codex CLI not found (npm i -g @openai/codex)."
-        return "error"
-    }
-    cmd /c "codex exec --sandbox read-only -c approval_policy=never --ephemeral --color never -C `"$root`" -o `"$outFile`" - < `"$promptFile`" > `"$logFile`" 2>&1"
-    $code = $LASTEXITCODE
-    $log = if (Test-Path $logFile) { [IO.File]::ReadAllText($logFile, $utf8) } else { "" }
-    if ($code -eq 0 -and (Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) { return "ok" }
-    # Codex's own quota error, e.g. "You've hit your usage limit. Upgrade to Plus ...".
-    if ($log -match "hit your usage limit") {
-        Write-Warning ("Codex output:`n" + ($log -split "`n" | Where-Object { $_ -match "ERROR" } |
-            Select-Object -Last 2 | Out-String))
-        return "limit"
-    }
-    Write-Warning ("codex exec failed (exit $code):`n" + ($log -split "`n" | Select-Object -Last 15 | Out-String))
-    return "error"
+$python = @((Join-Path $root ".venv/Scripts/python.exe"), (Join-Path $root ".venv/bin/python")) |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $python) { $python = "python" }
+
+$limitPattern = "(?i)free usage limit|usage limit|rate.?limit|quota|RESOURCE_EXHAUSTED|\b429\b|too many requests"
+$loginPattern = "(?i)opencode auth login|codex login|not logged in|please log ?in|unauthori[sz]ed|\b401\b"
+
+function Read-Shared([string]$path) {
+    if (-not (Test-Path $path)) { return "" }
+    $fs = [IO.File]::Open($path, "Open", "Read", "ReadWrite")
+    try { return (New-Object IO.StreamReader($fs, $utf8)).ReadToEnd() } finally { $fs.Dispose() }
 }
 
-function Invoke-Claude {
-    # Fresh headless session: no context from the author; read-only tools plus git read commands.
-    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-        Write-Warning "Claude Code CLI not found."
-        return "error"
+function Run-Watched([string]$cmdLine, [string]$watchFile) {
+    # Runs cmd /c <cmdLine> with a timeout. Some CLIs (opencode) only log a usage limit and then
+    # keep retrying, so the log is watched and the process killed as soon as a limit or login
+    # prompt shows up. Returns @{ status = ok|limit|login|timeout|error; code = exit code }.
+    $psi = New-Object Diagnostics.ProcessStartInfo "cmd.exe", "/d /s /c `"$cmdLine`""
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $deadline = (Get-Date).AddSeconds($timeoutSec)
+    $status = $null
+    while (-not $p.WaitForExit(2000)) {
+        $log = Read-Shared $watchFile
+        if ($log -match $loginPattern) { $status = "login" }
+        elseif ($log -match $limitPattern) { $status = "limit" }
+        elseif ((Get-Date) -gt $deadline) { $status = "timeout" }
+        if ($status) { & taskkill /T /F /PID $p.Id 2>&1 | Out-Null; break }
     }
-    $tools = "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
-    cmd /c "claude -p --no-session-persistence --tools Read,Grep,Glob,Bash --allowedTools `"$tools`" < `"$promptFile`" > `"$outFile`" 2> `"$logFile`""
-    $code = $LASTEXITCODE
-    if ($code -eq 0 -and (Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) { return "ok" }
-    $log = if (Test-Path $logFile) { [IO.File]::ReadAllText($logFile, $utf8) } else { "" }
-    Write-Warning "claude -p failed (exit $code): $log"
-    return "error"
+    if ($status) { return @{ status = $status; code = -1 } }
+    $log = Read-Shared $watchFile
+    if ($p.ExitCode -ne 0 -and $log -match $loginPattern) { return @{ status = "login"; code = $p.ExitCode } }
+    if ($p.ExitCode -ne 0 -and $log -match $limitPattern) { return @{ status = "limit"; code = $p.ExitCode } }
+    return @{ status = $(if ($p.ExitCode -eq 0) { "ok" } else { "error" }); code = $p.ExitCode }
 }
 
-$used = $Reviewer
-$note = ""
+function Get-ReviewBody {
+    # The answer from "### Verdict" on, without ANSI colours; $null if it is not a review.
+    $text = Read-Shared $outFile
+    $text = [regex]::Replace($text, "\x1b\[[0-9;?]*[A-Za-z]", "")
+    $i = $text.IndexOf("### Verdict")
+    if ($i -lt 0 -or $text.IndexOf("### Findings", $i) -lt 0) { return $null }
+    return $text.Substring($i).Trim()
+}
+
+function Invoke-Reviewer([string]$spec) {
+    # Returns @{ status; detail }. Each reviewer only reads: opencode uses the deny-all agent
+    # in .opencode/agents/reviewer.md, claude gets read-only tools, codex a read-only sandbox,
+    # gemini only receives text.
+    Remove-Item $outFile, $logFile -ErrorAction SilentlyContinue
+    if ($spec -eq "codex") {
+        if (-not (Get-Command codex -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "Codex CLI not installed" } }
+        $r = Run-Watched "codex exec --sandbox read-only -c approval_policy=never --ephemeral --color never -C `"$root`" -o `"$outFile`" - < `"$promptFile`" > `"$logFile`" 2>&1" $logFile
+    } elseif ($spec -like "claude/*") {
+        if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "Claude Code CLI not installed" } }
+        $model = $spec.Substring(7)
+        $tools = "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+        $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob,Bash --allowedTools `"$tools`" --disallowedTools `"Read(./.env)`" `"Read(./.env.*)`" < `"$promptFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
+    } elseif ($spec -like "gemini/*") {
+        $model = $spec.Substring(7)
+        $r = Run-Watched "`"$python`" `"$root/scripts/review_gemini.py`" --prompt `"$promptFile`" --diff `"$diffFile`" --model $model --out `"$outFile`" 2> `"$logFile`"" $logFile
+        if ($r.code -eq 4) { return @{ status = "error"; detail = "GEMINI_API_KEY not set" } }
+        if ($r.code -eq 3) { $r.status = "limit" }
+    } else {
+        if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "opencode CLI not installed" } }
+        $msg = "Review this change. Follow the instructions in the attached review-prompt.md; the attached change-under-review.diff is the change under review."
+        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --dir `"$root`" --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile
+    }
+    if ($r.status -ne "ok") {
+        $detail = switch ($r.status) {
+            "limit"   { "usage/rate limit reached" }
+            "login"   { "asks for an interactive login" }
+            "timeout" { "no answer within $timeoutSec s" }
+            default   { "exited with code $($r.code)" }
+        }
+        $tail = ((Read-Shared $logFile) -split "`n" | Where-Object { $_ -match "\S" } | Select-Object -Last 3) -join " | "
+        if ($r.status -eq "error" -and $tail) { $detail += ": " + $tail.Substring(0, [Math]::Min(300, $tail.Length)) }
+        return @{ status = $r.status; detail = $detail }
+    }
+    $body = Get-ReviewBody
+    if (-not $body) { return @{ status = "error"; detail = "answer is not a review (no '### Verdict' / '### Findings')" } }
+    return @{ status = "ok"; detail = ""; body = $body }
+}
+
+function Model-Of([string]$spec) { return ($spec -split "/")[-1] }
+
+# --- run the chain -------------------------------------------------------------------------------
+$attempts = New-Object System.Collections.Generic.List[string]
+$used = $null
+$body = $null
+$treeBefore = (git status --porcelain --untracked-files=all | Out-String)
 try {
-    if ($Reviewer -eq "codex") {
-        # Normal cycle: 3 rounds in total (review + two fix rounds). A branch that claude
-        # reviewed while Codex was out of quota may still get its owed Codex rounds (max 3).
-        $codexRounds = Get-RoundsBy "codex"
-        $catchUp = (Get-RoundsBy "claude") -gt 0
-        if ($codexRounds -ge 3 -or ((Get-TotalRounds) -ge 3 -and -not $catchUp)) {
-            Write-Error "Round limit reached. List what is left in the PR description."
+    foreach ($spec in $chain) {
+        if ($author -and ((Model-Of $spec) -eq (Model-Of $author))) {
+            $attempts.Add("${spec}: skipped, same model as the author ($author)")
+            continue
         }
-        Write-Host "Codex review of $branch against $Base ..."
-        $result = Invoke-Codex
-        if ($result -eq "limit") {
-            Write-Warning "Codex hit its usage limit; falling back to the claude reviewer."
-            $used = "claude"
-            $note = " (fallback: Codex usage limit)"
-        } elseif ($result -ne "ok") {
-            Write-Error "Codex review failed. If it asks you to log in, run: codex login"
+        Write-Host "Reviewing $branch against $Base with $spec ..."
+        $res = Invoke-Reviewer $spec
+        if ((git status --porcelain --untracked-files=all | Out-String) -ne $treeBefore) {
+            Fail "the reviewer $spec changed files in the working tree. Nothing was recorded; check git status."
+        }
+        if ($res.status -eq "ok") { $used = $spec; $body = $res.body; break }
+        $attempts.Add("${spec}: $($res.detail)")
+        Write-Warning "$spec failed: $($res.detail)"
+        if ($res.status -eq "login") {
+            $tool = ($spec -split "/")[0]
+            Fail "$spec $($res.detail). Log in yourself (e.g. '$tool auth login' / 'codex login') and run the review again."
         }
     }
-    if ($used -eq "claude") {
-        if ((Get-TotalRounds) -ge 3) {
-            $why = if ($note) { " Codex could not run (usage limit), and" } else { "" }
-            Write-Error "Round limit reached:$why claude already ran 3 rounds. List what is left in the PR description."
-        }
-        Write-Host "Claude review of $branch against $Base (fresh session) ..."
-        if ((Invoke-Claude) -ne "ok") { Write-Error "Claude review failed." }
-    }
-    $body = [IO.File]::ReadAllText($outFile, $utf8).Trim()
 } finally {
-    Remove-Item $promptFile, $outFile, $logFile -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+}
+if (-not $used) {
+    Fail ("no reviewer completed, so nothing was recorded.`n  " + ($attempts -join "`n  ") +
+          "`nWait for the limit to reset, fix the reviewer setup (REVIEW_* in .env), or run one reviewer with -Reviewer.")
 }
 
-$round = ([regex]::Matches($sections, "(?m)^## Round \d+")).Count + 1
+# --- record the round ----------------------------------------------------------------------------
+$round = $total + 1
 $head = (git rev-parse --short HEAD).Trim()
 $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm")
-$section = "## Round $round`n`n_Reviewer: $used$note - $Base...$head on $stamp._`n`n$body"
+$tool = ($used -split "/")[0]
+$why = if ($attempts.Count) { "; after " + ($attempts -join ", ") } else { "" }
+$why = $why -replace " - ", " / "          # keep the gate's " - <base>...<sha> on " anchor unique
+$section = "## Round $round`n`n_Reviewer: $tool ($used$why) - $Base...$head on $stamp._`n`n$body"
 $sections = if ($sections) { "$sections`n`n$section" } else { $section }
 
-# Header: who reviewed, and whether the Codex review is still owed (AGENTS.md).
-$reviewers = @("codex", "claude") | Where-Object { (Get-RoundsBy $_) -gt 0 }
-$header = "# Review: $branch`n`n**Reviewed by:** $($reviewers -join ', ')  `n**Checklist:** docs/REVIEW_CHECKLIST.md"
-if ((Get-RoundsBy "codex") -eq 0) {
-    $header += "`n`n> **Codex review pending.** Reviewed by claude only. Re-run with ``-Reviewer codex`` " +
-               "once the Codex limit resets; mandatory if this PR touches auth, " +
-               "permissions or tokens (AGENTS.md)."
-}
+# Header: who reviewed each round, and why the latest round moved down the chain.
+$who = [regex]::Matches($sections, "(?m)^## Round (\d+)\s*\n\s*\n_Reviewer: (\S+) \(([^;)]*)") |
+    ForEach-Object { "round $($_.Groups[1].Value): $($_.Groups[2].Value) ($($_.Groups[3].Value))" }
+$header = "# Review: $branch`n`n**Reviewed by:** $($who -join '; ')  `n**Checklist:** docs/REVIEW_CHECKLIST.md"
+if ($attempts.Count) { $header += "  `n**Round $round moved to ${used}:** $($attempts -join '; ')" }
 [IO.File]::WriteAllText($reviewFile, "$header`n`n$sections`n", $utf8)
-Write-Host "Saved $reviewFile (round $round, reviewer: $used)"
+Write-Host "Saved $reviewFile (round $round, reviewer: $used). Commit it with the branch."

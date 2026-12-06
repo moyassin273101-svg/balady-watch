@@ -85,7 +85,7 @@ def users_with_grants(session: Session, tenant_id: str) -> list[tuple[User, list
 
 def scope_target(session: Session, grant: UserRole) -> Region | Branch | None:
     """The region/branch a grant is limited to (same tenant); None for global grants or
-    when the target no longer exists."""
+    when the target no longer exists. Same rules as access.load_principal (enforcement)."""
     if grant.scope_type == "global":
         return None
     model = Region if grant.scope_type == "region" else Branch
@@ -132,6 +132,25 @@ def _resolve_scope(session: Session, tenant_id: str, scope_type: str,
     return row.id
 
 
+DUPLICATE_GRANT_INDEXES = ("uq_user_roles_global", "uq_user_roles_scoped")
+
+
+def _is_duplicate_grant(error: IntegrityError) -> bool:
+    """True only for the user_roles unique indexes (Postgres names the index; SQLite names
+    the table in "UNIQUE constraint failed: user_roles...")."""
+    diag = getattr(error.orig, "diag", None)
+    if diag is not None and getattr(diag, "constraint_name", None):
+        return diag.constraint_name in DUPLICATE_GRANT_INDEXES
+    return "UNIQUE constraint failed: user_roles." in str(error.orig)
+
+
+def _has_grant(session: Session, tenant_id: str, user_id: int, role_id: int,
+               scope_type: str, scope_id: int | None) -> bool:
+    return bool(session.query(UserRole).filter_by(
+        tenant_id=tenant_id, user_id=user_id, role_id=role_id, scope_type=scope_type,
+        scope_id=scope_id).count())
+
+
 def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
                scope_type: str, scope_code_: str | None, actor: Actor) -> UserRole:
     user = get_user(session, tenant_id, user_id)
@@ -139,15 +158,19 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
     if role is None:
         raise UserAdminError(f"الدور {role_key} غير موجود", "invalid")
     scope_id = _resolve_scope(session, tenant_id, scope_type, scope_code_)
-    duplicate = session.query(UserRole).filter_by(
-        tenant_id=tenant_id, user_id=user.id, role_id=role.id, scope_type=scope_type,
-        scope_id=scope_id).count()
-    if duplicate:
+    if _has_grant(session, tenant_id, user.id, role.id, scope_type, scope_id):
         raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل", "conflict")
     grant = UserRole(tenant_id=tenant_id, user_id=user.id, role_id=role.id,
                      scope_type=scope_type, scope_id=scope_id, created_by=actor.user_id)
-    session.add(grant)
-    session.flush()
+    try:
+        with session.begin_nested():   # a parallel identical grant loses on the unique index
+            session.add(grant)
+            session.flush()
+    except IntegrityError as e:
+        if not _is_duplicate_grant(e):
+            raise                      # FK/CHECK failures are bugs, not "already granted"
+        raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل",
+                             "conflict") from None
     audit.record(session, tenant_id, actor, "user_role.grant", "user_role", grant.id,
                  after={**grant_view(session, grant), "email": user.email})
     return grant
@@ -163,14 +186,37 @@ def _other_active_global_admins(session: Session, tenant_id: str, user_id: int) 
             .distinct().count())
 
 
+def _lock_global_admin_grants(session: Session, tenant_id: str) -> None:
+    """Serialize last-admin checks: on Postgres two admins revoking each other at once
+    would otherwise both see the other one and leave no admin. The second transaction waits
+    here and then counts what the first left behind. (SQLite already serializes writers.)"""
+    (session.query(UserRole.id).join(Role, UserRole.role_id == Role.id)
+     .filter(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id,
+             Role.key == "admin", UserRole.scope_type == "global")
+     .order_by(UserRole.id)            # one lock order for everyone: no deadlocks
+     .with_for_update(of=UserRole).all())
+
+
+def _find_grant(session: Session, tenant_id: str, user_id: int,
+                grant_id: int) -> UserRole | None:
+    return (session.query(UserRole).filter_by(tenant_id=tenant_id, user_id=user_id,
+                                              id=grant_id)
+            .populate_existing().one_or_none())
+
+
 def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
                 actor: Actor) -> None:
     user = get_user(session, tenant_id, user_id)
-    grant = session.query(UserRole).filter_by(tenant_id=tenant_id, user_id=user.id,
-                                              id=grant_id).one_or_none()
+    grant = _find_grant(session, tenant_id, user.id, grant_id)
+    is_global_admin = (grant is not None and grant.role.key == "admin"
+                       and grant.scope_type == "global")
+    if is_global_admin:
+        # Only admin revokes contend for the lock; re-read the grant once we hold it.
+        _lock_global_admin_grants(session, tenant_id)
+        grant = _find_grant(session, tenant_id, user.id, grant_id)
     if grant is None:
         raise UserAdminError("الصلاحية دي مش موجودة عند المستخدم", "not_found")
-    if (grant.role.key == "admin" and grant.scope_type == "global" and user.is_active
+    if (is_global_admin and user.is_active
             and not _other_active_global_admins(session, tenant_id, user.id)):
         raise UserAdminError("لازم يفضل مدير نظام واحد على الأقل — ضيف أدمن تاني الأول",
                              "conflict")
@@ -205,12 +251,16 @@ def _find_by_sub(session: Session, sub: str) -> User | None:
     return session.query(User).filter_by(keycloak_sub=sub).one_or_none()
 
 
+def _find_by_email(session: Session, tenant_id: str, email: str) -> User | None:
+    return session.query(User).filter_by(tenant_id=tenant_id, email=email).one_or_none()
+
+
 def _link_or_create(session: Session, tenant_id: str, sub: str, email: str,
                     name: str | None) -> User:
     """Link a pre-registered user by email, or create one. Safe when parallel first requests
     race: the loser sees an IntegrityError (savepoint rolled back) or a 0-row conditional
     UPDATE, and re-reads the winner's row."""
-    user = session.query(User).filter_by(tenant_id=tenant_id, email=email).one_or_none()
+    user = _find_by_email(session, tenant_id, email)
     if user is not None:
         if user.keycloak_sub not in (None, sub):
             raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")

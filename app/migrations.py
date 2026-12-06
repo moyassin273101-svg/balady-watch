@@ -13,7 +13,8 @@ _MVP_TABLES = frozenset({"companies", "branches", "licenses", "alerts", "renewal
 
 
 class SchemaStateError(RuntimeError):
-    """The database has tables Alembic does not know about. The message is Arabic."""
+    """The database is in a state the migrations cannot upgrade safely (unknown tables,
+    duplicate branch codes or grants, ...). The message is Arabic and says what to fix."""
 
 
 def alembic_config(connection: Connection | None = None) -> Config:

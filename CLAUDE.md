@@ -62,7 +62,7 @@ openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
-                     → 0005 users/roles/audit)
+                     → 0005 users/roles/audit → 0006 user_roles unique)
 Planned (P2): `workflows/` (Temporal).
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
 `cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not

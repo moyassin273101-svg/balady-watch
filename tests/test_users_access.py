@@ -1,8 +1,9 @@
 """Roles, grants with scope, first-login linking and the audit trail (services level)."""
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from typer.testing import CliRunner
 
 from app.authz import POLICY, ROLES, permissions, role_allows
@@ -70,7 +71,8 @@ def _actions(session: Session) -> list[str]:
 # --- Scope ----------------------------------------------------------------------------
 
 
-def test_region_grant_covers_the_region_branches_only(session, org) -> None:
+def test_region_grant_covers_the_region_branches_only(session: Session,
+                                                      org: dict[str, int]) -> None:
     user = _user(session)
     grant_role(session, T, user.id, "regional_manager", "region", "central", audit.CLI)
     p = load_principal(session, user)
@@ -81,7 +83,7 @@ def test_region_grant_covers_the_region_branches_only(session, org) -> None:
     assert not p.can_any("assets", "create")
 
 
-def test_branch_grant_and_global_grant_combine(session, org) -> None:
+def test_branch_grant_and_global_grant_combine(session: Session, org: dict[str, int]) -> None:
     user = _user(session)
     grant_role(session, T, user.id, "branch_officer", "branch", "JED-014", audit.CLI)
     p = load_principal(session, user)
@@ -92,7 +94,7 @@ def test_branch_grant_and_global_grant_combine(session, org) -> None:
     assert p.branch_scope("assets", "create") == {org["JED-014"]}  # but creates only there
 
 
-def test_user_without_roles_can_do_nothing(session, org) -> None:
+def test_user_without_roles_can_do_nothing(session: Session, org: dict[str, int]) -> None:
     p = load_principal(session, _user(session))
     assert not p.can_any("branches", "read")
     assert p.branch_scope("branches", "read") == frozenset()
@@ -102,7 +104,7 @@ def test_user_without_roles_can_do_nothing(session, org) -> None:
 # --- Grants, revokes and audit --------------------------------------------------------
 
 
-def test_grant_and_revoke_are_audited(session, org) -> None:
+def test_grant_and_revoke_are_audited(session: Session, org: dict[str, int]) -> None:
     user = _user(session)
     actor = audit.Actor("admin@deraah.test", None)
     g = grant_role(session, T, user.id, "branch_officer", "branch", "RYD-001", actor)
@@ -127,14 +129,15 @@ def test_grant_and_revoke_are_audited(session, org) -> None:
     ("viewer", "branch", "XXX-999", "not_found"),
     ("viewer", "region", "nowhere", "not_found"),
 ])
-def test_invalid_grants_are_refused(session, org, role, scope_type, code, kind) -> None:
+def test_invalid_grants_are_refused(session: Session, org: dict[str, int], role: str,
+                                    scope_type: str, code: str | None, kind: str) -> None:
     user = _user(session)
     with pytest.raises(UserAdminError) as e:
         grant_role(session, T, user.id, role, scope_type, code, audit.CLI)
     assert e.value.kind == kind
 
 
-def test_duplicate_grant_is_a_conflict(session, org) -> None:
+def test_duplicate_grant_is_a_conflict(session: Session, org: dict[str, int]) -> None:
     user = _user(session)
     grant_role(session, T, user.id, "viewer", "global", None, audit.CLI)
     with pytest.raises(UserAdminError) as e:
@@ -142,7 +145,7 @@ def test_duplicate_grant_is_a_conflict(session, org) -> None:
     assert e.value.kind == "conflict"
 
 
-def test_grants_cannot_reach_other_tenants(session, org) -> None:
+def test_grants_cannot_reach_other_tenants(session: Session, org: dict[str, int]) -> None:
     from app.models import Tenant
     session.add(Tenant(id="other", name="Other"))
     session.flush()
@@ -152,7 +155,7 @@ def test_grants_cannot_reach_other_tenants(session, org) -> None:
     assert e.value.kind == "not_found"
 
 
-def test_last_global_admin_cannot_be_revoked(session, org) -> None:
+def test_last_global_admin_cannot_be_revoked(session: Session, org: dict[str, int]) -> None:
     a = _user(session, "a@deraah.test")
     ga = grant_role(session, T, a.id, "admin", "global", None, audit.CLI)
     with pytest.raises(UserAdminError) as e:
@@ -163,7 +166,7 @@ def test_last_global_admin_cannot_be_revoked(session, org) -> None:
     revoke_role(session, T, a.id, ga.id, audit.CLI)        # now allowed
 
 
-def test_duplicate_email_is_a_conflict(session, org) -> None:
+def test_duplicate_email_is_a_conflict(session: Session, org: dict[str, int]) -> None:
     _user(session, "Dup@Deraah.test")
     with pytest.raises(UserAdminError) as e:
         create_user(session, T, "dup@deraah.test ", None, audit.CLI)
@@ -173,7 +176,7 @@ def test_duplicate_email_is_a_conflict(session, org) -> None:
 # --- create-admin ---------------------------------------------------------------------
 
 
-def test_create_admin_is_idempotent(session) -> None:
+def test_create_admin_is_idempotent(session: Session) -> None:
     user, granted = create_admin(session, "Boss@Deraah.test")
     assert granted and user.email == "boss@deraah.test"
     assert session.query(Role).filter_by(tenant_id=T).count() == len(ROLES)
@@ -183,7 +186,8 @@ def test_create_admin_is_idempotent(session) -> None:
     assert all(a.actor == "cli" for a in session.query(AuditLog))
 
 
-def test_cli_create_admin(monkeypatch, session_factory, session) -> None:
+def test_cli_create_admin(monkeypatch: pytest.MonkeyPatch, session_factory: sessionmaker,
+                          session: Session) -> None:
     import cli
     monkeypatch.setattr(cli, "SessionLocal", session_factory)
     monkeypatch.setattr(cli, "init_db", lambda: None)
@@ -200,7 +204,7 @@ def test_cli_create_admin(monkeypatch, session_factory, session) -> None:
 CLAIMS = {"sub": "kc-9", "email": "New@Deraah.test", "email_verified": True, "name": "جديد"}
 
 
-def test_first_login_creates_user_without_roles(session) -> None:
+def test_first_login_creates_user_without_roles(session: Session) -> None:
     user = sync_login(session, T, CLAIMS)
     assert (user.email, user.keycloak_sub, user.display_name) == ("new@deraah.test", "kc-9", "جديد")
     assert user.roles == []
@@ -208,7 +212,7 @@ def test_first_login_creates_user_without_roles(session) -> None:
     assert sync_login(session, T, CLAIMS).id == user.id     # found by sub next time
 
 
-def test_first_login_links_a_preregistered_user(session, org) -> None:
+def test_first_login_links_a_preregistered_user(session: Session, org: dict[str, int]) -> None:
     pre = _user(session, "new@deraah.test")
     grant_role(session, T, pre.id, "viewer", "global", None, audit.CLI)
     user = sync_login(session, T, CLAIMS)
@@ -216,19 +220,19 @@ def test_first_login_links_a_preregistered_user(session, org) -> None:
     assert "user.link" in _actions(session)
 
 
-def test_unverified_email_is_never_linked(session) -> None:
+def test_unverified_email_is_never_linked(session: Session) -> None:
     _user(session, "new@deraah.test")
     with pytest.raises(IdentityError):
         sync_login(session, T, {**CLAIMS, "email_verified": False})
 
 
-def test_email_already_linked_to_another_identity_is_refused(session) -> None:
+def test_email_already_linked_to_another_identity_is_refused(session: Session) -> None:
     sync_login(session, T, CLAIMS)
     with pytest.raises(IdentityError):
         sync_login(session, T, {**CLAIMS, "sub": "kc-attacker"})
 
 
-def test_identity_of_another_tenant_is_refused(session) -> None:
+def test_identity_of_another_tenant_is_refused(session: Session) -> None:
     from app.models import Tenant
     session.add(Tenant(id="other", name="Other"))
     session.flush()
@@ -237,13 +241,13 @@ def test_identity_of_another_tenant_is_refused(session) -> None:
         sync_login(session, T, CLAIMS)
 
 
-def test_roles_in_the_token_are_ignored(session) -> None:
+def test_roles_in_the_token_are_ignored(session: Session) -> None:
     claims = {**CLAIMS, "realm_access": {"roles": ["admin"]}, "roles": ["admin"]}
     user = sync_login(session, T, claims)
     assert load_principal(session, user).grants == ()
 
 
-def test_last_login_is_touched_at_most_every_few_minutes(session) -> None:
+def test_last_login_is_touched_at_most_every_few_minutes(session: Session) -> None:
     t0 = datetime(2026, 12, 6, 9, 0)
     user = sync_login(session, T, CLAIMS, now=t0)
     sync_login(session, T, CLAIMS, now=t0 + timedelta(minutes=1))
@@ -252,7 +256,7 @@ def test_last_login_is_touched_at_most_every_few_minutes(session) -> None:
     assert user.last_login_at == t0 + timedelta(minutes=10)
 
 
-def test_grant_to_a_missing_branch_gives_nothing(session, org) -> None:
+def test_grant_to_a_missing_branch_gives_nothing(session: Session, org: dict[str, int]) -> None:
     """A grant whose branch disappeared fails closed instead of breaking every request."""
     user = _user(session)
     g = grant_role(session, T, user.id, "branch_officer", "branch", "JED-014", audit.CLI)
@@ -265,7 +269,7 @@ def test_grant_to_a_missing_branch_gives_nothing(session, org) -> None:
     assert not p.can_any("assets", "create")
 
 
-def test_branch_grant_shows_its_region(session, org) -> None:
+def test_branch_grant_shows_its_region(session: Session, org: dict[str, int]) -> None:
     user = _user(session)
     grant_role(session, T, user.id, "viewer", "branch", "RYD-002", audit.CLI)
     p = load_principal(session, user)
@@ -273,7 +277,7 @@ def test_branch_grant_shows_its_region(session, org) -> None:
     assert p.region_scope("regions", "read") == {central.id}
 
 
-def test_revoking_an_inactive_admin_is_allowed(session, org) -> None:
+def test_revoking_an_inactive_admin_is_allowed(session: Session, org: dict[str, int]) -> None:
     active = _user(session, "a@deraah.test")
     grant_role(session, T, active.id, "admin", "global", None, audit.CLI)
     gone = _user(session, "gone@deraah.test")
@@ -283,7 +287,8 @@ def test_revoking_an_inactive_admin_is_allowed(session, org) -> None:
     revoke_role(session, T, gone.id, g.id, audit.CLI)       # the active admin remains
 
 
-def test_only_active_admin_cannot_drop_admin_even_if_inactive_admins_exist(session, org) -> None:
+def test_only_active_admin_cannot_drop_admin_even_if_inactive_admins_exist(
+        session: Session, org: dict[str, int]) -> None:
     active = _user(session, "a@deraah.test")
     ga = grant_role(session, T, active.id, "admin", "global", None, audit.CLI)
     gone = _user(session, "gone@deraah.test")
@@ -297,35 +302,110 @@ def test_only_active_admin_cannot_drop_admin_even_if_inactive_admins_exist(sessi
 # --- Parallel first requests ----------------------------------------------------------
 
 
-def _miss_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The first by-sub lookup misses, as if a parallel request had not committed yet."""
+def _miss_once(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    """The first call of each named lookup misses, as if a parallel request had not
+    committed yet when this request looked."""
     import app.services.users as users_mod
-    real = users_mod._find_by_sub
-    calls = {"n": 0}
+    for name in names:
+        real = getattr(users_mod, name)
+        calls = {"n": 0}
 
-    def fake(session: Session, sub: str) -> User | None:
-        calls["n"] += 1
-        return None if calls["n"] == 1 else real(session, sub)
+        def fake(*args: object, _real: Callable[..., object] = real,
+                 _calls: dict[str, int] = calls) -> object:
+            _calls["n"] += 1
+            return None if _calls["n"] == 1 else _real(*args)
 
-    monkeypatch.setattr(users_mod, "_find_by_sub", fake)
+        monkeypatch.setattr(users_mod, name, fake)
 
 
-def test_parallel_first_login_reuses_the_winner(session, monkeypatch) -> None:
+def test_parallel_first_login_recovers_from_the_unique_index(
+        session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     winner = sync_login(session, T, CLAIMS)          # the other request, already committed
     session.commit()
-    _miss_once(monkeypatch)
-    user = sync_login(session, T, CLAIMS)            # insert collides -> re-read, no 500
+    # Both lookups miss, so this request INSERTs and hits uq_users_keycloak_sub: the savepoint
+    # rolls back and the winner's row is re-read instead of failing with a 500.
+    _miss_once(monkeypatch, "_find_by_sub", "_find_by_email")
+    user = sync_login(session, T, CLAIMS)
     session.commit()
     assert user.id == winner.id
     assert session.query(User).count() == 1
     assert _actions(session) == ["user.first_login"]
 
 
-def test_parallel_link_writes_one_audit_row(session, org, monkeypatch) -> None:
+def test_parallel_link_writes_one_audit_row(session: Session, org: dict[str, int],
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
     pre = _user(session, "new@deraah.test")
     sync_login(session, T, CLAIMS)                   # the other request linked it
     session.commit()
-    _miss_once(monkeypatch)
+    _miss_once(monkeypatch, "_find_by_sub")
     user = sync_login(session, T, CLAIMS)
     assert user.id == pre.id
     assert _actions(session).count("user.link") == 1
+
+
+def test_parallel_identical_grant_is_a_conflict(session: Session, org: dict[str, int],
+                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pre-check misses a grant a parallel request just committed: the unique index
+    catches it and the admin gets a 409, with no second grant or audit row."""
+    import app.services.users as users_mod
+    user = _user(session)
+    grant_role(session, T, user.id, "branch_officer", "branch", "RYD-001", audit.CLI)
+    grant_role(session, T, user.id, "viewer", "global", None, audit.CLI)
+    session.commit()
+    monkeypatch.setattr(users_mod, "_has_grant", lambda *a: False)
+    for args in (("branch_officer", "branch", "RYD-001"), ("viewer", "global", None)):
+        with pytest.raises(UserAdminError) as e:
+            grant_role(session, T, user.id, *args, audit.CLI)
+        assert e.value.kind == "conflict"
+    session.commit()                                 # the session is still usable
+    assert session.query(UserRole).count() == 2
+    assert _actions(session).count("user_role.grant") == 2
+
+
+def test_load_principal_uses_a_fixed_number_of_queries(session: Session,
+                                                       org: dict[str, int]) -> None:
+    from sqlalchemy import event
+    user = _user(session)
+    grant_role(session, T, user.id, "viewer", "global", None, audit.CLI)
+    grant_role(session, T, user.id, "regional_manager", "region", "central", audit.CLI)
+    for code in ("RYD-001", "RYD-002", "JED-014"):
+        grant_role(session, T, user.id, "branch_officer", "branch", code, audit.CLI)
+    session.commit()
+    session.refresh(user)                            # not part of what we measure
+    statements: list[str] = []
+    bind = session.get_bind()
+
+    def listener(*a: object) -> None:
+        statements.append(str(a[2]))       # (conn, cursor, statement, ...)
+
+    event.listen(bind, "before_cursor_execute", listener)
+    try:
+        p = load_principal(session, user)
+    finally:
+        event.remove(bind, "before_cursor_execute", listener)
+    assert len(p.grants) == 5
+    assert len(statements) <= 4, statements
+
+
+def test_non_duplicate_integrity_errors_are_not_reported_as_duplicates(
+        session: Session, org: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> None:
+    """A CHECK/FK failure must surface as an error, not as "already granted"."""
+    from sqlalchemy.exc import IntegrityError
+
+    import app.services.users as users_mod
+    user = _user(session)
+    monkeypatch.setattr(users_mod, "_resolve_scope", lambda *a: None)   # branch w/o scope_id
+    with pytest.raises(IntegrityError):
+        grant_role(session, T, user.id, "viewer", "branch", "RYD-001", audit.CLI)
+
+
+def test_revoking_a_non_admin_grant_takes_no_admin_lock(
+        session: Session, org: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.services.users as users_mod
+    calls: list[str] = []
+    monkeypatch.setattr(users_mod, "_lock_global_admin_grants",
+                        lambda *a: calls.append("lock"))
+    user = _user(session)
+    g = grant_role(session, T, user.id, "viewer", "global", None, audit.CLI)
+    revoke_role(session, T, user.id, g.id, audit.CLI)
+    assert calls == []

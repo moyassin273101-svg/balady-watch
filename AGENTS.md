@@ -99,3 +99,4 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `feat/backend-infra-compose` (#2) | claude | no | — |
 | `feat/backend-db-alembic` (#5) | claude | no | — |
 | `feat/backend-auth-keycloak` (P1 PR 3) | claude | **yes** — Keycloak JWT, Casbin, `user_roles`, admin role endpoints, audit log | ☐ after 2026-12-22 |
+| `fix/backend-auth-followups` | claude | **yes** — `user_roles` unique indexes, last-admin lock, first-login race | ☐ after 2026-12-22 |

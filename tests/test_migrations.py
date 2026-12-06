@@ -3,8 +3,6 @@
 Every check runs on SQLite (unit) and on Postgres (integration: needs DATABASE_URL to point
 at a Postgres server whose user may CREATE DATABASE; each test gets a throwaway database).
 """
-import os
-import uuid
 from collections.abc import Iterator
 from datetime import date
 
@@ -13,10 +11,10 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.engine import Engine
 
 import app.models  # noqa: F401 - registers models on Base.metadata
-from app.db import Base
+from app.db import Base, fix_sqlite_transactions
 from app.migrations import (BASELINE_REVISION, SchemaStateError, alembic_config,
                             downgrade_to_base, reset_schema, upgrade_to_head)
 
@@ -26,28 +24,9 @@ HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "
 
 @pytest.fixture
 def sqlite_engine(tmp_path) -> Iterator[Engine]:
-    eng = create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
+    eng = fix_sqlite_transactions(create_engine(f"sqlite:///{tmp_path / 'mig.db'}"))
     yield eng
     eng.dispose()
-
-
-@pytest.fixture
-def pg_engine() -> Iterator[Engine]:
-    url = os.getenv("DATABASE_URL", "")
-    if not url.startswith("postgresql"):
-        pytest.skip("DATABASE_URL is not a Postgres URL")
-    admin = create_engine(url, isolation_level="AUTOCOMMIT")
-    name = f"migtest_{uuid.uuid4().hex[:10]}"
-    with admin.connect() as c:
-        c.execute(text(f'CREATE DATABASE "{name}"'))
-    eng = create_engine(make_url(url).set(database=name))
-    try:
-        yield eng
-    finally:
-        eng.dispose()
-        with admin.connect() as c:
-            c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
 
 
 BACKENDS = [
@@ -235,3 +214,44 @@ def test_roles_are_seeded_and_audit_log_is_append_only(backend: str, request) ->
                 c.execute(text("TRUNCATE audit_log"))
     with engine.connect() as c:
         assert c.execute(text("SELECT actor FROM audit_log")).scalar_one() == "cli"
+
+
+def test_duplicate_grants_stop_migration_0006(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0005_users_roles_audit")
+        c.execute(text("INSERT INTO users (id, tenant_id, email, is_active, created_at) "
+                       "VALUES (7, 'deraah', 'a@deraah.test', 1, CURRENT_TIMESTAMP)"))
+        role = c.execute(text("SELECT id FROM roles WHERE key = 'viewer'")).scalar_one()
+        for _ in range(2):
+            c.execute(text("INSERT INTO user_roles (tenant_id, user_id, role_id, scope_type, "
+                           "created_at) VALUES ('deraah', 7, :r, 'global', CURRENT_TIMESTAMP)"),
+                      {"r": role})
+        grant_ids = c.execute(
+            text("SELECT id FROM user_roles WHERE user_id = 7 ORDER BY id")).scalars().all()
+    assert len(grant_ids) == 2
+    second_id = grant_ids[1]
+    with pytest.raises(SchemaStateError, match=f"user 7 / grant {second_id}"):
+        upgrade_to_head(sqlite_engine)
+
+
+def test_savepoint_after_selects_does_not_commit_on_sqlite(sqlite_engine: Engine) -> None:
+    """Without app.db.fix_sqlite_transactions, pysqlite turns the grant's savepoint into the
+    outer transaction and RELEASE commits it: a failed request would keep the grant with no
+    audit row. With it, the outer rollback removes both."""
+    from sqlalchemy.orm import Session
+
+    from app.models import AuditLog, User, UserRole
+    from app.services import audit
+    from app.services.users import create_user, grant_role
+
+    upgrade_to_head(sqlite_engine)
+    with Session(sqlite_engine) as s:
+        uid = create_user(s, "deraah", "x@deraah.test", None, audit.CLI).id
+        s.commit()
+    with Session(sqlite_engine) as s:
+        s.query(User).count()                      # only SELECTs before the savepoint
+        grant_role(s, "deraah", uid, "viewer", "global", None, audit.CLI)
+        s.rollback()                               # the request fails afterwards
+    with Session(sqlite_engine) as s:
+        assert s.query(UserRole).count() == 0
+        assert [a.action for a in s.query(AuditLog)] == ["user.create"]

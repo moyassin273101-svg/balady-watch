@@ -1,11 +1,14 @@
 """Shared fixtures: isolated in-memory SQLite per test, fixed 'today'."""
+import os
+import uuid
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -20,6 +23,8 @@ TODAY = date(2026, 1, 1)
 
 @pytest.fixture
 def engine():
+    # One shared connection (StaticPool), so no fix_sqlite_transactions here: sessions on a
+    # single connection cannot each BEGIN. Savepoint safety is tested on a file DB.
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False},
                         poolclass=StaticPool)
     Base.metadata.create_all(eng)
@@ -28,6 +33,27 @@ def engine():
         s.commit()
     yield eng
     eng.dispose()
+
+
+@pytest.fixture
+def pg_engine() -> Iterator[Engine]:
+    """A throwaway Postgres database (integration): DATABASE_URL must point at a server whose
+    user may CREATE DATABASE. Skips when DATABASE_URL is not Postgres."""
+    url = os.getenv("DATABASE_URL", "")
+    if not url.startswith("postgresql"):
+        pytest.skip("DATABASE_URL is not a Postgres URL")
+    admin = create_engine(url, isolation_level="AUTOCOMMIT")
+    name = f"migtest_{uuid.uuid4().hex[:10]}"
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    eng = create_engine(make_url(url).set(database=name))
+    try:
+        yield eng
+    finally:
+        eng.dispose()
+        with admin.connect() as c:
+            c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
 
 
 @pytest.fixture

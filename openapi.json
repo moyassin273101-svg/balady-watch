@@ -198,12 +198,14 @@
       "GrantCreate": {
         "properties": {
           "role": {
+            "maxLength": 64,
             "title": "Role",
             "type": "string"
           },
           "scope_code": {
             "anyOf": [
               {
+                "maxLength": 64,
                 "type": "string"
               },
               {

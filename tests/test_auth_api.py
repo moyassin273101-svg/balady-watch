@@ -298,3 +298,13 @@ def test_malformed_emails_are_refused(api_client: TestClient, world: dict[str, i
                                       email: str) -> None:
     r = api_client.post("/admin/users", headers=auth(ADMIN), json={"email": email})
     assert r.status_code == 422 and r.json()["detail"] == "البريد الإلكتروني غير صحيح"
+
+
+@pytest.mark.parametrize("body", [{"role": "x" * 65},
+                                  {"role": "viewer", "scope_type": "branch",
+                                   "scope_code": "R" * 65}])
+def test_overlong_grant_fields_are_422(api_client: TestClient, world: dict[str, int],
+                                       session: Session, body: dict[str, Any]) -> None:
+    uid = session.query(User).filter_by(email=VIEWER).one().id
+    r = api_client.post(f"/admin/users/{uid}/roles", headers=auth(ADMIN), json=body)
+    assert r.status_code == 422

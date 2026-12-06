@@ -17,3 +17,13 @@ export function canSubmitTask(task: Pick<TaskOut, "state" | "requires_evidence">
   const actionable = task.state === "open" || task.state === "returned";
   return actionable && (!task.requires_evidence || hasEvidence);
 }
+
+/**
+ * Read the picked file and clear the input, so choosing the same file again still fires
+ * `change` and the file is re-checked (e.g. after it was rejected).
+ */
+export function takePickedFile(input: { files: ArrayLike<File> | null; value: string }): File | null {
+  const file = input.files && input.files.length > 0 ? input.files[0] : null;
+  input.value = "";
+  return file;
+}

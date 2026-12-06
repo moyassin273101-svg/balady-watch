@@ -23,6 +23,17 @@ describe("countText (Arabic number agreement)", () => {
     expect(countText("plural.minutes", 2, translate)).toBe("دقيقتان");
     expect(countText("plural.times", 1, translate)).toBe("مرة واحدة");
   });
+
+  it.each([
+    [0, "لا توجد مهام مفتوحة"],
+    [1, "مهمة واحدة مفتوحة"],
+    [2, "مهمتان مفتوحتان"],
+    [3, "3 مهام مفتوحة"],
+    [11, "11 مهمة مفتوحة"],
+    [100, "100 مهمة مفتوحة"],
+  ])("%i open tasks -> %s", (n, text) => {
+    expect(countText("plural.openTasks", n, translate)).toBe(text);
+  });
 });
 
 describe("daysLeftText", () => {
@@ -39,6 +50,15 @@ describe("durationText", () => {
     expect(durationText(5 * HOUR, translate)).toBe("5 ساعات");
     expect(durationText(10 * 60 * 1000, translate)).toBe("10 دقائق");
     expect(durationText(1000, translate)).toBe("دقيقة واحدة");
+  });
+
+  it("chooses the unit after rounding at unit boundaries", () => {
+    expect(durationText(23.6 * HOUR, translate)).toBe("يوم واحد");
+    expect(durationText(59.7 * 60 * 1000, translate)).toBe("ساعة واحدة");
+    expect(durationText(23.4 * HOUR, translate)).toBe("23 ساعة");
+    expect(durationText(59.4 * 60 * 1000, translate)).toBe("59 دقيقة");
+    expect(durationText(35.5 * HOUR, translate)).toBe("يوم واحد");
+    expect(durationText(36 * HOUR, translate)).toBe("يومان");
   });
 });
 

@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
-import { canSubmitTask, MAX_EVIDENCE_BYTES, validateEvidence, type EvidenceError } from "@/lib/evidence";
+import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { slaProgress, TONE_SEVERITY, toneFromDaysLeft, toneFromSla, worstTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
@@ -62,7 +62,7 @@ export function TaskInbox() {
           <p className="mt-1 text-sm text-muted">{t("tasks.subtitle")}</p>
         </div>
         {query.isSuccess && (
-          <span className="text-sm font-medium text-muted">{t("tasks.openCount", { count: activeCount })}</span>
+          <span className="text-sm font-medium text-muted">{countText("plural.openTasks", activeCount, t)}</span>
         )}
       </header>
 
@@ -215,7 +215,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
               type="file"
               accept="image/*,application/pdf"
               className="sr-only"
-              onChange={(e) => pickEvidence(e.target.files?.[0] ?? null)}
+              onChange={(e) => pickEvidence(takePickedFile(e.target))}
             />
           </label>
         )}

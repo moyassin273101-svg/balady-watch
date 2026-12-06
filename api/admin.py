@@ -1,0 +1,103 @@
+"""Admin API: users and their roles (with scope), roles catalog, audit log.
+
+Only tenant-wide admins (global `admin` grant). Every change is written to audit_log by the
+services in the same transaction.
+"""
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy.orm import Session
+
+from app.authz import permissions
+from app.models import AuditLog, Role, User
+from app.services import users as user_svc
+from app.services.access import Principal
+from app.services.audit import Actor
+
+from .deps import get_db, require_global
+from .schemas import AuditEntryOut, GrantCreate, GrantOut, RoleOut, UserCreate, UserOut
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+admin_only = require_global("users", "manage")
+
+ERROR_STATUS = {"not_found": 404, "conflict": 409, "invalid": 422}
+
+
+def _actor(principal: Principal) -> Actor:
+    return Actor(principal.email, principal.user_id)
+
+
+def _fail(e: user_svc.UserAdminError, db: Session) -> HTTPException:
+    db.rollback()
+    return HTTPException(ERROR_STATUS[e.kind], detail=str(e))
+
+
+def _user_out(db: Session, user: User) -> UserOut:
+    return UserOut(id=user.id, email=user.email, display_name=user.display_name,
+                   is_active=user.is_active, linked=user.keycloak_sub is not None,
+                   last_login_at=user.last_login_at,
+                   roles=[GrantOut(**_grant(db, g)) for g in user.roles])
+
+
+def _grant(db: Session, grant) -> dict:
+    view = user_svc.grant_view(db, grant)
+    return {k: view[k] for k in ("id", "role", "scope_type", "scope_code")}
+
+
+@router.get("/roles", response_model=list[RoleOut])
+def list_roles(principal: Principal = Depends(admin_only),
+               db: Session = Depends(get_db)) -> list[RoleOut]:
+    roles = db.query(Role).filter_by(tenant_id=principal.tenant_id).order_by(Role.id).all()
+    return [RoleOut(key=r.key, name=r.name, permissions=permissions(r.key)) for r in roles]
+
+
+@router.get("/users", response_model=list[UserOut])
+def list_users(principal: Principal = Depends(admin_only),
+               db: Session = Depends(get_db)) -> list[UserOut]:
+    users = db.query(User).filter_by(tenant_id=principal.tenant_id).order_by(User.email).all()
+    return [_user_out(db, u) for u in users]
+
+
+@router.post("/users", response_model=UserOut, status_code=201)
+def create_user(body: UserCreate, principal: Principal = Depends(admin_only),
+                db: Session = Depends(get_db)) -> UserOut:
+    """Pre-register a user by email so roles can be granted before their first login.
+    Their Keycloak account is linked on first sign-in (verified email must match)."""
+    try:
+        user = user_svc.create_user(db, principal.tenant_id, body.email, body.display_name,
+                                    _actor(principal))
+    except user_svc.UserAdminError as e:
+        raise _fail(e, db) from None
+    db.commit()
+    return _user_out(db, user)
+
+
+@router.post("/users/{user_id}/roles", response_model=GrantOut, status_code=201)
+def grant_role(user_id: int, body: GrantCreate, principal: Principal = Depends(admin_only),
+               db: Session = Depends(get_db)) -> GrantOut:
+    try:
+        grant = user_svc.grant_role(db, principal.tenant_id, user_id, body.role,
+                                    body.scope_type, body.scope_code, _actor(principal))
+    except user_svc.UserAdminError as e:
+        raise _fail(e, db) from None
+    db.commit()
+    return GrantOut(**_grant(db, grant))
+
+
+@router.delete("/users/{user_id}/roles/{grant_id}", status_code=204)
+def revoke_role(user_id: int, grant_id: int, principal: Principal = Depends(admin_only),
+                db: Session = Depends(get_db)) -> Response:
+    try:
+        user_svc.revoke_role(db, principal.tenant_id, user_id, grant_id, _actor(principal))
+    except user_svc.UserAdminError as e:
+        raise _fail(e, db) from None
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/audit-log", response_model=list[AuditEntryOut])
+def list_audit_log(limit: int = Query(100, ge=1, le=500),
+                   principal: Principal = Depends(require_global("audit", "read")),
+                   db: Session = Depends(get_db)) -> list[AuditLog]:
+    """Newest first."""
+    return (db.query(AuditLog).filter_by(tenant_id=principal.tenant_id)
+            .order_by(AuditLog.id.desc()).limit(limit).all())

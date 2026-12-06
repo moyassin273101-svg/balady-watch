@@ -33,6 +33,24 @@ jobs:
       - name: openapi.json is up to date
         run: python cli.py export-openapi --check
 
+  review-gate:
+    name: Review gate (independent review covers the PR head)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0                # history + origin/main for the merge base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check reviews/<branch>.md (same rules as the pre-push hook)
+        env:                            # via env, never interpolated into the script
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/review_gate.py --ci "$BRANCH" "$HEAD_SHA"
+
   secrets:
     name: Secrets scan (gitleaks, full history)
     runs-on: ubuntu-latest

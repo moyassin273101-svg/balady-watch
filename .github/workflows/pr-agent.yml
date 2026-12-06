@@ -19,11 +19,13 @@ permissions:
 jobs:
   pr_agent:
     name: PR-Agent (Gemini)
-    # pull_request (not pull_request_target): fork PRs get no secrets. Skip bots and comments
-    # that are not on a PR.
+    # pull_request (not pull_request_target): fork PRs get no secrets. Comment commands run
+    # with the repo secrets, so only the owner and collaborators may trigger them.
     if: >-
       github.event.sender.type != 'Bot' &&
-      (github.event_name == 'pull_request' || github.event.issue.pull_request)
+      (github.event_name == 'pull_request' ||
+       (github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
     runs-on: ubuntu-latest
     permissions:
       contents: read

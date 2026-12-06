@@ -1,5 +1,4 @@
 """Tests for dashboard queries, demo seed and uncertain-field detection."""
-from datetime import date
 
 import pytest
 

@@ -8,7 +8,6 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import auth
 
-
 ADMIN = "admin@deraah.test"
 
 

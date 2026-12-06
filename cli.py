@@ -52,7 +52,7 @@ def _init_db_or_exit() -> None:
         init_db()
     except SchemaStateError as e:
         con.print(f"[red]✘ {e}[/]")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from None
 
 
 @cli.command()
@@ -72,10 +72,10 @@ def seed(reset: bool = typer.Option(
         n = seed_demo(s, reset=reset)
     except SeedError as e:
         con.print(f"[yellow]{e}[/]")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from None
     except (UnknownTenantError, SchemaStateError) as e:
         con.print(f"[red]✘ {e}[/]")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from None
     con.print(f"[green]✔ تمت إضافة {n} فرع تجريبي[/]")
 
 
@@ -89,7 +89,7 @@ def import_cmd(file: str,
         r = import_excel(s, file, company_name=company)
     except (ImportFileError, UnknownTenantError) as e:
         con.print(f"[red]✘ {e}[/]")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from None
     con.print(f"[green]✔ فروع جديدة: {r.branches_created} • تراخيص جديدة: "
               f"{r.licenses_created} • تراخيص محدّثة: {r.licenses_updated}[/]")
     for err in r.errors:
@@ -113,7 +113,7 @@ def create_admin_cmd(email: str,
     except (UnknownTenantError, UserAdminError) as e:
         s.rollback()
         con.print(f"[red]✘ {e}[/]")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from None
     finally:
         s.close()
     if granted:
@@ -135,13 +135,13 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) 
         except ExtractorError as e:
             con.print(f"[red]✘ {e}[/]")
             _print_detail(e.detail)
-            raise typer.Exit(code=1)
+            raise typer.Exit(code=1) from None
     con.print_json(data=d)
     try:
         lic = create_from_extraction(s, b, d, source_file=file)
     except ExtractionError as e:
         con.print(f"[red]✘ {e}[/]")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from None
     con.print(f"[green]✔ Saved license #{lic.id} ({lic.days_left()} days left)[/]")
 
 

@@ -4,11 +4,11 @@ The connection comes from `config.attributes["connection"]` when migrations run 
 (`app.migrations.upgrade_to_head`), otherwise from DATABASE_URL (`alembic upgrade head`).
 Batch mode is on so ALTERs also work on SQLite.
 """
-from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import Connection
 
 import app.models  # noqa: F401 - registers every model on Base.metadata
+from alembic import context
 from app.db import DB_URL, Base
 
 config = context.config

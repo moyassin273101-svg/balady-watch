@@ -1,10 +1,11 @@
 """Run Alembic migrations from code (CLI `init`, API startup, seed reset, tests)."""
 from pathlib import Path
 
-from alembic import command
 from alembic.config import Config
 from sqlalchemy import MetaData, inspect
 from sqlalchemy.engine import Connection, Engine
+
+from alembic import command
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_REVISION = "0001_baseline"

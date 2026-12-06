@@ -10,8 +10,16 @@ from app.authz import POLICY, ROLES, permissions, role_allows
 from app.models import AuditLog, Branch, Region, Role, User, UserRole
 from app.services import audit
 from app.services.access import load_principal
-from app.services.users import (IdentityError, UserAdminError, create_admin, create_user,
-                                ensure_roles, grant_role, revoke_role, sync_login)
+from app.services.users import (
+    IdentityError,
+    UserAdminError,
+    create_admin,
+    create_user,
+    ensure_roles,
+    grant_role,
+    revoke_role,
+    sync_login,
+)
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 # --- Casbin policy --------------------------------------------------------------------

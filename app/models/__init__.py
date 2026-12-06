@@ -1,7 +1,6 @@
 """Database schema for Balady Watch (multi-tenant). Import models from here."""
 from app.db import DB_URL, Base, SessionLocal, engine, init_db
-from app.models.assets import (ASSET_KINDS, ASSET_STATUSES, LICENSE_TYPES, Alert, Asset,
-                               License)
+from app.models.assets import ASSET_KINDS, ASSET_STATUSES, LICENSE_TYPES, Alert, Asset, License
 from app.models.auth import SCOPE_TYPES, AuditLog, Role, User, UserRole
 from app.models.legacy import LEGACY_JOB_STATUSES, LegacyRenewalJob, RenewalJob
 from app.models.org import Branch, Company, Region

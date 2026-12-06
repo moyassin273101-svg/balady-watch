@@ -11,6 +11,7 @@ the allowed set, including cancelled and escalated, is LEGACY_JOB_STATUSES in co
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0004_legacy_renewal_jobs"

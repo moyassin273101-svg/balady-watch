@@ -34,7 +34,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # boto3: S3 client for scripts/smoke_infra.py (moves to main deps when documents land in P2)
-dev = ["pytest>=8", "boto3>=1.35"]
+dev = ["pytest>=8", "boto3>=1.35", "ruff>=0.15", "pre-commit>=4"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "api*"]
@@ -46,4 +46,18 @@ pythonpath = ["."]
 addopts = "-m 'not integration'"
 markers = [
     "integration: needs Postgres and/or Temporal (runs in CI; locally after docker compose up)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# web/ is linted by its own eslint config; dashboard/ is frozen (bug fixes only).
+extend-exclude = ["web", "dashboard", "docs/archive"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "B008",   # FastAPI/Typer: Depends(...) / Option(...) in defaults is the framework's API
+    "E501",   # long Arabic strings and seed tables; line length is a review rule, not a gate
+    "E741",   # `l` is the house name for a license row
 ]

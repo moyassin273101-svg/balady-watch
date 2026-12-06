@@ -20,8 +20,17 @@ from app.services.licenses import ExtractionError, create_from_extraction
 
 from .admin import router as admin_router
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
-from .schemas import (AlertOut, BranchOut, CheckResult, GrantOut, LicenseOut, MeOut,
-                      RegionOut, RenewalJobOut, UploadResult)
+from .schemas import (
+    AlertOut,
+    BranchOut,
+    CheckResult,
+    GrantOut,
+    LicenseOut,
+    MeOut,
+    RegionOut,
+    RenewalJobOut,
+    UploadResult,
+)
 
 log = logging.getLogger("balady_watch.api")
 

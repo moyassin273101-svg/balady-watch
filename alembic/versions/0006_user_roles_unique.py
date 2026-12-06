@@ -11,8 +11,8 @@ silently (grants are only removed through the audited revoke).
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 
+from alembic import op
 from app.migrations import SchemaStateError
 
 revision: str = "0006_user_roles_unique"

@@ -7,16 +7,22 @@ from collections.abc import Iterator
 from datetime import date
 
 import pytest
-from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 
 import app.models  # noqa: F401 - registers models on Base.metadata
+from alembic import command
 from app.db import Base, fix_sqlite_transactions
-from app.migrations import (BASELINE_REVISION, SchemaStateError, alembic_config,
-                            downgrade_to_base, reset_schema, upgrade_to_head)
+from app.migrations import (
+    BASELINE_REVISION,
+    SchemaStateError,
+    alembic_config,
+    downgrade_to_base,
+    reset_schema,
+    upgrade_to_head,
+)
 
 HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "companies",
                "legacy_renewal_jobs", "regions", "roles", "tenants", "user_roles", "users"}

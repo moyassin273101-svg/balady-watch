@@ -14,8 +14,8 @@ Create Date: 2026-12-05
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 
+from alembic import op
 from app.migrations import SchemaStateError
 
 revision: str = "0003_regions_assets"

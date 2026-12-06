@@ -210,7 +210,8 @@ Called by the robot (UiPath or mock) during a Robot Run; specified in
 | `approvals:decide` | `finance_approver`, `regional_manager`, `licensing_manager` |
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
 
-`admin` keeps `*:*`. Assignment still decides *which* task a user may complete.
+`assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every
+role since P1. `admin` keeps `*:*`. Assignment still decides *which* task a user may complete.
 
 ## Schema additions this contract needs (DESIGN §9)
 

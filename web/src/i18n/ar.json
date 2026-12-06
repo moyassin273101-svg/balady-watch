@@ -70,8 +70,7 @@
     "rejected": "مرفوضة",
     "escalated": "مصعّدة",
     "cancelled": "ملغاة",
-    "skipped": "متجاوزة",
-    "upcoming": "قادمة"
+    "skipped": "متجاوزة"
   },
   "time": {
     "daysLeft": "المتبقي {{value}}",
@@ -161,17 +160,13 @@
   "caseDetail": {
     "back": "العودة للحالات",
     "timeline": "مسار الخطوات",
-    "notFound": "لم يتم العثور على هذه الحالة.",
-    "openedAt": "فُتحت في",
-    "assignee": "المسؤول",
-    "noAssignee": "—"
+    "notFound": "لم يتم العثور على هذه الحالة."
   },
   "agent": {
     "title": "نشاط الوكيل",
     "live": "مباشر",
     "waiting": "بانتظار أول حدث…",
-    "confidence": "الثقة",
-    "tool": "الأداة"
+    "confidence": "الثقة"
   },
   "decisions": {
     "approved": "معتمد",

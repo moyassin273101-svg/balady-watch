@@ -5,6 +5,7 @@ import {
   Bot,
   Check,
   Circle,
+  CircleDashed,
   Cpu,
   ListChecks,
   Loader2,
@@ -67,8 +68,8 @@ const STEP_ICON: Record<CaseStepView["state"], LucideIcon> = {
   done: Check,
   current: Loader2,
   pending: Circle,
-  skipped: X,
-  upcoming: SkipForward,
+  skipped: SkipForward,
+  upcoming: CircleDashed,
 };
 
 function stepCircleClass(state: CaseStepView["state"]): string {

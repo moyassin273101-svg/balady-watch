@@ -22,6 +22,9 @@ export function useAgentEventStream(c: CaseOut): { events: CaseEvent[]; live: bo
   const [live, setLive] = useState(false);
 
   useEffect(() => {
+    // Finished cases keep their history but are not live; do not invent new events.
+    if (c.state === "closed" || c.state === "cancelled") return;
+
     const templates = buildAgentEvents(c);
     let tick = 0;
     const id = window.setInterval(() => {

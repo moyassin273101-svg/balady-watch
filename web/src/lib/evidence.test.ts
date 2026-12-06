@@ -17,7 +17,6 @@ describe("canSubmitTask", () => {
     ["escalated", false, true, false],
     ["cancelled", false, true, false],
     ["skipped", false, true, false],
-    ["upcoming", false, true, false],
   ] as const)("state=%s requires=%s hasEvidence=%s -> %s", (state, requires, has, expected) => {
     expect(canSubmitTask({ state, requires_evidence: requires }, has)).toBe(expected);
   });

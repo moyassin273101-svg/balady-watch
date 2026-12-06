@@ -5,7 +5,7 @@ import type { CaseOut, CaseState, LicenseOut, TaskOut, TaskState } from "@/types
 export const RENEWAL_WINDOW_DAYS = 90;
 
 export function isInRenewalWindow(asset: Pick<LicenseOut, "days_left">): boolean {
-  return asset.days_left >= 0 && asset.days_left <= RENEWAL_WINDOW_DAYS;
+  return asset.days_left <= RENEWAL_WINDOW_DAYS;
 }
 
 export function countInRenewalWindow(assets: Pick<LicenseOut, "days_left">[]): number {
@@ -22,7 +22,7 @@ export function countActiveCases(cases: Pick<CaseOut, "state">[]): number {
   return cases.filter(isActiveCase).length;
 }
 
-const OVERDUE_TASK_STATES: readonly TaskState[] = ["assigned", "rejected", "submitted", "checking"];
+const OVERDUE_TASK_STATES: readonly TaskState[] = ["assigned", "rejected"];
 
 export function isOverdueTask(task: Pick<TaskOut, "due_at" | "state">, now: Date): boolean {
   return OVERDUE_TASK_STATES.includes(task.state) && new Date(task.due_at).getTime() < now.getTime();

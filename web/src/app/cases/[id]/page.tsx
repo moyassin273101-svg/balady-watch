@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+
 import { CaseDetailClient } from "./case-detail-client";
 
 // The app shell reads usePathname(), which is only available at runtime for this
@@ -6,5 +8,7 @@ export const instant = false;
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <CaseDetailClient id={Number(id)} />;
+  const caseId = Number(id);
+  if (!Number.isInteger(caseId)) notFound();
+  return <CaseDetailClient id={caseId} />;
 }

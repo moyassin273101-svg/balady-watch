@@ -43,8 +43,7 @@ export type CaseState =
 /**
  * Task lifecycle (DESIGN.md §2): assigned -> submitted ("done" pressed) ->
  * checking (agent_check) -> done, or rejected back to the assignee with a reason
- * (escalated after repeated rejections). `upcoming` exists only for the case
- * timeline, never as a live task state in the inbox.
+ * (escalated after repeated rejections). `upcoming` lives only in CaseStepState.
  */
 export type TaskState =
   | "pending"
@@ -55,8 +54,7 @@ export type TaskState =
   | "rejected"
   | "escalated"
   | "cancelled"
-  | "skipped"
-  | "upcoming";
+  | "skipped";
 
 export interface CaseOut {
   id: number;

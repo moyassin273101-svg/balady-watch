@@ -10,13 +10,13 @@ import {
 } from "./kpi";
 
 describe("countInRenewalWindow", () => {
-  it("counts assets with 0..90 days left (inclusive)", () => {
+  it("counts assets with 90 days or fewer left, including expired ones", () => {
     const assets = [{ days_left: -1 }, { days_left: 0 }, { days_left: 90 }, { days_left: 91 }];
-    expect(countInRenewalWindow(assets)).toBe(2);
+    expect(countInRenewalWindow(assets)).toBe(3);
     expect(isInRenewalWindow({ days_left: 0 })).toBe(true);
     expect(isInRenewalWindow({ days_left: 90 })).toBe(true);
     expect(isInRenewalWindow({ days_left: 91 })).toBe(false);
-    expect(isInRenewalWindow({ days_left: -1 })).toBe(false);
+    expect(isInRenewalWindow({ days_left: -1 })).toBe(true);
   });
 });
 
@@ -37,7 +37,7 @@ describe("countActiveCases", () => {
 describe("countOverdueTasks", () => {
   const now = new Date("2026-12-06T12:00:00Z");
 
-  it("counts open-work tasks past their due date only", () => {
+  it("counts assigned/rejected tasks past their due date only", () => {
     const tasks = [
       { state: "assigned" as const, due_at: "2026-12-06T10:00:00Z" },
       { state: "rejected" as const, due_at: "2026-12-06T13:00:00Z" },
@@ -45,7 +45,7 @@ describe("countOverdueTasks", () => {
       { state: "done" as const, due_at: "2026-12-01T10:00:00Z" },
       { state: "cancelled" as const, due_at: "2026-12-01T10:00:00Z" },
     ];
-    expect(countOverdueTasks(tasks, now)).toBe(2);
+    expect(countOverdueTasks(tasks, now)).toBe(1);
   });
 });
 

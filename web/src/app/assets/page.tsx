@@ -8,21 +8,24 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/format";
 import { toneFromDaysLeft, type StatusTone } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import { BRANCHES } from "@/mocks/data";
-import type { LicenseOut } from "@/types";
+import type { BranchOut, LicenseOut } from "@/types";
 
 type ToneFilter = "all" | StatusTone;
 
 const TONE_FILTERS: ToneFilter[] = ["all", "ok", "warning", "escalated", "danger"];
 
-const BRANCH_NAMES = new Map(BRANCHES.map((b) => [b.code, b.name]));
-
 export default function AssetsPage() {
   const t = useTranslate();
   const { result, query } = useList<LicenseOut>({ resource: "assets", pagination: { mode: "off" } });
+  const branches = useList<BranchOut>({ resource: "branches", pagination: { mode: "off" } });
   const [tone, setTone] = useState<ToneFilter>("all");
   const [branch, setBranch] = useState("all");
   const [search, setSearch] = useState("");
+
+  const branchNames = useMemo(
+    () => new Map(branches.result.data.map((b) => [b.code, b.name])),
+    [branches.result.data],
+  );
 
   const branchCodes = useMemo(
     () => [...new Set(result.data.map((a) => a.branch_code))].sort(),
@@ -85,7 +88,7 @@ export default function AssetsPage() {
             <option value="all">{t("assets.allBranches")}</option>
             {branchCodes.map((code) => (
               <option key={code} value={code}>
-                {BRANCH_NAMES.get(code) ?? code} ({code})
+                {branchNames.get(code) ?? code} ({code})
               </option>
             ))}
           </select>
@@ -121,7 +124,7 @@ export default function AssetsPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">{t(`assetKinds.${a.type}`, a.type)}</td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      {BRANCH_NAMES.get(a.branch_code) ?? a.branch_code}{" "}
+                      {branchNames.get(a.branch_code) ?? a.branch_code}{" "}
                       <span className="text-xs text-muted">({a.branch_code})</span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">{a.issue_date ? formatDate(a.issue_date) : "—"}</td>

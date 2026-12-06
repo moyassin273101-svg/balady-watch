@@ -25,14 +25,22 @@ SCOPED_WHERE = "scope_id IS NOT NULL"
 
 
 def upgrade() -> None:
-    dupes = op.get_bind().execute(sa.text(
-        "SELECT tenant_id, user_id, role_id, scope_type, scope_id, COUNT(*) FROM user_roles "
-        "GROUP BY tenant_id, user_id, role_id, scope_type, scope_id HAVING COUNT(*) > 1"
+    # Extra copies = every row of a duplicate group except the oldest one.
+    extra = op.get_bind().execute(sa.text(
+        "SELECT r.id, r.user_id FROM user_roles r WHERE EXISTS ("
+        " SELECT 1 FROM user_roles o WHERE o.tenant_id = r.tenant_id"
+        " AND o.user_id = r.user_id AND o.role_id = r.role_id"
+        " AND o.scope_type = r.scope_type"
+        " AND (o.scope_id = r.scope_id OR (o.scope_id IS NULL AND r.scope_id IS NULL))"
+        " AND o.id < r.id) ORDER BY r.id"
     )).all()
-    if dupes:
-        users = "، ".join(sorted({str(d.user_id) for d in dupes}))
-        raise SchemaStateError("فيه صلاحيات مكررة لازم تتسحب من شاشة الأدمن قبل الترقية "
-                               f"(المستخدمين: {users})")
+    if extra:
+        rows = "، ".join(f"user {e.user_id} / grant {e.id}" for e in extra)
+        # The API runs this migration at startup, so the revoke must happen on the release
+        # that is still running (DELETE /admin/users/{user}/roles/{grant}, audited).
+        raise SchemaStateError(
+            "فيه صلاحيات مكررة لازم تتسحب قبل الترقية، من النسخة الحالية "
+            f"(DELETE /admin/users/<user>/roles/<grant>): {rows}")
     op.create_index(op.f("uq_user_roles_global"), "user_roles",
                     ["tenant_id", "user_id", "role_id"], unique=True,
                     sqlite_where=sa.text(GLOBAL_WHERE), postgresql_where=sa.text(GLOBAL_WHERE))

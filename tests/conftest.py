@@ -23,6 +23,8 @@ TODAY = date(2026, 1, 1)
 
 @pytest.fixture
 def engine():
+    # One shared connection (StaticPool), so no fix_sqlite_transactions here: sessions on a
+    # single connection cannot each BEGIN. Savepoint safety is tested on a file DB.
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False},
                         poolclass=StaticPool)
     Base.metadata.create_all(eng)

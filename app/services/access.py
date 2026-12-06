@@ -70,7 +70,8 @@ class Principal:
 
 def load_principal(session: Session, user: User) -> Principal:
     """The user's grants with their branch/region scope, in at most four queries (this runs
-    on every request). A grant whose region/branch is gone gives nothing (fail closed)."""
+    on every request). A grant whose region/branch is gone gives nothing (fail closed).
+    Keep in step with users.users_with_grants / scope_target (the admin view of grants)."""
     tid = user.tenant_id
     rows = (session.query(UserRole, Role.key).join(Role, UserRole.role_id == Role.id)
             .filter(UserRole.tenant_id == tid, Role.tenant_id == tid,
@@ -88,7 +89,7 @@ def load_principal(session: Session, user: User) -> Principal:
     in_region: dict[int, set[int]] = {rid: set() for rid in regions}
     if regions:
         for b in session.query(Branch.id, Branch.region_id).filter(
-                Branch.tenant_id == tid, Branch.region_id.in_(regions)):
+                Branch.tenant_id == tid, Branch.region_id.in_(set(regions))):
             in_region[b.region_id].add(b.id)
 
     grants: list[Grant] = []

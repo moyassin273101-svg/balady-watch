@@ -85,7 +85,7 @@ def users_with_grants(session: Session, tenant_id: str) -> list[tuple[User, list
 
 def scope_target(session: Session, grant: UserRole) -> Region | Branch | None:
     """The region/branch a grant is limited to (same tenant); None for global grants or
-    when the target no longer exists."""
+    when the target no longer exists. Same rules as access.load_principal (enforcement)."""
     if grant.scope_type == "global":
         return None
     model = Region if grant.scope_type == "region" else Branch

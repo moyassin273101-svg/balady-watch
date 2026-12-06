@@ -5,9 +5,10 @@ SQLite (quick local runs). The schema is owned by Alembic (`alembic/`); `init_db
 upgrades it to the latest migration.
 """
 import os
+from typing import Any
 
-from sqlalchemy import MetaData, create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy import MetaData, create_engine, event
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///balady_watch.db")
@@ -23,7 +24,31 @@ NAMING_CONVENTION: dict[str, str] = {
 
 Base = declarative_base(metadata=MetaData(naming_convention=NAMING_CONVENTION))
 
-engine: Engine = create_engine(DB_URL, echo=False)
+
+
+def fix_sqlite_transactions(eng: Engine) -> Engine:
+    """Make SAVEPOINTs (session.begin_nested) safe on SQLite. Returns eng.
+
+    pysqlite opens transactions on its own, lazily (not before SELECT or SAVEPOINT), so a
+    savepoint taken after only SELECTs becomes the outermost transaction and RELEASE commits
+    it for real. SQLAlchemy's documented fix: switch the driver's handling off and emit BEGIN
+    ourselves. No-op for other backends.
+    """
+    if eng.dialect.name != "sqlite":
+        return eng
+
+    @event.listens_for(eng, "connect")
+    def _no_driver_transactions(dbapi_connection: Any, _record: Any) -> None:
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(eng, "begin")
+    def _begin(conn: Connection) -> None:
+        conn.exec_driver_sql("BEGIN")
+
+    return eng
+
+
+engine: Engine = fix_sqlite_transactions(create_engine(DB_URL, echo=False))
 SessionLocal = sessionmaker(bind=engine)
 
 

@@ -27,9 +27,6 @@ def test_two_admins_revoking_each_other_leave_one_admin(pg_engine: Engine) -> No
         s.commit()
         a_id, b_id, ga_id, gb_id = a.id, b.id, ga.id, gb.id
 
-    first = Session(pg_engine)
-    revoke_role(first, T, b_id, gb_id, audit.Actor("a@deraah.test", a_id))   # not committed
-
     outcome: dict[str, object] = {}
 
     def second() -> None:
@@ -43,13 +40,14 @@ def test_two_admins_revoking_each_other_leave_one_admin(pg_engine: Engine) -> No
                 outcome["result"] = e.kind
 
     t = threading.Thread(target=second, daemon=True)
-    t.start()
-    try:
-        time.sleep(1.0)
-        waited = t.is_alive()
-    finally:
-        first.commit()                 # always release the lock, even if an assert fails
-        first.close()
+    with Session(pg_engine) as first:
+        revoke_role(first, T, b_id, gb_id, audit.Actor("a@deraah.test", a_id))  # uncommitted
+        t.start()
+        try:
+            time.sleep(1.0)
+            waited = t.is_alive()
+        finally:
+            first.commit()                 # always release the lock, even if an assert fails
     t.join(timeout=30)
     assert waited, "the second revoke must wait for the first transaction's lock"
     assert not t.is_alive(), "the second revoke never finished"

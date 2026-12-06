@@ -31,7 +31,7 @@ export type AssetKind =
   | "cleaning_contract"
   | "other";
 
-/** Kanban columns (approved states). */
+/** Kanban columns (approved for the web demo; backend to publish in DESIGN.md §9 / OpenAPI). */
 export type CaseState =
   | "open"
   | "in_progress"
@@ -41,9 +41,11 @@ export type CaseState =
   | "cancelled";
 
 /**
- * Task lifecycle (DESIGN.md §2): assigned -> submitted ("done" pressed) ->
+ * Task lifecycle used by the web demo (backend to publish these values in
+ * DESIGN.md §9 / OpenAPI): assigned -> submitted ("done" pressed) ->
  * checking (agent_check) -> done, or rejected back to the assignee with a reason
- * (escalated after repeated rejections). `upcoming` lives only in CaseStepState.
+ * (escalated after repeated rejections). Escalated tasks stay actionable by a
+ * manager. `upcoming` lives only in CaseStepState.
  */
 export type TaskState =
   | "pending"

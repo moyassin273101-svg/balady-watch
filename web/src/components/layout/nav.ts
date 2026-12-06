@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** Sidebar order follows DESIGN.md §6. */
+/** Sidebar order; Dashboard was added ahead of the DESIGN.md §6 list. */
 export const NAV_ITEMS: { href: string; labelKey: string; icon: LucideIcon }[] = [
   { href: "/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
   { href: "/tasks", labelKey: "nav.tasks", icon: ListTodo },

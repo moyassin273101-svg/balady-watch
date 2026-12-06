@@ -22,7 +22,7 @@ export function countActiveCases(cases: Pick<CaseOut, "state">[]): number {
   return cases.filter(isActiveCase).length;
 }
 
-const OVERDUE_TASK_STATES: readonly TaskState[] = ["assigned", "rejected"];
+const OVERDUE_TASK_STATES: readonly TaskState[] = ["assigned", "rejected", "escalated"];
 
 export function isOverdueTask(task: Pick<TaskOut, "due_at" | "state">, now: Date): boolean {
   return OVERDUE_TASK_STATES.includes(task.state) && new Date(task.due_at).getTime() < now.getTime();
@@ -33,7 +33,7 @@ export function countOverdueTasks(tasks: Pick<TaskOut, "due_at" | "state">[], no
 }
 
 export function isWaitingOnHuman(task: Pick<TaskOut, "state">): boolean {
-  return task.state === "assigned" || task.state === "rejected";
+  return task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
 }
 
 export function countWaitingOnHumans(tasks: Pick<TaskOut, "state">[]): number {

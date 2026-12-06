@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { buildAgentEvents } from "@/mocks/case-detail";
 import type { CaseEvent, CaseOut } from "@/types";
@@ -18,25 +18,31 @@ const MAX_EVENTS = 12;
  * The shape of CaseEvent is already the intended SSE payload.
  */
 export function useAgentEventStream(c: CaseOut): { events: CaseEvent[]; live: boolean } {
-  const [events, setEvents] = useState<CaseEvent[]>(() => [...buildAgentEvents(c)].reverse());
+  const { id, opened_at, state } = c;
+  const templates = useMemo(() => buildAgentEvents({ id, opened_at, state }), [id, opened_at, state]);
+  const tick = useRef(0);
+  const [events, setEvents] = useState<CaseEvent[]>(() => [...buildAgentEvents({ id, opened_at, state })].reverse());
   const [live, setLive] = useState(false);
 
   useEffect(() => {
     // Finished cases keep their history but are not live; do not invent new events.
-    if (c.state === "closed" || c.state === "cancelled") return;
+    if (state === "closed" || state === "cancelled") return;
 
-    const templates = buildAgentEvents(c);
-    let tick = 0;
-    const id = window.setInterval(() => {
-      tick += 1;
-      const template = templates[tick % templates.length];
-      const event: CaseEvent = { ...template, id: `${c.id}-live-${tick}`, at: new Date().toISOString() };
+    tick.current = 0;
+    const handle = window.setInterval(() => {
+      tick.current += 1;
+      const template = templates[tick.current % templates.length];
+      const event: CaseEvent = {
+        ...template,
+        id: `${id}-${crypto.randomUUID()}`,
+        at: new Date().toISOString(),
+      };
       setEvents((prev) => [event, ...prev].slice(0, MAX_EVENTS));
       setLive(true);
     }, INTERVAL_MS);
 
-    return () => window.clearInterval(id);
-  }, [c]);
+    return () => window.clearInterval(handle);
+  }, [id, state, templates]);
 
   return { events, live };
 }

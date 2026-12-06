@@ -143,6 +143,9 @@ function AgentPanel({ events, live }: { events: CaseEvent[]; live: boolean }) {
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <Cpu className="size-5 text-muted" aria-hidden />
           {t("agent.title")}
+          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning-ink">
+            {t("caseDetail.demoBadge")}
+          </span>
         </h2>
         {live && (
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ok-ink">
@@ -220,6 +223,9 @@ function RobotPanel({ run }: { run: RobotRun }) {
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <Bot className="size-5 text-muted" aria-hidden />
           {t("robot.title")}
+          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning-ink">
+            {t("caseDetail.demoBadge")}
+          </span>
         </h2>
         <span className="text-xs text-muted" dir="ltr">
           {run.robot}

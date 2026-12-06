@@ -125,7 +125,7 @@
     "assetsInWindow": "أصول خلال 90 يومًا",
     "assetsInWindowHint": "دخلت نافذة التجديد",
     "activeCases": "الحالات النشطة",
-    "activeCasesHint": "مفتوحة أو قيد التنفيذ",
+    "activeCasesHint": "مفتوحة أو بانتظار إجراء بشري أو مصعّدة",
     "overdue": "متأخرة",
     "overdueHint": "تجاوزت موعد الـ SLA",
     "waitingHumans": "بانتظار إجراء بشري",
@@ -160,7 +160,8 @@
   "caseDetail": {
     "back": "العودة للحالات",
     "timeline": "مسار الخطوات",
-    "notFound": "لم يتم العثور على هذه الحالة."
+    "notFound": "لم يتم العثور على هذه الحالة.",
+    "demoBadge": "تجريبي"
   },
   "agent": {
     "title": "نشاط الوكيل",

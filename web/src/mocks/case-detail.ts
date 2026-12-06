@@ -82,7 +82,7 @@ export function buildCaseSteps(c: CaseOut): CaseStepView[] {
  * Seed for the live agent feed. `at` is derived from the case's opened_at so the first
  * render is deterministic (the hook adds new events client-side after mount).
  */
-export function buildAgentEvents(c: CaseOut): CaseEvent[] {
+export function buildAgentEvents(c: Pick<CaseOut, "id" | "opened_at" | "state">): CaseEvent[] {
   const base = new Date(c.opened_at).getTime();
   const at = (minutes: number): string => new Date(base + minutes * 60_000).toISOString();
 

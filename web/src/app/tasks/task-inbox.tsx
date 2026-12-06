@@ -16,7 +16,7 @@ import type { TaskOut, TaskState } from "@/types";
 type Filter = "active" | "submitted" | "all";
 
 const FILTER_STATES: Record<Filter, TaskState[]> = {
-  active: ["assigned", "rejected"],
+  active: ["assigned", "rejected", "escalated"],
   submitted: ["submitted", "checking"],
   all: ["pending", "assigned", "submitted", "checking", "done", "rejected", "escalated", "cancelled", "skipped"],
 };
@@ -117,7 +117,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
   const [evidenceError, setEvidenceError] = useState<EvidenceError | null>(null);
   const [failed, setFailed] = useState(false);
   const tone = taskTone(task, now);
-  const actionable = task.state === "assigned" || task.state === "rejected";
+  const actionable = task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
   const canSubmit = canSubmitTask(task, evidence !== null);
   const missingEvidence = actionable && !canSubmit;
 

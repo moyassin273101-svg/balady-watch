@@ -37,28 +37,30 @@ describe("countActiveCases", () => {
 describe("countOverdueTasks", () => {
   const now = new Date("2026-12-06T12:00:00Z");
 
-  it("counts assigned/rejected tasks past their due date only", () => {
+  it("counts assigned/rejected/escalated tasks past their due date only", () => {
     const tasks = [
       { state: "assigned" as const, due_at: "2026-12-06T10:00:00Z" },
       { state: "rejected" as const, due_at: "2026-12-06T13:00:00Z" },
+      { state: "escalated" as const, due_at: "2026-12-06T11:00:00Z" },
       { state: "submitted" as const, due_at: "2026-12-05T10:00:00Z" },
       { state: "done" as const, due_at: "2026-12-01T10:00:00Z" },
       { state: "cancelled" as const, due_at: "2026-12-01T10:00:00Z" },
     ];
-    expect(countOverdueTasks(tasks, now)).toBe(1);
+    expect(countOverdueTasks(tasks, now)).toBe(2);
   });
 });
 
 describe("countWaitingOnHumans", () => {
-  it("counts assigned and rejected tasks", () => {
+  it("counts assigned, rejected and escalated tasks", () => {
     const tasks = [
       { state: "assigned" as const },
       { state: "rejected" as const },
+      { state: "escalated" as const },
       { state: "submitted" as const },
       { state: "checking" as const },
       { state: "done" as const },
     ];
-    expect(countWaitingOnHumans(tasks)).toBe(2);
+    expect(countWaitingOnHumans(tasks)).toBe(3);
   });
 });
 

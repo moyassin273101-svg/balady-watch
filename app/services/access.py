@@ -4,13 +4,16 @@ Casbin (app.authz) answers "may this role do <action> on <resource>"; each grant
 (whole tenant / region / branch) limits where. A grant with global scope is required for
 tenant-wide actions (running checks, managing users).
 """
+import logging
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
 from app.authz import permissions, role_allows
 from app.models import Branch, User, UserRole
-from app.services.users import scope_code
+from app.services.users import scope_target
+
+log = logging.getLogger("balady_watch.access")
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,7 @@ class Grant:
     scope_type: str
     scope_code: str | None
     branch_ids: frozenset[int] | None      # None = every branch of the tenant
+    region_ids: frozenset[int] | None      # None = every region of the tenant
 
 
 @dataclass(frozen=True)
@@ -52,30 +56,42 @@ class Principal:
             ids |= g.branch_ids
         return frozenset(ids)
 
+    def region_scope(self, resource: str, action: str) -> frozenset[int] | None:
+        """Region ids the user may see; None = all. A branch grant shows its region."""
+        ids: set[int] = set()
+        for g in self._grants_for(resource, action):
+            if g.region_ids is None:
+                return None
+            ids |= g.region_ids
+        return frozenset(ids)
+
     def permissions(self) -> list[str]:
         return sorted({p for g in self.grants for p in permissions(g.role)})
 
-    @property
-    def actor_label(self) -> str:
-        return self.email
 
-
-def _branch_ids(session: Session, tenant_id: str, grant: UserRole) -> frozenset[int] | None:
+def _grant(session: Session, grant: UserRole) -> Grant | None:
     if grant.scope_type == "global":
+        return Grant(id=grant.id, role=grant.role.key, scope_type="global", scope_code=None,
+                     branch_ids=None, region_ids=None)
+    target = scope_target(session, grant)
+    if target is None:          # region/branch gone: the grant gives nothing (fail closed)
+        log.warning("user_role %s points to a missing %s %s", grant.id, grant.scope_type,
+                    grant.scope_id)
         return None
-    if grant.scope_type == "branch":
-        return frozenset({grant.scope_id})
-    rows = session.query(Branch.id).filter_by(tenant_id=tenant_id, region_id=grant.scope_id)
-    return frozenset(r.id for r in rows)
+    if isinstance(target, Branch):
+        branch_ids = frozenset({target.id})
+        region_ids = frozenset({target.region_id}) if target.region_id else frozenset()
+    else:
+        rows = session.query(Branch.id).filter_by(tenant_id=grant.tenant_id,
+                                                  region_id=target.id)
+        branch_ids = frozenset(r.id for r in rows)
+        region_ids = frozenset({target.id})
+    return Grant(id=grant.id, role=grant.role.key, scope_type=grant.scope_type,
+                 scope_code=target.code, branch_ids=branch_ids, region_ids=region_ids)
 
 
 def load_principal(session: Session, user: User) -> Principal:
-    grants = session.query(UserRole).filter_by(tenant_id=user.tenant_id, user_id=user.id).all()
-    return Principal(
-        user_id=user.id, tenant_id=user.tenant_id, email=user.email,
-        display_name=user.display_name,
-        grants=tuple(Grant(id=g.id, role=g.role.key, scope_type=g.scope_type,
-                           scope_code=scope_code(session, g),
-                           branch_ids=_branch_ids(session, user.tenant_id, g))
-                     for g in grants),
-    )
+    rows = session.query(UserRole).filter_by(tenant_id=user.tenant_id, user_id=user.id).all()
+    grants = tuple(g for g in (_grant(session, r) for r in rows) if g is not None)
+    return Principal(user_id=user.id, tenant_id=user.tenant_id, email=user.email,
+                     display_name=user.display_name, grants=grants)

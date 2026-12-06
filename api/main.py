@@ -66,7 +66,11 @@ def me(principal: Principal = Depends(get_principal)) -> MeOut:
 @app.get("/regions", response_model=list[RegionOut])
 def list_regions(principal: Principal = Depends(require("regions", "read")),
                  db: Session = Depends(get_db)) -> list[Region]:
-    return db.query(Region).filter_by(tenant_id=principal.tenant_id).order_by(Region.code).all()
+    q = db.query(Region).filter(Region.tenant_id == principal.tenant_id)
+    scope = principal.region_scope("regions", "read")
+    if scope is not None:
+        q = q.filter(Region.id.in_(scope))
+    return q.order_by(Region.code).all()
 
 
 @app.get("/branches", response_model=list[BranchOut])

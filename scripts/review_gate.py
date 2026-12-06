@@ -34,7 +34,9 @@ BLOCKING = ("blocker", "major")
 
 ROUND_RE = re.compile(r"(?m)^## Round (\d+)\s*$")
 REVIEWER_RE = re.compile(r"(?m)^_Reviewer: (\S+)[^\n]*? - \S+?\.\.\.([0-9a-f]{7,40}) on ")
-FINDING_RE = re.compile(r"(?m)^\s*\d+\.\s+\*\*\[(blocker|major|minor|nit)\]\*\*(.*)$")
+FINDINGS_RE = re.compile(r"(?ims)^#{2,4}\s*Findings\s*$(.*?)(?=^#{1,4}\s|\Z)")
+SEVERITY_RE = re.compile(r"\[\s*(blocker|major|minor|nit)\s*\]", re.IGNORECASE)
+ITEM_RE = re.compile(r"^\s*(?:\d+[.)]|[-*+])\s+(.*)$")
 
 
 class GateError(Exception):
@@ -47,6 +49,7 @@ class Round:
     reviewer: str
     reviewed_sha: str
     blocking: list[str]
+    unparsed: list[str]          # finding items with no recognisable severity
 
 
 def git(*args: str, cwd: Path | None = None, check: bool = True) -> str:
@@ -61,6 +64,34 @@ def review_path(branch: str) -> str:
     return "reviews/" + branch.replace("/", "-") + ".md"
 
 
+def parse_findings(body: str) -> tuple[list[str], list[str]]:
+    """(blocking, unparsed) items of a round's Findings section. Fails closed: a missing
+    section, or one that is neither "None." nor a list whose every item carries a severity
+    tag, comes back as unparsed. Tags are matched case-insensitively in any list style."""
+    section = FINDINGS_RE.search(body)
+    if section is None:
+        return [], ["no '### Findings' section"]
+    lines = [ln for ln in section.group(1).splitlines() if ln.strip()]
+    if not lines:
+        return [], ["empty '### Findings' section"]
+    if len(lines) == 1 and lines[0].strip().strip("*_ ").rstrip(".").lower() == "none":
+        return [], []
+    blocking, unparsed, items = [], [], 0
+    for ln in lines:
+        item = ITEM_RE.match(ln)
+        if item is None:
+            continue                     # continuation line of the previous item
+        items += 1
+        tag = SEVERITY_RE.search(item.group(1))
+        if tag is None:
+            unparsed.append(item.group(1).strip()[:120])
+        elif tag.group(1).lower() in BLOCKING:
+            blocking.append(item.group(1).strip()[:300])
+    if items == 0:
+        unparsed.append(lines[0].strip()[:120])
+    return blocking, unparsed
+
+
 def parse_rounds(text: str) -> list[Round]:
     """Rounds of a review file, in order. A round without a reviewer line is kept with
     reviewer "?" so the gate refuses it rather than skipping it."""
@@ -70,10 +101,9 @@ def parse_rounds(text: str) -> list[Round]:
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
         body = text[m.end():end]
         who = REVIEWER_RE.search(body)
-        blocking = [f"[{sev}]{rest}".strip() for sev, rest in FINDING_RE.findall(body)
-                    if sev in BLOCKING]
+        blocking, unparsed = parse_findings(body)
         rounds.append(Round(int(m.group(1)), who.group(1) if who else "?",
-                            who.group(2) if who else "", blocking))
+                            who.group(2) if who else "", blocking, unparsed))
     return rounds
 
 
@@ -85,7 +115,11 @@ def base_of(sha: str, cwd: Path | None) -> str:
 
 
 def changed_outside_reviews(commit: str, cwd: Path | None) -> bool:
-    files = git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", commit,
+    """True if the commit changes anything outside reviews/. For a merge, only the edits that
+    match no parent (conflict resolutions) count: --cc lists exactly those files."""
+    is_merge = len(git("rev-list", "--parents", "-n", "1", commit, cwd=cwd).split()) > 2
+    opts = ["--cc"] if is_merge else ["--root"]
+    files = git("diff-tree", *opts, "--no-commit-id", "--name-only", "-r", commit,
                 cwd=cwd).split()
     return any(not f.startswith("reviews/") for f in files)
 
@@ -114,12 +148,18 @@ def check_branch(branch: str, sha: str, cwd: Path | None = None) -> None:
             check=False).returncode != 0:
         raise GateError(f"the commit reviewed in round {last.number} ({last.reviewed_sha}) is "
                         "not in the pushed history (rebased or amended?): review again.")
-    unreviewed = [c for c in git("rev-list", f"{reviewed}..{sha}", cwd=cwd).split()
+    # Commits after the review that are not main's own (a merge of main brings those in;
+    # they were reviewed in their own PRs).
+    unreviewed = [c for c in git("rev-list", sha, f"^{reviewed}", f"^{base}", cwd=cwd).split()
                   if changed_outside_reviews(c, cwd)]
     if unreviewed:
         short = ", ".join(c[:7] for c in unreviewed)
         raise GateError(f"{len(unreviewed)} commit(s) after the last review change code "
                         f"({short}): review them.")
+    if last.unparsed:
+        raise GateError(f"round {last.number} in {path} has findings the gate cannot read "
+                        "(each needs a [blocker|major|minor|nit] tag, or 'None.'):\n    "
+                        + "\n    ".join(last.unparsed) + "\n  review again.")
     if last.blocking:
         raise GateError(f"round {last.number} has blocking findings — fix them and review "
                         "again:\n    " + "\n    ".join(last.blocking))
@@ -147,7 +187,8 @@ def run_review_script(cwd: Path | None) -> int:
 
 
 NEEDS_REVIEW = ("no independent review", "has no review round", "after the last review",
-                "not an independent reviewer", "not in the pushed history")
+                "not an independent reviewer", "not in the pushed history",
+                "findings the gate cannot read")
 
 
 def gate(updates: Iterable[str], cwd: Path | None = None,
@@ -195,6 +236,31 @@ def gate(updates: Iterable[str], cwd: Path | None = None,
     return 1 if refused else 0
 
 
+def ci(branch: str, sha: str) -> int:
+    """CI mode (`review_gate.py --ci <branch> <sha>`): same check on the PR head, so a push
+    that skipped the local hook still fails the PR. Never runs a reviewer."""
+    try:
+        check_branch(branch, sha)
+    except GateError as e:
+        print(f"::error::review gate: {e}", file=sys.stderr)
+        return 1
+    print(f"review gate: {branch} at {sha[:12]} is covered by an independent review.")
+    return 0
+
+
+def check_body(path: Path) -> int:
+    """`review_gate.py --check-body <file>`: 0 if a reviewer's answer has findings the gate
+    can read (used by review.ps1 to reject a malformed answer and try the next reviewer)."""
+    _, unparsed = parse_findings(path.read_text(encoding="utf-8"))
+    for item in unparsed:
+        print(f"unreadable finding: {item}", file=sys.stderr)
+    return 1 if unparsed else 0
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--ci"] and len(sys.argv) == 4:
+        sys.exit(ci(sys.argv[2], sys.argv[3]))
+    if sys.argv[1:2] == ["--check-body"] and len(sys.argv) == 3:
+        sys.exit(check_body(Path(sys.argv[2])))
     auto = os.environ.get("REVIEW_GATE_AUTORUN", "1") != "0"
     sys.exit(gate(sys.stdin, run_review=run_review_script if auto else None))

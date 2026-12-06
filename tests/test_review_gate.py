@@ -140,5 +140,71 @@ def test_parse_rounds_reads_reviewer_sha_and_blocking_findings() -> None:
             "main...abcdef1 on 2026-12-06 11:00._\n\n### Findings\nNone.\n")
     r1, r2 = review_gate.parse_rounds(text)
     assert (r1.reviewer, r1.reviewed_sha, r1.blocking) == ("claude", "523a706",
-                                                           ["[major] a.py:1 — bad."])
-    assert (r2.reviewer, r2.reviewed_sha, r2.blocking) == ("gemini", "abcdef1", [])
+                                                           ["**[major]** a.py:1 — bad."])
+    assert (r2.reviewer, r2.reviewed_sha, r2.blocking, r2.unparsed) == (
+        "gemini", "abcdef1", [], [])
+
+
+@pytest.mark.parametrize("item", ["- **[Blocker]** a.py:1 — x", "1) **[major]** a.py:1 — x",
+                                  "* **[MAJOR]** a.py:1 — x", "2. [ major ] a.py:1 — x"])
+def test_blocking_tags_are_found_in_any_list_style_or_case(item: str) -> None:
+    blocking, unparsed = review_gate.parse_findings(f"### Findings\n{item}\n")
+    assert len(blocking) == 1 and unparsed == []
+
+
+@pytest.mark.parametrize("findings", ["", "Looks bad, please fix the SQL.",
+                                      "1. a.py:1 — no severity here"])
+def test_unreadable_findings_fail_closed(findings: str) -> None:
+    _, unparsed = review_gate.parse_findings(f"### Findings\n{findings}\n\n### Notes\n- x\n")
+    assert unparsed
+
+
+def test_missing_findings_section_fails_closed() -> None:
+    assert review_gate.parse_findings("### Verdict\n`approve`\n")[1]
+
+
+@pytest.mark.parametrize("none", ["None.", "None", "*None.*"])
+def test_none_means_no_findings(none: str) -> None:
+    assert review_gate.parse_findings(f"### Findings\n{none}\n") == ([], [])
+
+
+def test_unreadable_last_round_refuses_the_push(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, review_text(code, findings="Please fix the SQL."), "review")
+    assert push(repo, sha) == 1
+    assert "cannot read" in capsys.readouterr().err
+
+
+def test_merging_main_after_the_review_needs_no_new_review(repo: Path) -> None:
+    """main's own commits were reviewed in their PRs; a clean merge adds nothing new."""
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    commit(repo, REVIEW, review_text(code), "review")
+    run(repo, "checkout", "-q", "main")
+    commit(repo, "other.py", "y = 1\n", "someone else's merged PR")
+    run(repo, "checkout", "-q", BRANCH)
+    run(repo, "merge", "-q", "--no-edit", "main")
+    assert push(repo, run(repo, "rev-parse", "HEAD")) == 0
+
+
+def test_conflict_resolution_in_a_merge_needs_a_review(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    commit(repo, REVIEW, review_text(code), "review")
+    run(repo, "checkout", "-q", "main")
+    commit(repo, "app.py", "x = 9\n", "conflicting change on main")
+    run(repo, "checkout", "-q", BRANCH)
+    subprocess.run(["git", "merge", "-q", "main"], cwd=repo, capture_output=True, check=False)
+    (repo / "app.py").write_text("x = 3\n", encoding="utf-8")       # a new, unreviewed edit
+    run(repo, "add", "app.py")
+    run(repo, "commit", "-q", "--no-edit")
+    assert push(repo, run(repo, "rev-parse", "HEAD")) == 1
+    assert "after the last review change code" in capsys.readouterr().err
+
+
+def test_ci_mode_checks_the_pr_head(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    monkeypatch.chdir(repo)
+    assert review_gate.ci(BRANCH, code) == 1                # no review file
+    sha = commit(repo, REVIEW, review_text(code), "review")
+    assert review_gate.ci(BRANCH, sha) == 0

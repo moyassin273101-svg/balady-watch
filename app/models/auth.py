@@ -5,8 +5,8 @@ enforced with Casbin (app/authz.py).
 """
 from datetime import datetime
 
-from sqlalchemy import (JSON, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Integer,
-                        String, UniqueConstraint)
+from sqlalchemy import (JSON, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index,
+                        Integer, String, UniqueConstraint, text)
 from sqlalchemy.orm import relationship
 
 from app.db import Base
@@ -44,6 +44,13 @@ class UserRole(TenantScoped, Base):
     __table_args__ = (
         CheckConstraint("scope_type IN ('global', 'region', 'branch')", name="scope_type"),
         CheckConstraint("(scope_type = 'global') = (scope_id IS NULL)", name="scope_id"),
+        # One grant per (user, role, scope). Two partial indexes because scope_id is NULL for
+        # global grants and NULLs never collide in a plain UNIQUE constraint (migration 0006).
+        Index("uq_user_roles_global", "tenant_id", "user_id", "role_id", unique=True,
+              sqlite_where=text("scope_id IS NULL"), postgresql_where=text("scope_id IS NULL")),
+        Index("uq_user_roles_scoped", "tenant_id", "user_id", "role_id", "scope_type",
+              "scope_id", unique=True, sqlite_where=text("scope_id IS NOT NULL"),
+              postgresql_where=text("scope_id IS NOT NULL")),
     )
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)

@@ -132,6 +132,18 @@ def _resolve_scope(session: Session, tenant_id: str, scope_type: str,
     return row.id
 
 
+DUPLICATE_GRANT_INDEXES = ("uq_user_roles_global", "uq_user_roles_scoped")
+
+
+def _is_duplicate_grant(error: IntegrityError) -> bool:
+    """True only for the user_roles unique indexes (Postgres names the index; SQLite names
+    the table in "UNIQUE constraint failed: user_roles...")."""
+    diag = getattr(error.orig, "diag", None)
+    if diag is not None and getattr(diag, "constraint_name", None):
+        return diag.constraint_name in DUPLICATE_GRANT_INDEXES
+    return "UNIQUE constraint failed: user_roles." in str(error.orig)
+
+
 def _has_grant(session: Session, tenant_id: str, user_id: int, role_id: int,
                scope_type: str, scope_id: int | None) -> bool:
     return bool(session.query(UserRole).filter_by(
@@ -154,7 +166,9 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
         with session.begin_nested():   # a parallel identical grant loses on the unique index
             session.add(grant)
             session.flush()
-    except IntegrityError:
+    except IntegrityError as e:
+        if not _is_duplicate_grant(e):
+            raise                      # FK/CHECK failures are bugs, not "already granted"
         raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل",
                              "conflict") from None
     audit.record(session, tenant_id, actor, "user_role.grant", "user_role", grant.id,
@@ -179,18 +193,30 @@ def _lock_global_admin_grants(session: Session, tenant_id: str) -> None:
     (session.query(UserRole.id).join(Role, UserRole.role_id == Role.id)
      .filter(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id,
              Role.key == "admin", UserRole.scope_type == "global")
+     .order_by(UserRole.id)            # one lock order for everyone: no deadlocks
      .with_for_update(of=UserRole).all())
+
+
+def _find_grant(session: Session, tenant_id: str, user_id: int,
+                grant_id: int) -> UserRole | None:
+    return (session.query(UserRole).filter_by(tenant_id=tenant_id, user_id=user_id,
+                                              id=grant_id)
+            .populate_existing().one_or_none())
 
 
 def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
                 actor: Actor) -> None:
     user = get_user(session, tenant_id, user_id)
-    _lock_global_admin_grants(session, tenant_id)
-    grant = session.query(UserRole).filter_by(tenant_id=tenant_id, user_id=user.id,
-                                              id=grant_id).one_or_none()
+    grant = _find_grant(session, tenant_id, user.id, grant_id)
+    is_global_admin = (grant is not None and grant.role.key == "admin"
+                       and grant.scope_type == "global")
+    if is_global_admin:
+        # Only admin revokes contend for the lock; re-read the grant once we hold it.
+        _lock_global_admin_grants(session, tenant_id)
+        grant = _find_grant(session, tenant_id, user.id, grant_id)
     if grant is None:
         raise UserAdminError("الصلاحية دي مش موجودة عند المستخدم", "not_found")
-    if (grant.role.key == "admin" and grant.scope_type == "global" and user.is_active
+    if (is_global_admin and user.is_active
             and not _other_active_global_admins(session, tenant_id, user.id)):
         raise UserAdminError("لازم يفضل مدير نظام واحد على الأقل — ضيف أدمن تاني الأول",
                              "conflict")

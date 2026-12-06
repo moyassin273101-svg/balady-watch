@@ -3,9 +3,11 @@
 Keycloak proves who someone is (`sub`, verified email). Roles and their scope are only
 ever changed here, by an admin (API) or `python cli.py create-admin`.
 """
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authz import ROLES
@@ -16,6 +18,8 @@ from app.services.tenants import ensure_tenant
 from app.tenancy import current_tenant
 
 LOGIN_TOUCH_EVERY = timedelta(minutes=5)   # avoid a DB write on every request
+# Pre-registered emails must match Keycloak's verified email exactly, so reject typos early.
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s.]+")
 
 
 class UserAdminError(Exception):
@@ -54,9 +58,29 @@ def get_user(session: Session, tenant_id: str, user_id: int) -> User:
 
 
 def grant_view(session: Session, grant: UserRole) -> dict[str, Any]:
-    """JSON-friendly description of a grant (API output and audit before/after)."""
+    """JSON-friendly description of a grant (audit before/after)."""
     return {"id": grant.id, "user_id": grant.user_id, "role": grant.role.key,
             "scope_type": grant.scope_type, "scope_code": scope_code(session, grant)}
+
+
+def users_with_grants(session: Session, tenant_id: str) -> list[tuple[User, list[dict]]]:
+    """Every user of the tenant with their grants, in a fixed number of queries. A grant
+    whose region/branch no longer exists is marked orphaned (it gives no access)."""
+    users = session.query(User).filter_by(tenant_id=tenant_id).order_by(User.email).all()
+    grants = (session.query(UserRole, Role.key).join(Role, UserRole.role_id == Role.id)
+              .filter(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id)
+              .order_by(UserRole.id).all())
+    codes = {
+        "region": dict(session.query(Region.id, Region.code).filter_by(tenant_id=tenant_id)),
+        "branch": dict(session.query(Branch.id, Branch.code).filter_by(tenant_id=tenant_id)),
+    }
+    by_user: dict[int, list[dict]] = {u.id: [] for u in users}
+    for g, role_key in grants:
+        code = None if g.scope_type == "global" else codes[g.scope_type].get(g.scope_id)
+        by_user.setdefault(g.user_id, []).append({
+            "id": g.id, "role": role_key, "scope_type": g.scope_type, "scope_code": code,
+            "orphaned": g.scope_type != "global" and code is None})
+    return [(u, by_user[u.id]) for u in users]
 
 
 def scope_target(session: Session, grant: UserRole) -> Region | Branch | None:
@@ -78,7 +102,7 @@ def create_user(session: Session, tenant_id: str, email: str, display_name: str 
                 actor: Actor) -> User:
     """Pre-register a user (by email) so roles can be granted before their first login."""
     email = normalize_email(email)
-    if "@" not in email:
+    if not EMAIL_RE.fullmatch(email):
         raise UserAdminError("البريد الإلكتروني غير صحيح", "invalid")
     if session.query(User).filter_by(tenant_id=tenant_id, email=email).count():
         raise UserAdminError(f"المستخدم {email} موجود بالفعل", "conflict")
@@ -177,6 +201,47 @@ def create_admin(session: Session, email: str, display_name: str | None = None,
     return user, True
 
 
+def _find_by_sub(session: Session, sub: str) -> User | None:
+    return session.query(User).filter_by(keycloak_sub=sub).one_or_none()
+
+
+def _link_or_create(session: Session, tenant_id: str, sub: str, email: str,
+                    name: str | None) -> User:
+    """Link a pre-registered user by email, or create one. Safe when parallel first requests
+    race: the loser sees an IntegrityError (savepoint rolled back) or a 0-row conditional
+    UPDATE, and re-reads the winner's row."""
+    user = session.query(User).filter_by(tenant_id=tenant_id, email=email).one_or_none()
+    if user is not None:
+        if user.keycloak_sub not in (None, sub):
+            raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")
+        if user.keycloak_sub is None:
+            linked = (session.query(User)
+                      .filter(User.id == user.id, User.keycloak_sub.is_(None))
+                      .update({User.keycloak_sub: sub}, synchronize_session=False))
+            session.refresh(user)
+            if linked:
+                audit.record(session, tenant_id, audit.SYSTEM, "user.link", "user", user.id,
+                             after={"email": email, "keycloak_sub": sub})
+            elif user.keycloak_sub != sub:
+                raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")
+        return user
+    try:
+        with session.begin_nested():
+            user = User(tenant_id=tenant_id, email=email, keycloak_sub=sub, is_active=True,
+                        display_name=name)
+            session.add(user)
+            session.flush()
+            audit.record(session, tenant_id, audit.SYSTEM, "user.first_login", "user",
+                         user.id, after={"email": email, "keycloak_sub": sub})
+            session.flush()
+    except IntegrityError:
+        # A parallel request created (or linked) this identity first.
+        user = _find_by_sub(session, sub)
+        if user is None or user.tenant_id != tenant_id:
+            raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام") from None
+    return user
+
+
 def sync_login(session: Session, tenant_id: str, claims: dict[str, Any],
                now: datetime | None = None) -> User:
     """Map a verified Keycloak token to a platform user (just-in-time). Flushes.
@@ -186,27 +251,14 @@ def sync_login(session: Session, tenant_id: str, claims: dict[str, Any],
     """
     now = now or datetime.utcnow()
     sub = claims["sub"]
-    user = session.query(User).filter_by(keycloak_sub=sub).one_or_none()
-    if user is not None and user.tenant_id != tenant_id:
-        raise IdentityError("الحساب ده تابع لجهة تانية")
+    user = _find_by_sub(session, sub)
     if user is None:
         email = normalize_email(claims.get("email") or "")
         if not email or claims.get("email_verified") is not True:
             raise IdentityError("لازم يكون بريدك الإلكتروني مؤكَّد في حساب الدخول")
-        user = session.query(User).filter_by(tenant_id=tenant_id, email=email).one_or_none()
-        if user is not None:
-            if user.keycloak_sub is not None:
-                raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")
-            user.keycloak_sub = sub
-            audit.record(session, tenant_id, audit.SYSTEM, "user.link", "user", user.id,
-                         after={"email": email, "keycloak_sub": sub})
-        else:
-            user = User(tenant_id=tenant_id, email=email, keycloak_sub=sub, is_active=True,
-                        display_name=claims.get("name"))
-            session.add(user)
-            session.flush()
-            audit.record(session, tenant_id, audit.SYSTEM, "user.first_login", "user", user.id,
-                         after={"email": email, "keycloak_sub": sub})
+        user = _link_or_create(session, tenant_id, sub, email, claims.get("name"))
+    if user.tenant_id != tenant_id:
+        raise IdentityError("الحساب ده تابع لجهة تانية")
     if not user.display_name and claims.get("name"):
         user.display_name = claims["name"]
     if user.last_login_at is None or now - user.last_login_at > LOGIN_TOUCH_EVERY:

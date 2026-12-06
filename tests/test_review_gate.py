@@ -1,0 +1,144 @@
+"""Pre-push review gate (scripts/review_gate.py) on a throwaway local git repo (no network)."""
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import review_gate  # noqa: E402
+
+BRANCH = "feat/backend-x"
+REVIEW = "reviews/feat-backend-x.md"
+ZERO = "0" * 40
+
+
+def run(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True,
+                          text=True, encoding="utf-8").stdout.strip()
+
+
+def commit(repo: Path, path: str, text: str, msg: str) -> str:
+    f = repo / path
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text, encoding="utf-8")
+    run(repo, "add", path)
+    run(repo, "commit", "-q", "-m", msg)
+    return run(repo, "rev-parse", "HEAD")
+
+
+def review_text(sha: str, reviewer: str = "opencode (opencode/deepseek-v4.1-flash-free)",
+                findings: str = "None.") -> str:
+    return (f"# Review: {BRANCH}\n\n## Round 1\n\n_Reviewer: {reviewer} - main...{sha[:7]} "
+            f"on 2026-12-06 10:00._\n\n### Verdict\n`approve`\n\n### Findings\n{findings}\n")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    run(tmp_path, "init", "-q", "-b", "main")
+    run(tmp_path, "config", "user.email", "t@example.test")
+    run(tmp_path, "config", "user.name", "t")
+    run(tmp_path, "config", "commit.gpgsign", "false")
+    commit(tmp_path, "app.py", "x = 1\n", "init")
+    run(tmp_path, "checkout", "-q", "-b", BRANCH)
+    return tmp_path
+
+
+def push(repo: Path, sha: str, ref: str = f"refs/heads/{BRANCH}") -> int:
+    return review_gate.gate([f"refs/heads/{BRANCH} {sha} {ref} {ZERO}\n"], cwd=repo,
+                            run_review=None)
+
+
+def test_push_to_main_is_refused(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sha = run(repo, "rev-parse", "HEAD")
+    assert push(repo, sha, "refs/heads/main") == 1
+    assert "pushing to main is blocked" in capsys.readouterr().err
+
+
+def test_code_commit_without_review_file_is_refused(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sha = commit(repo, "app.py", "x = 2\n", "change")
+    assert push(repo, sha) == 1
+    assert "no independent review" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("reviewer", ["opencode (opencode/deepseek-v4.1-flash-free)",
+                                      "gemini (gemini/gemini-3.8-flash)",
+                                      "claude (claude/claude-sonnet-5-5)", "codex (codex)"])
+def test_reviewed_branch_with_only_the_review_commit_after_it_passes(repo: Path,
+                                                                     reviewer: str) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, review_text(code, reviewer=reviewer), "review")
+    assert push(repo, sha) == 0
+
+
+def test_code_commit_after_the_review_is_refused(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    commit(repo, REVIEW, review_text(code), "review")
+    sha = commit(repo, "app.py", "x = 3\n", "unreviewed change")
+    assert push(repo, sha) == 1
+    assert "after the last review change code" in capsys.readouterr().err
+
+
+def test_self_check_is_not_an_independent_review(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, review_text(code, reviewer="author self-check"), "review")
+    assert push(repo, sha) == 1
+    assert "not an independent reviewer" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("severity, allowed", [("major", False), ("blocker", False),
+                                               ("minor", True), ("nit", True)])
+def test_only_blocker_and_major_findings_block(repo: Path, severity: str,
+                                               allowed: bool) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    finding = f"1. **[{severity}]** app.py:1 — rule 1.1: wrong. Fix: right."
+    sha = commit(repo, REVIEW, review_text(code, findings=finding), "review")
+    assert push(repo, sha) == (0 if allowed else 1)
+
+
+def test_reviewed_commit_missing_from_history_is_refused(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, review_text("deadbee" + "0" * 33), "review")
+    assert push(repo, sha) == 1
+    assert "not in the pushed history" in capsys.readouterr().err
+
+
+def test_branch_deletion_and_tags_pass(repo: Path) -> None:
+    assert review_gate.gate([f"(delete) {ZERO} refs/heads/{BRANCH} {ZERO}\n",
+                             f"refs/tags/v1 {'1' * 40} refs/tags/v1 {ZERO}\n"],
+                            cwd=repo, run_review=None) == 0
+
+
+def test_stale_review_runs_the_reviewer_and_still_refuses(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The gate runs the review itself; the push waits until the new round is committed,
+    and a failing reviewer blocks the push with the reason."""
+    sha = commit(repo, "app.py", "x = 2\n", "change")
+    calls: list[Path | None] = []
+
+    def failing_review(cwd: Path | None) -> int:
+        calls.append(cwd)
+        return 1
+
+    line = f"refs/heads/{BRANCH} {sha} refs/heads/{BRANCH} {ZERO}\n"
+    assert review_gate.gate([line], cwd=repo, run_review=failing_review) == 1
+    assert calls == [repo]
+    assert "review did not complete" in capsys.readouterr().err
+    assert review_gate.gate([line], cwd=repo, run_review=lambda cwd: 0) == 1
+    assert "a new round was written" in capsys.readouterr().err
+
+
+def test_parse_rounds_reads_reviewer_sha_and_blocking_findings() -> None:
+    text = ("## Round 1\n\n_Reviewer: claude (fallback: Codex usage limit) - main...523a706 on "
+            "2026-12-06 09:34._\n\n### Findings\n1. **[major]** a.py:1 — bad.\n"
+            "2. **[nit]** b.py:2 — meh.\n\n## Round 2\n\n_Reviewer: gemini (gemini/gemini-3.8-"
+            "flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached) - "
+            "main...abcdef1 on 2026-12-06 11:00._\n\n### Findings\nNone.\n")
+    r1, r2 = review_gate.parse_rounds(text)
+    assert (r1.reviewer, r1.reviewed_sha, r1.blocking) == ("claude", "523a706",
+                                                           ["[major] a.py:1 — bad."])
+    assert (r2.reviewer, r2.reviewed_sha, r2.blocking) == ("gemini", "abcdef1", [])

@@ -1,15 +1,29 @@
 #!/bin/sh
-# Block pushes to main. Changes reach main only through reviewed PRs merged by the owner.
-# Installed by scripts/setup-dev.ps1 (git config core.hooksPath .githooks). See AGENTS.md.
+# Pre-push review gate (scripts/review_gate.py, AGENTS.md "Review gate"):
+#   - pushes to main are blocked;
+#   - every pushed code commit must be covered by an independent review round committed in
+#     reviews/<branch>.md, with no blocker/major finding in the last round;
+#   - a missing or stale review is run on the spot (scripts/review.ps1); if the reviewer
+#     fails, the push is refused with the reason.
+# Installed by scripts/setup-dev.ps1 (core.hooksPath=.githooks). Never use --no-verify.
 
-protected="refs/heads/main"
+root=$(git rev-parse --show-toplevel)
+common=$(cd "$root" && cd "$(git rev-parse --git-common-dir)/.." && pwd)
+gate="$root/scripts/review_gate.py"
 
-while read -r local_ref local_sha remote_ref remote_sha; do
-    if [ "$remote_ref" = "$protected" ]; then
-        echo "pre-push: pushing to main is blocked." >&2
-        echo "pre-push: push a feat/backend-* or feat/web-* branch and open a PR instead (AGENTS.md)." >&2
-        exit 1
+for dir in "$root" "$common"; do
+    for py in "$dir/.venv/Scripts/python.exe" "$dir/.venv/bin/python"; do
+        if [ -x "$py" ]; then
+            exec "$py" "$gate"
+        fi
+    done
+done
+for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" -c "import sys; sys.exit(sys.version_info < (3, 11))"; then
+        exec "$py" "$gate"
     fi
 done
 
-exit 0
+echo "pre-push: Python 3.11+ not found, so the review gate cannot run and the push is blocked." >&2
+echo "pre-push: create the repo's .venv (see README), then push again." >&2
+exit 1

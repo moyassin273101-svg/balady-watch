@@ -4,8 +4,10 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.migrations import reset_schema
-from app.models import Branch, Company, License, RenewalJob
+from app.models import Branch, Company, License, Region, RenewalJob, User
+from app.services import audit
 from app.services.tenants import UnknownTenantError, ensure_tenant
+from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant
 
 DEMO_COMPANY = "Demo Retail"
@@ -37,6 +39,28 @@ DEMO_BRANCHES: list[tuple[str, str, str, dict[str, int], tuple[str, ...]]] = [
     ("YNB-001", "فرع النخيل", "ينبع", {"balady": 120, "civil_defense": 110, "commercial_register": 88}, ()),
 ]
 
+# region code -> (Arabic name, branch code prefixes)
+DEMO_REGIONS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "central": ("المنطقة الوسطى", ("RYD", "BRD", "UNZ")),
+    "western": ("المنطقة الغربية", ("JED", "MKH", "MED", "TIF", "YNB")),
+    "eastern": ("المنطقة الشرقية", ("DMM", "KHB", "HAS", "JBL")),
+    "southern": ("المنطقة الجنوبية", ("ABH", "KMS", "JZN", "NJR")),
+    "northern": ("المنطقة الشمالية", ("TBK", "HAL")),
+}
+
+# Keycloak demo users (infra/keycloak/import/deraah-realm.json), pre-registered so their
+# first login links by verified email. No admin here: the first admin is always created
+# with `python cli.py create-admin <email>`.
+DEMO_USERS: list[tuple[str, str, str, str | None]] = [
+    ("licensing.manager@deraah.test", "licensing_manager", "global", None),
+    ("riyadh.manager@deraah.test", "regional_manager", "region", "central"),
+    ("finance@deraah.test", "finance_approver", "global", None),
+    ("accountant@deraah.test", "accountant", "global", None),
+    ("officer.ryd001@deraah.test", "branch_officer", "branch", "RYD-001"),
+    ("procurement@deraah.test", "procurement", "global", None),
+    ("viewer@deraah.test", "viewer", "global", None),
+]
+
 
 class SeedError(RuntimeError):
     """Raised when the DB already has data and reset was not requested."""
@@ -66,10 +90,15 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
     ensure_tenant(session, tid)
     company = Company(tenant_id=tid, name=DEMO_COMPANY)
     session.add(company)
+    regions = {code: Region(tenant_id=tid, code=code, name=name)
+               for code, (name, _) in DEMO_REGIONS.items()}
+    session.add_all(regions.values())
     session.flush()
+    region_of = {prefix: regions[code] for code, (_, prefixes) in DEMO_REGIONS.items()
+                 for prefix in prefixes}
     for code, name, city, lics, renewing in DEMO_BRANCHES:
         branch = Branch(tenant_id=tid, company_id=company.id, code=code, name=name, city=city,
-                        municipality=f"أمانة {city}")
+                        municipality=f"أمانة {city}", region_id=region_of[code[:3]].id)
         session.add(branch)
         session.flush()
         for lic_type, days in lics.items():
@@ -82,5 +111,15 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
             session.flush()
             if lic_type in renewing:
                 session.add(RenewalJob(tenant_id=tid, license_id=lic.id))
+    _seed_users(session, tid)
     session.commit()
     return len(DEMO_BRANCHES)
+
+
+def _seed_users(session: Session, tid: str) -> None:
+    ensure_roles(session, tid)
+    for email, role, scope_type, scope_code in DEMO_USERS:
+        if session.query(User).filter_by(tenant_id=tid, email=email).count():
+            continue
+        user = create_user(session, tid, email, None, audit.CLI)
+        grant_role(session, tid, user.id, role, scope_type, scope_code, audit.CLI)

@@ -16,9 +16,9 @@ import type { TaskOut, TaskState } from "@/types";
 type Filter = "active" | "submitted" | "all";
 
 const FILTER_STATES: Record<Filter, TaskState[]> = {
-  active: ["open", "returned"],
-  submitted: ["submitted"],
-  all: ["open", "returned", "submitted", "completed"],
+  active: ["assigned", "rejected"],
+  submitted: ["submitted", "checking"],
+  all: ["pending", "assigned", "submitted", "checking", "done", "rejected", "escalated", "cancelled", "skipped"],
 };
 
 const FILTER_LABELS: Record<Filter, string> = {
@@ -117,7 +117,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
   const [evidenceError, setEvidenceError] = useState<EvidenceError | null>(null);
   const [failed, setFailed] = useState(false);
   const tone = taskTone(task, now);
-  const actionable = task.state === "open" || task.state === "returned";
+  const actionable = task.state === "assigned" || task.state === "rejected";
   const canSubmit = canSubmitTask(task, evidence !== null);
   const missingEvidence = actionable && !canSubmit;
 
@@ -186,7 +186,7 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
         </dl>
       </div>
 
-      {task.return_reason && task.state === "returned" && (
+      {task.return_reason && task.state === "rejected" && (
         <p className="mt-3 rounded-lg bg-escalated-soft px-3 py-2 text-sm text-escalated-ink">
           <span className="font-semibold">{t("tasks.returnReason")}: </span>
           {task.return_reason}

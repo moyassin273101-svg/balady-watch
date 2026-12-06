@@ -4,13 +4,20 @@ import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence } f
 
 describe("canSubmitTask", () => {
   it.each([
-    ["open", true, false, false],
-    ["open", true, true, true],
-    ["open", false, false, true],
-    ["returned", true, false, false],
-    ["returned", true, true, true],
+    ["assigned", true, false, false],
+    ["assigned", true, true, true],
+    ["assigned", false, false, true],
+    ["rejected", true, false, false],
+    ["rejected", true, true, true],
+    ["rejected", false, false, true],
+    ["pending", false, true, false],
     ["submitted", false, true, false],
-    ["completed", false, true, false],
+    ["checking", false, true, false],
+    ["done", false, true, false],
+    ["escalated", false, true, false],
+    ["cancelled", false, true, false],
+    ["skipped", false, true, false],
+    ["upcoming", false, true, false],
   ] as const)("state=%s requires=%s hasEvidence=%s -> %s", (state, requires, has, expected) => {
     expect(canSubmitTask({ state, requires_evidence: requires }, has)).toBe(expected);
   });

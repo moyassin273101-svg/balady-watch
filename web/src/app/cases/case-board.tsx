@@ -2,6 +2,7 @@
 
 import { useList, useTranslate } from "@refinedev/core";
 import { SquareKanban, Table2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
@@ -11,14 +12,14 @@ import { toneFromDaysLeft, type StatusTone } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
 import type { CaseOut, CaseState } from "@/types";
 
-/** Kanban column order (provisional states, see src/types/provisional.ts). */
-const COLUMNS: CaseState[] = ["new", "in_progress", "waiting_human", "verifying", "escalated", "closed"];
+/** Kanban column order (approved states, see src/types/provisional.ts). */
+const COLUMNS: CaseState[] = ["open", "in_progress", "waiting_human", "escalated", "closed", "cancelled"];
 
 type View = "kanban" | "table";
 
-/** Closed cases are healthy; escalated ones are at least orange. */
+/** Closed and cancelled cases are healthy; escalated ones are at least orange. */
 function caseTone(c: CaseOut): StatusTone {
-  if (c.state === "closed") return "ok";
+  if (c.state === "closed" || c.state === "cancelled") return "ok";
   const tone = toneFromDaysLeft(c.days_left);
   return c.state === "escalated" && (tone === "ok" || tone === "warning") ? "escalated" : tone;
 }
@@ -95,23 +96,25 @@ function CaseCard({ c }: { c: CaseOut }) {
   const t = useTranslate();
   const tone = caseTone(c);
   return (
-    <li className={`rounded-lg border border-line border-s-4 bg-surface p-3 shadow-sm ${TONE_CLASSES[tone].border}`}>
-      <div className="flex items-center justify-between gap-2 text-xs text-muted">
-        <span className="font-mono" dir="ltr">{c.number}</span>
-        <span>{c.branch_code}</span>
-      </div>
-      <p className="mt-1 text-sm font-semibold">{t(`assetKinds.${c.asset_kind}`)}</p>
-      <p className="text-xs text-muted">{c.branch_name}</p>
-      {c.current_step_name && c.current_step_type && (
-        <p className="mt-2 flex items-center gap-1.5 text-xs">
-          <StepTypeIcon type={c.current_step_type} className="size-3.5 text-muted" />
-          {c.current_step_name}
-        </p>
-      )}
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <StatusBadge tone={tone}>{daysLeftText(c.days_left, t)}</StatusBadge>
-        <span className="truncate text-xs text-muted">{c.assignee_name ?? t("cases.unassigned")}</span>
-      </div>
+    <li className={`rounded-lg border border-line border-s-4 bg-surface shadow-sm ${TONE_CLASSES[tone].border}`}>
+      <Link href={`/cases/${c.id}`} className="block p-3 transition-colors hover:bg-canvas/60">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span className="font-mono" dir="ltr">{c.number}</span>
+          <span>{c.branch_code}</span>
+        </div>
+        <p className="mt-1 text-sm font-semibold">{t(`assetKinds.${c.asset_kind}`)}</p>
+        <p className="text-xs text-muted">{c.branch_name}</p>
+        {c.current_step_name && c.current_step_type && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs">
+            <StepTypeIcon type={c.current_step_type} className="size-3.5 text-muted" />
+            {c.current_step_name}
+          </p>
+        )}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <StatusBadge tone={tone}>{daysLeftText(c.days_left, t)}</StatusBadge>
+          <span className="truncate text-xs text-muted">{c.assignee_name ?? t("cases.unassigned")}</span>
+        </div>
+      </Link>
     </li>
   );
 }

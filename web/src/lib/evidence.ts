@@ -12,9 +12,9 @@ export function validateEvidence(file: Pick<File, "type" | "size">): EvidenceErr
   return null;
 }
 
-/** A task can be marked done when it is open/returned and has its evidence if required. */
+/** A task can be marked done when it is assigned/rejected and has its evidence if required. */
 export function canSubmitTask(task: Pick<TaskOut, "state" | "requires_evidence">, hasEvidence: boolean): boolean {
-  const actionable = task.state === "open" || task.state === "returned";
+  const actionable = task.state === "assigned" || task.state === "rejected";
   return actionable && (!task.requires_evidence || hasEvidence);
 }
 

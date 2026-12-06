@@ -2,26 +2,22 @@
 from datetime import date, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 
-import api.main as api_main
 from app.models import Branch, Company, License
 from app.tenancy import DEFAULT_TENANT_ID as T
 
+from .conftest import auth
+
+
+ADMIN = "admin@deraah.test"
+
 
 @pytest.fixture
-def client(session_factory, monkeypatch, tmp_path):
-    def _db():
-        s = session_factory()
-        try:
-            yield s
-        finally:
-            s.close()
-
-    api_main.app.dependency_overrides[api_main.get_db] = _db
-    monkeypatch.setattr(api_main, "UPLOAD_DIR", tmp_path / "uploads")
-    yield TestClient(api_main.app)
-    api_main.app.dependency_overrides.clear()
+def client(api_client, grant):
+    """Signed in as a global admin; scope and permission tests live in test_auth_api.py."""
+    grant(ADMIN, "admin")
+    api_client.headers.update(auth(ADMIN))
+    return api_client
 
 
 @pytest.fixture

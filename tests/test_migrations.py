@@ -20,8 +20,8 @@ from app.db import Base
 from app.migrations import (BASELINE_REVISION, SchemaStateError, alembic_config,
                             downgrade_to_base, reset_schema, upgrade_to_head)
 
-HEAD_TABLES = {"alembic_version", "alerts", "assets", "branches", "companies",
-               "legacy_renewal_jobs", "regions", "tenants"}
+HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "companies",
+               "legacy_renewal_jobs", "regions", "roles", "tenants", "user_roles", "users"}
 
 
 @pytest.fixture
@@ -211,3 +211,27 @@ def test_cli_init_reports_refused_database(monkeypatch) -> None:
     monkeypatch.setattr(cli, "init_db", refuse)
     result = CliRunner().invoke(cli.cli, ["init"])
     assert result.exit_code == 1 and "قاعدة بيانات غير معروفة" in result.output
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_roles_are_seeded_and_audit_log_is_append_only(backend: str, request) -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    engine = request.getfixturevalue(backend)
+    upgrade_to_head(engine)
+    with engine.connect() as c:
+        roles = c.execute(text("SELECT key FROM roles WHERE tenant_id = 'deraah'")).scalars()
+        assert len(set(roles)) == 8
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO audit_log (tenant_id, actor, action, entity, at) "
+                       "VALUES ('deraah', 'cli', 'user.create', 'user', CURRENT_TIMESTAMP)"))
+    for stmt in ("UPDATE audit_log SET actor = 'someone-else'", "DELETE FROM audit_log"):
+        with pytest.raises(DBAPIError, match="append-only"):
+            with engine.begin() as c:
+                c.execute(text(stmt))
+    if engine.dialect.name == "postgresql":
+        with pytest.raises(DBAPIError, match="append-only"):
+            with engine.begin() as c:
+                c.execute(text("TRUNCATE audit_log"))
+    with engine.connect() as c:
+        assert c.execute(text("SELECT actor FROM audit_log")).scalar_one() == "cli"

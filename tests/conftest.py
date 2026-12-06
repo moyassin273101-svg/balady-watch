@@ -61,3 +61,65 @@ def add_license(session: Session, branch: Branch) -> Callable[..., License]:
         session.refresh(branch)
         return lic
     return _add
+
+
+# --- Auth helpers (no Keycloak, no network) -------------------------------------------
+
+class FakeVerifier:
+    """Stands in for api.deps.TokenVerifier: token "t:<email>" is a verified identity."""
+
+    def verify(self, token: str) -> dict:
+        from api.deps import INVALID_TOKEN, TokenError
+        if not token.startswith("t:"):
+            raise TokenError(INVALID_TOKEN)
+        email = token[2:]
+        return {"sub": f"kc-{email}", "email": email, "email_verified": True,
+                "name": email.split("@")[0]}
+
+
+def auth(email: str) -> dict[str, str]:
+    """Request headers for a signed-in user (see FakeVerifier)."""
+    return {"Authorization": f"Bearer t:{email}"}
+
+
+@pytest.fixture
+def grant(session: Session) -> Callable[..., object]:
+    """grant(email, role, scope_type="global", scope_code=None): user (created if needed)
+    gets the role. Returns the UserRole."""
+    from app.models import User
+    from app.services import audit
+    from app.services.users import create_user, ensure_roles, grant_role
+
+    def _grant(email: str, role: str, scope_type: str = "global",
+               scope_code: str | None = None):
+        ensure_roles(session, DEFAULT_TENANT_ID)
+        user = session.query(User).filter_by(tenant_id=DEFAULT_TENANT_ID, email=email).first()
+        if user is None:
+            user = create_user(session, DEFAULT_TENANT_ID, email, None, audit.CLI)
+        g = grant_role(session, DEFAULT_TENANT_ID, user.id, role, scope_type, scope_code,
+                       audit.CLI)
+        session.commit()
+        return g
+    return _grant
+
+
+@pytest.fixture
+def api_client(session_factory, monkeypatch, tmp_path):
+    """TestClient on the in-memory DB with FakeVerifier; send headers=auth(email)."""
+    from fastapi.testclient import TestClient
+
+    import api.main as api_main
+    from api.deps import get_db, get_verifier
+
+    def _db():
+        s = session_factory()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    api_main.app.dependency_overrides[get_db] = _db
+    api_main.app.dependency_overrides[get_verifier] = FakeVerifier
+    monkeypatch.setattr(api_main, "UPLOAD_DIR", tmp_path / "uploads")
+    yield TestClient(api_main.app)
+    api_main.app.dependency_overrides.clear()

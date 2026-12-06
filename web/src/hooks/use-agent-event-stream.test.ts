@@ -1,16 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-
-function eventId(caseId: number, tick: number): string {
-  const suffix =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  return `${caseId}-live-${tick}-${suffix}`;
-}
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { eventId } from "./use-agent-event-stream";
 
 describe("eventId - crypto.randomUUID fallback", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("uses crypto.randomUUID when available", () => {

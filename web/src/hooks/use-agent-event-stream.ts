@@ -13,7 +13,7 @@ const MAX_EVENTS = 12;
  * A unique id that also works outside a secure context: `crypto.randomUUID` is
  * undefined on plain-HTTP origins, so fall back to a timestamp + random suffix.
  */
-function eventId(caseId: number, tick: number): string {
+export function eventId(caseId: number, tick: number): string {
   const suffix =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()

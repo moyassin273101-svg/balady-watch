@@ -27,3 +27,35 @@ _Reviewer: claude (fallback: Codex usage limit) - main...2b0df08 on 2026-12-06 0
 - `seed --reset` calls `reset_schema`, which downgrades through 0005 and so drops `audit_log` with its triggers. That is fine for demo data, but it should never be wired to a production path.
 - When the realm has `registrationAllowed: false`, linking a pre-registered user by verified email is safe. If self-registration or social login is ever turned on, look at this again.
 - Region-scoped grants are worked out from `branches.region_id` on every request. Moving a branch to another region changes access at once, with no `audit_log` entry, which may deserve an audit event in P2.
+
+## Round 2
+
+_Reviewer: claude (fallback: Codex usage limit) - main...2353047 on 2026-12-06 08:50._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** app/services/users.py:1266 (`sync_login`, new-user branch) — rule 1.2: the first sign-in of an unknown user is not safe under concurrency. The web app usually fires several requests in parallel right after login (`/me`, `/branches`, …). Each one calls `sync_login`, misses on `keycloak_sub`, and INSERTs a new `User`. Every request after the first then hits `uq_users_keycloak_sub` (or `uq_users_tenant_id_email`), and `get_principal` turns the unhandled `IntegrityError` into a 500. The link path (pre-registered user) has a softer form of the same race: it writes duplicate `user.link` audit rows. Fix: wrap the insert/link in a savepoint (`session.begin_nested()`). On `IntegrityError`, roll back to the savepoint and re-query by `sub`. Add a test that simulates the second insert.
+2. **[minor]** api/admin.py:218 (`_user_out` → `user.roles` → `grant_view` → `scope_target`) — rule 3.1: `GET /admin/users` loads grants through the `User.roles` relationship, which has no `tenant_id` filter. It also runs one or two queries per grant (N+1). This is safe today because `user_id` is globally unique, but it breaks the "every query filters by tenant" rule that the service layer follows elsewhere. Fix: load the tenant's grants in one query (`UserRole` filtered by `tenant_id` and `user_id IN (...)`), resolve the region and branch codes in bulk, and group them per user.
+3. **[minor]** app/services/users.py:1119 (`grant_view`) / api/schemas.py:599 (`GrantOut`) — rule 1.2: if a grant points to a region or branch that no longer exists, `load_principal` correctly ignores it (fails closed). The admin API, however, still lists it with `scope_type="region"` and `scope_code=null`. The admin sees an apparently valid grant that gives nothing, and nothing says it is broken. Fix: return a flag such as `orphaned: bool` (or a non-null `scope_code` placeholder) so the UI can show it and the admin can revoke it.
+4. **[nit]** api/schemas.py:633 / app/services/users.py:1144 — rule 1.1: email is only checked for `"@"`, so `UserCreate.email` accepts values like `"a@"` or `"@x"`. A mistyped pre-registration creates a user that will never link, because linking needs an exact verified-email match. Fix: use `pydantic.EmailStr` (needs `email-validator`) or a stricter regex. Keep the Arabic `detail` for the 422.
+5. **[nit]** tests/test_auth_api.py:59 onward (e.g. `api_client, world, path`) — rule 7.1: test functions now declare `-> None`, but their fixture parameters are still untyped. Fix: annotate them (`api_client: TestClient`, `world: dict[str, Any]`, `session: Session`, …) for consistency with the rule.
+
+### Notes
+- Round 1 findings 1–7 are all fixed in this diff:
+  - `/regions` follows `region_scope`.
+  - Grants pointing to a missing region or branch fail closed, and the lookup filters by tenant.
+  - The `create_admin` query filters by tenant.
+  - Test dates are pinned.
+  - Types are added.
+  - The last-admin guard only counts other active admins.
+  - The cascade on `User.roles` is gone.
+- This PR touches Keycloak JWT verification, Casbin, `user_roles` and the admin role endpoints, so the Codex review is still **mandatory** after 2026-12-22 (it is already tracked in AGENTS.md).
+- I could not confirm locally that `openapi.json` is up to date: running `is_up_to_date()` needs approval. CI's export check covers it.
+- Token verification looks right:
+  - RS256 only, with required `exp/iat/iss/aud/sub`.
+  - ID and refresh tokens are rejected by `typ`.
+  - A JWKS outage returns 503.
+  - The realm import (`infra/keycloak/import/deraah-realm.json`) sets the `balady-api` audience mapper and `registrationAllowed: false`, so linking a user by verified email is safe for now.
+- Linking an account by verified email is the trust boundary. If Keycloak ever adds self-registration, social/IdP brokering or AD without enforced email verification, review `sync_login` again before turning it on.

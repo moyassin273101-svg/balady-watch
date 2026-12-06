@@ -202,6 +202,29 @@ def test_conflict_resolution_in_a_merge_needs_a_review(
     assert "after the last review change code" in capsys.readouterr().err
 
 
+def test_reviewer_line_with_a_stray_cr_still_reads_as_independent(repo: Path) -> None:
+    """Regression: a fallback reason with a CR (Python stderr on Windows) split the reviewer
+    line once git normalised newlines; the gate read reviewer "?" and re-ran the review."""
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    reviewer = ("claude (claude/claude-sonnet-5-5; after gemini/gemini-3.8-flash: 503 "
+                "{'error':\r{'code': 503}})")
+    path = repo / REVIEW
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as f:     # keep the raw CR
+        f.write(review_text(code, reviewer=reviewer))
+    run(repo, "add", REVIEW)
+    run(repo, "commit", "-q", "-m", "review")
+    assert push(repo, run(repo, "rev-parse", "HEAD")) == 0
+    rounds = review_gate.parse_rounds(review_text(code, reviewer=reviewer).replace("\r", "\n"))
+    assert (rounds[0].reviewer, rounds[0].reviewed_sha) == ("claude", code[:7])
+
+
+def test_a_damaged_reviewer_line_does_not_borrow_an_anchor_from_the_findings() -> None:
+    text = ("## Round 1\n\n_Reviewer: claude (no anchor here)._\n\n### Verdict\n`approve`\n\n"
+            "### Findings\n1. **[nit]** x — see _ - main...abcdef1 on 2026 _\n")
+    assert review_gate.parse_rounds(text)[0].reviewer == "?"
+
+
 def test_ci_mode_checks_the_pr_head(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     code = commit(repo, "app.py", "x = 2\n", "change")
     monkeypatch.chdir(repo)

@@ -155,6 +155,21 @@ function Read-Shared([string]$path) {
     try { return (New-Object IO.StreamReader($fs, $utf8)).ReadToEnd() } finally { $fs.Dispose() }
 }
 
+function Stop-Tree([Diagnostics.Process]$proc) {
+    # Kill the reviewer and its children. The process may exit on its own between the check
+    # and the kill, so taskkill can fail: run it through cmd (its stderr must not become a
+    # PowerShell error under -ErrorAction Stop), then make sure the process is gone.
+    cmd /c "taskkill /T /F /PID $($proc.Id) >NUL 2>&1"
+    try { if (-not $proc.WaitForExit(10000)) { $proc.Kill() } } catch { }
+}
+
+function One-Line([string]$text) {
+    # Failure reasons go into the review file's reviewer line, which the gate reads line by
+    # line: no CR/LF (Python on Windows writes CRLF to stderr), bounded length.
+    $flat = ($text -replace "[\r\n]+", " " -replace "\s{2,}", " ").Trim()
+    return $flat.Substring(0, [Math]::Min(300, $flat.Length))
+}
+
 function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern = $noLogin) {
     # Runs cmd /c <cmdLine> with a timeout. Some CLIs (opencode) only log a usage limit and then
     # keep retrying, so the log is watched and the process killed as soon as a limit or login
@@ -170,7 +185,7 @@ function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern
         if ($log -match $loginPattern) { $status = "login" }
         elseif ($log -match $limitPattern) { $status = "limit" }
         elseif ((Get-Date) -gt $deadline) { $status = "timeout" }
-        if ($status) { & taskkill /T /F /PID $p.Id 2>&1 | Out-Null; break }
+        if ($status) { Stop-Tree $p; break }
     }
     if ($status) { return @{ status = $status; code = -1 } }
     $log = Read-Shared $watchFile
@@ -227,9 +242,9 @@ function Invoke-Reviewer([string]$spec) {
             "timeout" { "no answer within $timeoutSec s" }
             default   { "exited with code $($r.code)" }
         }
-        $tail = ((Read-Shared $logFile) -split "`n" | Where-Object { $_ -match "\S" } | Select-Object -Last 3) -join " | "
-        if ($r.status -eq "error" -and $tail) { $detail += ": " + $tail.Substring(0, [Math]::Min(300, $tail.Length)) }
-        return @{ status = $r.status; detail = $detail }
+        $tail = ((Read-Shared $logFile) -split "\r?\n|\r" | Where-Object { $_ -match "\S" } | Select-Object -Last 3) -join " | "
+        if ($r.status -eq "error" -and $tail) { $detail += ": " + $tail }
+        return @{ status = $r.status; detail = (One-Line $detail) }
     }
     $body = Get-ReviewBody
     if (-not $body) { return @{ status = "error"; detail = "answer is not a readable review (needs '### Verdict' and tagged '### Findings')" } }
@@ -276,7 +291,7 @@ $head = (git rev-parse --short=12 HEAD).Trim()
 $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm")
 $tool = ($used -split "/")[0]
 $why = if ($attempts.Count) { "; after " + ($attempts -join ", ") } else { "" }
-$why = $why -replace " - ", " / "          # keep the gate's " - <base>...<sha> on " anchor unique
+$why = ($why -replace "[\r\n]+", " ") -replace " - ", " / "   # one line; keep the gate's " - <base>...<sha> on " anchor unique
 $section = "## Round $round`n`n_Reviewer: $tool ($used$why) - $Base...$head on $stamp._`n`n$body"
 $sections = if ($sections) { "$sections`n`n$section" } else { $section }
 

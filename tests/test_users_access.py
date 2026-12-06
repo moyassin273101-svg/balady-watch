@@ -250,3 +250,45 @@ def test_last_login_is_touched_at_most_every_few_minutes(session) -> None:
     assert user.last_login_at == t0
     sync_login(session, T, CLAIMS, now=t0 + timedelta(minutes=10))
     assert user.last_login_at == t0 + timedelta(minutes=10)
+
+
+def test_grant_to_a_missing_branch_gives_nothing(session, org) -> None:
+    """A grant whose branch disappeared fails closed instead of breaking every request."""
+    user = _user(session)
+    g = grant_role(session, T, user.id, "branch_officer", "branch", "JED-014", audit.CLI)
+    grant_role(session, T, user.id, "viewer", "region", "central", audit.CLI)
+    session.commit()
+    session.query(UserRole).filter_by(id=g.id).update({"scope_id": 99999})
+    session.commit()
+    p = load_principal(session, user)
+    assert [x.role for x in p.grants] == ["viewer"]
+    assert not p.can_any("assets", "create")
+
+
+def test_branch_grant_shows_its_region(session, org) -> None:
+    user = _user(session)
+    grant_role(session, T, user.id, "viewer", "branch", "RYD-002", audit.CLI)
+    p = load_principal(session, user)
+    central = session.query(Region).filter_by(code="central").one()
+    assert p.region_scope("regions", "read") == {central.id}
+
+
+def test_revoking_an_inactive_admin_is_allowed(session, org) -> None:
+    active = _user(session, "a@deraah.test")
+    grant_role(session, T, active.id, "admin", "global", None, audit.CLI)
+    gone = _user(session, "gone@deraah.test")
+    g = grant_role(session, T, gone.id, "admin", "global", None, audit.CLI)
+    gone.is_active = False
+    session.commit()
+    revoke_role(session, T, gone.id, g.id, audit.CLI)       # the active admin remains
+
+
+def test_only_active_admin_cannot_drop_admin_even_if_inactive_admins_exist(session, org) -> None:
+    active = _user(session, "a@deraah.test")
+    ga = grant_role(session, T, active.id, "admin", "global", None, audit.CLI)
+    gone = _user(session, "gone@deraah.test")
+    grant_role(session, T, gone.id, "admin", "global", None, audit.CLI)
+    gone.is_active = False
+    session.commit()
+    with pytest.raises(UserAdminError):
+        revoke_role(session, T, active.id, ga.id, audit.CLI)

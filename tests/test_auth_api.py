@@ -1,5 +1,5 @@
 """API authentication, per-role permissions, branch scope and the admin endpoints."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -7,7 +7,7 @@ import api.main as api_main
 from app.models import AuditLog, Branch, Company, License, Region, RenewalJob, User
 from app.tenancy import DEFAULT_TENANT_ID as T
 
-from .conftest import auth
+from .conftest import TODAY, auth
 
 ADMIN = "admin@deraah.test"
 OFFICER = "officer@deraah.test"
@@ -18,19 +18,21 @@ MANAGER = "manager@deraah.test"
 
 @pytest.fixture
 def world(session, grant) -> dict[str, int]:
-    """Region central = RYD-001 + RYD-002; JED-014 elsewhere. One license and one legacy
+    """Region central = RYD-001 + RYD-002; western = JED-014. One license and one legacy
     job per branch. Users: admin, officer (RYD-001), regional (central), viewer, manager."""
     co = Company(tenant_id=T, name="Demo")
     central = Region(tenant_id=T, code="central", name="الوسطى")
-    session.add_all([co, central])
+    western = Region(tenant_id=T, code="western", name="الغربية")
+    session.add_all([co, central, western])
     session.flush()
     ids = {}
-    for code, region in (("RYD-001", central.id), ("RYD-002", central.id), ("JED-014", None)):
+    for code, region in (("RYD-001", central.id), ("RYD-002", central.id),
+                         ("JED-014", western.id)):
         b = Branch(tenant_id=T, company_id=co.id, code=code, name=code, region_id=region)
         session.add(b)
         session.flush()
         lic = License(tenant_id=T, branch_id=b.id, type="balady",
-                      expiry_date=date.today() + timedelta(days=5))
+                      expiry_date=TODAY + timedelta(days=5))
         session.add(lic)
         session.flush()
         session.add(RenewalJob(tenant_id=T, license_id=lic.id))
@@ -154,9 +156,17 @@ def test_check_needs_a_tenant_wide_grant(api_client, world) -> None:
     assert api_client.post("/check", headers=auth(VIEWER)).status_code == 403
 
 
-def test_regions(api_client, world) -> None:
-    rows = api_client.get("/regions", headers=auth(VIEWER)).json()
-    assert [r["code"] for r in rows] == ["central"]
+@pytest.mark.parametrize("who,expected", [
+    (VIEWER, ["central", "western"]),
+    (MANAGER, ["central", "western"]),
+    (REGIONAL, ["central"]),               # region-scoped: only its own region
+])
+def test_regions_follow_scope(api_client, world, who, expected) -> None:
+    rows = api_client.get("/regions", headers=auth(who)).json()
+    assert [r["code"] for r in rows] == expected
+
+
+def test_regions_forbidden_without_permission(api_client, world) -> None:
     assert api_client.get("/regions", headers=auth(OFFICER)).status_code == 403
 
 

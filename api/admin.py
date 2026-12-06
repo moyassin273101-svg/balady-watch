@@ -3,11 +3,13 @@
 Only tenant-wide admins (global `admin` grant). Every change is written to audit_log by the
 services in the same transaction.
 """
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.authz import permissions
-from app.models import AuditLog, Role, User
+from app.models import AuditLog, Role, User, UserRole
 from app.services import users as user_svc
 from app.services.access import Principal
 from app.services.audit import Actor
@@ -38,7 +40,7 @@ def _user_out(db: Session, user: User) -> UserOut:
                    roles=[GrantOut(**_grant(db, g)) for g in user.roles])
 
 
-def _grant(db: Session, grant) -> dict:
+def _grant(db: Session, grant: UserRole) -> dict[str, Any]:
     view = user_svc.grant_view(db, grant)
     return {k: view[k] for k in ("id", "role", "scope_type", "scope_code")}
 

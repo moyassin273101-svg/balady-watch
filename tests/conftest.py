@@ -1,14 +1,19 @@
 """Shared fixtures: isolated in-memory SQLite per test, fixed 'today'."""
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Base, Branch, Company, License, Tenant
+from app.models import Base, Branch, Company, License, Tenant, UserRole
 from app.tenancy import DEFAULT_TENANT_ID
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 TODAY = date(2026, 1, 1)
 
@@ -68,7 +73,7 @@ def add_license(session: Session, branch: Branch) -> Callable[..., License]:
 class FakeVerifier:
     """Stands in for api.deps.TokenVerifier: token "t:<email>" is a verified identity."""
 
-    def verify(self, token: str) -> dict:
+    def verify(self, token: str) -> dict[str, object]:
         from api.deps import INVALID_TOKEN, TokenError
         if not token.startswith("t:"):
             raise TokenError(INVALID_TOKEN)
@@ -83,7 +88,7 @@ def auth(email: str) -> dict[str, str]:
 
 
 @pytest.fixture
-def grant(session: Session) -> Callable[..., object]:
+def grant(session: Session) -> Callable[..., UserRole]:
     """grant(email, role, scope_type="global", scope_code=None): user (created if needed)
     gets the role. Returns the UserRole."""
     from app.models import User
@@ -91,7 +96,7 @@ def grant(session: Session) -> Callable[..., object]:
     from app.services.users import create_user, ensure_roles, grant_role
 
     def _grant(email: str, role: str, scope_type: str = "global",
-               scope_code: str | None = None):
+               scope_code: str | None = None) -> UserRole:
         ensure_roles(session, DEFAULT_TENANT_ID)
         user = session.query(User).filter_by(tenant_id=DEFAULT_TENANT_ID, email=email).first()
         if user is None:
@@ -104,14 +109,15 @@ def grant(session: Session) -> Callable[..., object]:
 
 
 @pytest.fixture
-def api_client(session_factory, monkeypatch, tmp_path):
+def api_client(session_factory: sessionmaker, monkeypatch: pytest.MonkeyPatch,
+               tmp_path: Path) -> Iterator["TestClient"]:
     """TestClient on the in-memory DB with FakeVerifier; send headers=auth(email)."""
     from fastapi.testclient import TestClient
 
     import api.main as api_main
     from api.deps import get_db, get_verifier
 
-    def _db():
+    def _db() -> Iterator[Session]:
         s = session_factory()
         try:
             yield s

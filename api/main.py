@@ -5,7 +5,6 @@ Run: uvicorn api.main:app --reload
 import logging
 import os
 import uuid
-from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -14,13 +13,15 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app import extractor
-from app.models import Branch, License, RenewalJob, SessionLocal, init_db
+from app.models import Branch, License, Region, RenewalJob, init_db
+from app.services.access import Principal
 from app.services.checks import run_checks
 from app.services.licenses import ExtractionError, create_from_extraction
-from app.tenancy import current_tenant
 
-from .schemas import (AlertOut, BranchOut, CheckResult, LicenseOut, RenewalJobOut,
-                      UploadResult)
+from .admin import router as admin_router
+from .deps import FORBIDDEN, get_db, get_principal, require, require_global
+from .schemas import (AlertOut, BranchOut, CheckResult, GrantOut, LicenseOut, MeOut,
+                      RegionOut, RenewalJobOut, UploadResult)
 
 log = logging.getLogger("balady_watch.api")
 
@@ -38,14 +39,10 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
+app.include_router(admin_router)
 
-
-def get_db() -> Iterator[Session]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+# Every endpoint needs a Keycloak access token (Authorization: Bearer ...). What the user
+# may do comes from their roles in the platform DB (Casbin), limited to their scope.
 
 
 def _license_out(lic: License) -> LicenseOut:
@@ -56,16 +53,44 @@ def _license_out(lic: License) -> LicenseOut:
     )
 
 
+@app.get("/me", response_model=MeOut, tags=["auth"])
+def me(principal: Principal = Depends(get_principal)) -> MeOut:
+    """The signed-in user, their roles (with scope) and resulting permissions."""
+    return MeOut(id=principal.user_id, email=principal.email,
+                 display_name=principal.display_name, tenant_id=principal.tenant_id,
+                 roles=[GrantOut(id=g.id, role=g.role, scope_type=g.scope_type,
+                                 scope_code=g.scope_code) for g in principal.grants],
+                 permissions=principal.permissions())
+
+
+@app.get("/regions", response_model=list[RegionOut])
+def list_regions(principal: Principal = Depends(require("regions", "read")),
+                 db: Session = Depends(get_db)) -> list[Region]:
+    q = db.query(Region).filter(Region.tenant_id == principal.tenant_id)
+    scope = principal.region_scope("regions", "read")
+    if scope is not None:
+        q = q.filter(Region.id.in_(scope))
+    return q.order_by(Region.code).all()
+
+
 @app.get("/branches", response_model=list[BranchOut])
-def list_branches(db: Session = Depends(get_db)) -> list[Branch]:
-    # Tenant from settings until P1 PR 3 resolves it from the signed-in user.
-    return db.query(Branch).filter(Branch.tenant_id == current_tenant()).order_by(Branch.code).all()
+def list_branches(principal: Principal = Depends(require("branches", "read")),
+                  db: Session = Depends(get_db)) -> list[Branch]:
+    q = db.query(Branch).filter(Branch.tenant_id == principal.tenant_id)
+    scope = principal.branch_scope("branches", "read")
+    if scope is not None:
+        q = q.filter(Branch.id.in_(scope))
+    return q.order_by(Branch.code).all()
 
 
 @app.get("/licenses", response_model=list[LicenseOut])
 def list_licenses(status: LicenseStatus | None = None,
+                  principal: Principal = Depends(require("assets", "read")),
                   db: Session = Depends(get_db)) -> list[LicenseOut]:
-    q = db.query(License).filter(License.tenant_id == current_tenant())
+    q = db.query(License).filter(License.tenant_id == principal.tenant_id)
+    scope = principal.branch_scope("assets", "read")
+    if scope is not None:
+        q = q.filter(License.branch_id.in_(scope))
     if status:
         q = q.filter(License.status == status)
     return [_license_out(l) for l in q.order_by(License.expiry_date).all()]
@@ -73,10 +98,14 @@ def list_licenses(status: LicenseStatus | None = None,
 
 @app.post("/licenses/upload", response_model=UploadResult, status_code=201)
 def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
+                   principal: Principal = Depends(require("assets", "create")),
                    db: Session = Depends(get_db)) -> UploadResult:
-    branch = db.query(Branch).filter_by(tenant_id=current_tenant(), code=branch_code).first()
-    if not branch:
+    branch = db.query(Branch).filter_by(tenant_id=principal.tenant_id, code=branch_code).first()
+    # A branch outside the user's scope looks the same as a missing one.
+    if not branch or not principal.can("branches", "read", branch.id):
         raise HTTPException(404, detail=f"الفرع {branch_code} غير موجود")
+    if not principal.can("assets", "create", branch.id):
+        raise HTTPException(403, detail=FORBIDDEN)
 
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
@@ -108,9 +137,11 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
 
 
 @app.post("/check", response_model=CheckResult)
-def check(db: Session = Depends(get_db)) -> CheckResult:
-    alerts = run_checks(db)
-    queued = db.query(RenewalJob).filter_by(tenant_id=current_tenant(), status="queued").count()
+def check(principal: Principal = Depends(require_global("checks", "run")),
+          db: Session = Depends(get_db)) -> CheckResult:
+    alerts = run_checks(db, tenant_id=principal.tenant_id)
+    queued = db.query(RenewalJob).filter_by(tenant_id=principal.tenant_id,
+                                            status="queued").count()
     return CheckResult(alerts=[AlertOut.model_validate(a) for a in alerts],
                        renewal_jobs_queued=queued)
 
@@ -118,10 +149,14 @@ def check(db: Session = Depends(get_db)) -> CheckResult:
 @app.get("/renewal-jobs", response_model=list[RenewalJobOut], deprecated=True,
          summary="Legacy MVP renewal queue (read-only; replaced by Cases in P2)")
 def list_renewal_jobs(status: str | None = None,
+                      principal: Principal = Depends(require("legacy_jobs", "read")),
                       db: Session = Depends(get_db)) -> list[RenewalJobOut]:
     q = db.query(RenewalJob, License, Branch).join(
         License, RenewalJob.license_id == License.id).join(Branch, License.branch_id == Branch.id)
-    q = q.filter(RenewalJob.tenant_id == current_tenant())
+    q = q.filter(RenewalJob.tenant_id == principal.tenant_id)
+    scope = principal.branch_scope("legacy_jobs", "read")
+    if scope is not None:
+        q = q.filter(Branch.id.in_(scope))
     if status:
         q = q.filter(RenewalJob.status == status)
     return [

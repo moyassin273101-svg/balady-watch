@@ -25,9 +25,11 @@ Current code (MVP, being migrated phase by phase per DESIGN.md §11):
 app/
   db.py              engine, SessionLocal, Base (naming convention), init_db() = alembic upgrade
   tenancy.py         current_tenant(): tenant slug for queries/new rows (default "deraah")
+  authz.py           Casbin: ROLES and the role -> (resource, action) POLICY (code, not DB)
   migrations.py      upgrade_to_head / reset_schema / adopt pre-Alembic MVP SQLite DBs
   models/            tenancy (tenants, TenantScoped), org (companies, regions, branches),
-                     assets (assets + License alias, alerts), legacy (legacy_renewal_jobs)
+                     assets (assets + License alias, alerts), legacy (legacy_renewal_jobs),
+                     auth (users, roles, user_roles with scope, append-only audit_log)
   rules.py           Pure rules: evaluate(), check_dependencies() — no DB writes
   extractor.py       vision-LLM extraction -> dict; providers selected by LLM_PROVIDER
   services/
@@ -37,8 +39,13 @@ app/
     importer.py      import_excel(): bulk branches + licenses from .xlsx
     seed.py          seed_demo(): 20 demo branches
     tenants.py       ensure_tenant()
+    users.py         users + role grants (audited), create_admin(), sync_login() (first login)
+    access.py        Principal: can()/branch_scope() from grants (Casbin + scope)
+    audit.py         record(): audit_log rows (append-only)
 api/
-  main.py            FastAPI app (branches, licenses, upload, check, renewal-jobs)
+  main.py            FastAPI app (me, regions, branches, licenses, upload, check, renewal-jobs)
+  admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
+  deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
 docs/
@@ -54,7 +61,8 @@ web/                 Next.js + Refine frontend — owned by Kimi, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
-alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy)
+alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
+                     → 0005 users/roles/audit)
 Planned (P2): `workflows/` (Temporal).
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
 `cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
@@ -77,6 +85,7 @@ python cli.py import samples/licenses_sample.xlsx
 python cli.py status
 python cli.py check
 python cli.py add-license cert.pdf --branch RYD-001
+python cli.py create-admin admin@deraah.test   # first admin (roles live in the platform DB)
 python cli.py test-llm               # check the configured LLM provider
 python cli.py export-openapi         # regenerate openapi.json after any API change
 
@@ -111,6 +120,11 @@ pytest tests/test_rules.py -q        # one file
   `tests/test_migrations.py` green (models must equal `upgrade head` on SQLite and Postgres).
 - Local Postgres URLs use `127.0.0.1`, never `localhost` (IPv6-first stalls on Windows).
 - Tokens (email links, robot callbacks) are stored as SHA-256 hashes only.
+- Every API endpoint depends on `require(resource, action)` / `require_global(...)` (or
+  `get_principal`) and narrows queries with `principal.branch_scope(...)`; never trust roles
+  from the Keycloak token. New resources/actions go into `app/authz.py` POLICY with tests.
+- Role/permission/assignment changes go through `app/services/users.py` (writes audit_log);
+  never UPDATE/DELETE `audit_log`.
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call
   (no real LLM calls); mock SMTP, Keycloak and S3 in unit tests.

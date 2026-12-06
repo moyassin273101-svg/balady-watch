@@ -3,6 +3,7 @@
   python cli.py init
   python cli.py seed [--reset]       # demo data (20 branches)
   python cli.py import FILE.xlsx     # bulk import branches + licenses
+  python cli.py create-admin EMAIL   # first admin (roles live in the platform DB)
   python cli.py add-license FILE --branch CODE
   python cli.py status
   python cli.py check
@@ -14,13 +15,14 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from app.migrations import SchemaStateError
 from app.models import Branch, License, RenewalJob, SessionLocal, init_db
 from app.services.checks import run_checks
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
-from app.migrations import SchemaStateError
 from app.services.tenants import UnknownTenantError
+from app.services.users import UserAdminError, create_admin
 from app.tenancy import current_tenant
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
@@ -94,6 +96,30 @@ def import_cmd(file: str,
         con.print(f"[yellow]⚠ صف {err.row}: {err.message}[/]")
     if r.errors:
         raise typer.Exit(code=2)
+
+
+@cli.command("create-admin")
+def create_admin_cmd(email: str,
+                     name: str = typer.Option(None, "--name", help="Display name")) -> None:
+    """Make EMAIL a tenant-wide admin (creates the platform user if needed).
+
+    The person signs in with the Keycloak account that has the same verified email.
+    """
+    _init_db_or_exit()
+    s = SessionLocal()
+    try:
+        user, granted = create_admin(s, email, display_name=name)
+        s.commit()
+    except (UnknownTenantError, UserAdminError) as e:
+        s.rollback()
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1)
+    finally:
+        s.close()
+    if granted:
+        con.print(f"[green]✔ {email} بقى مدير النظام[/]")
+    else:
+        con.print(f"[yellow]{email} مدير النظام بالفعل — مفيش تغيير[/]")
 
 
 @cli.command("add-license")

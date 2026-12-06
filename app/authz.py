@@ -1,0 +1,83 @@
+"""Authorization with Casbin: which role may do which action on which resource.
+
+The role → permission matrix below is code (reviewed in PRs). Which user holds which role,
+and where (whole tenant / region / branch), is data in `user_roles`, managed by admins
+through the API. Scope (which branches) is applied by app.services.access, not here.
+"""
+from functools import lru_cache
+
+import casbin
+
+# key -> Arabic label (DESIGN.md §4). Migration 0005 seeds the same list.
+ROLES: dict[str, str] = {
+    "admin": "مدير النظام",
+    "licensing_manager": "مدير التراخيص",
+    "regional_manager": "مدير منطقة",
+    "finance_approver": "معتمد مالي",
+    "accountant": "محاسب",
+    "branch_officer": "مسؤول فرع",
+    "procurement": "المشتريات",
+    "viewer": "مشاهد",
+}
+
+# (role, resource, action). "*" matches anything. Keep it least-privilege: P2 adds
+# cases/tasks/approvals permissions as those endpoints land.
+POLICY: list[tuple[str, str, str]] = [
+    ("admin", "*", "*"),
+    ("licensing_manager", "branches", "read"),
+    ("licensing_manager", "regions", "read"),
+    ("licensing_manager", "assets", "read"),
+    ("licensing_manager", "assets", "create"),
+    ("licensing_manager", "checks", "run"),
+    ("licensing_manager", "legacy_jobs", "read"),
+    ("regional_manager", "branches", "read"),
+    ("regional_manager", "regions", "read"),
+    ("regional_manager", "assets", "read"),
+    ("finance_approver", "branches", "read"),
+    ("finance_approver", "assets", "read"),
+    ("accountant", "branches", "read"),
+    ("accountant", "assets", "read"),
+    ("branch_officer", "branches", "read"),
+    ("branch_officer", "assets", "read"),
+    ("branch_officer", "assets", "create"),
+    ("procurement", "branches", "read"),
+    ("procurement", "assets", "read"),
+    ("viewer", "branches", "read"),
+    ("viewer", "regions", "read"),
+    ("viewer", "assets", "read"),
+    ("viewer", "legacy_jobs", "read"),
+]
+
+MODEL = """
+[request_definition]
+r = sub, obj, act
+
+[policy_definition]
+p = sub, obj, act
+
+[policy_effect]
+e = some(where (p.eft == allow))
+
+[matchers]
+m = r.sub == p.sub && (p.obj == "*" || r.obj == p.obj) && (p.act == "*" || r.act == p.act)
+"""
+
+
+@lru_cache(maxsize=1)
+def enforcer() -> casbin.Enforcer:
+    """Read-only after construction, so one instance is safe to share across threads."""
+    e = casbin.Enforcer(casbin.Enforcer.new_model(text=MODEL))
+    unknown = {role for role, _, _ in POLICY} - set(ROLES)
+    if unknown:
+        raise ValueError(f"policy names unknown roles: {sorted(unknown)}")
+    e.add_policies([list(rule) for rule in POLICY])
+    return e
+
+
+def role_allows(role: str, resource: str, action: str) -> bool:
+    return bool(enforcer().enforce(role, resource, action))
+
+
+def permissions(role: str) -> list[str]:
+    """"resource:action" strings granted to the role (for /me and the admin screen)."""
+    return sorted(f"{obj}:{act}" for sub, obj, act in POLICY if sub == role)

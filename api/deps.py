@@ -1,0 +1,130 @@
+"""Shared FastAPI dependencies: DB session, token verification, signed-in principal."""
+import logging
+import os
+from collections.abc import Callable, Iterator
+from functools import lru_cache
+from typing import Any
+
+import jwt
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.models import SessionLocal
+from app.services.access import Principal, load_principal
+from app.services.users import IdentityError, sync_login
+from app.tenancy import current_tenant
+
+log = logging.getLogger("balady_watch.api.auth")
+
+bearer = HTTPBearer(auto_error=False, scheme_name="KeycloakBearer",
+                    description="Keycloak access token (audience balady-api)")
+
+UNAUTHENTICATED = "لازم تسجّل دخول الأول"
+INVALID_TOKEN = "جلسة الدخول غير صالحة أو انتهت — سجّل دخول تاني"
+FORBIDDEN = "مش مسموح لك تعمل العملية دي"
+
+
+def get_db() -> Iterator[Session]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+class TokenError(Exception):
+    """status 401 (bad token) or 503 (identity provider unreachable); Arabic message."""
+
+    def __init__(self, message: str, status: int = 401) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class TokenVerifier:
+    """Verifies Keycloak access tokens: RS256 signature from the realm JWKS, issuer,
+    audience, expiry. Roles in the token are ignored (authorization lives in the DB)."""
+
+    def __init__(self, issuer: str, audience: str, jwks_url: str,
+                 jwks_client: Any | None = None) -> None:
+        self.issuer = issuer
+        self.audience = audience
+        self.jwks = jwks_client or jwt.PyJWKClient(jwks_url, cache_jwk_set=True,
+                                                   lifespan=300, timeout=5)
+
+    def verify(self, token: str) -> dict[str, Any]:
+        try:
+            key = self.jwks.get_signing_key_from_jwt(token)
+        except jwt.PyJWKClientConnectionError:
+            log.exception("JWKS fetch failed")
+            raise TokenError("خدمة تسجيل الدخول مش متاحة دلوقتي — حاول بعد شوية", 503) from None
+        except (jwt.PyJWKClientError, jwt.InvalidTokenError):
+            raise TokenError(INVALID_TOKEN) from None
+        try:
+            claims = jwt.decode(token, key.key, algorithms=["RS256"], audience=self.audience,
+                                issuer=self.issuer, leeway=10,
+                                options={"require": ["exp", "iat", "iss", "aud", "sub"]})
+        except jwt.InvalidTokenError:
+            raise TokenError(INVALID_TOKEN) from None
+        if claims.get("typ", "Bearer") != "Bearer":   # reject ID/refresh tokens
+            raise TokenError(INVALID_TOKEN)
+        return claims
+
+
+@lru_cache(maxsize=1)
+def _default_verifier() -> TokenVerifier:
+    realm = os.getenv("KEYCLOAK_REALM", "deraah")
+    # Server-side calls use 127.0.0.1 (no IPv6 stall on Windows); the issuer is what
+    # Keycloak writes into tokens (KC_HOSTNAME in infra/docker-compose.yml).
+    base = os.getenv("KEYCLOAK_URL", "http://127.0.0.1:8180").rstrip("/")
+    return TokenVerifier(
+        issuer=os.getenv("KEYCLOAK_ISSUER", f"http://localhost:8180/realms/{realm}"),
+        audience=os.getenv("KEYCLOAK_AUDIENCE", "balady-api"),
+        jwks_url=f"{base}/realms/{realm}/protocol/openid-connect/certs",
+    )
+
+
+def get_verifier() -> TokenVerifier:
+    return _default_verifier()
+
+
+def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+                  verifier: TokenVerifier = Depends(get_verifier),
+                  db: Session = Depends(get_db)) -> Principal:
+    if creds is None or creds.scheme.lower() != "bearer":
+        raise HTTPException(401, detail=UNAUTHENTICATED, headers={"WWW-Authenticate": "Bearer"})
+    try:
+        claims = verifier.verify(creds.credentials)
+    except TokenError as e:
+        headers = {"WWW-Authenticate": "Bearer"} if e.status == 401 else None
+        raise HTTPException(e.status, detail=str(e), headers=headers) from None
+    try:
+        # One Keycloak realm per deployment for now: its users belong to DEFAULT_TENANT.
+        user = sync_login(db, current_tenant(), claims)
+    except IdentityError as e:
+        db.rollback()
+        raise HTTPException(403, detail=str(e)) from None
+    if not user.is_active:
+        db.rollback()
+        raise HTTPException(403, detail="الحساب ده موقوف — كلّم مدير النظام")
+    db.commit()
+    return load_principal(db, user)
+
+
+def require(resource: str, action: str) -> Callable[..., Principal]:
+    """Dependency: the user holds some role allowing <action> on <resource> (any scope).
+    Endpoints then narrow to principal.branch_scope(...) or check principal.can(...)."""
+    def _dep(principal: Principal = Depends(get_principal)) -> Principal:
+        if not principal.can_any(resource, action):
+            raise HTTPException(403, detail=FORBIDDEN)
+        return principal
+    return _dep
+
+
+def require_global(resource: str, action: str) -> Callable[..., Principal]:
+    """Dependency: a tenant-wide (global-scope) grant for <action> on <resource>."""
+    def _dep(principal: Principal = Depends(get_principal)) -> Principal:
+        if not principal.can(resource, action):
+            raise HTTPException(403, detail=FORBIDDEN)
+        return principal
+    return _dep

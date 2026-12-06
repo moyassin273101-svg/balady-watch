@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.migrations import reset_schema
 from app.models import Branch, Company, License, RenewalJob
-from app.services.tenants import ensure_tenant
-from app.tenancy import current_tenant
+from app.services.tenants import UnknownTenantError, ensure_tenant
+from app.tenancy import DEFAULT_TENANT_ID, current_tenant
 
 DEMO_COMPANY = "Demo Retail"
 
@@ -50,6 +50,12 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
     """
     tid = current_tenant(tenant_id)
     if reset:
+        # The rebuilt schema only holds the default tenant (migration 0002): refuse any
+        # other tenant before dropping anything.
+        if tid != DEFAULT_TENANT_ID:
+            raise UnknownTenantError(
+                f"الجهة (tenant) '{tid}' مش هتبقى موجودة بعد --reset — مفيش حاجة اتمسحت؛ "
+                f"شيل DEFAULT_TENANT أو خليه '{DEFAULT_TENANT_ID}'")
         engine = session.get_bind()
         session.close()
         reset_schema(engine)

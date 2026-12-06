@@ -111,3 +111,10 @@ def test_import_into_unknown_tenant_fails(session, tmp_path) -> None:
     path = write_template(tmp_path / "in.xlsx", [["RYD-9", "x", "", "بلدي", "1", "2027-01-01"]])
     with pytest.raises(UnknownTenantError):
         import_excel(session, path, tenant_id="typo-tenant")
+
+
+def test_seed_reset_with_unknown_tenant_deletes_nothing(session, add_license) -> None:
+    add_license("balady", 20)
+    with pytest.raises(UnknownTenantError, match="مفيش حاجة اتمسحت"):
+        seed_demo(session, today=TODAY, reset=True, tenant_id="typo-tenant")
+    assert session.query(License).count() == 1

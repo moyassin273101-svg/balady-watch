@@ -20,7 +20,7 @@ powershell -File scripts/infra.ps1 reset    # إيقاف ومسح البيانا
 ```
 | الخدمة | العنوان | ملاحظات |
 |---|---|---|
-| Postgres 16 | `localhost:5432` | قاعدة `balady` للمنصة، وقواعد منفصلة لـ Keycloak و Temporal |
+| Postgres 16 | `127.0.0.1:5432` | قاعدة `balady` للمنصة، وقواعد منفصلة لـ Keycloak و Temporal |
 | Keycloak | http://localhost:8180 | للهوية بس. realm اسمه `deraah`، ومستخدمين تجريبيين `*@deraah.test` بكلمة السر `KC_DEMO_PASSWORD` |
 | Temporal | `localhost:7233`، والـ UI على http://localhost:8088 | namespace `balady` |
 | SeaweedFS (S3) | http://localhost:8333 | bucket اسمه `documents`، والمفاتيح `S3_ACCESS_KEY` و `S3_SECRET_KEY` |
@@ -30,9 +30,11 @@ powershell -File scripts/infra.ps1 reset    # إيقاف ومسح البيانا
 
 ### Dashboard (Streamlit)
 ```powershell
-python cli.py seed --reset                  # بيانات العرض
+python cli.py seed --reset                  # بيانات العرض — بيمسح كل الجداول في DATABASE_URL ويبنيها من الـ migrations
 streamlit run dashboard/streamlit_app.py    # http://localhost:8501
 ```
+`DATABASE_URL` في `.env.example` بيشاور على Postgres، فشغّل `infra.ps1 up` الأول؛ أو حط `DATABASE_URL=sqlite:///balady_watch.db` لتشغيل سريع من غير Docker.
+
 الصفحات: الرئيسية (مؤشرات + "محتاج تتصرف النهارده")، جدول التراخيص بالفلاتر، رفع شهادة (يحتاج مزوّد LLM — شوف تحت)، التنبيهات + زرار "تشغيل الفحص".
 
 ### مزوّد الذكاء الاصطناعي (قراءة الشهادات)

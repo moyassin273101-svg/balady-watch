@@ -17,6 +17,7 @@ from app import extractor
 from app.models import Branch, License, RenewalJob, SessionLocal, init_db
 from app.services.checks import run_checks
 from app.services.licenses import ExtractionError, create_from_extraction
+from app.tenancy import current_tenant
 
 from .schemas import (AlertOut, BranchOut, CheckResult, LicenseOut, RenewalJobOut,
                       UploadResult)
@@ -57,13 +58,14 @@ def _license_out(lic: License) -> LicenseOut:
 
 @app.get("/branches", response_model=list[BranchOut])
 def list_branches(db: Session = Depends(get_db)) -> list[Branch]:
-    return db.query(Branch).order_by(Branch.code).all()
+    # Tenant from settings until P1 PR 3 resolves it from the signed-in user.
+    return db.query(Branch).filter(Branch.tenant_id == current_tenant()).order_by(Branch.code).all()
 
 
 @app.get("/licenses", response_model=list[LicenseOut])
 def list_licenses(status: LicenseStatus | None = None,
                   db: Session = Depends(get_db)) -> list[LicenseOut]:
-    q = db.query(License)
+    q = db.query(License).filter(License.tenant_id == current_tenant())
     if status:
         q = q.filter(License.status == status)
     return [_license_out(l) for l in q.order_by(License.expiry_date).all()]
@@ -72,7 +74,7 @@ def list_licenses(status: LicenseStatus | None = None,
 @app.post("/licenses/upload", response_model=UploadResult, status_code=201)
 def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
                    db: Session = Depends(get_db)) -> UploadResult:
-    branch = db.query(Branch).filter_by(code=branch_code).first()
+    branch = db.query(Branch).filter_by(tenant_id=current_tenant(), code=branch_code).first()
     if not branch:
         raise HTTPException(404, detail=f"الفرع {branch_code} غير موجود")
 
@@ -108,16 +110,18 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
 @app.post("/check", response_model=CheckResult)
 def check(db: Session = Depends(get_db)) -> CheckResult:
     alerts = run_checks(db)
-    queued = db.query(RenewalJob).filter_by(status="queued").count()
+    queued = db.query(RenewalJob).filter_by(tenant_id=current_tenant(), status="queued").count()
     return CheckResult(alerts=[AlertOut.model_validate(a) for a in alerts],
                        renewal_jobs_queued=queued)
 
 
-@app.get("/renewal-jobs", response_model=list[RenewalJobOut])
+@app.get("/renewal-jobs", response_model=list[RenewalJobOut], deprecated=True,
+         summary="Legacy MVP renewal queue (read-only; replaced by Cases in P2)")
 def list_renewal_jobs(status: str | None = None,
                       db: Session = Depends(get_db)) -> list[RenewalJobOut]:
     q = db.query(RenewalJob, License, Branch).join(
         License, RenewalJob.license_id == License.id).join(Branch, License.branch_id == Branch.id)
+    q = q.filter(RenewalJob.tenant_id == current_tenant())
     if status:
         q = q.filter(RenewalJob.status == status)
     return [

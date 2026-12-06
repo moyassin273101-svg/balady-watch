@@ -47,7 +47,7 @@ jobs:
           --health-cmd "pg_isready -U balady"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql+psycopg://balady:balady@localhost:5432/balady
+      DATABASE_URL: postgresql+psycopg://balady:balady@127.0.0.1:5432/balady
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,15 +57,13 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install
         run: pip install -e ".[dev]"
-      - name: Migrations upgrade/downgrade round-trip
-        if: hashFiles('alembic.ini') != ''
+      - name: Migrations upgrade/downgrade round-trip (alembic CLI)
         run: |
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
       - name: Integration tests
-        # Exit code 5 = no tests collected (none exist yet before P1).
-        run: pytest -m integration -q || [ $? -eq 5 ]
+        run: pytest -m integration -q
 
   infra:
     name: Infra (docker compose up + smoke checks)

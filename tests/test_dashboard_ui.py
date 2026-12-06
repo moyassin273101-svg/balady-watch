@@ -10,7 +10,7 @@ sys.path.insert(0, str(DASH))
 import ui_common  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
-from app.models import Alert, License  # noqa: E402
+from app.models import Alert, Branch, Company, License, Tenant  # noqa: E402
 from app.services.seed import seed_demo  # noqa: E402
 
 
@@ -79,6 +79,34 @@ def test_upload_page_save_flow(seeded_ui, monkeypatch, tmp_path):
     assert "تم حفظ الترخيص" in at.success[0].value
     seeded_ui.expire_all()
     assert seeded_ui.query(License).count() == before + 1
+
+
+def test_upload_page_is_scoped_to_the_tenant(seeded_ui, monkeypatch, tmp_path):
+    """Another tenant with the same branch code is neither listed nor picked on save."""
+    monkeypatch.chdir(tmp_path)
+    seeded_ui.add(Tenant(id="other-co", name="Other"))
+    co = Company(tenant_id="other-co", name="Other Retail")
+    seeded_ui.add(co)
+    seeded_ui.flush()
+    other = Branch(tenant_id="other-co", company_id=co.id, code="RYD-001", name="فرع غريب")
+    seeded_ui.add(other)
+    seeded_ui.commit()
+
+    at = AppTest.from_file(str(DASH / "views" / "upload.py"), default_timeout=30)
+    at.session_state["extraction"] = {
+        "data": {"type": "signboard", "number": "SB-2", "issue_date": "2026-01-01",
+                 "expiry_date": "2028-01-01", "confidence": 0.9, "uncertain_fields": []},
+        "path": str(tmp_path / "c.pdf"), "name": "c.pdf", "branch": "RYD-001",
+    }
+    at.run()
+    assert not at.exception, at.exception
+    labels = at.selectbox[0].options  # formatted labels
+    assert len(labels) == 20 and not any("فرع غريب" in o for o in labels)
+    next(b for b in at.button if b.label == "حفظ الترخيص").click().run()
+    assert not at.exception, at.exception
+    seeded_ui.expire_all()
+    saved = seeded_ui.query(License).filter_by(number="SB-2").one()
+    assert saved.tenant_id == "deraah" and saved.branch_id != other.id
 
 
 def test_show_error_has_technical_details_expander():

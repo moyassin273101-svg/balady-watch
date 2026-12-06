@@ -9,6 +9,7 @@ from app import extractor
 from app.models import Branch
 from app.services.dashboard import LICENSE_TYPE_AR
 from app.services.licenses import ExtractionError, create_from_extraction, uncertain_fields
+from app.tenancy import current_tenant
 from ui_common import db, show_error, show_exception, type_ar
 
 UPLOAD_DIR = Path("uploads")
@@ -18,7 +19,8 @@ st.title("رفع شهادة ترخيص")
 
 with db() as s:
     branches = {b.code: f"{b.name} ({b.code}) — {b.city or ''}" for b in
-                s.query(Branch).order_by(Branch.code).all()}
+                s.query(Branch).filter_by(tenant_id=current_tenant())
+                .order_by(Branch.code).all()}
 if not branches:
     st.warning("مفيش فروع — شغّل seed أو import الأول")
     st.stop()
@@ -101,7 +103,8 @@ with form_col:
             "expiry_date": expiry.isoformat() if expiry else None,
         }
         with db() as s:
-            branch = s.query(Branch).filter_by(code=ext["branch"]).one()
+            branch = s.query(Branch).filter_by(tenant_id=current_tenant(),
+                                               code=ext["branch"]).one()
             try:
                 lic = create_from_extraction(s, branch, payload, source_file=ext["path"])
             except ExtractionError as e:

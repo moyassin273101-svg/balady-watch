@@ -3,7 +3,10 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.models import Base, Branch, Company, License, RenewalJob
+from app.migrations import reset_schema
+from app.models import Branch, Company, License, RenewalJob
+from app.services.tenants import UnknownTenantError, ensure_tenant
+from app.tenancy import DEFAULT_TENANT_ID, current_tenant
 
 DEMO_COMPANY = "Demo Retail"
 
@@ -39,27 +42,38 @@ class SeedError(RuntimeError):
     """Raised when the DB already has data and reset was not requested."""
 
 
-def seed_demo(session: Session, today: date | None = None, reset: bool = False) -> int:
-    """Create demo data. Returns the number of branches created. Commits."""
+def seed_demo(session: Session, today: date | None = None, reset: bool = False,
+              tenant_id: str | None = None) -> int:
+    """Create demo data. Returns the number of branches created. Commits.
+
+    reset=True drops every table and rebuilds the schema from the migrations first.
+    """
+    tid = current_tenant(tenant_id)
     if reset:
+        # The rebuilt schema only holds the default tenant (migration 0002): refuse any
+        # other tenant before dropping anything.
+        if tid != DEFAULT_TENANT_ID:
+            raise UnknownTenantError(
+                f"الجهة (tenant) '{tid}' مش هتبقى موجودة بعد --reset — مفيش حاجة اتمسحت؛ "
+                f"شيل DEFAULT_TENANT أو خليه '{DEFAULT_TENANT_ID}'")
         engine = session.get_bind()
         session.close()
-        Base.metadata.drop_all(engine)
-        Base.metadata.create_all(engine)
-    elif session.query(Branch).count():
+        reset_schema(engine)
+    elif session.query(Branch).filter_by(tenant_id=tid).count():
         raise SeedError("قاعدة البيانات فيها بيانات بالفعل — استخدم --reset لمسحها وإعادة التعبئة")
 
     t = today or date.today()
-    company = Company(name=DEMO_COMPANY)
+    ensure_tenant(session, tid)
+    company = Company(tenant_id=tid, name=DEMO_COMPANY)
     session.add(company)
     session.flush()
     for code, name, city, lics, renewing in DEMO_BRANCHES:
-        branch = Branch(company_id=company.id, code=code, name=name, city=city,
+        branch = Branch(tenant_id=tid, company_id=company.id, code=code, name=name, city=city,
                         municipality=f"أمانة {city}")
         session.add(branch)
         session.flush()
         for lic_type, days in lics.items():
-            lic = License(branch_id=branch.id, type=lic_type,
+            lic = License(tenant_id=tid, branch_id=branch.id, type=lic_type,
                           number=f"{code}-{lic_type[:3].upper()}",
                           issue_date=t + timedelta(days=days - 365),
                           expiry_date=t + timedelta(days=days),
@@ -67,6 +81,6 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False) 
             session.add(lic)
             session.flush()
             if lic_type in renewing:
-                session.add(RenewalJob(license_id=lic.id))
+                session.add(RenewalJob(tenant_id=tid, license_id=lic.id))
     session.commit()
     return len(DEMO_BRANCHES)

@@ -19,6 +19,9 @@ from app.services.checks import run_checks
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
+from app.migrations import SchemaStateError
+from app.services.tenants import UnknownTenantError
+from app.tenancy import current_tenant
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 # Full technical logs (with tracebacks) go to a file so the terminal stays readable.
@@ -41,20 +44,35 @@ con = Console()
 COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "cyan"}
 
 
+def _init_db_or_exit() -> None:
+    """Upgrade the schema; on a database migrations refuse, print why (Arabic) and exit."""
+    try:
+        init_db()
+    except SchemaStateError as e:
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1)
+
+
 @cli.command()
 def init() -> None:
-    init_db()
+    _init_db_or_exit()
     con.print("[green]✔ Database ready[/]")
 
 
 @cli.command()
-def seed(reset: bool = typer.Option(False, "--reset", help="Wipe the DB first")) -> None:
-    init_db()
+def seed(reset: bool = typer.Option(
+        False, "--reset",
+        help="Drop ALL tables (every tenant) in DATABASE_URL and rebuild them first")) -> None:
+    if not reset:  # --reset rebuilds the schema itself, even when migrations would refuse it
+        _init_db_or_exit()
     s = SessionLocal()
     try:
         n = seed_demo(s, reset=reset)
     except SeedError as e:
         con.print(f"[yellow]{e}[/]")
+        raise typer.Exit(code=1)
+    except (UnknownTenantError, SchemaStateError) as e:
+        con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1)
     con.print(f"[green]✔ تمت إضافة {n} فرع تجريبي[/]")
 
@@ -63,11 +81,11 @@ def seed(reset: bool = typer.Option(False, "--reset", help="Wipe the DB first"))
 def import_cmd(file: str,
                company: str = typer.Option("Demo Retail", help="Company name")) -> None:
     """Import branches and licenses from an Excel file."""
-    init_db()
+    _init_db_or_exit()
     s = SessionLocal()
     try:
         r = import_excel(s, file, company_name=company)
-    except ImportFileError as e:
+    except (ImportFileError, UnknownTenantError) as e:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1)
     con.print(f"[green]✔ فروع جديدة: {r.branches_created} • تراخيص جديدة: "
@@ -82,7 +100,7 @@ def import_cmd(file: str,
 def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) -> None:
     from app.extractor import ExtractorError, extract
     s = SessionLocal()
-    b = s.query(Branch).filter_by(code=branch).first()
+    b = s.query(Branch).filter_by(tenant_id=current_tenant(), code=branch).first()
     if not b:
         raise typer.BadParameter(f"Branch {branch} not found")
     with con.status("جاري قراءة الشهادة..."):
@@ -145,7 +163,8 @@ def status() -> None:
     t = Table(title="حالة التراخيص")
     for c in ["الفرع", "المدينة", "النوع", "ينتهي", "متبقي", "الحالة"]:
         t.add_column(c)
-    for l in sorted(s.query(License).all(), key=lambda x: x.expiry_date):
+    lics = s.query(License).filter(License.tenant_id == current_tenant()).all()
+    for l in sorted(lics, key=lambda x: x.expiry_date):
         d = l.days_left()
         color = "red" if d < 8 else "yellow" if d <= 60 else "green"
         t.add_row(l.branch.name, l.branch.city or "", l.type, str(l.expiry_date),
@@ -160,7 +179,7 @@ def check() -> None:
     for a in alerts:
         con.print(f"[{COLORS[a.level]}]● {a.level.upper():9}[/] "
                   f"{a.license.branch.name} / {a.license.type}: {a.message}")
-    jobs = s.query(RenewalJob).filter_by(status="queued").count()
+    jobs = s.query(RenewalJob).filter_by(tenant_id=current_tenant(), status="queued").count()
     con.print(f"\n[bold]{len(alerts)} alerts • {jobs} renewal jobs queued[/]")
 
 

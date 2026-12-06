@@ -15,6 +15,7 @@ from openpyxl import Workbook, load_workbook
 from sqlalchemy.orm import Session
 
 from app.models import LICENSE_TYPES, Branch, Company, License
+from app.services.tenants import ensure_tenant
 
 COL_CODE = "كود الفرع"
 COL_NAME = "اسم الفرع"
@@ -79,17 +80,17 @@ def _parse_date(value: object) -> date | None:
     return None
 
 
-def _get_company(session: Session, name: str) -> Company:
-    company = session.query(Company).filter_by(name=name).first()
+def _get_company(session: Session, name: str, tenant_id: str) -> Company:
+    company = session.query(Company).filter_by(tenant_id=tenant_id, name=name).first()
     if not company:
-        company = Company(name=name)
+        company = Company(tenant_id=tenant_id, name=name)
         session.add(company)
         session.flush()
     return company
 
 
-def import_excel(session: Session, path: str | Path,
-                 company_name: str = "Demo Retail") -> ImportReport:
+def import_excel(session: Session, path: str | Path, company_name: str = "Demo Retail",
+                 tenant_id: str | None = None) -> ImportReport:
     """Import rows from the first sheet of an .xlsx file. Commits."""
     try:
         wb = load_workbook(path, read_only=True, data_only=True)
@@ -105,8 +106,9 @@ def import_excel(session: Session, path: str | Path,
     idx = {h: header.index(h) for h in HEADERS}
 
     report = ImportReport()
-    company = _get_company(session, company_name)
-    branches = {b.code: b for b in session.query(Branch).all()}
+    tid = ensure_tenant(session, tenant_id).id
+    company = _get_company(session, company_name, tid)
+    branches = {b.code: b for b in session.query(Branch).filter_by(tenant_id=tid).all()}
 
     for row_no, values in enumerate(rows, start=2):
         cell = lambda col: values[idx[col]] if idx[col] < len(values) else None  # noqa: E731
@@ -136,7 +138,8 @@ def import_excel(session: Session, path: str | Path,
             if not name:
                 report.errors.append(RowError(row_no, f"اسم الفرع مطلوب للفرع الجديد {code}"))
                 continue
-            branch = Branch(company_id=company.id, code=code, name=name, city=city or None)
+            branch = Branch(tenant_id=tid, company_id=company.id, code=code, name=name,
+                            city=city or None)
             session.add(branch)
             session.flush()
             branches[code] = branch
@@ -148,13 +151,13 @@ def import_excel(session: Session, path: str | Path,
                 branch.city = city
 
         existing = session.query(License).filter_by(
-            branch_id=branch.id, type=lic_type, number=number).first()
+            tenant_id=tid, branch_id=branch.id, type=lic_type, number=number).first()
         if existing:
             if existing.expiry_date != expiry:
                 existing.expiry_date = expiry
                 report.licenses_updated += 1
         else:
-            session.add(License(branch_id=branch.id, type=lic_type, number=number,
+            session.add(License(tenant_id=tid, branch_id=branch.id, type=lic_type, number=number,
                                 expiry_date=expiry, source_file=str(path)))
             report.licenses_created += 1
         session.flush()

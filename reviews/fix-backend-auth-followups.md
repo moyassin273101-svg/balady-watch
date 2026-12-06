@@ -45,7 +45,7 @@ _Reviewer: claude (fallback: Codex usage limit) - main...a5e4b5c on 2026-12-06 0
 - `openapi.json` is regenerated for the new `maxLength` limits. This is a tightening, not a breaking change, but say so in the PR description for the `web/` owner.
 - This PR touches `user_roles` and admin locking, so the Codex review is mandatory after 2026-12-22. It is correctly listed in the `AGENTS.md` table.
 
-## Round 3 self-check
+## Author self-check (not a review round)
 
 _Author self-check on 2026-12-06; claude reviewer unavailable and Codex still over its limit._
 
@@ -54,3 +54,22 @@ _Author self-check on 2026-12-06; claude reviewer unavailable and Codex still ov
 - Full `pytest` run (256 passed, 8 deselected) and `pytest -m integration` (8 passed) both green.
 
 **Codex review still owed after 2026-12-22** for this auth/`user_roles` change; the pending note above stays until Codex reviews the branch.
+
+## Round 3
+
+_Reviewer: claude (fallback: Codex usage limit) - main...7cdf0de on 2026-12-06 13:34._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** alembic/versions/0006_user_roles_unique.py:39 — rule 1.2: when migration 0006 finds duplicate grants, it stops and tells the operator to revoke the extra copies through `DELETE /admin/users/<user>/roles/<grant>`. That advice fails in the likeliest case: the only admin holds two copies of the global admin grant. `revoke_role` (app/services/users.py:219, and the same check on `main`) only counts *other* users through `_other_active_global_admins`. It does not see the user's second copy, so the revoke returns 409 "لازم يفضل مدير نظام واحد على الأقل". The operator is left stuck: the upgrade is blocked and the documented fix is refused, so the only way out is a raw SQL `DELETE` that is not audited. Fix: in the last-admin check, also allow the revoke when the same user still has another global admin grant (for example, count global admin grants excluding `grant.id` instead of users excluding `user.id`). Ship that on the running release before 0006, or say in the error message what to do for this case.
+2. **[nit]** app/services/users.py:205-218 — rule 1.1: `user.is_active` in the last-admin check is read before `_lock_global_admin_grants` takes the lock. There is no deactivate endpoint today, so nothing can go wrong yet. Once deactivation exists, it must take the same lock, or this check could act on a stale flag. Fix: add a comment saying any future `is_active` change must call `_lock_global_admin_grants`, or re-read the user after taking the lock.
+3. **[nit]** app/services/access.py:71-73 — rule 2.1: `load_principal` now copies the scope resolution rules that `users.scope_target` also implements; both docstrings say "keep in step". If one changes and the other doesn't, the admin view and enforcement can disagree. Fix: acceptable for performance, but add a unit test asserting that `grant_view` and `load_principal` agree on scope codes for global, region, branch and missing-target grants.
+
+### Notes
+- The SQLite savepoint fix (`fix_sqlite_transactions`) is SQLAlchemy's documented recipe and has a file-DB regression test. The in-memory `StaticPool` fixture leaves it off on purpose, and the comment explains why.
+- `_is_duplicate_grant` decides 409 vs. re-raise from Postgres `diag.constraint_name`, falling back to the SQLite message prefix. Both backends are tested, and other integrity errors (foreign key, CHECK) are correctly re-raised instead of reported as duplicates.
+- Concurrency tests (admin lock, unique indexes on Postgres) are correctly marked `integration` and use a throwaway database. The admin-lock test always commits to release the lock.
+- `openapi.json` was regenerated for the new `max_length` limits on `GrantCreate`. The 422 status for overlong `role` / `scope_code` is a small breaking change for clients; mention it in the PR description (rule 6.3).
+- This branch is correctly listed as **owing a mandatory Codex review** after 2026-12-22 in `AGENTS.md`.

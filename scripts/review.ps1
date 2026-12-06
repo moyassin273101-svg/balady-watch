@@ -35,7 +35,7 @@
 param(
     [ValidateSet("auto", "opencode", "gemini", "claude", "codex")]
     [string]$Reviewer = "auto",
-    [string]$Base = "main",
+    [string]$Base = "",    # default: origin/main (what the pre-push gate compares with), else main
     [switch]$Gate          # called by the pre-push gate
 )
 $ErrorActionPreference = "Stop"
@@ -43,6 +43,10 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
+if (-not $Base) {
+    git rev-parse --verify --quiet origin/main 2>$null | Out-Null
+    $Base = if ($LASTEXITCODE -eq 0) { "origin/main" } else { "main" }
+}
 
 function Fail([string]$message) {
     [Console]::Error.WriteLine("")
@@ -95,6 +99,10 @@ if ($Reviewer -ne "auto") {
     $pick = @($chain | Where-Object { $_ -like "$Reviewer*" } | Select-Object -First 1)
     $chain = if ($pick.Count) { $pick } elseif ($Reviewer -eq "codex") { @("codex") } else { @(Normalize-Spec $Reviewer) }
 }
+# Specs go into a cmd line: allow only model-id characters.
+foreach ($spec in $chain) {
+    if ($spec -notmatch '^[A-Za-z0-9._:/-]+$') { Fail "reviewer model '$spec' has characters a model id cannot have (check REVIEW_* in .env)." }
+}
 
 # --- existing rounds -----------------------------------------------------------------------------
 $reviewDir = Join-Path $root "reviews"
@@ -120,19 +128,26 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ("review-" + [guid]::NewGuid().ToSt
 New-Item -ItemType Directory $work | Out-Null
 $promptFile = Join-Path $work "review-prompt.md"
 $diffFile = Join-Path $work "change-under-review.diff"
+$inlineFile = Join-Path $work "review-prompt-with-diff.md"
 $outFile = Join-Path $work "out.md"
+$bodyFile = Join-Path $work "body.md"
 $logFile = Join-Path $work "log.txt"
 [IO.File]::WriteAllText($promptFile, $prompt, $utf8)
 # cmd redirection keeps git's UTF-8 bytes (PowerShell 5.1 would re-encode them).
 cmd /c "git log --oneline $Base..HEAD > `"$diffFile`" && git diff -U10 $Base...HEAD -- . `":(exclude)reviews`" >> `"$diffFile`""
 if ($LASTEXITCODE -ne 0) { Fail "could not compute git diff $Base...HEAD." }
+# claude -p gets the diff inline, so it needs no shell at all.
+[IO.File]::WriteAllText($inlineFile, $prompt + "`n`n===== The change under review (git log + git diff) =====`n" +
+    [IO.File]::ReadAllText($diffFile, $utf8), $utf8)
 
 $python = @((Join-Path $root ".venv/Scripts/python.exe"), (Join-Path $root ".venv/bin/python")) |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $python) { $python = "python" }
 
-$limitPattern = "(?i)free usage limit|usage limit|rate.?limit|quota|RESOURCE_EXHAUSTED|\b429\b|too many requests"
-$loginPattern = "(?i)opencode auth login|codex login|not logged in|please log ?in|unauthori[sz]ed|\b401\b"
+$limitPattern = "(?i)free usage limit|usage limit|rate.?limit|quota|RESOURCE_EXHAUSTED|status.?code.?429|too many requests"
+# Only the CLIs that sign in interactively (opencode, codex) are watched for a login prompt.
+$loginPattern = "(?i)opencode auth login|codex login|not logged in|please log ?in|run .{0,20}auth login"
+$noLogin = "(?!x)x"     # matches nothing
 
 function Read-Shared([string]$path) {
     if (-not (Test-Path $path)) { return "" }
@@ -140,7 +155,7 @@ function Read-Shared([string]$path) {
     try { return (New-Object IO.StreamReader($fs, $utf8)).ReadToEnd() } finally { $fs.Dispose() }
 }
 
-function Run-Watched([string]$cmdLine, [string]$watchFile) {
+function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern = $noLogin) {
     # Runs cmd /c <cmdLine> with a timeout. Some CLIs (opencode) only log a usage limit and then
     # keep retrying, so the log is watched and the process killed as soon as a limit or login
     # prompt shows up. Returns @{ status = ok|limit|login|timeout|error; code = exit code }.
@@ -165,12 +180,18 @@ function Run-Watched([string]$cmdLine, [string]$watchFile) {
 }
 
 function Get-ReviewBody {
-    # The answer from "### Verdict" on, without ANSI colours; $null if it is not a review.
+    # The answer from "### Verdict" on, without ANSI colours; $null unless the pre-push gate
+    # can read every finding (same parser: review_gate.py --check-body), so a malformed answer
+    # moves on to the next reviewer instead of slipping through the gate.
     $text = Read-Shared $outFile
     $text = [regex]::Replace($text, "\x1b\[[0-9;?]*[A-Za-z]", "")
     $i = $text.IndexOf("### Verdict")
     if ($i -lt 0 -or $text.IndexOf("### Findings", $i) -lt 0) { return $null }
-    return $text.Substring($i).Trim()
+    $body = $text.Substring($i).Trim()
+    [IO.File]::WriteAllText($bodyFile, $body, $utf8)
+    & $python (Join-Path $root "scripts/review_gate.py") --check-body $bodyFile 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return $body
 }
 
 function Invoke-Reviewer([string]$spec) {
@@ -180,12 +201,15 @@ function Invoke-Reviewer([string]$spec) {
     Remove-Item $outFile, $logFile -ErrorAction SilentlyContinue
     if ($spec -eq "codex") {
         if (-not (Get-Command codex -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "Codex CLI not installed" } }
-        $r = Run-Watched "codex exec --sandbox read-only -c approval_policy=never --ephemeral --color never -C `"$root`" -o `"$outFile`" - < `"$promptFile`" > `"$logFile`" 2>&1" $logFile
+        $r = Run-Watched "codex exec --sandbox read-only -c approval_policy=never --ephemeral --color never -C `"$root`" -o `"$outFile`" - < `"$promptFile`" > `"$logFile`" 2>&1" $logFile $loginPattern
     } elseif ($spec -like "claude/*") {
         if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "Claude Code CLI not installed" } }
         $model = $spec.Substring(7)
-        $tools = "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
-        $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob,Bash --allowedTools `"$tools`" --disallowedTools `"Read(./.env)`" `"Read(./.env.*)`" < `"$promptFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
+        # No shell: the diff is in the prompt. Read rules also cover Grep and Glob; .env (any
+        # depth, relative or absolute) is denied so an injected instruction cannot copy secrets.
+        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*)"
+        $denyArgs = ($deny -split " " | ForEach-Object { "`"$_`"" }) -join " "
+        $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob --allowedTools Read,Grep,Glob --disallowedTools $denyArgs < `"$inlineFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
     } elseif ($spec -like "gemini/*") {
         $model = $spec.Substring(7)
         $r = Run-Watched "`"$python`" `"$root/scripts/review_gemini.py`" --prompt `"$promptFile`" --diff `"$diffFile`" --model $model --out `"$outFile`" 2> `"$logFile`"" $logFile
@@ -194,7 +218,7 @@ function Invoke-Reviewer([string]$spec) {
     } else {
         if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "opencode CLI not installed" } }
         $msg = "Review this change. Follow the instructions in the attached review-prompt.md; the attached change-under-review.diff is the change under review."
-        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --dir `"$root`" --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile
+        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --dir `"$root`" --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
     }
     if ($r.status -ne "ok") {
         $detail = switch ($r.status) {
@@ -208,7 +232,7 @@ function Invoke-Reviewer([string]$spec) {
         return @{ status = $r.status; detail = $detail }
     }
     $body = Get-ReviewBody
-    if (-not $body) { return @{ status = "error"; detail = "answer is not a review (no '### Verdict' / '### Findings')" } }
+    if (-not $body) { return @{ status = "error"; detail = "answer is not a readable review (needs '### Verdict' and tagged '### Findings')" } }
     return @{ status = "ok"; detail = ""; body = $body }
 }
 
@@ -248,7 +272,7 @@ if (-not $used) {
 
 # --- record the round ----------------------------------------------------------------------------
 $round = $total + 1
-$head = (git rev-parse --short HEAD).Trim()
+$head = (git rev-parse --short=12 HEAD).Trim()
 $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm")
 $tool = ($used -split "/")[0]
 $why = if ($attempts.Count) { "; after " + ($attempts -join ", ") } else { "" }

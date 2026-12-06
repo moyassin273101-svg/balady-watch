@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.models import LICENSE_TYPES, Branch, License
 
-
 # Fields shown for review after extraction.
 REVIEW_FIELDS: tuple[str, ...] = ("type", "number", "issue_date", "expiry_date")
 LOW_CONFIDENCE = 0.7

@@ -10,7 +10,6 @@ from app.services.checks import run_checks
 from app.services.licenses import ExtractionError, create_from_extraction
 from tests.conftest import TODAY
 
-
 # --- 1) No duplicate alert for the same license + level on the same day ---
 
 def test_same_day_rerun_does_not_duplicate_alerts(session, add_license):

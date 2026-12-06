@@ -50,14 +50,15 @@ api/
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
 docs/
   DESIGN.md          approved design v2 (the reference)
-  REVIEW_CHECKLIST.md  rules Codex reviews every PR against
-reviews/             Codex review output per branch (committed in each PR)
+  REVIEW_CHECKLIST.md  rules the independent reviewers check every PR against
+reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
-scripts/             review.ps1 (Codex review), setup-dev.ps1 (git hooks),
+scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
+                     review_gemini.py, hooks/eslint_web.py, setup-dev.ps1 (git hooks),
                      infra.ps1 (up/down/reset/status/logs/smoke), smoke_infra.py
 samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
-web/                 Next.js + Refine frontend — owned by Kimi, do not edit
+web/                 Next.js + Refine frontend — owned by OpenCode, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
@@ -98,13 +99,17 @@ pytest tests/test_rules.py -q        # one file
 ```
 
 ## Workflow (see AGENTS.md)
-- Work on `feat/backend-<topic>` branches. Never push to `main`, never `--no-verify`,
+- Work on `feat/backend-<topic>` branches. Never push to `main`, **never `--no-verify`**,
   never merge a PR yourself.
-- Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (Codex review →
-  `reviews/<branch>.md`), fix, re-run — **at most two fix rounds**. Commit the review file,
+- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/); pre-push
+  refuses any code commit not covered by an independent round in `reviews/<branch>.md`, and
+  any last round with a blocker/major finding.
+- Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
+  opencode deepseek → another OpenCode Zen free model → Gemini → `claude -p`; never the
+  author's model), fix, re-run — **at most two fix rounds**. Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
-- Codex out of quota → the script falls back to `-Reviewer claude` (fresh headless session);
-  see AGENTS.md for which PRs still owe a Codex review after 2026-12-22.
+- If a reviewer CLI asks for an interactive login, stop and tell the owner.
+- PRs touching auth/permissions/tokens owe a Codex round after 2026-12-22 (AGENTS.md table).
 - Open PRs with `gh pr create`; the body follows `.github/pull_request_template.md`.
 
 ## Code rules

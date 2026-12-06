@@ -7,6 +7,7 @@ Create Date: 2026-12-05
 Existing rows are assigned to the single tenant "deraah".
 """
 from collections.abc import Sequence
+
 import sqlalchemy as sa
 from alembic import op
 

@@ -1,0 +1,54 @@
+# PR-Agent (The-PR-Agent/pr-agent) with Gemini: /describe, /review and /improve on every new PR
+# and on every push to it (synchronize). Settings: .pr_agent.toml. Model: the repository
+# variable PR_AGENT_MODEL (Settings > Secrets and variables > Actions > Variables), key: the
+# GEMINI_API_KEY secret. A second opinion next to the local review gate; it never blocks merge.
+name: PR Agent
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:                  # "/review", "/improve", "/ask ..." typed in a PR comment
+
+concurrency:
+  group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  pr_agent:
+    name: PR-Agent (Gemini)
+    # pull_request (not pull_request_target): fork PRs get no secrets. Comment commands run
+    # with the repo secrets, so only the owner and collaborators may trigger them.
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (github.event_name == 'pull_request' ||
+       (github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check the model variable
+        env:
+          MODEL: ${{ vars.PR_AGENT_MODEL }}
+        run: |
+          if [ -z "$MODEL" ]; then
+            echo "::error::Set the repository variable PR_AGENT_MODEL (e.g. gemini/gemini-3.8-flash)."
+            exit 1
+          fi
+      - name: PR-Agent
+        # v0.51.0, pinned by commit
+        uses: the-pr-agent/pr-agent@e34269a5faca6de7c5ef29b0a8eee417ee3019d0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          config.model: ${{ vars.PR_AGENT_MODEL }}
+          config.fallback_models: '[]'
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_improve: "true"
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize"]'

@@ -7,8 +7,7 @@ from typer.testing import CliRunner
 
 import cli
 from app.models import Branch, Company, License
-from app.services.importer import (HEADERS, ImportFileError, import_excel,
-                                   write_template)
+from app.services.importer import HEADERS, ImportFileError, import_excel, write_template
 
 SAMPLE = "samples/licenses_sample.xlsx"
 

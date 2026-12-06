@@ -8,9 +8,9 @@ Ignore `docs/archive/` (superseded design).
 
 | Who | Role | Owns (may edit) |
 |---|---|---|
-| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
-| Kimi | Frontend | `web/` only (Next.js + Refine) |
-| Codex | Code reviewer | Nothing. Reviews diffs and writes `reviews/<branch>.md`; never edits code |
+| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
+| OpenCode | Frontend (since 2026-12-06; was Kimi) | `web/` only (Next.js + Refine) |
+| Reviewers | Independent review (see "Review gate") | Nothing. Review diffs into `reviews/<branch>.md` through `scripts/review.ps1`; never edit code |
 | Mohamed (owner) | Product owner | Everything; the only one who merges into `main` |
 
 - Do not edit files outside your area. If you need a change there, write it in your PR
@@ -20,54 +20,79 @@ Ignore `docs/archive/` (superseded design).
 ## Branches and pull requests
 
 - `main` is protected by a local pre-push hook (`.githooks/pre-push`). Never push to `main`,
-  never bypass the hook (`--no-verify`), never merge your own PR.
+  never merge your own PR.
+- **`--no-verify` is forbidden** for every agent and human, on `git commit` and `git push`
+  (also `-n`, `core.hooksPath` changes, or deleting hooks). If a hook blocks you, fix the cause
+  or stop and ask the owner.
 - One-time setup per clone: `powershell -File scripts/setup-dev.ps1`.
-- **One working tree per agent.** Claude works in `balady-watch/`, Kimi in the worktree
+- **One working tree per agent.** Claude works in `balady-watch/`, OpenCode in the worktree
   `balady-watch-web/`. Never run `git checkout`/`switch`/`worktree add` from another
   agent's folder: it changes that agent's branch under it. Create worktrees from your own
   folder (`git -C ../balady-watch-web ...`), and check `git branch --show-current` before
   every commit.
-- Branch names: `feat/backend-<topic>` (Claude), `feat/web-<topic>` (Kimi). Fixes may use
+- Branch names: `feat/backend-<topic>` (Claude), `feat/web-<topic>` (OpenCode). Fixes may use
   `fix/backend-<topic>` / `fix/web-<topic>`.
 - Commits: one logical change each, conventional prefixes (`feat:`, `fix:`, `test:`,
   `refactor:`, `docs:`, `chore:`), in English.
 - Every PR uses `.github/pull_request_template.md` and must pass CI.
 
-## Review process (before opening a PR)
+## Review gate
+
+Every commit that reaches GitHub has been reviewed by a model **other than the one that wrote
+it**. Enforced by git hooks (enable once per clone: `powershell -File scripts/setup-dev.ps1`):
+
+- **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), ruff (`[tool.ruff]` in
+  `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config.
+- **pre-push** (`scripts/review_gate.py`): refused unless `reviews/<branch>.md` is committed,
+  its last round is by an independent reviewer (opencode, gemini, claude, codex; never an
+  author "self-check"), every code commit after the reviewed one is reviewed, and the last
+  round has no `blocker`/`major` finding (`minor`/`nit` don't block). A missing or stale
+  review is run on the spot; if the reviewer fails, the push is refused with the reason.
+
+### Running a review
 
 1. Unit tests pass locally (`pytest`; integration tests are excluded by default).
-2. Run `powershell -File scripts/review.ps1`. Codex reviews `git diff main...HEAD` against
-   `docs/REVIEW_CHECKLIST.md`, non-interactively, and appends a round to `reviews/<branch>.md`
-   (`/` in the branch name becomes `-`, e.g. `reviews/feat-backend-repo-setup.md`).
-3. Fix the findings, then re-run the review. **At most two fix rounds.**
-4. Commit `reviews/<branch>.md` in the PR. Summarize it in the PR description, and list
-   anything still open under "Remaining review findings".
+2. `powershell -File scripts/review.ps1` reviews `git diff main...HEAD` against
+   `docs/REVIEW_CHECKLIST.md` and appends a round to `reviews/<branch>.md`
+   (`/` → `-`). Commit that file. **At most 3 rounds** (review + two fix rounds).
+3. Summarize the review in the PR and list what is open under "Remaining review findings".
 
-### Temporary reviewer while Codex is unavailable
+Reviewer order (models in `.env`, documented in `.env.example`):
 
-- `scripts/review.ps1 -Reviewer codex|claude` (default `codex`). If Codex fails because of
-  its usage limit, the script falls back to `claude` automatically.
-- The `claude` reviewer is a fresh headless Claude Code session (`claude -p`) that did not
-  write the code, limited to read-only tools; it uses the same checklist and output format.
-- Round limit: 3 rounds in total per branch (review + two fix rounds). A branch reviewed by
-  `claude` may additionally get up to 3 owed Codex rounds.
-- The review file header records who reviewed (`Reviewed by:`) and flags
-  "Codex review pending" when Codex has not reviewed the branch yet.
-- Codex's limit resets on **2026-12-22**. After that, PRs reviewed by `claude` only get a
-  Codex review (`-Reviewer codex`, committed to the same review file):
-  - **Mandatory** for PRs touching authentication, permissions/roles/scopes, assignment,
-    or tokens (Keycloak/JWT, Casbin, `user_roles`, `action_tokens`, robot callbacks).
-    If the PR is still open, Codex reviews it before merge; if it was already merged, Codex
-    reviews its merged diff (`-Base <merge-base>`) and findings are fixed in a follow-up
-    `fix/backend-*` PR. Track these PRs in the "Codex review owed" list below.
-  - Optional for all other PRs.
+| Branch | Order |
+|---|---|
+| `feat/backend-*`, `fix/backend-*` (written by Claude) | `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) → `claude -p` (`REVIEW_MODEL_CLAUDE`, read-only tools) |
+| `feat/web-*`, `fix/web-*` (written by OpenCode) | `claude -p` read-only (`REVIEW_MODEL_WEB`) → `opencode run` `REVIEW_MODEL_WEB_FALLBACK` (mimo) |
+
+- Usage/rate limits, timeouts and malformed answers move to the next reviewer; a candidate
+  equal to the author model (`REVIEW_AUTHOR_MODEL_*`) is skipped. The file header records
+  who reviewed and why it moved on. If every reviewer fails, nothing is recorded and the
+  script (and the push) fails.
+- If opencode or codex asks for an interactive login, the review stops: the owner logs in.
+- The opencode reviewer uses `.opencode/agents/reviewer.md` (edit, bash, web and `.env`
+  reads denied); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
+  Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
+- CI runs the same check on the PR head (`review_gate.py --ci`), so a push that skipped the
+  hook still fails the PR. A hand-edited review file is not prevented by tooling: the owner's
+  merge review is the last check.
+- **PR-Agent** (GitHub Action, Gemini, `.pr_agent.toml`) adds `/describe`, `/review`,
+  `/improve` on every PR push. It is a second opinion; it does not replace the local review.
+
+### Codex reviews still owed
+
+Codex's limit resets on **2026-12-22**. PRs touching authentication, permissions/roles/scopes,
+assignment or tokens (Keycloak/JWT, Casbin, `user_roles`, `action_tokens`, robot callbacks)
+that Codex has not reviewed get a Codex round (`scripts/review.ps1 -Reviewer codex`, up to 3
+extra rounds). If the PR is open, before merge; if merged, on its merged diff
+(`-Base <merge-base>`), with fixes in a follow-up `fix/backend-*` PR. Tracked in the
+"Codex review owed" list below.
 
 ## API contract
 
 - `openapi.json` at the repo root is the contract between backend and frontend.
 - The backend regenerates it in the same PR as any API change:
   `python cli.py export-openapi`. CI fails if it is out of date.
-- `web/` consumes `openapi.json` (generated types/clients). Kimi never edits it and never
+- `web/` consumes `openapi.json` (generated types/clients). OpenCode never edits it and never
   mocks an endpoint that contradicts it; missing endpoints are requested from the backend.
 
 ## Locked decisions (amend `docs/DESIGN.md` where they differ)
@@ -100,3 +125,4 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `feat/backend-db-alembic` (#5) | claude | no | — |
 | `feat/backend-auth-keycloak` (P1 PR 3) | claude | **yes** — Keycloak JWT, Casbin, `user_roles`, admin role endpoints, audit log | ☐ after 2026-12-22 |
 | `fix/backend-auth-followups` | claude | **yes** — `user_roles` unique indexes, last-admin lock, first-login race | ☐ after 2026-12-22 |
+| `feat/backend-review-gate` | see `reviews/` | **yes** — last-admin check now counts grants (duplicate admin copy) | ☐ after 2026-12-22 |

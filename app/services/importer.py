@@ -111,7 +111,8 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
     branches = {b.code: b for b in session.query(Branch).filter_by(tenant_id=tid).all()}
 
     for row_no, values in enumerate(rows, start=2):
-        cell = lambda col: values[idx[col]] if idx[col] < len(values) else None  # noqa: E731
+        def cell(col: str, values: tuple = values) -> object:
+            return values[idx[col]] if idx[col] < len(values) else None
         if all(_text(v) == "" for v in values):
             continue
         code = _text(cell(COL_CODE))
@@ -176,7 +177,7 @@ def write_template(path: str | Path, rows: list[list[object]] | None = None) -> 
     ws.append(HEADERS)
     for r in rows or []:
         ws.append(r)
-    for col, width in zip("ABCDEF", (12, 22, 16, 16, 18, 16)):
+    for col, width in zip("ABCDEF", (12, 22, 16, 16, 18, 16), strict=True):
         ws.column_dimensions[col].width = width
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)

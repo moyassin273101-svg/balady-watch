@@ -176,14 +176,16 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
     return grant
 
 
-def _other_active_global_admins(session: Session, tenant_id: str, user_id: int) -> int:
-    """Active users other than user_id who hold a global admin grant."""
-    return (session.query(User.id).join(UserRole, UserRole.user_id == User.id)
+def _other_active_global_admin_grants(session: Session, tenant_id: str, grant_id: int) -> int:
+    """Global admin grants of active users, other than grant_id. Counting grants (not other
+    users) lets an admin who holds a duplicate copy drop it — the copy migration 0006 asks
+    operators to revoke — while still refusing to remove the tenant's last admin."""
+    return (session.query(UserRole.id).join(User, UserRole.user_id == User.id)
             .join(Role, UserRole.role_id == Role.id)
             .filter(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id,
                     Role.key == "admin", UserRole.scope_type == "global",
-                    User.is_active.is_(True), User.id != user_id)
-            .distinct().count())
+                    User.is_active.is_(True), UserRole.id != grant_id)
+            .count())
 
 
 def _lock_global_admin_grants(session: Session, tenant_id: str) -> None:
@@ -217,7 +219,7 @@ def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
     if grant is None:
         raise UserAdminError("الصلاحية دي مش موجودة عند المستخدم", "not_found")
     if (is_global_admin and user.is_active
-            and not _other_active_global_admins(session, tenant_id, user.id)):
+            and not _other_active_global_admin_grants(session, tenant_id, grant.id)):
         raise UserAdminError("لازم يفضل مدير نظام واحد على الأقل — ضيف أدمن تاني الأول",
                              "conflict")
     before = {**grant_view(session, grant), "email": user.email}

@@ -3,6 +3,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 from typer.testing import CliRunner
 
@@ -10,8 +11,16 @@ from app.authz import POLICY, ROLES, permissions, role_allows
 from app.models import AuditLog, Branch, Region, Role, User, UserRole
 from app.services import audit
 from app.services.access import load_principal
-from app.services.users import (IdentityError, UserAdminError, create_admin, create_user,
-                                ensure_roles, grant_role, revoke_role, sync_login)
+from app.services.users import (
+    IdentityError,
+    UserAdminError,
+    create_admin,
+    create_user,
+    ensure_roles,
+    grant_role,
+    revoke_role,
+    sync_login,
+)
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 # --- Casbin policy --------------------------------------------------------------------
@@ -409,3 +418,20 @@ def test_revoking_a_non_admin_grant_takes_no_admin_lock(
     g = grant_role(session, T, user.id, "viewer", "global", None, audit.CLI)
     revoke_role(session, T, user.id, g.id, audit.CLI)
     assert calls == []
+
+
+def test_an_admin_can_drop_a_duplicate_copy_of_their_own_admin_grant(
+        session: Session, org: dict[str, int]) -> None:
+    """Pre-0006 races could leave the only admin with two global admin grants; migration 0006
+    asks for the extra one to be revoked, so that revoke must succeed — but not the last one."""
+    user = _user(session)
+    first = grant_role(session, T, user.id, "admin", "global", None, audit.CLI)
+    role = session.query(Role).filter_by(tenant_id=T, key="admin").one()
+    session.execute(text("DROP INDEX uq_user_roles_global"))   # a pre-0006 database
+    extra = UserRole(tenant_id=T, user_id=user.id, role_id=role.id, scope_type="global")
+    session.add(extra)
+    session.flush()
+    revoke_role(session, T, user.id, extra.id, audit.CLI)
+    with pytest.raises(UserAdminError) as e:
+        revoke_role(session, T, user.id, first.id, audit.CLI)
+    assert e.value.kind == "conflict"

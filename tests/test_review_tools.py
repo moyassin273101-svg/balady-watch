@@ -1,0 +1,116 @@
+"""Review tooling helpers: the Gemini reviewer and the web/ eslint hook (no network)."""
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "hooks"))
+import eslint_web  # noqa: E402
+import review_gemini  # noqa: E402
+
+
+@pytest.fixture
+def files(tmp_path: Path) -> dict[str, Path]:
+    prompt = tmp_path / "p.md"
+    prompt.write_text("Review it.", encoding="utf-8")
+    diff = tmp_path / "d.diff"
+    diff.write_text("+x = 1\n", encoding="utf-8")
+    return {"prompt": prompt, "diff": diff, "out": tmp_path / "out.md", "root": tmp_path}
+
+
+def fake_genai(monkeypatch: pytest.MonkeyPatch, answer: str | None = None,
+               error: Exception | None = None) -> list[str]:
+    """Install a fake google.genai module; returns the prompts it received."""
+    seen: list[str] = []
+
+    class Models:
+        def generate_content(self, model: str, contents: str) -> object:
+            seen.append(contents)
+            if error is not None:
+                raise error
+            return types.SimpleNamespace(text=answer)
+
+    class Client:
+        def __init__(self, api_key: str) -> None:
+            self.models = Models()
+
+    google = types.ModuleType("google")
+    google.genai = types.SimpleNamespace(Client=Client)
+    monkeypatch.setitem(sys.modules, "google", google)
+    return seen
+
+
+def run_main(monkeypatch: pytest.MonkeyPatch, f: dict[str, Path]) -> int:
+    monkeypatch.setattr(sys, "argv", ["review_gemini.py", "--prompt", str(f["prompt"]),
+                                      "--diff", str(f["diff"]), "--model", "m",
+                                      "--out", str(f["out"])])
+    return review_gemini.main()
+
+
+def test_api_key_comes_from_env_then_dotenv(monkeypatch: pytest.MonkeyPatch,
+                                            tmp_path: Path) -> None:
+    monkeypatch.setattr(review_gemini, "ROOT", tmp_path)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert review_gemini.api_key() is None
+    (tmp_path / ".env").write_text('OTHER=1\nGEMINI_API_KEY="from-dotenv"\n', encoding="utf-8")
+    assert review_gemini.api_key() == "from-dotenv"
+    monkeypatch.setenv("GEMINI_API_KEY", "from-env")
+    assert review_gemini.api_key() == "from-env"
+
+
+def test_no_key_exits_4(monkeypatch: pytest.MonkeyPatch, files: dict[str, Path]) -> None:
+    monkeypatch.setattr(review_gemini, "api_key", lambda: None)
+    assert run_main(monkeypatch, files) == 4
+
+
+def test_answer_is_written_with_lf_and_context_is_sent(
+        monkeypatch: pytest.MonkeyPatch, files: dict[str, Path]) -> None:
+    monkeypatch.setattr(review_gemini, "api_key", lambda: "k")
+    seen = fake_genai(monkeypatch, answer="### Verdict\n`approve`\n\n### Findings\nNone.")
+    assert run_main(monkeypatch, files) == 0
+    assert b"\r\n" not in files["out"].read_bytes()
+    assert "docs/REVIEW_CHECKLIST.md" in seen[0] and "+x = 1" in seen[0]
+    assert "===== .env" not in seen[0]
+
+
+@pytest.mark.parametrize("message, code", [("429 RESOURCE_EXHAUSTED", 3),
+                                           ("You exceeded your current quota", 3),
+                                           ("404 NOT_FOUND model", 1)])
+def test_errors_map_to_limit_or_failure_and_hide_the_key(
+        monkeypatch: pytest.MonkeyPatch, files: dict[str, Path],
+        capsys: pytest.CaptureFixture[str], message: str, code: int) -> None:
+    monkeypatch.setattr(review_gemini, "api_key", lambda: "SECRETKEY")
+    fake_genai(monkeypatch, error=RuntimeError(f"{message} for key SECRETKEY"))
+    assert run_main(monkeypatch, files) == code
+    assert "SECRETKEY" not in capsys.readouterr().err
+
+
+def test_eslint_hook_ignores_non_web_files() -> None:
+    assert eslint_web.main(["app/x.py", "webby/y.ts"]) == 0
+
+
+def test_eslint_hook_fails_clearly_without_node_modules(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(eslint_web, "WEB", tmp_path / "web")
+    assert eslint_web.main(["web/src/a.tsx"]) == 1
+    assert "npm ci" in capsys.readouterr().err
+
+
+def test_eslint_hook_runs_web_eslint_on_web_relative_paths(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "node_modules" / ".bin").mkdir(parents=True)
+    monkeypatch.setattr(eslint_web, "WEB", web)
+    monkeypatch.setattr(eslint_web.shutil, "which", lambda name: "npx")
+    calls: list[tuple[list[str], Path]] = []
+
+    def fake_run(cmd: list[str], cwd: Path, check: bool) -> object:
+        calls.append((cmd, cwd))
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(eslint_web.subprocess, "run", fake_run)
+    assert eslint_web.main(["web/src/a.tsx", "app/b.py"]) == 0
+    assert calls == [(["npx", "--no-install", "eslint", str(Path("src/a.tsx"))], web)]

@@ -8,8 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 import api.main as api_main
-from app.models import (AuditLog, Branch, Company, License, Region, RenewalJob, User,
-                        UserRole)
+from app.models import AuditLog, Branch, Company, License, Region, RenewalJob, User, UserRole
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY, auth

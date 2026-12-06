@@ -8,7 +8,7 @@ Ignore `docs/archive/` (superseded design).
 
 | Who | Role | Owns (may edit) |
 |---|---|---|
-| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.pr_agent.toml`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
+| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
 | OpenCode | Frontend (since 2026-12-06; was Kimi) | `web/` only (Next.js + Refine) |
 | Reviewers | Independent review (see "Review gate") | Nothing. Review diffs into `reviews/<branch>.md` through `scripts/review.ps1`; never edit code |
 | Mohamed (owner) | Product owner | Everything; the only one who merges into `main` |
@@ -70,7 +70,11 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   script (and the push) fails.
 - If opencode or codex asks for an interactive login, the review stops: the owner logs in.
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (edit, bash, web and `.env`
-  reads denied); `claude -p` gets read-only tools; nothing reads `.env` secrets.
+  reads denied); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
+  Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
+- CI runs the same check on the PR head (`review_gate.py --ci`), so a push that skipped the
+  hook still fails the PR. A hand-edited review file is not prevented by tooling: the owner's
+  merge review is the last check.
 - **PR-Agent** (GitHub Action, Gemini, `.pr_agent.toml`) adds `/describe`, `/review`,
   `/improve` on every PR push. It is a second opinion; it does not replace the local review.
 

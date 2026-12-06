@@ -50,8 +50,8 @@ api/
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
 docs/
   DESIGN.md          approved design v2 (the reference)
-  REVIEW_CHECKLIST.md  rules Codex reviews every PR against
-reviews/             Codex review output per branch (committed in each PR)
+  REVIEW_CHECKLIST.md  rules the independent reviewers check every PR against
+reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
                      review_gemini.py, hooks/eslint_web.py, setup-dev.ps1 (git hooks),

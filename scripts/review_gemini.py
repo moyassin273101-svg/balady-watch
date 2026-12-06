@@ -66,7 +66,7 @@ def main() -> int:
     if not text:
         print("gemini returned an empty answer.", file=sys.stderr)
         return 1
-    a.out.write_text(text + "\n", encoding="utf-8")
+    a.out.write_text(text + "\n", encoding="utf-8", newline="\n")   # LF on Windows too
     return 0
 
 

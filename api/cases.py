@@ -1,0 +1,92 @@
+"""P2 read endpoints: assets, dashboard summary, renewal cases (docs/API_CONTRACT_P2.md).
+
+Lists take limit/offset and return the number of matching rows in X-Total-Count. Every
+query is limited to the caller's tenant and branch scope; a case outside the scope is a 404.
+"""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy.orm import Session
+
+from app.services.access import Principal
+from app.services.assets import AssetFilters, list_assets, summary
+from app.services.cases import CaseFilters, get_case, list_cases
+
+from .deps import get_db, require
+from .schemas import AssetItem, AssetKind, CaseDetail, CaseItem, CaseState, DashboardSummary
+
+router = APIRouter()
+
+TOTAL_HEADER = "X-Total-Count"
+Limit = Annotated[int, Query(ge=1, le=200, description="Page size")]
+Offset = Annotated[int, Query(ge=0)]
+
+
+@router.get("/assets", response_model=list[AssetItem], tags=["assets"])
+def get_assets(response: Response,
+               kind: AssetKind | None = None,
+               branch_code: Annotated[str | None, Query(max_length=64)] = None,
+               region: Annotated[str | None, Query(max_length=32,
+                                                   description="Region code")] = None,
+               status: Annotated[str | None, Query(max_length=32)] = None,
+               expires_within: Annotated[int | None, Query(ge=0, le=3650,
+                                                           description="Days")] = None,
+               expired: bool | None = None,
+               q: Annotated[str | None, Query(max_length=100,
+                                              description="Number or branch")] = None,
+               limit: Limit = 50, offset: Offset = 0,
+               principal: Principal = Depends(require("assets", "read")),
+               db: Session = Depends(get_db)) -> list[dict]:
+    """Licenses and other assets, soonest expiry first. Header X-Total-Count."""
+    items, total = list_assets(
+        db, principal.branch_scope("assets", "read"),
+        AssetFilters(kind=kind, branch_code=branch_code, region=region, status=status,
+                     expires_within=expires_within, expired=expired, q=q),
+        limit=limit, offset=offset, tenant_id=principal.tenant_id)
+    response.headers[TOTAL_HEADER] = str(total)
+    return items
+
+
+@router.get("/dashboard/summary", response_model=DashboardSummary, tags=["dashboard"])
+def get_dashboard_summary(principal: Principal = Depends(require("assets", "read")),
+                          db: Session = Depends(get_db)) -> dict:
+    """KPIs over the caller's scope. Case/task counts are empty without cases:read."""
+    case_scope = (principal.branch_scope("cases", "read")
+                  if principal.can_any("cases", "read") else frozenset())
+    return summary(db, principal.branch_scope("assets", "read"), case_scope,
+                   tenant_id=principal.tenant_id)
+
+
+@router.get("/cases", response_model=list[CaseItem], tags=["cases"])
+def get_cases(response: Response,
+              state: Annotated[list[CaseState] | None, Query()] = None,
+              branch_code: Annotated[str | None, Query(max_length=64)] = None,
+              region: Annotated[str | None, Query(max_length=32,
+                                                  description="Region code")] = None,
+              asset_kind: AssetKind | None = None,
+              assignee_id: int | None = Query(None, description="Assignee of an open step"),
+              overdue: bool | None = None,
+              limit: Limit = 50, offset: Offset = 0,
+              principal: Principal = Depends(require("cases", "read")),
+              db: Session = Depends(get_db)) -> list[dict]:
+    """Renewal cases: overdue first, then fewest days left. Header X-Total-Count."""
+    items, total = list_cases(
+        db, principal.branch_scope("cases", "read"),
+        CaseFilters(states=tuple(state or ()), branch_code=branch_code, region=region,
+                    asset_kind=asset_kind, assignee_id=assignee_id, overdue=overdue),
+        limit=limit, offset=offset, tenant_id=principal.tenant_id)
+    response.headers[TOTAL_HEADER] = str(total)
+    return items
+
+
+@router.get("/cases/{case_id}", response_model=CaseDetail, tags=["cases"],
+            responses={404: {"description": "Not found or outside the caller's scope"}})
+def get_case_detail(case_id: int,
+                    principal: Principal = Depends(require("cases", "read")),
+                    db: Session = Depends(get_db)) -> dict:
+    """A case with its timeline (every template step) and documents."""
+    detail = get_case(db, case_id, principal.branch_scope("cases", "read"),
+                      tenant_id=principal.tenant_id)
+    if detail is None:
+        raise HTTPException(404, detail="الحالة دي مش موجودة")
+    return detail

@@ -42,6 +42,7 @@ class AlertOut(BaseModel):
 class CheckResult(BaseModel):
     alerts: list[AlertOut]
     renewal_jobs_queued: int
+    cases_opened: int = Field(description="Renewal cases opened by this check")
 
 
 class RenewalJobOut(BaseModel):
@@ -126,3 +127,114 @@ class AuditEntryOut(BaseModel):
     before: dict | None
     after: dict | None
     at: datetime
+
+
+# --- P2 renewal cases (docs/API_CONTRACT_P2.md) ---------------------------------------
+
+AssetKind = Literal["balady", "civil_defense", "commercial_register", "signboard", "other"]
+CaseState = Literal["open", "in_progress", "waiting_human", "escalated", "closed", "cancelled"]
+TaskState = Literal["pending", "assigned", "submitted", "checking", "done", "rejected",
+                    "escalated", "cancelled", "skipped"]
+TimelineState = Literal["pending", "assigned", "submitted", "checking", "done", "rejected",
+                        "escalated", "cancelled", "skipped", "upcoming"]
+StepType = Literal["robot", "human", "approval", "agent_check"]
+
+
+class Person(BaseModel):
+    id: int
+    name: str
+    email: str
+
+
+class AssetItem(BaseModel):
+    id: int
+    kind: str = Field(description="AssetKind; free text for kinds added later")
+    number: str | None
+    branch_id: int
+    branch_code: str
+    branch_name: str
+    region_code: str | None
+    issue_date: date | None
+    expiry_date: date
+    days_left: int = Field(description="expiry_date - today; negative when expired")
+    status: str
+    open_case_id: int | None = Field(description="The asset's running case, if any")
+
+
+class CurrentStep(BaseModel):
+    name: str
+    type: StepType
+    assignee: Person | None
+    due_at: datetime | None
+    overdue: bool
+
+
+class CaseItem(BaseModel):
+    id: int
+    ref: str = Field(description='"BW-CASE-" + id zero-padded to 6 digits')
+    asset_id: int
+    asset_kind: str
+    asset_number: str | None
+    branch_id: int
+    branch_code: str
+    branch_name: str
+    region_code: str | None
+    template_id: int
+    template_kind: str
+    state: CaseState
+    opened_at: datetime
+    closed_at: datetime | None
+    expiry_date: date
+    days_left: int
+    current_step: CurrentStep | None = Field(description="null when closed or cancelled")
+
+
+class RobotRef(BaseModel):
+    key: str
+    display_name_ar: str
+
+
+class TaskOut(BaseModel):
+    id: int | None = Field(description="null for timeline steps not reached or skipped")
+    step_id: int
+    seq: int
+    step_name: str
+    step_type: StepType
+    requires_evidence: bool
+    assignee: Person | None
+    state: TimelineState
+    assigned_at: datetime | None
+    due_at: datetime | None
+    completed_by: Person | None
+    completed_at: datetime | None
+    note: str | None
+    evidence_file_id: int | None
+    check_result: dict | None = Field(description="Last agent_check verdict: ok, reason, ...")
+    return_reason: str | None
+    attempts: int
+    robot: RobotRef | None = Field(description="Robot behind the run button (P2.2)")
+    can_run_robot: bool = Field(description="The caller may start the robot (P2.2)")
+
+
+class CaseDocument(BaseModel):
+    id: int
+    kind: str | None
+    filename: str
+    uploaded_at: datetime
+    uploaded_by: Person | None
+
+
+class CaseDetail(CaseItem):
+    timeline: list[TaskOut] = Field(description="Every template step in seq order")
+    documents: list[CaseDocument]
+
+
+class DashboardSummary(BaseModel):
+    assets_total: int
+    in_renewal_window: int = Field(description="Not expired, 90 days or fewer left")
+    expired: int
+    cases_active: int
+    cases_by_state: dict[str, int]
+    tasks_overdue: int
+    tasks_waiting_human: int = Field(description="assigned, rejected or escalated")
+    generated_at: datetime

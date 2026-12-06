@@ -125,11 +125,11 @@
     "assetsInWindow": "أصول خلال 90 يومًا",
     "assetsInWindowHint": "دخلت نافذة التجديد",
     "activeCases": "الحالات النشطة",
-    "activeCasesHint": "مفتوحة أو بانتظار إجراء بشري أو مصعّدة",
+    "activeCasesHint": "مفتوحة أو قيد التنفيذ أو بانتظار إجراء بشري أو مصعّدة",
     "overdue": "متأخرة",
     "overdueHint": "تجاوزت موعد الـ SLA",
     "waitingHumans": "بانتظار إجراء بشري",
-    "waitingHumansHint": "مهام معيّنة أو مرفوضة"
+    "waitingHumansHint": "مهام معيّنة أو مرفوضة أو مصعّدة"
   },
   "assets": {
     "title": "الأصول",
@@ -152,8 +152,8 @@
   },
   "stepStatus": {
     "done": "مكتملة",
-    "current": "الحالية",
-    "pending": "لم تبدأ",
+    "active": "الحالية",
+    "not_started": "لم تبدأ",
     "skipped": "متجاوزة",
     "upcoming": "الخطوة التالية"
   },

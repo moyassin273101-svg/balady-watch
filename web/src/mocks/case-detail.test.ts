@@ -33,9 +33,9 @@ describe("buildCaseSteps", () => {
 
     expect(currentIdx).toBeGreaterThan(0);
     expect(steps.slice(0, currentIdx).every((s) => s.state === "done")).toBe(true);
-    expect(steps[currentIdx].state).toBe("current");
+    expect(steps[currentIdx].state).toBe("active");
     expect(steps[currentIdx + 1].state).toBe("upcoming");
-    expect(steps.slice(currentIdx + 2).every((s) => s.state === "pending")).toBe(true);
+    expect(steps.slice(currentIdx + 2).every((s) => s.state === "not_started")).toBe(true);
     expect(steps[currentIdx].assignee).toBe("أحمد الزهراني");
   });
 
@@ -49,13 +49,13 @@ describe("buildCaseSteps", () => {
     const steps = buildCaseSteps(makeCase({ state: "cancelled" }));
     expect(steps.some((s) => s.state === "done")).toBe(true);
     expect(steps.some((s) => s.state === "skipped")).toBe(true);
-    expect(steps.some((s) => s.state === "current")).toBe(false);
+    expect(steps.some((s) => s.state === "active")).toBe(false);
   });
 
   it("inserts an unknown current step into the default sequence", () => {
     const steps = buildCaseSteps(makeCase({ current_step_name: "خطوة مخصصة", current_step_type: "human" }));
     const current = steps.find((s) => s.name === "خطوة مخصصة");
-    expect(current?.state).toBe("current");
-    expect(steps.filter((s) => s.state === "current")).toHaveLength(1);
+    expect(current?.state).toBe("active");
+    expect(steps.filter((s) => s.state === "active")).toHaveLength(1);
   });
 });

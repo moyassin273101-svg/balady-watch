@@ -45,7 +45,7 @@ export type CaseState =
  * DESIGN.md §9 / OpenAPI): assigned -> submitted ("done" pressed) ->
  * checking (agent_check) -> done, or rejected back to the assignee with a reason
  * (escalated after repeated rejections). Escalated tasks stay actionable by a
- * manager. `upcoming` lives only in CaseStepState.
+ * manager. `upcoming` lives only in the UI timeline type (TimelineUiState).
  */
 export type TaskState =
   | "pending"
@@ -132,19 +132,6 @@ export interface CaseEvent {
   decision: AgentDecision;
   /** 0..1 confidence for the decision. */
   confidence: number;
-}
-
-export type CaseStepState = "done" | "current" | "pending" | "skipped" | "upcoming";
-
-/** A step row in the case timeline. `upcoming` marks the next step, not a live task state. */
-export interface CaseStepView {
-  seq: number;
-  name: string;
-  type: StepType;
-  state: CaseStepState;
-  assignee: string | null;
-  /** ISO date-time for finished steps. */
-  at: string | null;
 }
 
 export type RobotStepStatus = "success" | "running" | "failed" | "queued";

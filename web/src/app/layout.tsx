@@ -21,6 +21,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    /*
+     * Browser extensions can add classes (e.g. rtl-enabled) to <html> before hydration.
+     * This suppresses only that element's attribute warning, not its children's.
+     */
     <html
       lang={DEFAULT_LOCALE}
       dir={LOCALES[DEFAULT_LOCALE].dir}

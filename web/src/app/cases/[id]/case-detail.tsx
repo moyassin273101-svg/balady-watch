@@ -23,7 +23,7 @@ import { confidenceTone } from "@/lib/kpi";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
 import { buildCaseSteps, buildRobotRuns } from "@/mocks/case-detail";
-import type { AgentDecision, CaseEvent, CaseOut, CaseStepView, RobotRun, RobotStepStatus } from "@/types";
+import type { AgentDecision, CaseEvent, CaseOut, RobotRun, RobotStepStatus, TimelineStepView } from "@/types";
 
 export function CaseDetail({ c }: { c: CaseOut }) {
   const t = useTranslate();
@@ -64,19 +64,19 @@ export function CaseDetail({ c }: { c: CaseOut }) {
   );
 }
 
-const STEP_ICON: Record<CaseStepView["state"], LucideIcon> = {
+const STEP_ICON: Record<TimelineStepView["state"], LucideIcon> = {
   done: Check,
-  current: Loader2,
-  pending: Circle,
+  active: Loader2,
+  not_started: Circle,
   skipped: SkipForward,
   upcoming: CircleDashed,
 };
 
-function stepCircleClass(state: CaseStepView["state"]): string {
+function stepCircleClass(state: TimelineStepView["state"]): string {
   switch (state) {
     case "done":
       return "bg-ok text-white";
-    case "current":
+    case "active":
       return "bg-brand text-white";
     case "skipped":
       return "bg-danger-soft text-danger-ink";
@@ -85,7 +85,7 @@ function stepCircleClass(state: CaseStepView["state"]): string {
   }
 }
 
-function Timeline({ steps }: { steps: CaseStepView[] }) {
+function Timeline({ steps }: { steps: TimelineStepView[] }) {
   const t = useTranslate();
   return (
     <section className="rounded-xl border border-line bg-surface p-4">
@@ -101,7 +101,7 @@ function Timeline({ steps }: { steps: CaseStepView[] }) {
             <li key={step.seq} className="flex gap-3">
               <div className="flex flex-col items-center">
                 <span className={`flex size-7 shrink-0 items-center justify-center rounded-full ${stepCircleClass(step.state)}`}>
-                  <Icon className={`size-4 ${step.state === "current" ? "animate-spin" : ""}`} aria-hidden />
+                  <Icon className={`size-4 ${step.state === "active" ? "animate-spin" : ""}`} aria-hidden />
                 </span>
                 {!last && <span className="w-px flex-1 bg-line" aria-hidden />}
               </div>

@@ -10,6 +10,18 @@ const INTERVAL_MS = 2500;
 const MAX_EVENTS = 12;
 
 /**
+ * A unique id that also works outside a secure context: `crypto.randomUUID` is
+ * undefined on plain-HTTP origins, so fall back to a timestamp + random suffix.
+ */
+function eventId(caseId: number, tick: number): string {
+  const suffix =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${caseId}-live-${tick}-${suffix}`;
+}
+
+/**
  * Mock live agent feed for the case detail panel.
  *
  * Swaps out for the real stream later:
@@ -34,7 +46,7 @@ export function useAgentEventStream(c: CaseOut): { events: CaseEvent[]; live: bo
       const template = templates[tick.current % templates.length];
       const event: CaseEvent = {
         ...template,
-        id: `${id}-${crypto.randomUUID()}`,
+        id: eventId(id, tick.current),
         at: new Date().toISOString(),
       };
       setEvents((prev) => [event, ...prev].slice(0, MAX_EVENTS));

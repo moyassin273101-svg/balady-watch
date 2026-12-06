@@ -1,4 +1,4 @@
-import type { CaseEvent, CaseOut, CaseStepState, CaseStepView, RobotRun, RobotStepStatus, StepType } from "@/types";
+import type { CaseEvent, CaseOut, RobotRun, RobotStepStatus, StepType, TimelineStepView, TimelineUiState } from "@/types";
 
 interface StepDef {
   name: string;
@@ -43,27 +43,27 @@ function sequenceFor(c: CaseOut): StepDef[] {
 }
 
 /** Deterministic timeline for a case; no timers, safe to render on the server. */
-export function buildCaseSteps(c: CaseOut): CaseStepView[] {
+export function buildCaseSteps(c: CaseOut): TimelineStepView[] {
   const defs = sequenceFor(c);
   const currentIdx = c.current_step_name ? defs.findIndex((d) => d.name === c.current_step_name) : -1;
   const openedMs = new Date(c.opened_at).getTime();
 
   return defs.map((def, i) => {
-    let state: CaseStepState;
+    let state: TimelineUiState;
     if (c.state === "closed") {
       state = "done";
     } else if (c.state === "cancelled") {
       state = i < Math.max(1, currentIdx) ? "done" : "skipped";
     } else if (currentIdx === -1) {
-      state = i === 0 ? "current" : "pending";
+      state = i === 0 ? "active" : "not_started";
     } else if (i < currentIdx) {
       state = "done";
     } else if (i === currentIdx) {
-      state = "current";
+      state = "active";
     } else if (i === currentIdx + 1) {
       state = "upcoming";
     } else {
-      state = "pending";
+      state = "not_started";
     }
 
     return {

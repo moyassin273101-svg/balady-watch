@@ -10,7 +10,6 @@ app.migrations.upgrade_to_head, then upgraded, so their data is kept.
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-
 from alembic import op
 
 revision: str = "0001_baseline"

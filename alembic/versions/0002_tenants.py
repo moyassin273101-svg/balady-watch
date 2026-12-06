@@ -9,7 +9,6 @@ Existing rows are assigned to the single tenant "deraah".
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-
 from alembic import op
 
 revision: str = "0002_tenants"

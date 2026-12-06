@@ -132,6 +132,13 @@ def _resolve_scope(session: Session, tenant_id: str, scope_type: str,
     return row.id
 
 
+def _has_grant(session: Session, tenant_id: str, user_id: int, role_id: int,
+               scope_type: str, scope_id: int | None) -> bool:
+    return bool(session.query(UserRole).filter_by(
+        tenant_id=tenant_id, user_id=user_id, role_id=role_id, scope_type=scope_type,
+        scope_id=scope_id).count())
+
+
 def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
                scope_type: str, scope_code_: str | None, actor: Actor) -> UserRole:
     user = get_user(session, tenant_id, user_id)
@@ -139,15 +146,17 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
     if role is None:
         raise UserAdminError(f"الدور {role_key} غير موجود", "invalid")
     scope_id = _resolve_scope(session, tenant_id, scope_type, scope_code_)
-    duplicate = session.query(UserRole).filter_by(
-        tenant_id=tenant_id, user_id=user.id, role_id=role.id, scope_type=scope_type,
-        scope_id=scope_id).count()
-    if duplicate:
+    if _has_grant(session, tenant_id, user.id, role.id, scope_type, scope_id):
         raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل", "conflict")
     grant = UserRole(tenant_id=tenant_id, user_id=user.id, role_id=role.id,
                      scope_type=scope_type, scope_id=scope_id, created_by=actor.user_id)
-    session.add(grant)
-    session.flush()
+    try:
+        with session.begin_nested():   # a parallel identical grant loses on the unique index
+            session.add(grant)
+            session.flush()
+    except IntegrityError:
+        raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل",
+                             "conflict") from None
     audit.record(session, tenant_id, actor, "user_role.grant", "user_role", grant.id,
                  after={**grant_view(session, grant), "email": user.email})
     return grant
@@ -163,9 +172,20 @@ def _other_active_global_admins(session: Session, tenant_id: str, user_id: int) 
             .distinct().count())
 
 
+def _lock_global_admin_grants(session: Session, tenant_id: str) -> None:
+    """Serialize last-admin checks: on Postgres two admins revoking each other at once
+    would otherwise both see the other one and leave no admin. The second transaction waits
+    here and then counts what the first left behind. (SQLite already serializes writers.)"""
+    (session.query(UserRole.id).join(Role, UserRole.role_id == Role.id)
+     .filter(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id,
+             Role.key == "admin", UserRole.scope_type == "global")
+     .with_for_update(of=UserRole).all())
+
+
 def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
                 actor: Actor) -> None:
     user = get_user(session, tenant_id, user_id)
+    _lock_global_admin_grants(session, tenant_id)
     grant = session.query(UserRole).filter_by(tenant_id=tenant_id, user_id=user.id,
                                               id=grant_id).one_or_none()
     if grant is None:
@@ -205,12 +225,16 @@ def _find_by_sub(session: Session, sub: str) -> User | None:
     return session.query(User).filter_by(keycloak_sub=sub).one_or_none()
 
 
+def _find_by_email(session: Session, tenant_id: str, email: str) -> User | None:
+    return session.query(User).filter_by(tenant_id=tenant_id, email=email).one_or_none()
+
+
 def _link_or_create(session: Session, tenant_id: str, sub: str, email: str,
                     name: str | None) -> User:
     """Link a pre-registered user by email, or create one. Safe when parallel first requests
     race: the loser sees an IntegrityError (savepoint rolled back) or a 0-row conditional
     UPDATE, and re-reads the winner's row."""
-    user = session.query(User).filter_by(tenant_id=tenant_id, email=email).one_or_none()
+    user = _find_by_email(session, tenant_id, email)
     if user is not None:
         if user.keycloak_sub not in (None, sub):
             raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")

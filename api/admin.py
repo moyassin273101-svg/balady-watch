@@ -33,16 +33,17 @@ def _fail(e: user_svc.UserAdminError, db: Session) -> HTTPException:
     return HTTPException(ERROR_STATUS[e.kind], detail=str(e))
 
 
-def _user_out(db: Session, user: User) -> UserOut:
+def _user_out(user: User, grants: list[dict[str, Any]]) -> UserOut:
     return UserOut(id=user.id, email=user.email, display_name=user.display_name,
                    is_active=user.is_active, linked=user.keycloak_sub is not None,
-                   last_login_at=user.last_login_at,
-                   roles=[GrantOut(**_grant(db, g)) for g in user.roles])
+                   last_login_at=user.last_login_at, roles=[GrantOut(**g) for g in grants])
 
 
-def _grant(db: Session, grant: UserRole) -> dict[str, Any]:
+def _grant_out(db: Session, grant: UserRole) -> GrantOut:
     view = user_svc.grant_view(db, grant)
-    return {k: view[k] for k in ("id", "role", "scope_type", "scope_code")}
+    return GrantOut(id=view["id"], role=view["role"], scope_type=view["scope_type"],
+                    scope_code=view["scope_code"],
+                    orphaned=view["scope_type"] != "global" and view["scope_code"] is None)
 
 
 @router.get("/roles", response_model=list[RoleOut])
@@ -55,8 +56,8 @@ def list_roles(principal: Principal = Depends(admin_only),
 @router.get("/users", response_model=list[UserOut])
 def list_users(principal: Principal = Depends(admin_only),
                db: Session = Depends(get_db)) -> list[UserOut]:
-    users = db.query(User).filter_by(tenant_id=principal.tenant_id).order_by(User.email).all()
-    return [_user_out(db, u) for u in users]
+    return [_user_out(u, grants)
+            for u, grants in user_svc.users_with_grants(db, principal.tenant_id)]
 
 
 @router.post("/users", response_model=UserOut, status_code=201)
@@ -70,7 +71,7 @@ def create_user(body: UserCreate, principal: Principal = Depends(admin_only),
     except user_svc.UserAdminError as e:
         raise _fail(e, db) from None
     db.commit()
-    return _user_out(db, user)
+    return _user_out(user, [])
 
 
 @router.post("/users/{user_id}/roles", response_model=GrantOut, status_code=201)
@@ -82,7 +83,7 @@ def grant_role(user_id: int, body: GrantCreate, principal: Principal = Depends(a
     except user_svc.UserAdminError as e:
         raise _fail(e, db) from None
     db.commit()
-    return GrantOut(**_grant(db, grant))
+    return _grant_out(db, grant)
 
 
 @router.delete("/users/{user_id}/roles/{grant_id}", status_code=204)

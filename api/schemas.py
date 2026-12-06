@@ -74,6 +74,8 @@ class GrantOut(BaseModel):
     role: str
     scope_type: Literal["global", "region", "branch"]
     scope_code: str | None
+    orphaned: bool = Field(default=False, description=(
+        "The region/branch no longer exists: the grant gives no access; revoke it"))
 
 
 class MeOut(BaseModel):

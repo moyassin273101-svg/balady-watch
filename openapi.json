@@ -237,6 +237,12 @@
             "title": "Id",
             "type": "integer"
           },
+          "orphaned": {
+            "default": false,
+            "description": "The region/branch no longer exists: the grant gives no access; revoke it",
+            "title": "Orphaned",
+            "type": "boolean"
+          },
           "role": {
             "title": "Role",
             "type": "string"

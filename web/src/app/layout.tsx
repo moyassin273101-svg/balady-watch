@@ -21,7 +21,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang={DEFAULT_LOCALE} dir={LOCALES[DEFAULT_LOCALE].dir} className={`${plexArabic.variable} h-full antialiased`}>
+    <html
+      lang={DEFAULT_LOCALE}
+      dir={LOCALES[DEFAULT_LOCALE].dir}
+      className={`${plexArabic.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <body className="min-h-full bg-canvas font-sans text-ink">
         <AppShell>
           <Suspense fallback={<p className="text-muted">{t("app.loading")}</p>}>

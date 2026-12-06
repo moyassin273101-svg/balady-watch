@@ -1,0 +1,48 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { buildAgentEvents } from "@/mocks/case-detail";
+import type { CaseEvent, CaseOut } from "@/types";
+
+/** How often a new mock event arrives. */
+const INTERVAL_MS = 2500;
+const MAX_EVENTS = 12;
+
+/**
+ * Mock live agent feed for the case detail panel.
+ *
+ * Swaps out for the real stream later:
+ *   const source = new EventSource(`/cases/${caseId}/events/stream`);
+ *   source.onmessage = (e) => setEvents((prev) => [JSON.parse(e.data), ...prev].slice(0, MAX_EVENTS));
+ * The shape of CaseEvent is already the intended SSE payload.
+ */
+export function useAgentEventStream(c: CaseOut): { events: CaseEvent[]; live: boolean } {
+  const { id, opened_at, state } = c;
+  const templates = useMemo(() => buildAgentEvents({ id, opened_at, state }), [id, opened_at, state]);
+  const tick = useRef(0);
+  const [events, setEvents] = useState<CaseEvent[]>(() => [...buildAgentEvents({ id, opened_at, state })].reverse());
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    // Finished cases keep their history but are not live; do not invent new events.
+    if (state === "closed" || state === "cancelled") return;
+
+    tick.current = 0;
+    const handle = window.setInterval(() => {
+      tick.current += 1;
+      const template = templates[tick.current % templates.length];
+      const event: CaseEvent = {
+        ...template,
+        id: `${id}-${crypto.randomUUID()}`,
+        at: new Date().toISOString(),
+      };
+      setEvents((prev) => [event, ...prev].slice(0, MAX_EVENTS));
+      setLive(true);
+    }, INTERVAL_MS);
+
+    return () => window.clearInterval(handle);
+  }, [id, state, templates]);
+
+  return { events, live };
+}

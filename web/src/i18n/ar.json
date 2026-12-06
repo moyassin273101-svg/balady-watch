@@ -12,6 +12,7 @@
     "closeMenu": "إغلاق القائمة"
   },
   "nav": {
+    "dashboard": "لوحة التحكم",
     "tasks": "مهامي",
     "cases": "الحالات",
     "assets": "الأصول",
@@ -53,18 +54,23 @@
     "agent_check": "التحقق الآلي"
   },
   "caseStates": {
-    "new": "جديدة",
+    "open": "مفتوحة",
     "in_progress": "قيد التنفيذ",
     "waiting_human": "بانتظار إجراء بشري",
-    "verifying": "قيد التحقق",
     "escalated": "مصعّدة",
-    "closed": "مغلقة"
+    "closed": "مغلقة",
+    "cancelled": "ملغاة"
   },
   "taskStates": {
-    "open": "مفتوحة",
-    "returned": "مرتجعة",
-    "submitted": "بانتظار التحقق",
-    "completed": "مكتملة"
+    "pending": "قيد الانتظار",
+    "assigned": "معيّنة",
+    "submitted": "مُرسلة",
+    "checking": "قيد التحقق",
+    "done": "منتهية",
+    "rejected": "مرفوضة",
+    "escalated": "مصعّدة",
+    "cancelled": "ملغاة",
+    "skipped": "متجاوزة"
   },
   "time": {
     "daysLeft": "المتبقي {{value}}",
@@ -112,6 +118,79 @@
     "expiry": "انتهاء الأصل",
     "unassigned": "غير معيّن",
     "emptyColumn": "لا توجد حالات"
+  },
+  "dashboard": {
+    "title": "لوحة التحكم",
+    "subtitle": "نظرة سريعة على الأصول والحالات والمهام.",
+    "assetsInWindow": "أصول خلال 90 يومًا",
+    "assetsInWindowHint": "دخلت نافذة التجديد",
+    "activeCases": "الحالات النشطة",
+    "activeCasesHint": "مفتوحة أو بانتظار إجراء بشري أو مصعّدة",
+    "overdue": "متأخرة",
+    "overdueHint": "تجاوزت موعد الـ SLA",
+    "waitingHumans": "بانتظار إجراء بشري",
+    "waitingHumansHint": "مهام معيّنة أو مرفوضة"
+  },
+  "assets": {
+    "title": "الأصول",
+    "subtitle": "كل التراخيص والعقود ومستنداتها مع تواريخ الانتهاء.",
+    "number": "الرقم",
+    "kind": "النوع",
+    "branch": "الفرع",
+    "issue": "تاريخ الإصدار",
+    "expiry": "تاريخ الانتهاء",
+    "daysLeft": "المتبقي",
+    "status": "الحالة",
+    "searchPlaceholder": "ابحث برقم الأصل…",
+    "allBranches": "كل الفروع",
+    "allTones": "الكل",
+    "none": "لا توجد أصول مطابقة.",
+    "assetStatus": {
+      "active": "نشط",
+      "renewing": "قيد التجديد"
+    }
+  },
+  "stepStatus": {
+    "done": "مكتملة",
+    "current": "الحالية",
+    "pending": "لم تبدأ",
+    "skipped": "متجاوزة",
+    "upcoming": "الخطوة التالية"
+  },
+  "caseDetail": {
+    "back": "العودة للحالات",
+    "timeline": "مسار الخطوات",
+    "notFound": "لم يتم العثور على هذه الحالة.",
+    "demoBadge": "تجريبي"
+  },
+  "agent": {
+    "title": "نشاط الوكيل",
+    "live": "مباشر",
+    "waiting": "بانتظار أول حدث…",
+    "confidence": "الثقة"
+  },
+  "decisions": {
+    "approved": "معتمد",
+    "rejected": "مرفوض",
+    "retry": "إعادة محاولة",
+    "info": "معلومة"
+  },
+  "robot": {
+    "title": "الروبوت",
+    "steps": "خطوات التنفيذ",
+    "screenshots": "لقطات الشاشة",
+    "noScreenshots": "لا توجد لقطات بعد.",
+    "runStatus": {
+      "running": "قيد التشغيل",
+      "done": "اكتمل",
+      "failed": "فشل"
+    },
+    "stepStatus": {
+      "success": "تم",
+      "running": "قيد التنفيذ",
+      "failed": "فشل",
+      "queued": "في الانتظار"
+    }
   },
   "plural": {
     "days": {

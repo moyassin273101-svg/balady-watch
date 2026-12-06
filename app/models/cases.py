@@ -1,0 +1,139 @@
+"""Renewal cases (DESIGN §2, §9): workflow templates, their steps, cases and tasks.
+
+A Case is the renewal of one asset and follows one template; a Task is one template step
+being worked on (by a robot, a person or the agent). State values are published in the API
+contract (docs/API_CONTRACT_P2.md).
+"""
+from datetime import datetime
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import relationship
+
+from app.db import Base
+from app.models.tenancy import TenantScoped
+
+STEP_TYPES: tuple[str, ...] = ("robot", "human", "approval", "agent_check")
+
+CASE_STATES: tuple[str, ...] = (
+    "open", "in_progress", "waiting_human", "escalated", "closed", "cancelled",
+)
+# A case in one of these states still runs; at most one per asset (partial unique index).
+ACTIVE_CASE_STATES: tuple[str, ...] = ("open", "in_progress", "waiting_human", "escalated")
+
+TASK_STATES: tuple[str, ...] = (
+    "pending", "assigned", "submitted", "checking", "done", "rejected", "escalated",
+    "cancelled", "skipped",
+)
+# Not finished yet: the case's current step is its open task with the lowest seq.
+OPEN_TASK_STATES: tuple[str, ...] = (
+    "pending", "assigned", "submitted", "checking", "rejected", "escalated",
+)
+# Waiting on the assignee (counts for overdue / waiting-on-humans).
+ACTIONABLE_TASK_STATES: tuple[str, ...] = ("assigned", "rejected", "escalated")
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class WorkflowTemplate(TenantScoped, Base):
+    __tablename__ = "workflow_templates"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "kind", "version",
+                         name="uq_workflow_templates_tenant_id_kind_version"),
+    )
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(64), nullable=False)            # e.g. "balady_renewal"
+    asset_kind = Column(String(64), nullable=False)      # assets.kind it renews
+    name = Column(String, nullable=False)                # Arabic label
+    version = Column(Integer, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    steps = relationship("TemplateStep", back_populates="template",
+                         order_by="TemplateStep.seq")
+
+
+class TemplateStep(TenantScoped, Base):
+    __tablename__ = "template_steps"
+    __table_args__ = (
+        UniqueConstraint("template_id", "seq", name="uq_template_steps_template_id_seq"),
+        UniqueConstraint("template_id", "key", name="uq_template_steps_template_id_key"),
+        CheckConstraint(_in("type", STEP_TYPES), name="type"),
+    )
+    id = Column(Integer, primary_key=True)
+    template_id = Column(Integer, ForeignKey("workflow_templates.id"), nullable=False)
+    seq = Column(Integer, nullable=False)
+    key = Column(String(64), nullable=False)             # stable id, e.g. "submit_renewal"
+    name = Column(String, nullable=False)                # Arabic label
+    type = Column(String(16), nullable=False)            # one of STEP_TYPES
+    default_role = Column(String(64))                    # roles.key, NULL for robot/agent
+    sla_minutes = Column(Integer)                        # NULL = no SLA
+    requires_evidence = Column(Boolean, nullable=False, default=False)
+    check_strategy = Column(String(64))                  # how agent_check verifies
+    template = relationship("WorkflowTemplate", back_populates="steps")
+
+
+class Case(TenantScoped, Base):
+    __tablename__ = "cases"
+    __table_args__ = (
+        CheckConstraint(_in("state", CASE_STATES), name="state"),
+        # One running case per asset.
+        Index("uq_cases_active_asset", "tenant_id", "asset_id", unique=True,
+              sqlite_where=text(_in("state", ACTIVE_CASE_STATES)),
+              postgresql_where=text(_in("state", ACTIVE_CASE_STATES))),
+    )
+    id = Column(Integer, primary_key=True)
+    asset_id = Column(Integer, ForeignKey("assets.id"), nullable=False, index=True)
+    template_id = Column(Integer, ForeignKey("workflow_templates.id"), nullable=False)
+    temporal_workflow_id = Column(String(128))           # set from P2.4
+    state = Column(String(16), nullable=False, default="open")
+    opened_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    closed_at = Column(DateTime)
+    asset = relationship("Asset")
+    template = relationship("WorkflowTemplate")
+    tasks = relationship("Task", back_populates="case", order_by="Task.id")
+
+    @property
+    def ref(self) -> str:
+        """Display number (DESIGN §5), computed from the id and never stored."""
+        return case_ref(self.id)
+
+
+def case_ref(case_id: int) -> str:
+    return f"BW-CASE-{case_id:06d}"
+
+
+class Task(TenantScoped, Base):
+    __tablename__ = "tasks"
+    __table_args__ = (CheckConstraint(_in("state", TASK_STATES), name="state"),)
+    id = Column(Integer, primary_key=True)
+    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False, index=True)
+    step_id = Column(Integer, ForeignKey("template_steps.id"), nullable=False)
+    assignee_id = Column(Integer, ForeignKey("users.id"), index=True)
+    state = Column(String(16), nullable=False, default="pending")
+    assigned_at = Column(DateTime)
+    due_at = Column(DateTime)
+    completed_by = Column(Integer, ForeignKey("users.id"))
+    completed_at = Column(DateTime)
+    note = Column(Text)
+    evidence_file_id = Column(Integer)                   # documents.id (FK from P2.5)
+    check_result = Column(JSON)                          # last agent_check verdict
+    attempts = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    case = relationship("Case", back_populates="tasks")
+    step = relationship("TemplateStep")
+    assignee = relationship("User", foreign_keys=[assignee_id])
+    completer = relationship("User", foreign_keys=[completed_by])

@@ -215,7 +215,7 @@ legacy_renewal_jobs (id, license_id, status, new_expiry_date, log, created_at)
                    -- renewal_jobs القديم بعد نقله من غير مسح؛ الحالات:
                    -- queued | waiting_approval | done | failed | cancelled | escalated
 workflow_templates(id, kind, version, is_active)
-template_steps    (id, template_id, seq, name, type, default_role, sla_hours,
+template_steps    (id, template_id, seq, key, name, type, default_role, sla_minutes,
                    requires_evidence, check_strategy, email_template_id)
 assignment_rules  (id, step_key, scope_type(branch|region|global), scope_id,
                    user_id, backup_user_id, priority)

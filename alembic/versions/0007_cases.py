@@ -96,6 +96,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_cases_tenant_id"), "cases", ["tenant_id"])
     op.create_index(op.f("ix_cases_asset_id"), "cases", ["asset_id"])
+    op.create_index(op.f("ix_cases_template_id"), "cases", ["template_id"])
     where = sa.text(_in("state", ACTIVE_CASE_STATES))
     op.create_index(op.f("uq_cases_active_asset"), "cases", ["tenant_id", "asset_id"],
                     unique=True, sqlite_where=where, postgresql_where=where)
@@ -131,6 +132,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_tasks_tenant_id"), "tasks", ["tenant_id"])
     op.create_index(op.f("ix_tasks_case_id"), "tasks", ["case_id"])
+    op.create_index(op.f("ix_tasks_step_id"), "tasks", ["step_id"])
     op.create_index(op.f("ix_tasks_assignee_id"), "tasks", ["assignee_id"])
 
 

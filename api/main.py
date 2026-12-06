@@ -16,8 +16,7 @@ from sqlalchemy.orm import Session
 from app import extractor
 from app.models import Branch, License, Region, RenewalJob, init_db
 from app.services.access import Principal
-from app.services.cases import open_due_cases
-from app.services.checks import run_checks
+from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
 
 from .admin import router as admin_router
@@ -160,8 +159,7 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
 @app.post("/check", response_model=CheckResult)
 def check(principal: Principal = Depends(require_global("checks", "run")),
           db: Session = Depends(get_db)) -> CheckResult:
-    alerts = run_checks(db, tenant_id=principal.tenant_id)
-    opened = open_due_cases(db, tenant_id=principal.tenant_id)
+    alerts, opened = run_daily(db, tenant_id=principal.tenant_id)
     queued = db.query(RenewalJob).filter_by(tenant_id=principal.tenant_id,
                                             status="queued").count()
     return CheckResult(alerts=[AlertOut.model_validate(a) for a in alerts],

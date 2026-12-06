@@ -97,7 +97,8 @@ class Case(TenantScoped, Base):
     )
     id = Column(Integer, primary_key=True)
     asset_id = Column(Integer, ForeignKey("assets.id"), nullable=False, index=True)
-    template_id = Column(Integer, ForeignKey("workflow_templates.id"), nullable=False)
+    template_id = Column(Integer, ForeignKey("workflow_templates.id"), nullable=False,
+                         index=True)
     temporal_workflow_id = Column(String(128))           # set from P2.4
     state = Column(String(16), nullable=False, default="open")
     opened_at = Column(DateTime, nullable=False, default=datetime.utcnow)
@@ -121,7 +122,7 @@ class Task(TenantScoped, Base):
     __table_args__ = (CheckConstraint(_in("state", TASK_STATES), name="state"),)
     id = Column(Integer, primary_key=True)
     case_id = Column(Integer, ForeignKey("cases.id"), nullable=False, index=True)
-    step_id = Column(Integer, ForeignKey("template_steps.id"), nullable=False)
+    step_id = Column(Integer, ForeignKey("template_steps.id"), nullable=False, index=True)
     assignee_id = Column(Integer, ForeignKey("users.id"), index=True)
     state = Column(String(16), nullable=False, default="pending")
     assigned_at = Column(DateTime)

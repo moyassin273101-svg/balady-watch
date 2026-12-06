@@ -5,9 +5,20 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Asset, Branch, Case, Company, Region, Task, TemplateStep, WorkflowTemplate
+from app.authz import ROLES, role_allows
+from app.models import (
+    Alert,
+    Asset,
+    Branch,
+    Case,
+    Company,
+    Region,
+    Task,
+    TemplateStep,
+    WorkflowTemplate,
+)
 from app.services.assets import AssetFilters, list_assets, summary
-from app.services.cases import CaseFilters, get_case, list_cases, open_due_cases
+from app.services.cases import CaseFilters, get_case, list_cases, open_case, open_due_cases
 from app.services.templates import TemplateMismatchError, ensure_template, ensure_templates
 from app.templates import BALADY_RENEWAL, RENEWAL_WINDOW_DAYS
 from app.tenancy import DEFAULT_TENANT_ID as T
@@ -116,6 +127,40 @@ def test_opening_is_idempotent_and_reopens_after_close(session: Session,
     assert session.query(Case).count() == 2
 
 
+def test_open_case_loses_quietly_to_a_parallel_winner(session: Session,
+                                                       org: dict[str, int]) -> None:
+    """Another check opened the case between our query and our insert: the unique index
+    rejects ours, and open_case reports None instead of failing the whole run."""
+    a = _asset(session, org["RYD-001"], "balady", 30)
+    [winner] = open_due_cases(session, today=TODAY)
+    assert open_case(session, T, winner.template, a) is None
+    session.commit()
+    assert session.query(Case).filter_by(asset_id=a.id).count() == 1
+
+
+def test_run_daily_saves_alerts_and_cases_together(session: Session, org: dict[str, int],
+                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.services.checks as checks
+    _asset(session, org["RYD-001"], "balady", 30)
+
+    def boom(*_args: object, **_kw: object) -> list[Case]:
+        raise RuntimeError("cases failed")
+
+    monkeypatch.setattr(checks, "open_due_cases", boom)
+    with pytest.raises(RuntimeError):
+        checks.run_daily(session, today=TODAY)
+    assert session.query(Alert).count() == 0          # rolled back with the cases
+    monkeypatch.undo()
+    alerts, opened = checks.run_daily(session, today=TODAY)
+    assert len(alerts) == 1 and len(opened) == 1
+
+
+@pytest.mark.parametrize("role", list(ROLES))
+def test_every_role_may_read_cases(role: str) -> None:
+    assert role_allows(role, "cases", "read")
+    assert not role_allows(role, "cases", "delete") or role == "admin"
+
+
 def test_database_refuses_two_running_cases_per_asset(session: Session,
                                                       org: dict[str, int]) -> None:
     from sqlalchemy.exc import IntegrityError
@@ -203,8 +248,10 @@ def test_case_detail_timeline_has_every_step(session: Session, org: dict[str, in
     officer = grant(OFFICER, "branch_officer", "branch", "RYD-001").user_id
     _asset(session, org["RYD-001"], "balady", 10)
     [c] = open_due_cases(session, today=TODAY)
-    # Step 2 (documents) was not needed: the case went straight to the robot step, which
-    # the agent rejected once.
+    # Step 2 (documents) was not needed (the engine writes a `skipped` row); the robot
+    # step was rejected once by the agent.
+    docs = next(s for s in c.template.steps if s.key == "complete_documents")
+    session.add(Task(tenant_id=T, case_id=c.id, step_id=docs.id, state="skipped"))
     _advance(session, c, "submit_renewal", "rejected", assignee_id=officer,
              check_result={"ok": False, "reason": "صورة الإيصال غير واضحة"})
 
@@ -213,7 +260,7 @@ def test_case_detail_timeline_has_every_step(session: Session, org: dict[str, in
     timeline = detail["timeline"]
     assert [s["seq"] for s in timeline] == list(range(1, 11))
     assert [s["state"] for s in timeline[:4]] == ["done", "skipped", "rejected", "upcoming"]
-    assert timeline[1]["id"] is None and timeline[3]["id"] is None
+    assert timeline[1]["id"] is not None and timeline[3]["id"] is None
     robot = timeline[2]
     assert robot["return_reason"] == "صورة الإيصال غير واضحة" and robot["attempts"] == 1
     assert robot["assignee"]["email"] == OFFICER

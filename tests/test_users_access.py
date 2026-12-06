@@ -3,6 +3,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 from typer.testing import CliRunner
 
@@ -423,9 +424,6 @@ def test_an_admin_can_drop_a_duplicate_copy_of_their_own_admin_grant(
         session: Session, org: dict[str, int]) -> None:
     """Pre-0006 races could leave the only admin with two global admin grants; migration 0006
     asks for the extra one to be revoked, so that revoke must succeed — but not the last one."""
-    from sqlalchemy import text
-
-    from app.models import Role, UserRole
     user = _user(session)
     first = grant_role(session, T, user.id, "admin", "global", None, audit.CLI)
     role = session.query(Role).filter_by(tenant_id=T, key="admin").one()

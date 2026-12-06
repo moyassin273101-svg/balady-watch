@@ -10,8 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.authz import permissions, role_allows
-from app.models import Branch, User, UserRole
-from app.services.users import scope_target
+from app.models import Branch, Region, Role, User, UserRole
 
 log = logging.getLogger("balady_watch.access")
 
@@ -69,29 +68,42 @@ class Principal:
         return sorted({p for g in self.grants for p in permissions(g.role)})
 
 
-def _grant(session: Session, grant: UserRole) -> Grant | None:
-    if grant.scope_type == "global":
-        return Grant(id=grant.id, role=grant.role.key, scope_type="global", scope_code=None,
-                     branch_ids=None, region_ids=None)
-    target = scope_target(session, grant)
-    if target is None:          # region/branch gone: the grant gives nothing (fail closed)
-        log.warning("user_role %s points to a missing %s %s", grant.id, grant.scope_type,
-                    grant.scope_id)
-        return None
-    if isinstance(target, Branch):
-        branch_ids = frozenset({target.id})
-        region_ids = frozenset({target.region_id}) if target.region_id else frozenset()
-    else:
-        rows = session.query(Branch.id).filter_by(tenant_id=grant.tenant_id,
-                                                  region_id=target.id)
-        branch_ids = frozenset(r.id for r in rows)
-        region_ids = frozenset({target.id})
-    return Grant(id=grant.id, role=grant.role.key, scope_type=grant.scope_type,
-                 scope_code=target.code, branch_ids=branch_ids, region_ids=region_ids)
-
-
 def load_principal(session: Session, user: User) -> Principal:
-    rows = session.query(UserRole).filter_by(tenant_id=user.tenant_id, user_id=user.id).all()
-    grants = tuple(g for g in (_grant(session, r) for r in rows) if g is not None)
-    return Principal(user_id=user.id, tenant_id=user.tenant_id, email=user.email,
-                     display_name=user.display_name, grants=grants)
+    """The user's grants with their branch/region scope, in at most four queries (this runs
+    on every request). A grant whose region/branch is gone gives nothing (fail closed)."""
+    tid = user.tenant_id
+    rows = (session.query(UserRole, Role.key).join(Role, UserRole.role_id == Role.id)
+            .filter(UserRole.tenant_id == tid, Role.tenant_id == tid,
+                    UserRole.user_id == user.id)
+            .order_by(UserRole.id).all())
+    region_ids = {g.scope_id for g, _ in rows if g.scope_type == "region"}
+    branch_ids = {g.scope_id for g, _ in rows if g.scope_type == "branch"}
+    regions = ({r.id: r.code for r in session.query(Region.id, Region.code)
+                .filter(Region.tenant_id == tid, Region.id.in_(region_ids))}
+               if region_ids else {})
+    branches = ({b.id: (b.code, b.region_id) for b in
+                 session.query(Branch.id, Branch.code, Branch.region_id)
+                 .filter(Branch.tenant_id == tid, Branch.id.in_(branch_ids))}
+                if branch_ids else {})
+    in_region: dict[int, set[int]] = {rid: set() for rid in regions}
+    if regions:
+        for b in session.query(Branch.id, Branch.region_id).filter(
+                Branch.tenant_id == tid, Branch.region_id.in_(regions)):
+            in_region[b.region_id].add(b.id)
+
+    grants: list[Grant] = []
+    for g, role in rows:
+        if g.scope_type == "global":
+            grants.append(Grant(g.id, role, "global", None, None, None))
+        elif g.scope_type == "region" and g.scope_id in regions:
+            grants.append(Grant(g.id, role, "region", regions[g.scope_id],
+                                frozenset(in_region[g.scope_id]), frozenset({g.scope_id})))
+        elif g.scope_type == "branch" and g.scope_id in branches:
+            code, region_id = branches[g.scope_id]
+            grants.append(Grant(g.id, role, "branch", code, frozenset({g.scope_id}),
+                                frozenset({region_id}) if region_id else frozenset()))
+        else:
+            log.warning("user_role %s points to a missing %s %s", g.id, g.scope_type,
+                        g.scope_id)
+    return Principal(user_id=user.id, tenant_id=tid, email=user.email,
+                     display_name=user.display_name, grants=tuple(grants))

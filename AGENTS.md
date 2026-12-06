@@ -96,3 +96,6 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | PR / branch | Reviewed by | Mandatory? | Codex done |
 |---|---|---|---|
 | `feat/backend-repo-setup` | claude | no | — |
+| `feat/backend-infra-compose` (#2) | claude | no | — |
+| `feat/backend-db-alembic` (#5) | claude | no | — |
+| `feat/backend-auth-keycloak` (P1 PR 3) | claude | **yes** — Keycloak JWT, Casbin, `user_roles`, admin role endpoints, audit log | ☐ after 2026-12-22 |

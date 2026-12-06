@@ -74,15 +74,27 @@ python cli.py test-llm      # بيبعت صورة بيضا صغيرة + طلب �
 
 ### API
 ```powershell
-uvicorn api.main:app --reload      # http://127.0.0.1:8000/docs
+python cli.py create-admin admin@deraah.test   # أول مدير نظام (مرة واحدة)
+uvicorn api.main:app --reload                  # http://127.0.0.1:8000/docs
 ```
+كل الـ endpoints محتاجة `Authorization: Bearer <access token>` من Keycloak (realm `deraah`).
+Keycloak للهوية بس؛ الأدوار ونطاقها (كل الجهة / منطقة / فرع) في قاعدة بيانات المنصة،
+والأدمن بيديرها من `/admin/*`، وكل تغيير بيتسجل في `audit_log`.
+أول دخول لمستخدم بيتربط بحسابه في المنصة بالإيميل المؤكَّد؛ لو مالوش حساب بيتعمل له حساب من غير أي صلاحيات.
+`seed` بيسجّل مستخدمين الـ demo بتوع Keycloak بأدوارهم (ماعدا الأدمن).
+
 | Method | Path | الوصف |
 |---|---|---|
-| GET | `/branches` | الفروع |
+| GET | `/me` | المستخدم الحالي وأدواره وصلاحياته |
+| GET | `/regions` | المناطق |
+| GET | `/branches` | الفروع (في نطاق المستخدم بس) |
 | GET | `/licenses?status=active\|renewing\|expired` | التراخيص (مرتبة بتاريخ الانتهاء) |
 | POST | `/licenses/upload` | form: `branch_code` + `file` (PDF/صورة) → استخراج بالـ AI وحفظ |
 | POST | `/check` | تشغيل القواعد → تنبيهات + طابور تجديد |
-| GET | `/renewal-jobs?status=` | طابور التجديد لروبوت UiPath |
+| GET | `/renewal-jobs?status=` | طابور التجديد القديم (legacy) |
+| GET | `/admin/roles` · `/admin/users` · `/admin/audit-log` | الأدمن: الأدوار، والمستخدمين، وسجل التغييرات |
+| POST | `/admin/users` | تسجيل مستخدم مسبقًا بالإيميل |
+| POST / DELETE | `/admin/users/{id}/roles[/{grant_id}]` | إعطاء / سحب دور بنطاق (global / region / branch) |
 
 ### Tests
 ```powershell

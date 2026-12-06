@@ -1,0 +1,71 @@
+"""Concurrency guarantees that only a real Postgres can show (integration)."""
+import threading
+import time
+
+import pytest
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from app.migrations import upgrade_to_head
+from app.models import Role, UserRole
+from app.services import audit
+from app.services.users import UserAdminError, create_user, grant_role, revoke_role
+from app.tenancy import DEFAULT_TENANT_ID as T
+
+pytestmark = pytest.mark.integration
+
+
+def test_two_admins_revoking_each_other_leave_one_admin(pg_engine: Engine) -> None:
+    """Without the row lock both revokes would see the other admin and succeed, leaving the
+    tenant with none. With it, the second waits for the first, recounts, and is refused."""
+    upgrade_to_head(pg_engine)
+    with Session(pg_engine) as s:
+        a = create_user(s, T, "a@deraah.test", None, audit.CLI)
+        b = create_user(s, T, "b@deraah.test", None, audit.CLI)
+        ga = grant_role(s, T, a.id, "admin", "global", None, audit.CLI)
+        gb = grant_role(s, T, b.id, "admin", "global", None, audit.CLI)
+        s.commit()
+        a_id, b_id, ga_id, gb_id = a.id, b.id, ga.id, gb.id
+
+    first = Session(pg_engine)
+    revoke_role(first, T, b_id, gb_id, audit.Actor("a@deraah.test", a_id))   # not committed
+
+    outcome: dict[str, object] = {}
+
+    def second() -> None:
+        with Session(pg_engine) as s:
+            try:
+                revoke_role(s, T, a_id, ga_id, audit.Actor("b@deraah.test", b_id))
+                s.commit()
+                outcome["result"] = "revoked"
+            except UserAdminError as e:
+                s.rollback()
+                outcome["result"] = e.kind
+
+    t = threading.Thread(target=second)
+    t.start()
+    time.sleep(1.0)
+    assert t.is_alive(), "the second revoke must wait for the first transaction's lock"
+    first.commit()
+    first.close()
+    t.join(timeout=30)
+
+    assert outcome["result"] == "conflict"
+    with Session(pg_engine) as s:
+        admins = (s.query(UserRole).join(Role, UserRole.role_id == Role.id)
+                  .filter(Role.key == "admin", UserRole.scope_type == "global").all())
+        assert [g.user_id for g in admins] == [a_id]
+
+
+def test_unique_indexes_reject_duplicate_grants(pg_engine: Engine) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    upgrade_to_head(pg_engine)
+    with Session(pg_engine) as s:
+        user = create_user(s, T, "u@deraah.test", None, audit.CLI)
+        role = s.query(Role).filter_by(tenant_id=T, key="viewer").one()
+        s.commit()
+        for _ in range(2):
+            s.add(UserRole(tenant_id=T, user_id=user.id, role_id=role.id, scope_type="global"))
+        with pytest.raises(IntegrityError):
+            s.commit()

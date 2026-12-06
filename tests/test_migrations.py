@@ -3,8 +3,6 @@
 Every check runs on SQLite (unit) and on Postgres (integration: needs DATABASE_URL to point
 at a Postgres server whose user may CREATE DATABASE; each test gets a throwaway database).
 """
-import os
-import uuid
 from collections.abc import Iterator
 from datetime import date
 
@@ -13,7 +11,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.engine import Engine
 
 import app.models  # noqa: F401 - registers models on Base.metadata
 from app.db import Base
@@ -29,25 +27,6 @@ def sqlite_engine(tmp_path) -> Iterator[Engine]:
     eng = create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
     yield eng
     eng.dispose()
-
-
-@pytest.fixture
-def pg_engine() -> Iterator[Engine]:
-    url = os.getenv("DATABASE_URL", "")
-    if not url.startswith("postgresql"):
-        pytest.skip("DATABASE_URL is not a Postgres URL")
-    admin = create_engine(url, isolation_level="AUTOCOMMIT")
-    name = f"migtest_{uuid.uuid4().hex[:10]}"
-    with admin.connect() as c:
-        c.execute(text(f'CREATE DATABASE "{name}"'))
-    eng = create_engine(make_url(url).set(database=name))
-    try:
-        yield eng
-    finally:
-        eng.dispose()
-        with admin.connect() as c:
-            c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
 
 
 BACKENDS = [
@@ -235,3 +214,17 @@ def test_roles_are_seeded_and_audit_log_is_append_only(backend: str, request) ->
                 c.execute(text("TRUNCATE audit_log"))
     with engine.connect() as c:
         assert c.execute(text("SELECT actor FROM audit_log")).scalar_one() == "cli"
+
+
+def test_duplicate_grants_stop_migration_0006(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0005_users_roles_audit")
+        c.execute(text("INSERT INTO users (id, tenant_id, email, is_active, created_at) "
+                       "VALUES (7, 'deraah', 'a@deraah.test', 1, CURRENT_TIMESTAMP)"))
+        role = c.execute(text("SELECT id FROM roles WHERE key = 'viewer'")).scalar_one()
+        for _ in range(2):
+            c.execute(text("INSERT INTO user_roles (tenant_id, user_id, role_id, scope_type, "
+                           "created_at) VALUES ('deraah', 7, :r, 'global', CURRENT_TIMESTAMP)"),
+                      {"r": role})
+    with pytest.raises(SchemaStateError, match="7"):
+        upgrade_to_head(sqlite_engine)

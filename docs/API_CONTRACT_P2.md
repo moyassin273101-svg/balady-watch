@@ -1,0 +1,238 @@
+# API contract — P2 (Agent Core + RPA Bridge)
+
+The frontend's (`web/`) requests for P2, with the owner's decisions (2026-12-05, re-scoped
+2026-12-06 to "Agent Core + RPA Bridge"). The backend implements exactly these shapes and
+regenerates `openapi.json` in the PR that adds each endpoint; **`openapi.json` is the source
+of truth once it exists**. Data model: `docs/DESIGN.md` §9. Delivery order: DESIGN §11.
+
+Sources reconciled here: the original Cases & Tasks contract (stash, 2026-12-05), the
+frontend requests in PR #3 and PR #7, and the web mock types in
+`web/src/types/provisional.ts` (field-name differences are listed at the end).
+
+## Conventions
+
+- JSON, UTF-8. Dates `YYYY-MM-DD`, timestamps ISO-8601 UTC.
+- Every error has an Arabic `detail` (FastAPI `{"detail": "..."}`).
+- Lists: `limit` (default 50, max 200) and `offset` (default 0); the total number of
+  matching rows is returned in the **`X-Total-Count`** response header (exposed via CORS).
+- Authentication: Keycloak bearer access token (P1). Authorization is the platform's
+  (Casbin, `app/authz.py`), **already in P2**: every endpoint requires a
+  `resource:action` permission and is narrowed to the caller's branch scope
+  (`principal.branch_scope(...)`). A case or task outside the scope is reported as **404**
+  (not 403), so ids of other branches are not revealed.
+- `assignee` / `completed_by` are always an object or `null`:
+  ```json
+  { "id": 12, "name": "أحمد", "email": "officer.ryd001@deraah.test" }
+  ```
+  `name` is the user's `display_name`, falling back to the email.
+
+## Enums (published in `openapi.json`)
+
+| Enum | Values |
+|---|---|
+| `AssetKind` | `balady`, `civil_defense`, `commercial_register`, `signboard`, `maintenance_contract`, `cleaning_contract`, `other` |
+| `CaseState` | `open`, `in_progress`, `waiting_human`, `escalated`, `closed`, `cancelled` |
+| `TaskState` | `pending`, `assigned`, `submitted`, `checking`, `done`, `rejected`, `escalated`, `cancelled`, `skipped` |
+| `TimelineState` | `TaskState` + `upcoming` (timeline only: a template step not reached yet) |
+| `StepType` | `robot`, `human`, `approval`, `agent_check` |
+| `AgentDecision` | `approved`, `rejected`, `retry`, `info`, `handoff_human` |
+| `RobotRunStatus` | `queued`, `running`, `done`, `failed`, `cancelled` |
+| `RobotStepStatus` | `queued`, `running`, `success`, `failed` |
+
+## Derived fields
+
+| Field | Rule |
+|---|---|
+| `ref` | `BW-CASE-` + `cases.id` zero-padded to 6 digits (e.g. `BW-CASE-000123`); computed, not stored |
+| `days_left` | `asset.expiry_date − today` (negative when expired) |
+| `expiry_date` | the asset's current expiry date (updated by step 9 when the new license is issued) |
+| `sla_ratio` | `(now − assigned_at) / (due_at − assigned_at)`; `null` if either is missing. Colors: ≥ 0.5 reminder, ≥ 1.0 overdue, ≥ 1.5 escalated (red) — DESIGN §5 |
+| `overdue` | `sla_ratio >= 1` and the task is open (`assigned`, `rejected`, `escalated`) |
+| `return_reason` | `check_result.reason` when the task is `rejected`, else `null` |
+
+## Shared shapes
+
+**CurrentStep**: `{ name, type: StepType, assignee: Assignee | null, due_at, overdue }`;
+`null` when the case is closed or cancelled.
+
+**Task**
+```text
+id, step_id, seq, step_name, step_type: StepType, requires_evidence: bool,
+assignee: Assignee|null, state: TaskState, assigned_at, due_at,
+completed_by: Assignee|null, completed_at, note, evidence_file_id,
+check_result: {ok: bool, reason: str, ...}|null, return_reason, attempts
+```
+- `check_result`: the last `agent_check` verdict on this task (`ok` and an Arabic `reason`
+  at least), or `null`.
+- `attempts`: number of submissions that `agent_check` evaluated on **this same task**;
+  a rejection does not create a new task row. After 2 rejections the task is `escalated`.
+
+**CaseItem**
+```text
+id, ref, asset_id, asset_kind: AssetKind, asset_number, branch_id, branch_code, branch_name,
+region_code, template_id, template_kind, state: CaseState, opened_at, closed_at,
+expiry_date, days_left, current_step: CurrentStep|null
+```
+
+## Endpoints — read (for the dashboard and case screens)
+
+### `GET /assets` — P2.1 · `assets:read`
+The `assets` resource confirmed for the web (`/licenses` stays for Streamlit until it is
+removed). Filters (AND): `kind` (AssetKind), `branch_code`, `region` (region code),
+`status`, `expires_within` (days, e.g. `90`), `expired` (bool), `q` (number or branch name,
+contains), plus `limit`/`offset`. Order: `expiry_date` ascending. Header: `X-Total-Count`.
+
+Item:
+```text
+id, kind: AssetKind, number, branch_id, branch_code, branch_name, region_code,
+issue_date, expiry_date, days_left, status, open_case_id: int|null
+```
+
+### `GET /dashboard/summary` — P2.1 · `assets:read`
+KPIs over the caller's scope (one request instead of counting client-side lists):
+```text
+assets_total, in_renewal_window (days_left ≤ 90, not expired), expired,
+cases_active (open|in_progress|waiting_human|escalated), cases_by_state: {CaseState: int},
+tasks_overdue, tasks_waiting_human (assigned|rejected|escalated),
+robot_runs_running, generated_at
+```
+
+### `GET /cases` — P2.1 · `cases:read`
+Filters (all optional, AND): `state` (CaseState, repeatable), `branch_code`, `region`
+(region code), `asset_kind`, `assignee_id` (assignee of the current step), `overdue` (bool,
+current step), plus `limit`/`offset`. Order: overdue first, then `days_left` ascending.
+Header: `X-Total-Count`. Item: **CaseItem**.
+
+### `GET /cases/{id}` — P2.1 · `cases:read`
+CaseItem plus:
+- `timeline[]`: **every step of the case's template, in `seq` order**:
+  - executed steps (including `robot` and `agent_check`, with `assignee = null`): a full Task;
+  - steps skipped by `skip_if`: `state = skipped`;
+  - steps not reached yet: `state = upcoming` and **no `id`** (task-only fields are `null`).
+- `documents[]`: `{ id, kind, filename, uploaded_at, uploaded_by: Assignee|null }`
+  (empty until P2.5). Comments are not in P2.
+
+`404` with an Arabic `detail` if the case does not exist in the tenant or the caller's scope.
+
+### `GET /cases/{id}/robot-runs` — P2.2 · `cases:read`
+Newest first:
+```text
+id, task_id, robot (e.g. "Balady_License"), action, provider: "uipath"|"mock",
+status: RobotRunStatus, started_at, finished_at, error (Arabic, or null),
+steps[]: { seq, name, status: RobotStepStatus, message, at,
+           screenshot_url: str|null }
+```
+`screenshot_url` is a pre-signed S3 GET URL valid for 15 minutes (re-fetch the run to renew
+it); `null` when the step has no screenshot.
+
+### `GET /cases/{id}/agent-steps` — P2.3 · `cases:read`
+Newest first, `limit`/`offset`, `X-Total-Count`:
+```text
+id, at, task_id, tool, summary, decision: AgentDecision, confidence (0..1)
+```
+- `tool`: short display label (e.g. `"فحص الاعتماديات"`, `"UiPath · بوابة بلدي"`).
+- `summary`: one or two Arabic lines, ready to display. It is a summary of the reason, not
+  the model's raw reasoning; prompts and full traces stay in Langfuse.
+- `handoff_human`: confidence was below `AGENT_MIN_CONFIDENCE`, so a human task was created.
+
+### `GET /cases/{id}/events/stream` — P2.4 · `cases:read`
+Server-Sent Events, `Content-Type: text/event-stream`.
+- **Auth:** the bearer token in the `Authorization` header — the browser `EventSource`
+  cannot send headers, so the web uses a fetch-based SSE client (e.g.
+  `@microsoft/fetch-event-source`). No tokens in the URL.
+- Each event: `id:` = `case_events.id`, `event:` = type, `data:` = JSON:
+
+  | `event` | `data` |
+  |---|---|
+  | `agent_step` | an agent-steps item |
+  | `robot_step` | `{ run_id, step: <robot step> }` |
+  | `robot_run` | a robot-runs item without `steps` |
+  | `task` | a Task (state change) |
+  | `case` | `{ id, state, current_step }` |
+- Reconnect with `Last-Event-ID` to receive the missed events. A `: ping` comment every
+  15 s keeps proxies open. The stream ends (server closes) when the case is closed or
+  cancelled.
+
+## Endpoints — human tasks (P2.5)
+
+### `GET /me/tasks` · `tasks:read`
+Open tasks assigned to the current user (`assigned`, `rejected`, `escalated`; `submitted`
+and `checking` are shown as waiting for verification). Order: **overdue first**, then by
+`due_at` ascending. `limit`/`offset`, `X-Total-Count`. Each item: Task fields plus
+`case_id, case_ref, branch_code, branch_name, asset_kind, expiry_date, days_left, sla_ratio, overdue`.
+
+### `POST /tasks/{id}/complete` · `tasks:complete`
+Body (both optional): `{ "note": string|null (max 2000), "evidence_file_id": int|null }`.
+- Only for `step_type = human`. Other step types → **409** (approvals use `/decide`).
+- Task must be assigned to the caller (or the caller is `licensing_manager`/`admin` and the
+  task is `escalated`) and in `assigned`/`rejected`/`escalated` → otherwise **409** (or
+  **403** if not the assignee).
+- Step `requires_evidence` and no `evidence_file_id` → **422**. The file must belong to the
+  same case → otherwise **422**.
+- Effect: stores `note`/`evidence_file_id`, sets `state = submitted`, sends the
+  `task_completed` signal to the case workflow, and returns the updated Task.
+  `agent_check` then moves it to `done` or back to `rejected` (with `return_reason`).
+  The client sees the verdict on the event stream (or by refreshing).
+
+### `POST /tasks/{id}/decide` · `approvals:decide`
+Body: `{ "decision": "approve"|"reject", "note": string|null }` (`note` required on reject → 422).
+Only for `step_type = approval`, assigned to the caller, in `assigned`/`escalated`;
+otherwise 409/403 as above. Always answered by a human (the agent has no approve tool).
+Returns the updated Task.
+
+### `POST /documents` · `documents:create`
+`multipart/form-data`: `file`, `case_id`, optional `kind`. **PDF, JPEG, PNG or WEBP, at most
+10 MB** (checked on content, not only the declared type) → otherwise **413** / **415** with an
+Arabic `detail`. Stores the file in S3 and returns
+`{ id, case_id, kind, filename, content_type, size, uploaded_at }`.
+`evidence_file_id` refers to this `id`.
+
+## Endpoints — robot callbacks (P2.2, not for the web)
+
+Called by the robot (UiPath or mock) during a Robot Run; specified in
+`docs/rpa/BALADY_ROBOT_CONTRACT.md`. Auth: `Authorization: Bearer <run callback token>`
+(one random token per run, stored as SHA-256, expires when the run finishes or after
+`RPA_CALLBACK_TTL_HOURS`). Not Keycloak; not in the web client.
+
+- `POST /rpa/runs/{run_id}/steps` — multipart: `meta` (JSON `{seq, name, status, message,
+  data}`) + optional `screenshot` (PNG/JPEG ≤ 5 MB). Idempotent on `(run_id, seq, status)`.
+- `POST /rpa/runs/{run_id}/files` — multipart: `kind` (`license_pdf`) + `file` (PDF ≤ 10 MB);
+  returns `{file_id}` (a `documents` row of the run's case).
+- `POST /rpa/runs/{run_id}/result` — JSON `{status: "done"|"failed", output: {...},
+  error_code, error_message}`. Idempotent; a second different result → 409.
+
+## Permissions added to `app/authz.py` (with tests)
+
+| Resource:action | Roles |
+|---|---|
+| `cases:read` | all roles (scoped) |
+| `tasks:read`, `tasks:complete` | every role that can be assigned a human task |
+| `approvals:decide` | `finance_approver`, `regional_manager`, `licensing_manager` |
+| `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
+
+`assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every
+role since P1. `admin` keeps `*:*`. Assignment still decides *which* task a user may complete.
+
+## Schema additions this contract needs (DESIGN §9)
+
+`tasks.assigned_at`, `tasks.note`; `documents.filename/content_type/size/uploaded_at`;
+`robot_runs` (extended), `robot_run_steps`, `agent_steps`, `case_events`;
+`approvals.token_hash`.
+
+## Web changes when switching from mocks (for OpenCode)
+
+| `web/src/types/provisional.ts` | Contract |
+|---|---|
+| `CaseOut.number`, `TaskOut.case_number` | `ref`, `case_ref` |
+| `CaseOut.current_step_name/_type`, `assignee_name` | `current_step.{name,type,assignee.name}` |
+| `TaskOut.assignee_name` | `assignee.name` |
+| `TaskOut.opened_at` | `assigned_at` |
+| `TaskOut.sla_hours` | not sent; use `sla_ratio` (or `due_at − assigned_at`) |
+| `TaskOut.evidence_name` | `evidence_file_id` + `documents[]` |
+| `LicenseOut.type` (assets screen) | `GET /assets` item `kind` (+ `branch_name`) |
+| `AgentDecision` | adds `handoff_human` |
+| `RobotRun.status` `"done"/"running"/"failed"` | adds `queued`, `cancelled` |
+| `RobotStep.screenshot` (caption) | `screenshot_url` (pre-signed, 15 min) |
+| KPI counts from lists (`lib/kpi.ts`) | `GET /dashboard/summary` |
+| mock `EventSource` in `use-agent-event-stream.ts` | fetch-based SSE with the bearer header |
+| evidence limit 10 MB image/PDF | same (10 MB; PDF/JPEG/PNG/WEBP) |

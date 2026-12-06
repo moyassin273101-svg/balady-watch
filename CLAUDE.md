@@ -64,7 +64,9 @@ cli.py               Typer CLI (init, seed, import, status, check, add-license, 
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique)
-Planned (P2): `workflows/` (Temporal).
+Planned (P2, DESIGN §11): `agents/renewal/` (Agent Core), `orchestrator/` (RPA Bridge:
+`RobotClient`, UiPath + mock), `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
+robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
 `cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
 duplicate logic there.

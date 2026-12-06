@@ -42,14 +42,17 @@ def test_two_admins_revoking_each_other_leave_one_admin(pg_engine: Engine) -> No
                 s.rollback()
                 outcome["result"] = e.kind
 
-    t = threading.Thread(target=second)
+    t = threading.Thread(target=second, daemon=True)
     t.start()
-    time.sleep(1.0)
-    assert t.is_alive(), "the second revoke must wait for the first transaction's lock"
-    first.commit()
-    first.close()
+    try:
+        time.sleep(1.0)
+        waited = t.is_alive()
+    finally:
+        first.commit()                 # always release the lock, even if an assert fails
+        first.close()
     t.join(timeout=30)
-
+    assert waited, "the second revoke must wait for the first transaction's lock"
+    assert not t.is_alive(), "the second revoke never finished"
     assert outcome["result"] == "conflict"
     with Session(pg_engine) as s:
         admins = (s.query(UserRole).join(Role, UserRole.role_id == Role.id)
@@ -69,3 +72,20 @@ def test_unique_indexes_reject_duplicate_grants(pg_engine: Engine) -> None:
             s.add(UserRole(tenant_id=T, user_id=user.id, role_id=role.id, scope_type="global"))
         with pytest.raises(IntegrityError):
             s.commit()
+
+
+def test_duplicate_grant_maps_to_conflict_on_postgres(pg_engine: Engine,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """Postgres names the violated index (diag.constraint_name): only ours means 409."""
+    import app.services.users as users_mod
+
+    upgrade_to_head(pg_engine)
+    with Session(pg_engine) as s:
+        user = create_user(s, T, "d@deraah.test", None, audit.CLI)
+        grant_role(s, T, user.id, "viewer", "global", None, audit.CLI)
+        s.commit()
+        monkeypatch.setattr(users_mod, "_has_grant", lambda *a: False)
+        with pytest.raises(UserAdminError) as e:
+            grant_role(s, T, user.id, "viewer", "global", None, audit.CLI)
+        assert e.value.kind == "conflict"
+        s.commit()                     # the savepoint kept the transaction usable

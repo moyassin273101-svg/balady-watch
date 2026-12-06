@@ -1,4 +1,5 @@
 """Roles, grants with scope, first-login linking and the audit trail (services level)."""
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
@@ -309,7 +310,8 @@ def _miss_once(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
         real = getattr(users_mod, name)
         calls = {"n": 0}
 
-        def fake(*args: object, _real=real, _calls=calls) -> object:
+        def fake(*args: object, _real: Callable[..., object] = real,
+                 _calls: dict[str, int] = calls) -> object:
             _calls["n"] += 1
             return None if _calls["n"] == 1 else _real(*args)
 
@@ -372,7 +374,10 @@ def test_load_principal_uses_a_fixed_number_of_queries(session: Session,
     session.refresh(user)                            # not part of what we measure
     statements: list[str] = []
     bind = session.get_bind()
-    listener = lambda *a: statements.append(a[2])  # noqa: E731
+
+    def listener(*a: object) -> None:
+        statements.append(str(a[2]))       # (conn, cursor, statement, ...)
+
     event.listen(bind, "before_cursor_execute", listener)
     try:
         p = load_principal(session, user)
@@ -380,3 +385,27 @@ def test_load_principal_uses_a_fixed_number_of_queries(session: Session,
         event.remove(bind, "before_cursor_execute", listener)
     assert len(p.grants) == 5
     assert len(statements) <= 4, statements
+
+
+def test_non_duplicate_integrity_errors_are_not_reported_as_duplicates(
+        session: Session, org: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> None:
+    """A CHECK/FK failure must surface as an error, not as "already granted"."""
+    from sqlalchemy.exc import IntegrityError
+
+    import app.services.users as users_mod
+    user = _user(session)
+    monkeypatch.setattr(users_mod, "_resolve_scope", lambda *a: None)   # branch w/o scope_id
+    with pytest.raises(IntegrityError):
+        grant_role(session, T, user.id, "viewer", "branch", "RYD-001", audit.CLI)
+
+
+def test_revoking_a_non_admin_grant_takes_no_admin_lock(
+        session: Session, org: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.services.users as users_mod
+    calls: list[str] = []
+    monkeypatch.setattr(users_mod, "_lock_global_admin_grants",
+                        lambda *a: calls.append("lock"))
+    user = _user(session)
+    g = grant_role(session, T, user.id, "viewer", "global", None, audit.CLI)
+    revoke_role(session, T, user.id, g.id, audit.CLI)
+    assert calls == []

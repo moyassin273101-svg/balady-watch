@@ -1,8 +1,8 @@
 # Review: feat/backend-review-gate
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: claude (claude/claude-sonnet-5-5); round 3: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -56,3 +56,18 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - `REVIEW_AUTHOR_MODEL_BACKEND` is a static guess (`claude-opus-5-5`), and the `claude -p` fallback defaults to `claude-sonnet-5-5`. If the authoring session runs on that model, the "never the author's model" rule is not met. Nothing detects the real author model.
 - Several `review.ps1` details are small. `$spec` and `$model` from `.env` go unquoted into the `cmd /c` line. The `\b401\b|\b429\b` log watch can false-trigger and abort the chain as "login". `git rev-parse --short` can be ambiguous at 7 characters. The gate uses `origin/main` while the review diff uses local `main`.
 - The edits to alembic/versions/0001–0006 are import ordering only, with no revision or DDL change. That is acceptable, but those files are normally frozen once applied.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...2efa973e65b0 on 2026-12-06 16:28._
+
+### Verdict
+`approve`
+
+### Findings
+None.
+
+### Notes
+* The review gate and multi-model fallback chain (`opencode` -> `gemini` -> `claude`) are thoroughly designed, failing closed when reviews are missing, stale, or have unparsed findings.
+* The change to `_other_active_global_admin_grants` in `app/services/users.py` cleanly addresses duplicate admin grant revocations without breaking the last-admin invariant, and is properly documented as owing a post-2026-12-22 Codex review in `AGENTS.md`.
+* Hermetic test coverage added for `review_gate`, `review_gemini`, and `eslint_web` runs without network access and exercises failure modes effectively.

@@ -1,12 +1,14 @@
 """Demo data: 20 branches across Saudi cities with a realistic mix of states."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.migrations import reset_schema
-from app.models import Branch, Company, License, Region, RenewalJob, User
+from app.models import Branch, Case, Company, License, Region, RenewalJob, Task, User
 from app.services import audit
+from app.services.agent_steps import record_agent_step
 from app.services.cases import open_due_cases
+from app.services.events import emit
 from app.services.robots import ensure_robot_setup
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
@@ -73,7 +75,7 @@ class SeedError(RuntimeError):
 
 
 def seed_demo(session: Session, today: date | None = None, reset: bool = False,
-              tenant_id: str | None = None) -> int:
+              tenant_id: str | None = None, now: datetime | None = None) -> int:
     """Create demo data. Returns the number of branches created. Commits.
 
     reset=True drops every table and rebuilds the schema from the migrations first.
@@ -124,8 +126,81 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
     account.robot_operator_user_id = people[DEMO_ROBOT_OPERATOR]
     account.nafath_owner_user_id = people[DEMO_NAFATH_OWNER]
     session.commit()
-    open_due_cases(session, today=t, tenant_id=tid)   # renewal cases for the 90-day window
+    cases = open_due_cases(session, today=t, tenant_id=tid)   # the 90-day renewal window
+    _seed_case_progress(session, tid, cases, now or datetime.utcnow())
     return len(DEMO_BRANCHES)
+
+
+# branch code -> what the agent did on its Balady case, so the demo has agent steps, "my
+# tasks" and a robot step to start before the agent itself runs (agents/renewal/, P2.3).
+# Each entry: agent steps on step 1 as (tool, decision, confidence, Arabic summary), then the
+# step the case waits on: (step key, assignee email or None, assigned days ago, due in days).
+DEMO_PROGRESS: dict[str, tuple[tuple[tuple[str, str, float, str], ...],
+                               tuple[str, str | None, float, float]]] = {
+    "RYD-001": ((
+        ("read_asset", "info", 0.99, "رخصة بلدي لفرع العليا تنتهي خلال 5 أيام: التجديد عاجل."),
+        ("check_dependencies", "approved", 0.96,
+         "شهادة الدفاع المدني والسجل التجاري ساريان وينتهيان بعد رخصة بلدي."),
+        ("read_documents", "rejected", 0.91,
+         "عقد الإيجار غير مرفق في ملف الفرع، وهو مطلوب لتقديم طلب التجديد."),
+        ("create_human_task", "info", 0.95,
+         "تم إنشاء مهمة لمسؤول الفرع: رفع عقد الإيجار الساري."),
+    ), ("complete_documents", "officer.ryd001@deraah.test", 1, 4)),
+    "JED-014": ((
+        ("read_asset", "info", 0.99, "رخصة بلدي لفرع التحلية تنتهي خلال 45 يومًا."),
+        ("check_dependencies", "rejected", 0.94,
+         "شهادة الدفاع المدني تنتهي خلال 20 يومًا، أي قبل رخصة بلدي: يجب تجديدها أولًا."),
+        ("create_human_task", "handoff_human", 0.55,
+         "لا يمكن الجزم بإمكانية تقديم الطلب قبل تجديد شهادة الدفاع المدني: "
+         "القرار لمدير التراخيص."),
+    ), ("complete_documents", DEMO_NAFATH_OWNER, 6, -1)),
+    "BRD-006": ((
+        ("read_asset", "info", 0.99, "رخصة بلدي لفرع الريان تنتهي خلال 33 يومًا."),
+        ("check_dependencies", "approved", 0.97,
+         "شهادة الدفاع المدني والسجل التجاري ساريان وينتهيان بعد رخصة بلدي."),
+        ("read_documents", "approved", 0.93, "مستندات الفرع مكتملة: لا توجد مستندات ناقصة."),
+        ("request_robot_run", "info", 0.95,
+         "الطلب جاهز للتقديم على بوابة بلدي: في انتظار مشغّل الروبوت."),
+    ), ("submit_renewal", None, 0, 1)),
+}
+
+
+def _seed_case_progress(session: Session, tid: str, cases: list[Case], now: datetime) -> None:
+    """Move a few demo cases past step 1 as the agent would (DEMO_PROGRESS). Commits."""
+    by_branch = {c.asset.branch.code: c for c in cases if c.asset.kind == "balady"}
+    emails = {email for _, (_, email, _, _) in DEMO_PROGRESS.values() if email}
+    users = {u.email: u.id for u in session.query(User).filter(
+        User.tenant_id == tid, User.email.in_(emails))}
+    for code, (decisions, (step_key, email, since_days, due_days)) in DEMO_PROGRESS.items():
+        case = by_branch.get(code)
+        if case is None:
+            continue
+        started = now - timedelta(days=since_days, minutes=5)
+        first = case.tasks[0]
+        for n, (tool, decision, confidence, summary) in enumerate(decisions):
+            record_agent_step(session, tid, case.id, tool=tool, summary_ar=summary,
+                              decision=decision, confidence=confidence, task_id=first.id,
+                              at=started + timedelta(seconds=20 * n), commit=False)
+        first.state, first.completed_at = "done", started + timedelta(minutes=2)
+        problems = [d for d in decisions if d[1] == "rejected"]
+        first.check_result = {"ok": not problems, "reason": (problems or decisions)[-1][3]}
+        steps = {s.key: s for s in case.template.steps}
+        target = steps[step_key]
+        for skipped in (s for s in case.template.steps if first.step.seq < s.seq < target.seq):
+            session.add(Task(tenant_id=tid, case_id=case.id, step_id=skipped.id,
+                             state="skipped"))
+        task = Task(tenant_id=tid, case_id=case.id, step_id=target.id,
+                    state="assigned" if email else "pending",
+                    assignee_id=users[email] if email else None,
+                    assigned_at=now - timedelta(days=since_days) if email else None,
+                    due_at=now + timedelta(days=due_days))
+        session.add(task)
+        session.flush()
+        case.state = "waiting_human" if email else "in_progress"
+        emit(session, tid, case.id, "task", {"task_id": first.id})
+        emit(session, tid, case.id, "task", {"task_id": task.id})
+        emit(session, tid, case.id, "case")
+    session.commit()
 
 
 def _seed_users(session: Session, tid: str) -> None:

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.authz import ROLES, TASK_ROLES, role_allows
 from app.models import AgentStep, Case, CaseEvent, Task, User
+from app.services.access import Principal, load_principal
 from app.services.agent_steps import list_agent_steps, record_agent_step
 from app.services.tasks import my_tasks, sla_ratio
 from app.tenancy import DEFAULT_TENANT_ID as T
@@ -212,3 +213,45 @@ def test_my_tasks_api(api_client: TestClient, session: Session, api_world: dict)
     assert api_client.get("/me/tasks", headers=auth(VIEWER)).status_code == 403
     assert api_client.get("/me/tasks", params={"limit": 0},
                           headers=auth(OFFICER)).status_code == 422
+
+
+# --- Demo seed --------------------------------------------------------------------------
+
+
+def test_the_demo_seed_gives_the_three_endpoints_something_to_show(
+        api_client: TestClient, session: Session, grant) -> None:
+    from app.services.seed import DEMO_PROGRESS, seed_demo
+    from app.services.stream import read_events
+
+    seed_demo(session, today=TODAY, now=T0)
+    grant(ADMIN, "admin")
+    cases = {c.asset.branch.code: c for c in session.query(Case) if c.asset.kind == "balady"}
+    assert set(DEMO_PROGRESS) <= set(cases)
+
+    ryd = cases["RYD-001"]
+    steps = api_client.get(f"/cases/{ryd.id}/agent-steps", headers=auth(ADMIN)).json()
+    assert [s["decision"] for s in reversed(steps)] == ["info", "approved", "rejected", "info"]
+    assert all(s["task_id"] == ryd.tasks[0].id and s["summary"] for s in steps)
+    officer = "officer.ryd001@deraah.test"
+    items, total = my_tasks(session, uid(session, officer), None, today=TODAY, now=T0)
+    assert total == 1 and (items[0]["case_id"], items[0]["overdue"]) == (ryd.id, False)
+    assert (items[0]["step_name"], items[0]["sla_ratio"]) == ("استكمال المستندات الناقصة", 0.2)
+    [late] = my_tasks(session, uid(session, "licensing.manager@deraah.test"), None,
+                      today=TODAY, now=T0)[0]
+    assert (late["branch_code"], late["overdue"]) == ("JED-014", True)
+
+    detail = api_client.get(f"/cases/{cases['BRD-006'].id}", headers=auth(ADMIN)).json()
+    assert detail["state"] == "in_progress"
+    assert [t["state"] for t in detail["timeline"][:4]] == ["done", "skipped", "pending",
+                                                            "upcoming"]
+    assert detail["current_step"]["type"] == "robot" and detail["timeline"][2]["robot"]
+    assert api_client.get(f"/cases/{ryd.id}", headers=auth(ADMIN)).json()["state"] == (
+        "waiting_human")
+
+    admin = principal_of(session, ADMIN)
+    kinds = [e.type for e in read_events(session, admin, ryd.id, now=T0).events]
+    assert kinds == ["case", *["agent_step"] * 4, "task", "task", "case"]
+
+
+def principal_of(session: Session, email: str) -> Principal:
+    return load_principal(session, session.query(User).filter_by(email=email).one())

@@ -235,6 +235,21 @@ class AgentStepOut(BaseModel):
     confidence: float = Field(ge=0, le=1)
 
 
+class MyTaskOut(TaskOut):
+    id: int
+    state: TaskState
+    case_id: int
+    case_ref: str
+    branch_code: str
+    branch_name: str
+    asset_kind: str
+    expiry_date: date
+    days_left: int
+    sla_ratio: float | None = Field(description="(now - assigned_at) / (due_at - assigned_at); "
+                                                ">= 0.5 reminder, >= 1 overdue, >= 1.5 escalated")
+    overdue: bool = Field(description="sla_ratio >= 1 and the task waits for the assignee")
+
+
 class CaseDocument(BaseModel):
     id: int
     kind: str | None

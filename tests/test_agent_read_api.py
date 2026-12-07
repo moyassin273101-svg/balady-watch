@@ -1,16 +1,18 @@
 """P2.3 read API for the web: agent steps, my tasks, and the case event stream (SSE)."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import AgentStep, Case, CaseEvent
+from app.authz import ROLES, TASK_ROLES, role_allows
+from app.models import AgentStep, Case, CaseEvent, Task, User
 from app.services.agent_steps import list_agent_steps, record_agent_step
+from app.services.tasks import my_tasks, sla_ratio
 from app.tenancy import DEFAULT_TENANT_ID as T
 
-from .conftest import auth
+from .conftest import TODAY, auth
 from .test_cases import ADMIN, OFFICER, VIEWER, api_world, org  # noqa: F401 - fixtures
 
 T0 = datetime(2026, 1, 1, 12, 0)
@@ -104,3 +106,109 @@ def test_agent_steps_stay_inside_the_tenant(session: Session, api_world: dict) -
     session.add(Tenant(id="other", name="Other"))
     session.commit()
     assert list_agent_steps(session, case.id, None, tenant_id="other") is None
+
+
+# --- My tasks -------------------------------------------------------------------------
+
+ACCOUNTANT = "accountant@deraah.test"
+
+
+def uid(session: Session, email: str) -> int:
+    return session.query(User).filter_by(tenant_id=T, email=email).one().id
+
+
+def give(session: Session, case: Case, step_key: str, user_id: int | None, state: str = "assigned",
+         due_in_hours: float | None = 2, **kw: object) -> Task:
+    """A task on `step_key` assigned 2 hours before T0."""
+    step = next(s for s in case.template.steps if s.key == step_key)
+    task = Task(tenant_id=T, case_id=case.id, step_id=step.id, state=state, assignee_id=user_id,
+                assigned_at=T0 - timedelta(hours=2),
+                due_at=None if due_in_hours is None else T0 + timedelta(hours=due_in_hours),
+                **kw)
+    session.add(task)
+    session.commit()
+    return task
+
+
+def test_tasks_read_is_for_the_roles_that_get_tasks() -> None:
+    allowed = {r for r in ROLES if role_allows(r, "tasks", "read")}
+    assert allowed == {"admin", *TASK_ROLES}
+    assert not role_allows("viewer", "tasks", "read")
+    assert not role_allows("robot_operator", "tasks", "read")
+
+
+def test_sla_ratio() -> None:
+    task = Task(assigned_at=T0 - timedelta(hours=2), due_at=T0 + timedelta(hours=2))
+    assert sla_ratio(task, T0) == 0.5
+    assert sla_ratio(task, T0 + timedelta(hours=4)) == 1.5
+    assert sla_ratio(Task(assigned_at=T0, due_at=None), T0) is None
+    assert sla_ratio(Task(assigned_at=T0, due_at=T0), T0) is None
+
+
+def test_my_tasks_are_mine_open_and_overdue_first(session: Session, api_world: dict,  # noqa: F811
+                                                  grant) -> None:
+    me = grant(ACCOUNTANT, "accountant").user_id
+    other = uid(session, OFFICER)
+    ryd, ryd2, jed = (case_of(session, c) for c in ("RYD-001", "RYD-002", "JED-014"))
+    later = give(session, ryd, "pay_sadad", me, due_in_hours=48)
+    overdue = give(session, ryd2, "pay_sadad", me, due_in_hours=-1)
+    no_due = give(session, jed, "pay_sadad", me, due_in_hours=None)
+    waiting = give(session, jed, "complete_documents", me, state="submitted", due_in_hours=-5)
+    rejected = give(session, ryd, "complete_documents", me, state="rejected", due_in_hours=24,
+                    check_result={"ok": False, "reason": "الإيصال غير واضح"}, attempts=1)
+    give(session, ryd, "nafath_approval", me, state="done")           # finished
+    give(session, ryd, "approve_fees", other)                         # someone else's
+    give(session, ryd, "nafath_approval", None)                       # nobody's
+
+    items, total = my_tasks(session, me, None, today=TODAY, now=T0)
+
+    assert total == 5
+    # `submitted` is past its due date but waits for the agent, not for me: not overdue.
+    assert [t["id"] for t in items] == [overdue.id, waiting.id, rejected.id, later.id,
+                                        no_due.id]
+    first = items[0]
+    assert (first["overdue"], first["sla_ratio"], first["state"]) == (True, 2.0, "assigned")
+    assert (first["case_id"], first["case_ref"]) == (ryd2.id, f"BW-CASE-{ryd2.id:06d}")
+    assert (first["branch_code"], first["branch_name"], first["asset_kind"]) == (
+        "RYD-002", "فرع الملز", "balady")
+    assert (first["step_name"], first["step_type"], first["requires_evidence"]) == (
+        "السداد عبر سداد", "human", True)
+    assert first["days_left"] == (ryd2.asset.expiry_date - TODAY).days
+    assert (items[1]["overdue"], items[1]["state"]) == (False, "submitted")
+    assert items[2]["return_reason"] == "الإيصال غير واضح"
+    assert (items[4]["sla_ratio"], items[4]["due_at"]) == (None, None)
+    page, total = my_tasks(session, me, None, limit=2, offset=4, today=TODAY, now=T0)
+    assert ([t["id"] for t in page], total) == ([no_due.id], 5)
+
+
+def test_my_tasks_follow_the_branch_scope(session: Session, api_world: dict) -> None:  # noqa: F811
+    """A task on a branch the user's grant no longer covers is not listed."""
+    officer = uid(session, OFFICER)                       # branch_officer on RYD-001 only
+    mine = give(session, case_of(session, "RYD-001"), "complete_documents", officer)
+    give(session, case_of(session, "JED-014"), "complete_documents", officer)
+    scope = {case_of(session, "RYD-001").asset.branch_id}
+    items, total = my_tasks(session, officer, scope, today=TODAY, now=T0)
+    assert ([t["id"] for t in items], total) == ([mine.id], 1)
+    assert my_tasks(session, officer, frozenset(), today=TODAY, now=T0) == ([], 0)
+
+
+def test_my_tasks_api(api_client: TestClient, session: Session, api_world: dict) -> None:  # noqa: F811
+    officer = uid(session, OFFICER)
+    mine = give(session, case_of(session, "RYD-001"), "complete_documents", officer)
+    give(session, case_of(session, "JED-014"), "complete_documents", officer)   # out of scope
+    give(session, case_of(session, "RYD-002"), "pay_sadad", uid(session, ADMIN))
+
+    r = api_client.get("/me/tasks", headers=auth(OFFICER))
+
+    assert r.status_code == 200 and r.headers["X-Total-Count"] == "1"
+    [task] = r.json()
+    assert (task["id"], task["branch_code"], task["assignee"]["email"]) == (
+        mine.id, "RYD-001", OFFICER)
+    assert {"case_ref", "expiry_date", "days_left", "sla_ratio", "overdue", "robot",
+            "can_run_robot", "return_reason", "evidence_file_id"} <= set(task)
+    assert [t["branch_code"] for t in api_client.get("/me/tasks",
+                                                     headers=auth(ADMIN)).json()] == ["RYD-002"]
+    assert api_client.get("/me/tasks").status_code == 401
+    assert api_client.get("/me/tasks", headers=auth(VIEWER)).status_code == 403
+    assert api_client.get("/me/tasks", params={"limit": 0},
+                          headers=auth(OFFICER)).status_code == 422

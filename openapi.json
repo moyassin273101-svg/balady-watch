@@ -1437,6 +1437,255 @@
         "title": "MeOut",
         "type": "object"
       },
+      "MyTaskOut": {
+        "properties": {
+          "asset_kind": {
+            "title": "Asset Kind",
+            "type": "string"
+          },
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "can_run_robot": {
+            "description": "The caller may start the robot (P2.2)",
+            "title": "Can Run Robot",
+            "type": "boolean"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "case_ref": {
+            "title": "Case Ref",
+            "type": "string"
+          },
+          "check_result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last agent_check verdict: ok, reason, ...",
+            "title": "Check Result"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "completed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "overdue": {
+            "description": "sla_ratio >= 1 and the task waits for the assignee",
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "requires_evidence": {
+            "title": "Requires Evidence",
+            "type": "boolean"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Reason"
+          },
+          "robot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Robot behind the run button (P2.2)"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "sla_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(now - assigned_at) / (due_at - assigned_at); >= 0.5 reminder, >= 1 overdue, >= 1.5 escalated",
+            "title": "Sla Ratio"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "assigned",
+              "submitted",
+              "checking",
+              "done",
+              "rejected",
+              "escalated",
+              "cancelled",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "integer"
+          },
+          "step_name": {
+            "title": "Step Name",
+            "type": "string"
+          },
+          "step_type": {
+            "enum": [
+              "robot",
+              "human",
+              "approval",
+              "agent_check"
+            ],
+            "title": "Step Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "step_id",
+          "seq",
+          "step_name",
+          "step_type",
+          "requires_evidence",
+          "assignee",
+          "state",
+          "assigned_at",
+          "due_at",
+          "completed_by",
+          "completed_at",
+          "note",
+          "evidence_file_id",
+          "check_result",
+          "return_reason",
+          "attempts",
+          "robot",
+          "can_run_robot",
+          "case_id",
+          "case_ref",
+          "branch_code",
+          "branch_name",
+          "asset_kind",
+          "expiry_date",
+          "days_left",
+          "sla_ratio",
+          "overdue"
+        ],
+        "title": "MyTaskOut",
+        "type": "object"
+      },
       "Person": {
         "properties": {
           "email": {
@@ -3733,6 +3982,74 @@
         "summary": "Me",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/me/tasks": {
+      "get": {
+        "description": "Open tasks assigned to the caller (assigned, rejected, escalated; submitted and\nchecking wait for verification): overdue first, then nearest due date. Header\nX-Total-Count.",
+        "operationId": "get_my_tasks_me_tasks_get",
+        "parameters": [
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyTaskOut"
+                  },
+                  "title": "Response Get My Tasks Me Tasks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get My Tasks",
+        "tags": [
+          "tasks"
         ]
       }
     },

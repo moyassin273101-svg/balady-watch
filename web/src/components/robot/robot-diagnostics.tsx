@@ -4,7 +4,7 @@ import { useCustom, useTranslate } from "@refinedev/core";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
-import { getRobotJs } from "@/lib/robot-js";
+import { useRobotJsCheck } from "@/hooks/use-robot-js-check";
 import type { DiagnosticsConfig, RobotDiagnostics } from "@/types";
 
 import { Card } from "./diagnostics-card";
@@ -12,24 +12,26 @@ import { AccountsTable, FailuresList, RobotsTable } from "./diagnostics-tables";
 
 const noSubscribe = (): (() => void) => () => undefined;
 
-/** Browser-side checks next to the server data (API contract: GET /robots/diagnostics). */
-function useBrowserChecks(): { secure: boolean; robotJs: boolean } {
-  const secure = useSyncExternalStore(noSubscribe, () => window.isSecureContext, () => false);
-  const robotJs = useSyncExternalStore(noSubscribe, () => getRobotJs() !== null, () => false);
-  return { secure, robotJs };
+function useSecureContext(): boolean {
+  return useSyncExternalStore(noSubscribe, () => window.isSecureContext, () => false);
 }
 
 export function RobotDiagnosticsView() {
   const t = useTranslate();
   const { result, query } = useCustom<RobotDiagnostics>({ url: "/robots/diagnostics", method: "get" });
-  const browser = useBrowserChecks();
+  const secure = useSecureContext();
+  const robotJs = useRobotJsCheck();
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2">
         <Card title={t("robot.diagnostics.browser")}>
-          <Check ok={browser.secure} label={t("robot.diagnostics.secureContext")} />
-          <Check ok={browser.robotJs} label={t("robot.diagnostics.robotJs")} />
+          <Check ok={secure} label={t("robot.diagnostics.secureContext")} />
+          {robotJs ? (
+            <Check ok={robotJs.status === "ok"} label={t(`robot.diagnostics.robotJs.${robotJs.status}`)} />
+          ) : (
+            <p className="text-sm text-muted">{t("robot.diagnostics.robotJs.checking")}</p>
+          )}
         </Card>
         {query.isSuccess && <ConfigCard config={result.data.config} />}
       </div>
@@ -42,7 +44,7 @@ export function RobotDiagnosticsView() {
       {query.isSuccess && (
         <>
           <AccountsTable accounts={result.data.accounts} />
-          <RobotsTable robots={result.data.robots} />
+          <RobotsTable robots={result.data.robots} localProcesses={robotJs?.status === "ok" ? robotJs.names : null} />
           <FailuresList runs={result.data.recent_failures} />
         </>
       )}

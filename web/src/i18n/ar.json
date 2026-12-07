@@ -231,7 +231,12 @@
       "subtitle": "الحسابات والطابور والروبوتات والإعدادات وآخر الإخفاقات، مع فحص هذا المتصفح.",
       "browser": "هذا المتصفح",
       "secureContext": "اتصال آمن (HTTPS)",
-      "robotJs": "إضافة UiPath Robot JS محمّلة",
+      "robotJs": {
+        "checking": "جارِ فحص الاتصال بروبوت UiPath على هذا الجهاز…",
+        "ok": "Robot JS متصل بروبوت UiPath على هذا الجهاز",
+        "missing": "Robot JS غير متاح: شغّل UiPath Assistant وإضافة Robot JS",
+        "failed": "تعذّر الاتصال بروبوت UiPath (قد تكون الموافقة مرفوضة)"
+      },
       "config": "إعدادات الخادم",
       "https": "كل العناوين تعمل عبر HTTPS",
       "heartbeat": "نبض كل {{every}} ث، ويفشل التشغيل بعد {{timeout}} ث بلا نبض",
@@ -249,7 +254,8 @@
       "provider": "المزوّد / الوضع",
       "lastStatus": "آخر حالة",
       "failures": "آخر الإخفاقات",
-      "noFailures": "لا توجد إخفاقات حديثة."
+      "noFailures": "لا توجد إخفاقات حديثة.",
+      "onThisPc": "على هذا الجهاز"
     }
   },
   "plural": {

@@ -1,8 +1,8 @@
 # Review: feat/backend-rpa-bridge
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -36,3 +36,30 @@ changes requested
 - `ASSET_KINDS`, `LICENSE_TYPES`, `TYPE_ALIASES` and `PROMPT` are removed. A grep of `*.py` found no remaining users. The checklist asks the PR description to call out the API change: `kind` and `asset_kind` filters go from a fixed enum to a string, and unknown kinds now return 422 from the handler.
 - The attended flow depends on `heartbeat`/`abandon` from the web (Robot JS tab), so the first spike should confirm that `sendBeacon` with `text/plain` works across origins against the CORS config.
 - A `done` run moves the task to `checking`, but nothing consumes that state until P2.3/P2.4, so robot steps stay in `checking` for now.
+
+## Round 2
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...9b256a9e4e35 on 2026-12-07 15:11._
+
+### Verdict
+approve with nits
+
+### Findings
+
+1. **[minor]** `.env.example` (`app/services/robots.py`, `rpa_settings()`) — rule 3.2: `rpa_settings()` reads `RPA_MOCK_STEP_SECONDS`, but `.env.example` doesn't list it. Fix: add the variable to `.env.example` with a default and a one-line comment, like the other `RPA_*` settings.
+
+2. **[minor]** `app/services/robots.py` (`ensure_robot_setup`) — rule 1.1: the function only creates `robot_definitions` rows that are missing. If an adapter later changes a robot's fields (entry point, timeouts, extraction hints), existing rows keep the old values. The template path avoids this with versioned rows in `ensure_template`. Fix: upsert the adapter-owned fields on every call, or version the definitions the same way templates are versioned. Add a test that changes an adapter field and checks the row follows.
+
+3. **[minor]** `api/robots.py` (`list_case_runs`, `account_queue`, `diagnostics`) — rule 2.1: these GET endpoints call `sweep()`, which commits writes (`LOCK_TIMEOUT`, ready-expiry, stale-running transitions). A read-only permission such as `robots:read` can therefore change state, and the effect is not audited. Fix: run `sweep()` from a scheduled job or the Temporal activity and have the GETs only read. If lazy sweeping is intended, say so in the docstring and write an audit row for each transition.
+
+4. **[nit]** `app/services/robots.py` (`_token_run`) — rule 3.1: the run is looked up by id with no tenant filter, and the tenant is then taken from the row. This is safe because the token hash must also match, but it breaks the "filter by tenant on every query" rule. Fix: add a comment saying the callback is authenticated by token rather than by tenant, or filter by the tenant slug carried in the callback URL.
+
+5. **[nit]** `app/services/robots.py` (`cancel`) — rules 2.1 and 3.4: the check against `MANAGER_ROLES` and `principal.grants` sits inside the service, not in `app/authz.py`. Fix: move the "may cancel another user's run" decision into `Principal.can()` or an authz action such as `robots:cancel_any`, so all role logic stays in the Casbin policy.
+
+6. **[nit]** `api/robots.py` (`robot_step`) — rule 3.7: the `meta` form field has no size cap, and a robot-controlled value is stored. Fix: reject values over a few KB and parse them as JSON with a clear error.
+
+### Notes
+- `POST /rpa/runs/{id}/abandon` is unauthenticated by design (`sendBeacon` can't send headers) and is guarded only by the launch token. That token is hashed, bound to the run and expires with it, so it meets rule 3.3. A rate limit at the proxy would add a second layer.
+- The robot callback token stays valid for the whole `ready`/`running` window and is not one-time. The docs justify this because the robot posts many steps. I accept it given the per-run binding and the expiry.
+- Positives: tenant filters on all tenant-owned queries, SHA-256 token storage, the partial unique indexes enforcing the account lock and one active run per task, admin changes audited, migration 0008 with a working downgrade, and `openapi.json` regenerated.
+- This review is based on the supplied diff and `docs/REVIEW_CHECKLIST.md`. Findings are cited by file and function, not by line number.

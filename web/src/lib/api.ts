@@ -1,6 +1,6 @@
 "use client";
 
-import { getAccessToken, getUserManager } from "./oidc";
+import { getAccessToken, getUserManager, renewSilently } from "./oidc";
 import type { MeOut } from "@/types";
 
 /** The FastAPI base URL; the API contract is ../openapi.json. */
@@ -74,18 +74,6 @@ async function dropSession(): Promise<void> {
   }
 }
 
-/** Renew the access token silently; null when Keycloak no longer has a session. */
-async function renewToken(): Promise<string | null> {
-  const mgr = getUserManager();
-  if (!mgr) return null;
-  try {
-    const user = await mgr.signinSilent();
-    return user?.access_token ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function send(path: string, init: RequestInit | undefined, token: string | null): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
@@ -100,8 +88,8 @@ async function send(path: string, init: RequestInit | undefined, token: string |
 /**
  * Authenticated JSON request; throws ApiError with an Arabic message.
  *
- * On a 401 for a request that carried a token, the token is renewed silently and the
- * request retried once. The session is cleared only when that retry also fails; a 401
+ * On a 401 for a request that carried a token, the token is renewed silently (one renew
+ * shared by every request that fails at the same time) and the request retried once. The session is cleared only when that retry also fails; a 401
  * for a request sent without a token never touches the stored session.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
@@ -109,7 +97,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
   let response = await send(path, init, token);
 
   if (response.status === 401 && token) {
-    const renewed = await renewToken();
+    const renewed = await renewSilently();
     if (renewed) response = await send(path, init, renewed);
     if (response.status === 401) await dropSession();
   }

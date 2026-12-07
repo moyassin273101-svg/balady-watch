@@ -79,6 +79,13 @@ def after_finish(session: Session, run: RobotRun, at: datetime) -> None:
         request_found(session, run, at)
 
 
+def awaits_check(run: RobotRun) -> bool:
+    """A finished run whose task now waits for the agent's check: the step's own robot, on
+    an open task that was not handed to a person meanwhile (a hand-off stays with them)."""
+    task = run.task
+    return not is_gate_run(run) and task.state in OPEN_TASK_STATES and not is_handoff(task)
+
+
 def is_gate_run(run: RobotRun) -> bool:
     """A run of another step's robot on this task: the status check before a submission."""
     return run.definition.step_key != run.task.step.key

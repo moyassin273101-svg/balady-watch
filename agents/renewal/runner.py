@@ -83,16 +83,16 @@ def _conclude(deps: CheckDeps, verdict: Verdict, min_confidence: float) -> Check
     if issues:
         return _handoff(deps, "القواعد لقت نواقص تمنع الاعتماد: " + "؛ ".join(issues),
                         confidence, verdict)
+    if verdict.decision == "retry":         # waiting for the robot is not a decision:
+        waiting = any(r.status in ACTIVE_RUN_STATUSES for r in checks.task_runs(session, task))
+        if waiting:                         # the confidence threshold does not apply to it
+            return _step(deps, VERDICT_TOOL, "retry", summary, confidence)
+        return _handoff(deps, f"الـ Agent ماوصلش لقرار ومفيش روبوت شغال: {summary}",
+                        confidence, verdict)
     if confidence < min_confidence:
         reason = (f"ثقة الـ Agent ({confidence:.0%}) أقل من الحد ({min_confidence:.0%})، "
                   f"محتاجة مراجعة: {summary}")
         return _handoff(deps, reason, confidence, verdict)
-    if verdict.decision == "retry":
-        waiting = any(r.status in ACTIVE_RUN_STATUSES for r in checks.task_runs(session, task))
-        if not waiting:
-            return _handoff(deps, f"الـ Agent ماوصلش لقرار ومفيش روبوت شغال: {summary}",
-                            confidence, verdict)
-        return _step(deps, VERDICT_TOOL, "retry", summary, confidence)
     if verdict.decision == "approved":
         checks.pass_check(session, task, summary, deps.now)
     else:
@@ -116,8 +116,8 @@ def _outage_started(deps: CheckDeps) -> datetime:
         AgentStep.tool == VERDICT_TOOL).order_by(AgentStep.id.desc()).limit(500)).all()
     started = deps.now
     for row in rows:
-        if "error" not in (row.output_json or {}):
-            break
+        if "error" not in (row.output_json or {}) or row.decision == "handoff_human":
+            break                      # a working check, or an earlier outage already handed off
         started = row.at
     return started
 
@@ -143,7 +143,9 @@ def _model_failed(deps: CheckDeps, error: Exception) -> CheckOutcome:
 
 
 def _handed(deps: CheckDeps) -> CheckOutcome:
-    step = deps.session.get(AgentStep, deps.handoff_step_id)
+    step = deps.session.scalars(select(AgentStep).where(
+        AgentStep.tenant_id == deps.task.tenant_id,
+        AgentStep.id == deps.handoff_step_id)).one()
     return CheckOutcome(deps.task.id, "handoff_human", step.summary_ar, step.confidence,
                         step.id)
 
@@ -174,4 +176,4 @@ def run_check(session: Session, task_id: int, *, model: Model | None = None,
                 return _model_failed(deps, e)
             return _conclude(deps, verdict, settings.min_confidence())
     finally:
-        checks.release_check(session, task)
+        checks.release_check(session, task, at)

@@ -52,7 +52,7 @@ from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.events import emit
 from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
-from app.services.robot_guards import after_finish, is_gate_run, next_definition
+from app.services.robot_guards import after_finish, awaits_check, next_definition
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -424,7 +424,7 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     session.flush()
     emit_run(session, run)
     after_finish(session, run, at)         # status check before a submit, failed-run limit
-    if status == "done" and not is_gate_run(run) and run.task.state in OPEN_TASK_STATES:
+    if status == "done" and awaits_check(run):
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
         emit(session, run.tenant_id, run.case_id, "task", {"task_id": run.task_id})
     if was_holding:

@@ -295,6 +295,40 @@ def test_a_working_check_resets_the_outage_clock(
     assert _fail_at(session, task, NOW + timedelta(hours=5)).decision == "handoff_human"
 
 
+def test_a_new_outage_after_a_handoff_starts_its_own_clock(
+        session: Session, case_task: Task, who, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_LLM_OUTAGE_HOURS", "2")
+    who(MANAGER, "licensing_manager")
+    _fail_at(session, case_task, NOW)
+    assert _fail_at(session, case_task, NOW + timedelta(hours=2)).decision == "handoff_human"
+    case_task.state = "pending"                    # returned to the agent later
+    session.commit()
+    later = NOW + timedelta(days=3)
+    assert _fail_at(session, case_task, later).decision == "retry"
+    assert _fail_at(session, case_task, later + timedelta(hours=2)).decision == "handoff_human"
+
+
+def test_retry_while_the_robot_runs_ignores_the_confidence_threshold(
+        session: Session, step_task: Callable[..., Task], operator: Principal) -> None:
+    task = step_task("verify_payment")
+    out = check(session, task, [("request_robot_run", {})], verdict("retry", 0.2, "مستني الروبوت"))
+    assert out.decision == "retry" and task.state == "checking"
+    assert not handoff.is_handoff(task)
+
+
+def test_a_run_that_finishes_after_a_handoff_leaves_the_task_with_the_person(
+        session: Session, step_task: Callable[..., Task], operator: Principal, who) -> None:
+    manager = who(MANAGER, "licensing_manager")
+    task = step_task("verify_payment")
+    check(session, task, [("request_robot_run", {})], verdict("retry", 0.9))
+    run = session.scalars(select(RobotRun)).one()
+    checks.hand_to_human(session, task, "محتاجة مراجعة", 1.0, NOW)
+    session.commit()
+    _end(session, run, "done", result={"paid": "true"})
+    assert (task.state, task.assignee_id) == ("assigned", manager.user_id)
+    assert handoff.close_handoff(session, manager, task.id, "اتأكدت من السداد").state == "done"
+
+
 # --- 4. One check per task at a time ----------------------------------------------------
 
 
@@ -320,7 +354,11 @@ def test_claim_is_atomic_and_expires_with_the_lease(session: Session, case_task:
                      now=NOW + timedelta(minutes=1)) is None
     assert steps(session) == []
     assert checks.claim_check(session, case_task, NOW + timedelta(minutes=15), lease) is True
-    checks.release_check(session, case_task)
+    late = NOW + timedelta(minutes=15)
+    checks.release_check(session, case_task, NOW)          # the dead check wakes up late:
+    assert case_task.check_claimed_at == late              # it must not free the new claim
+    checks.release_check(session, case_task, late)
+    assert case_task.check_claimed_at is None
     assert checks.claim_check(session, case_task, NOW, lease) is True
 
 

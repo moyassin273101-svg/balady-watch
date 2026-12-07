@@ -34,11 +34,12 @@ class _ServiceCallbacks:
         robots.record_result(self.session, self._run(allow_finished=True), body)
 
 
-def run_mock(session: Session, run_id: int, launch: dict[str, Any]) -> None:
+def run_mock(session: Session, tenant_id: str, run_id: int, launch: dict[str, Any]) -> None:
     """Run the mock robot for a `ready` mock run (server-side, after the response)."""
     s = robots.rpa_settings()
     inputs = json.loads(launch["input_arguments"]["in_BW_Input"])
-    run = session.scalars(select(RobotRun).where(RobotRun.id == run_id)).first()
+    run = session.scalars(select(RobotRun).where(
+        RobotRun.tenant_id == tenant_id, RobotRun.id == run_id)).first()
     if run is None:                    # deleted test data, or a wrong id
         log.warning("mock robot run %s not found", run_id)
         return

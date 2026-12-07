@@ -136,5 +136,5 @@ async def stream_case_events(
             batch = await run_in_threadpool(_read, factory, principal, case_id,
                                             batch.last_id, tuple(sent))
 
-    return EventStreamResponse(events(),
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return EventStreamResponse(
+        events(), headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

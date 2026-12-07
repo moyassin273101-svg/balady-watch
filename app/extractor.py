@@ -23,6 +23,9 @@ from pathlib import Path
 
 import httpx
 
+from app.llm_env import env as _env
+from app.llm_env import ollama_host as _ollama_host
+
 log = logging.getLogger("balady_watch.extractor")
 
 _PROMPT_TEMPLATE = """أنت خبير في التراخيص الحكومية السعودية.
@@ -82,10 +85,6 @@ ERROR_KINDS: tuple[str, ...] = (
     "config", "auth", "model_not_found", "rate_limit", "too_large",
     "unavailable", "bad_response", "unsupported_file", "unknown",
 )
-
-
-from app.llm_env import env as _env  # noqa: E402
-from app.llm_env import ollama_host as _ollama_host  # noqa: E402
 
 
 class ExtractorError(RuntimeError):

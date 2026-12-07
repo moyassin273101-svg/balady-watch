@@ -78,10 +78,17 @@ def claim_check(session: Session, task: Task, now: datetime, lease: timedelta) -
     return True
 
 
-def release_check(session: Session, task: Task) -> None:
-    """Give the claim back, whatever the outcome was. Commits."""
-    task.check_claimed_at = None
+def release_check(session: Session, task: Task, claimed_at: datetime) -> None:
+    """Give back the claim taken at `claimed_at`, whatever the outcome was. Anything left
+    uncommitted (an error mid-check) is rolled back first. A claim that another check took
+    over after the lease is not touched. Commits."""
+    session.rollback()
+    session.execute(
+        update(Task).where(Task.tenant_id == task.tenant_id, Task.id == task.id,
+                           Task.check_claimed_at == claimed_at)
+        .values(check_claimed_at=None).execution_options(synchronize_session=False))
     session.commit()
+    session.refresh(task)
 
 
 def task_runs(session: Session, task: Task) -> list[RobotRun]:

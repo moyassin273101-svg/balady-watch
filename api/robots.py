@@ -62,7 +62,7 @@ def _started(db: Session, run: Any, body: dict[str, Any] | None,
              tasks: BackgroundTasks) -> dict[str, Any]:
     if body is not None and run.provider == "mock":
         factory = sessionmaker(bind=db.get_bind())
-        tasks.add_task(_mock, factory, run.id, body)
+        tasks.add_task(_mock, factory, run.tenant_id, run.id, body)
     start_before = (run.ready_at + svc.rpa_settings().start_timeout
                     if run.status == "ready" else None)
     return {"run_id": run.id, "status": run.status,
@@ -70,9 +70,9 @@ def _started(db: Session, run: Any, body: dict[str, Any] | None,
             "launch": body}
 
 
-def _mock(factory: sessionmaker, run_id: int, body: dict[str, Any]) -> None:
+def _mock(factory: sessionmaker, tenant_id: str, run_id: int, body: dict[str, Any]) -> None:
     with factory() as session:
-        run_mock(session, run_id, body)
+        run_mock(session, tenant_id, run_id, body)
 
 
 @router.post("/tasks/{task_id}/robot-run", response_model=RobotRunStarted, status_code=201,

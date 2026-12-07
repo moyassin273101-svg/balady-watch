@@ -108,7 +108,7 @@ def test_every_decision_reaches_the_live_stream(
         s.id for s in steps(session)]
     assert {"task", "case"} <= {e.type for e in events}
     viewer = load_principal(session, grant("viewer@deraah.test", "viewer").user)
-    batch = read_events(session, viewer, case_task.case_id, now=datetime.utcnow())
+    batch = read_events(session, viewer, case_task.case_id, now=NOW)
     shown = [e.data for e in batch.events if e.type == "agent_step"]
     assert [d["tool"] for d in shown] == ["فحص الاعتماديات", "قرار التحقق"]
     assert shown[-1]["decision"] == "approved" and shown[-1]["summary"] == "تم التحقق"

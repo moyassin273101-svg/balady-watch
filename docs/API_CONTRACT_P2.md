@@ -64,8 +64,8 @@ check_result: {ok: bool, reason: str, ...}|null, return_reason, attempts,
 robot: {key, display_name_ar}|null, can_run_robot: bool          -- P2.2
 ```
 - `robot` / `can_run_robot`: for `robot` steps, the robot definition behind the
-  "تشغيل الروبوت" button, and whether **the caller** may press it (holds a role in
-  `allowed_roles` with scope on the case's branch, and the task is open). `null` / `false`
+  "تشغيل الروبوت" button, and whether **the caller** may press it (the caller is the robot
+  operator of the definition's portal account, holds `robots:run`, and the task is open). `null` / `false`
   for other step types. Until P2.2 they are `null` / `false`.
 - `check_result`: the last `agent_check` verdict on this task (`ok` and an Arabic `reason`
   at least), or `null`.
@@ -212,7 +212,7 @@ Response **201**:
 ```text
 run_id, status: "ready"|"queued", queue_position: int|null, start_before: datetime|null,
 launch: { provider: "uipath"|"mock", mode: "attended",
-          process_name: "Balady_License",
+          process_name: "Balady_License", launch_token: str, heartbeat_seconds: int,
           input_arguments: { "in_BW_Input": "<JSON string, robot contract §3>" } } | null
 ```
 With `provider = mock` the server runs the mock robot itself; the web only shows progress.
@@ -221,14 +221,44 @@ With `uipath`, the web calls `robot.getProcesses()`, finds `process_name`, and
 `missing-components` or the process is missing, the web shows an Arabic message and calls
 `POST /robot-runs/{id}/cancel` to release the account.
 
+The platform is served over HTTPS (Robot JS runs from the platform's page); only local
+development uses `http://localhost`.
+
 ### `POST /robot-runs/{id}/launch` · `robots:run`
-For the requester of a run that is `ready` (e.g. it was `queued`, or the page reloaded):
+For the account's robot operator, on a run that is `ready` (e.g. it was `queued`, or the page reloaded):
 returns the same body as above with a **new** callback token (the previous one stops
 working). Not `ready` → **409**.
 
 ### `POST /robot-runs/{id}/cancel` · `robots:run`
-Requester (or `licensing_manager`/`admin`) cancels a `queued`/`ready` run → `cancelled`,
+The account's robot operator (or `licensing_manager`/`admin`) cancels a `queued`/`ready` run → `cancelled`,
 lock released, next queued run promoted. A `running` run cannot be cancelled here → **409**.
+
+### `POST /robot-runs/{id}/heartbeat` · `robots:run`
+Sent by the tab that launched the run every `heartbeat_seconds` (in the launch body) while
+the run is `ready` (after launch) or `running`. **204**; run not active → **409** (the web
+stops sending and shows the run's status). No heartbeat for `RPA_HEARTBEAT_TIMEOUT_SECONDS`
+→ the run is `failed` with `error_code = "TAB_CLOSED"` and the account lock is released.
+
+### `POST /robot-runs/{id}/abandon` · `robots:run`
+`navigator.sendBeacon` from the launching tab on `pagehide`: the run is `failed` with
+`TAB_CLOSED` at once (same effect as a missed heartbeat). **204**, idempotent. A beacon cannot
+set an `Authorization` header, so this endpoint also accepts the run's launch token in the
+body (`{ "token": "<launch token>" }`, from the launch body, stored as SHA-256).
+
+### `GET /robots/diagnostics` · `robots:read`
+For the robot diagnostics page:
+```text
+accounts[]: { key, display_name_ar, nafath_owner: Assignee|null, robot_operator: Assignee|null,
+              active: RobotRunItem|null, queued_count, last_run: RobotRunItem|null }
+robots[]:   { key, display_name_ar, process_name, action, mode, provider, step_key,
+              account_key, last_status: RobotRunStatus|null, last_error_code: str|null }
+config:     { https: bool, callback_base_url, start_timeout_minutes, stale_minutes,
+              heartbeat_seconds, heartbeat_timeout_seconds }
+recent_failures[]: RobotRunItem (last 10 failed/expired, with error_code and error)
+```
+The page also runs checks in the operator's browser and shows them next to the server
+data: secure context (HTTPS), Robot JS loaded, `UiPathRobot.init()` connected (consent
+given), and each robot definition's `process_name` present in `getProcesses()`.
 
 ### `GET /portal-accounts/{key}/queue` · `robots:read`
 The account's current run and the waiting ones, in order:
@@ -258,7 +288,7 @@ run (input argument); robot results are still verified by `agent_check`.
 | `tasks:read`, `tasks:complete` | every role that can be assigned a human task |
 | `approvals:decide` | `finance_approver`, `regional_manager`, `licensing_manager` |
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
-| `robots:run` | `branch_officer`, `licensing_manager` (and the robot definition's `allowed_roles` must also include the role) |
+| `robots:run` | `robot_operator` (new role, "مشغّل الروبوت"); the button and run actions also need the caller to be the portal account's `robot_operator_user_id` |
 | `robots:read` | every role with `cases:read` |
 
 `assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every

@@ -15,8 +15,8 @@
 ## 1. How a Robot Run flows (attended, P2)
 
 ```
-User on the case page (task of type robot) ─► button "تشغيل الروبوت"
-   (shown only if the user may act on the task and holds a role in robot_definitions.allowed_roles)
+Robot operator on the case page (task of type robot) ─► button "تشغيل الروبوت"
+   (shown only to the portal account's one robot operator, see "The robot operator" below)
         │ POST /tasks/{id}/robot-run
         ▼
 RPA Bridge: create robot_runs row for the robot definition
@@ -27,7 +27,9 @@ RPA Bridge: create robot_runs row for the robot definition
         │ response: process name + input arguments (incl. the token)
         │ Nafath owner of the account is notified: "الروبوت هيبدأ — جهّز تطبيق نفاذ"
         ▼
-Browser (Robot JS SDK) ─► local UiPath Robot (Assistant) runs Balady_License with the inputs
+Browser (Robot JS SDK, HTTPS page) ─► local UiPath Robot (Assistant) runs Balady_License
+        │ while ready/running after launch, the tab sends POST /robot-runs/{id}/heartbeat
+        │ (tab closed ─► run failed TAB_CLOSED, lock released, see below)
         │ every milestone: POST /rpa/runs/{run_id}/steps  (+ screenshot)
         │ files (new license PDF): POST /rpa/runs/{run_id}/files
         └ end: POST /rpa/runs/{run_id}/result
@@ -35,6 +37,25 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
               promotes the next queued run ─► Temporal resumes the case
 ```
 
+- **The robot operator.** Each portal account has exactly one robot operator
+  (`portal_accounts.robot_operator_user_id`, admin setting, audited): the user whose PC has
+  UiPath Assistant and the Robot JS add-on. Only that user sees "تشغيل الروبوت" and can
+  start, launch or re-launch runs on the account; the user must also hold the
+  `robot_operator` role (`robots:run`). Others see the run status and the queue only.
+- **HTTPS.** The platform (web and API, and so `RPA_CALLBACK_BASE_URL`) is served over HTTPS
+  everywhere except local development on `localhost`/`127.0.0.1`. The API refuses to start
+  with `APP_ENV=production` and an `http://` web origin or callback URL.
+- **Tab closed = run failed.** From launch until the run ends, the launching tab sends
+  `POST /robot-runs/{id}/heartbeat` every `RPA_HEARTBEAT_SECONDS` (default 15) and a
+  `navigator.sendBeacon` to `POST /robot-runs/{id}/abandon` on `pagehide`. A beacon, or no
+  heartbeat for `RPA_HEARTBEAT_TIMEOUT_SECONDS` (default 60), fails the run with
+  `TAB_CLOSED`, releases the `balady_main` lock and promotes the next queued run. Later
+  callbacks on that run are refused (its token is revoked) and logged. The robot may still
+  be running on the PC (Robot JS does not document what closing the tab does), so the case
+  is not retried blindly: the agent's next robot step is `check_status` before any new
+  `submit_renewal`.
+- **Robot diagnostics page.** `GET /robots/diagnostics` (server side) plus checks the web
+  runs in the operator's browser; see the API contract.
 - **One run = one transaction.** In attended mode the input comes from the process input
   argument `in_BW_Input`, not from a queue (Step 4).
 - **The account lock:** at most one run in `ready` or `running` per portal account
@@ -173,6 +194,7 @@ and message.
 | `PORTAL_UNAVAILABLE` | portal down / maintenance page | agent `retry` later |
 | `SYSTEM_ERROR` | any other exception | agent `retry` once, then human |
 | `LOCK_TIMEOUT` | set by the platform, not the robot: run not started / no callback in time | release the account, agent decides |
+| `TAB_CLOSED` | set by the platform: the launching tab closed (beacon) or stopped sending heartbeats | release the account; agent runs `check_status` before any new submission |
 
 ## 7. REFramework edits, step by step (UiPath Studio)
 
@@ -423,14 +445,16 @@ against the tables in this file.
 ## 9. Platform data and configuration (P2.2)
 
 **`portal_accounts`** — `key` (`balady_main`), `display_name_ar`, `portal` (`balady`),
-`credential_asset` (`BW_Portal_balady_main`), `nafath_owner_user_id` (admin setting,
-audited). One Balady account for every commercial register.
+`credential_asset` (`BW_Portal_balady_main`), `nafath_owner_user_id` and
+`robot_operator_user_id` (admin settings, audited). One Balady account for every
+commercial register; one robot operator per account.
 
 **`robot_definitions`** — `key` (`balady_submit_renewal`, …), `display_name_ar`,
 `uipath_process_name` (`Balady_License`), `action`, `mode` (`attended` | `unattended`),
-`provider` (`uipath` | `mock`), `allowed_roles` (JSON list of role keys), `step_key`
-(template step it serves), `account_key` (→ `portal_accounts.key`). Seeded for the four
-Balady steps; edited by admins later.
+`provider` (`uipath` | `mock`), `step_key` (template step it serves), `account_key`
+(→ `portal_accounts.key`). Seeded for the four Balady steps; edited by admins later. Who may
+press the button comes from the account's robot operator, not from the definition (owner
+decision 2026-12-07, replaces `allowed_roles`).
 
 | Variable | Meaning |
 |---|---|
@@ -438,6 +462,9 @@ Balady steps; edited by admins later.
 | `RPA_CALLBACK_BASE_URL` | URL the robot calls back (`http://127.0.0.1:8000` locally) |
 | `RPA_START_TIMEOUT_MINUTES` | a `ready` run not started in time expires (default `10`) |
 | `RPA_STALE_MINUTES` | a `running` run with no callback fails with `LOCK_TIMEOUT` (default `30`) |
+| `RPA_HEARTBEAT_SECONDS` | how often the launching tab sends a heartbeat (default `15`) |
+| `RPA_HEARTBEAT_TIMEOUT_SECONDS` | no heartbeat for this long fails the run with `TAB_CLOSED` (default `60`) |
+| `APP_ENV` | `production` refuses `http://` web origins and callback URL (HTTPS only) |
 | `UIPATH_*` | unattended mode only, later: base URL, identity URL, client id/secret, folder, queue |
 
 ## 10. Owner answers (2026-12-07)
@@ -450,5 +477,14 @@ Balady steps; edited by admins later.
    the rest wait in a queue shown in the UI. All Nafath approvals go to the account owner
    (admin setting), who is notified before the robot starts.
 3. The renewal form has **no pledges**: no terms-acceptance step.
+
+Second batch (2026-12-07, start of P2.2):
+
+4. **One robot operator** per portal account sees the run button (replaces
+   `allowed_roles`).
+5. The platform is served over **HTTPS**.
+6. **Tab closed** → the run is `failed` (`TAB_CLOSED`) and the `balady_main` lock is
+   released.
+7. A **robot diagnostics** page.
 
 Still open (needed for P5, not for P2): the exact portal status texts for `StatusMap`.

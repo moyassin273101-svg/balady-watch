@@ -1,6 +1,6 @@
 # Review: fix/backend-agent-followups
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -55,3 +55,30 @@ _Reviewer: claude (claude/claude-sonnet-5-5) - df221a8...3d2e1d218424 on 2026-12
 - The robot contract now allows `check_status` with an empty `request_number`. The owner's `Action_CheckStatus.xaml` needs that branch before `check_status` can run without a request number in production. The DECISIONS entry already says so.
 - Review round 1's fix (a `done` status check never unlocks a second submission) is covered by `test_status_check_that_finds_the_request_never_resubmits`.
 - The AGENTS.md Codex-owed rows and the `.env.example` entries for the new variables are present.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5) - df221a8...3dcb71aa7f39 on 2026-12-08 02:17._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** app/services/robot_views.py:53 (untouched, but this diff changes what it feeds) — rule robots/guards: `can_run_robot` is still true for any task in `OPEN_TASK_STATES`. This diff adds two cases where `request_run` refuses an open task: a handed-off task (`next_definition` raises 409) and a task after 3 failed runs. The button would show and then fail with 409. Fix: make `can_run_robot` false when `is_handoff(task)` and add a test. The same applies to `robot` on a submit step whose next run is `check_status`: the contract says the web must show the run's own `robot`/`action`, so it should be derived from `next_definition`.
+
+2. **[major]** app/services/agent_checks.py:62-76 and agents/renewal/runner.py:166 — claim race: `checkable_task` validates the case state, but `claim_check`'s atomic UPDATE only filters on task state and lease. A case closed or cancelled between the two steps would still be claimed and set back to `in_progress` by `set_case_state` (agent_checks.py:73), reopening a closed case. Fix: join or filter on the case state in the UPDATE (or re-check it after the claim and roll back), and add a test.
+
+3. **[minor]** agents/renewal/runner.py:147-150 — `UsageLimitExceeded` and `UnexpectedModelBehavior` are subclasses of `AgentRunError`. They are deterministic failures, but they are recorded as "model unavailable" and retried until the 24-hour outage handoff. The reason shown to the licensing manager then says "خدمة الـ LLM غير متاحة" when the cause was the agent looping. Fix: catch these separately and hand off at once with an accurate reason, or at least record a distinct error kind.
+
+4. **[minor]** app/services/handoff.py:54-62 — `hand_to_human` leaves a stale `assignee_id` when nobody can be assigned (`person is None`) and the task had an assignee, such as the submitter of a human step. The task becomes `escalated` but still shows the old assignee in `/me/tasks`. Fix: set `task.assignee_id = person.id if person else None`.
+
+5. **[minor]** app/services/robot_guards.py:42-62 — rule file-size/clarity: `needs_status_check` returns `True` only for a launched submit. A `submit_renewal` that failed before launch is treated as safe. The `abandon` and `TAB_CLOSED` paths can finish a run whose `launched_at` is set after the robot started, so correctness depends on `launched_at` being set at ready-to-launch time. Add a test of the `ready` → tab-closed-before-start path to pin this.
+
+6. **[nit]** pyproject.toml:15 — `google-genai>=3.7` is a major bump for the extractor too, justified only by a resolver comment. Extractor tests mock the SDK, so a break would not show up. Confirm that `python cli.py test-llm` works with Gemini on the new version.
+
+7. **[nit]** app/services/agent_checks.py:25 — `__all__ = ["hand_to_human"]` only affects star imports and is misleading next to the many other public names (`CheckError`, `MAX_REJECTIONS`, …). Use `from … import hand_to_human as hand_to_human` or drop it.
+
+### Notes
+- The size rules are met. `robots.py` shrinks, and the new files stay under 300 lines.
+- `docs/DECISIONS.md` states that `Action_CheckStatus.xaml` in the owner's UiPath project needs an empty-`request_number` branch. This is an external dependency, so the PR description should call it out.
+- The PR touches permissions (`tasks:complete`, `complete_escalated`). The AGENTS.md Codex-owed rows are added, which is good.

@@ -52,6 +52,9 @@ app/
     stream.py        read_events(): render the outbox for a reader (REST shapes, scope)
     agent_steps.py   record_agent_step(), list_agent_steps() (GET /cases/{id}/agent-steps)
     tasks.py         my_tasks() (GET /me/tasks), sla_ratio()
+    agent_checks.py  everything the agent may change: check verdict on a task, robot run of
+                     the step, hand-off to a person (no payment, no terms, no delete)
+    assignment.py    default_assignee(): role holder for a branch, narrowest scope first
     assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
     licenses.py      create_from_extraction(), uncertain_fields()
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
@@ -90,7 +93,10 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
                      → 0008 robot runs → 0009 agent steps + case events)
 orchestrator/        robot contract in code (contract.py) and the mock robot (mock.py)
-Planned (P2, DESIGN §11): `agents/renewal/` (Agent Core), `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
+agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
+                     tools.py (the whole registry), agent.py (instructions, Verdict), llm.py
+                     (model from LLM_PROVIDER), tracing.py (optional Langfuse), settings.py
+Planned (P2, DESIGN §11): `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
 `cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
@@ -115,6 +121,7 @@ python cli.py check
 python cli.py add-license cert.pdf --branch RYD-001
 python cli.py create-admin admin@deraah.test   # first admin (roles live in the platform DB)
 python cli.py test-llm               # check the configured LLM provider
+python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
@@ -169,6 +176,10 @@ pytest tests/test_rules.py -q        # one file
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
 - A change the live panel must show (task, case, robot run/step, agent step) calls
   `app.services.events.emit()` in the same transaction, with ids only in the payload.
+- The agent's tools are exactly the five in `agents/renewal/tools.py`; it never gets a tool
+  that pays, accepts terms, approves or deletes (`tests/test_agent_tools.py`), and it changes
+  the DB only through `app/services/agent_checks.py`. Agent tests use `FunctionModel` /
+  `TestModel` (`ALLOW_MODEL_REQUESTS` is off in `tests/conftest.py`).
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call
   (no real LLM calls); mock SMTP, Keycloak and S3 in unit tests.
 - Unit tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.

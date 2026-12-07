@@ -157,3 +157,5 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `feat/web-robot-panel` (#17, web) | see `reviews/` | **yes**: Keycloak sign-in in the browser (oidc-client-ts), access token handling | ☐ after 2026-12-22 |
 | `feat/web-robot-wiring` (#18, web) | gemini | **yes**: robot launch token (the `/abandon` beacon), shared Keycloak silent renew | ☐ after 2026-12-22 |
 | `feat/backend-agent-read-api` (P2.3 A) | see `reviews/` | **yes**: `tasks:read` permission, `GET /me/tasks`, branch-scoped SSE stream | ☐ after 2026-12-22 |
+| `feat/web-robot-js` (#20, web) | see `reviews/` | **yes**: the run's callback token passes through the browser (Robot JS input arguments); SDK telemetry must stay off | ☐ after 2026-12-22 |
+| `feat/backend-agent-core` (P2.3 B) | see `reviews/` | **yes**: the agent's tool limits (no payment / terms / delete), robot runs requested without a user, default assignee from `user_roles` | ☐ after 2026-12-22 |

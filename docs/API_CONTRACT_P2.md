@@ -150,7 +150,16 @@ id, at, task_id, tool, summary, decision: AgentDecision, confidence (0..1)
 - `tool`: short display label (e.g. `"فحص الاعتماديات"`, `"UiPath · بوابة بلدي"`).
 - `summary`: one or two Arabic lines, ready to display. It is a summary of the reason, not
   the model's raw reasoning; prompts and full traces stay in Langfuse.
-- `handoff_human`: confidence was below `AGENT_MIN_CONFIDENCE`, so a human task was created.
+- `handoff_human`: the agent did not decide alone (confidence below `AGENT_MIN_CONFIDENCE`,
+  the rules contradicted it, or it asked for a person), so a human task was created: the
+  checked task itself is given to a person (`assignee` set, `state` = `assigned`, or
+  `escalated` for a person's own submission or when nobody could be assigned) and its
+  `check_result` is `{ok: false, reason, handoff: true, confidence}`; the case becomes
+  `waiting_human`. `summary` is the reason.
+- `retry`: the agent is waiting for the robot run it requested (or the model was
+  unavailable); the task stays `checking`.
+- The agent writes one item per tool call (`info`) and one for the verdict (`tool` =
+  `"قرار التحقق"`), each as it happens (P2.3 B).
 
 ### `GET /cases/{id}/events/stream` — P2.3 (read API) · `cases:read`
 Server-Sent Events, `Content-Type: text/event-stream`. `404` (Arabic `detail`, same as a
@@ -181,8 +190,11 @@ missing case) when the case is outside the caller's branch scope.
   `case` event with that state: do not reconnect), and when the access token expires or
   after `SSE_MAX_SECONDS` (default 15 minutes): reconnect with a fresh token and
   `Last-Event-ID`.
+- The `robot_step` and `case` shapes are not in `openapi.json` (an SSE body has no schema
+  there): type them by hand from this table (`api/schemas_live.py`: `RobotStepEvent`,
+  `CaseStateEvent`).
 - Written today by: case opening, robot runs and steps, the task change after a robot
-  result, agent steps. Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
+  result, agent steps, agent checks (task and case state). Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
   not change.
 
 ## Endpoints — human tasks (P2.5; `GET /me/tasks` since P2.3)

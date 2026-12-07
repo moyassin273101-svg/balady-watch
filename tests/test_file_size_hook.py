@@ -12,7 +12,7 @@ _spec.loader.exec_module(file_size)
 
 @pytest.mark.parametrize(("path", "limit"), [
     ("app/services/robots.py", 300), ("web/src/components/case-detail.tsx", 300),
-    ("web/src/lib/kpi.ts", 300), ("scripts\review_gate.py", 300),
+    ("web/src/lib/kpi.ts", 300), (r"scripts\review_gate.py", 300),
     ("tests/test_robots.py", 500), ("tests/conftest.py", 500),
     ("web/src/lib/kpi.test.ts", 500), ("web/src/__tests__/page.tsx", 500),
     ("openapi.json", None), ("web/src/types/api.d.ts", None),

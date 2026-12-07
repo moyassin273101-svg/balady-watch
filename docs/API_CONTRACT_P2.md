@@ -169,7 +169,9 @@ missing case) when the case is outside the caller's branch scope.
   (agent step `id`, task `id`, run `id`, `run_id` + `step.seq`), not as a history log.
 - **Without `Last-Event-ID` the case's whole history is sent first**, then new events, so a
   page can be built from the stream alone. Reconnect with `Last-Event-ID` (an integer ≥ 0,
-  else **422**) to receive only the missed events.
+  else **422**) to receive only the missed events. An event may arrive twice after a
+  reconnect, or with an `id` lower than the previous one (an event committed late is still
+  sent): both are harmless with upserts.
 - A `: ping` comment every 15 s (`SSE_PING_SECONDS`) keeps proxies open.
 - The server closes the stream when the case is closed or cancelled (the last event is the
   `case` event with that state: do not reconnect), and when the access token expires or

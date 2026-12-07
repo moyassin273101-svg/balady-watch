@@ -4,11 +4,12 @@ An event row only names what changed. It is rendered here, when it is sent, with
 view functions the REST endpoints use: the reader always gets the row's current state in the
 REST shape, limited to what this reader may see (branch scope, `can_run_robot`).
 """
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import AgentStep, Case, CaseEvent, RobotRun, RobotRunStep, Task
@@ -18,6 +19,12 @@ from app.services.agent_steps import step_item
 from app.services.cases import case_brief, scoped_case, task_view
 
 FINAL_CASE_STATES = ("closed", "cancelled")
+# Ids are given at INSERT but rows appear at COMMIT, so two writers on one case can commit
+# out of id order: an event with a lower id may show up after the reader passed it. A read
+# therefore looks back over the newest ids for rows written in the last seconds, and the
+# caller says which ones it already sent.
+LOOK_BACK_IDS = 200
+LOOK_BACK = timedelta(seconds=10)
 
 
 @dataclass(frozen=True)
@@ -68,20 +75,25 @@ def _render(session: Session, principal: Principal, case: Case, event: CaseEvent
 
 
 def read_events(session: Session, principal: Principal, case_id: int, after_id: int = 0,
-                limit: int = 100, now: datetime | None = None) -> Batch | None:
-    """The case's events after `after_id`, oldest first; None when the case is not in the
-    caller's tenant or branch scope (cases:read)."""
+                limit: int = 100, now: datetime | None = None,
+                sent: Collection[int] = (), look_back: timedelta = LOOK_BACK) -> Batch | None:
+    """The case's events after `after_id`, oldest first, plus the ones at or before it that
+    were written within `look_back` and are not in `sent` (late commits; a reconnecting
+    client may get such an event twice, which is harmless: events are upserts). None when
+    the case is not in the caller's tenant or branch scope (cases:read)."""
     tid = principal.tenant_id
     case = scoped_case(session, tid, principal.branch_scope("cases", "read"), case_id)
     if case is None:
         return None
+    late = and_(CaseEvent.id > after_id - LOOK_BACK_IDS, CaseEvent.id.not_in(sent),
+                CaseEvent.at >= (now or datetime.utcnow()) - look_back)
     rows = session.scalars(select(CaseEvent).where(
-        CaseEvent.tenant_id == tid, CaseEvent.case_id == case.id, CaseEvent.id > after_id)
-        .order_by(CaseEvent.id).limit(limit)).all()
+        CaseEvent.tenant_id == tid, CaseEvent.case_id == case.id,
+        or_(CaseEvent.id > after_id, late)).order_by(CaseEvent.id).limit(limit)).all()
     events = []
     for row in rows:
         data = _render(session, principal, case, row, now)
         if data is not None:
             events.append(StreamEvent(row.id, row.type, data))
-    return Batch(events, rows[-1].id if rows else after_id,
+    return Batch(events, max(after_id, rows[-1].id) if rows else after_id,
                  finished=case.state in FINAL_CASE_STATES and len(rows) < limit)

@@ -6,10 +6,12 @@ token: it closes at the token's expiry (or SSE_MAX_SECONDS) and the client recon
 fresh token and Last-Event-ID.
 """
 import asyncio
+import logging
 import os
 import time
+from collections import deque
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -19,13 +21,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.services.access import Principal
-from app.services.stream import Batch, StreamEvent, read_events
+from app.services.stream import LOOK_BACK_IDS, Batch, StreamEvent, read_events
 
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
 from .schemas import RobotRunItem, TaskOut
 from .schemas_live import AgentStepOut, CaseStateEvent, RobotStepEvent
 
+log = logging.getLogger("balady_watch.api.stream")
 router = APIRouter(tags=["cases"])
 
 # Each event's data has the shape of the matching REST item.
@@ -36,8 +39,17 @@ EVENT_MODELS: dict[str, type[BaseModel]] = {
 PING = ": ping\n\n"
 
 
-def _seconds(name: str, default: str) -> float:
-    return float(os.getenv(name, default))
+def _seconds(name: str, default: float) -> float:
+    """A duration setting from the environment; a bad value falls back to the default."""
+    raw = os.getenv(name)
+    try:
+        value = default if raw is None else float(raw)
+    except ValueError:
+        value = -1
+    if value < 0:
+        log.warning("%s=%r is not a number of seconds >= 0; using %s", name, raw, default)
+        return default
+    return value
 
 
 def sse(event: StreamEvent) -> str:
@@ -46,11 +58,13 @@ def sse(event: StreamEvent) -> str:
     return f"id: {event.id}\nevent: {event.type}\ndata: {data}\n\n"
 
 
-def _read(factory: sessionmaker, principal: Principal, case_id: int,
-          after_id: int) -> Batch | None:
+def _read(factory: sessionmaker, principal: Principal, case_id: int, after_id: int,
+          sent: tuple[int, ...] = ()) -> Batch | None:
     # A short session per read: a stream open for minutes must not hold a DB connection.
+    look_back = timedelta(seconds=_seconds("SSE_LOOK_BACK_SECONDS", 10))
     with factory() as session:
-        return read_events(session, principal, case_id, after_id)
+        return read_events(session, principal, case_id, after_id, sent=sent,
+                           look_back=look_back)
 
 
 @router.get("/cases/{case_id}/events/stream", response_class=StreamingResponse,
@@ -82,8 +96,8 @@ async def stream_case_events(
     first = await run_in_threadpool(_read, factory, principal, case_id, last_event_id or 0)
     if first is None:
         raise HTTPException(404, detail=CASE_NOT_FOUND)
-    poll, ping = _seconds("SSE_POLL_SECONDS", "1"), _seconds("SSE_PING_SECONDS", "15")
-    lifetime = _seconds("SSE_MAX_SECONDS", "900")
+    poll, ping = _seconds("SSE_POLL_SECONDS", 1), _seconds("SSE_PING_SECONDS", 15)
+    lifetime = _seconds("SSE_MAX_SECONDS", 900)
     if expires_at is not None:
         lifetime = min(lifetime, (expires_at - datetime.utcnow()).total_seconds())
     deadline = time.monotonic() + lifetime
@@ -91,9 +105,11 @@ async def stream_case_events(
     async def events() -> AsyncIterator[str]:
         batch: Batch | None = first
         last_sent = time.monotonic()
+        sent: deque[int] = deque(maxlen=LOOK_BACK_IDS)    # not to send a late commit twice
         while batch is not None:               # None: the case left the caller's scope
             for event in batch.events:
                 yield sse(event)
+                sent.append(event.id)
                 last_sent = time.monotonic()
             if batch.finished or time.monotonic() >= deadline:
                 return
@@ -104,7 +120,8 @@ async def stream_case_events(
                 await asyncio.sleep(poll)
             if await request.is_disconnected():
                 return
-            batch = await run_in_threadpool(_read, factory, principal, case_id, batch.last_id)
+            batch = await run_in_threadpool(_read, factory, principal, case_id,
+                                            batch.last_id, tuple(sent))
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

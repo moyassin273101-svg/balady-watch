@@ -145,50 +145,58 @@ def account_queue(session: Session, principal: Principal, key: str,
             "queued": [item(r, n) for n, r in enumerate(queued, start=1)]}
 
 
+def _account_row(session: Session, principal: Principal, a: PortalAccount) -> dict[str, Any]:
+    tid = principal.tenant_id
+
+    def scoped(r: RobotRun | None) -> dict[str, Any] | None:
+        return None if r is None else _scoped_item(session, principal, r)
+
+    base = select(RobotRun).options(*_RUN_LOAD).where(
+        RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id)
+    return {
+        "key": a.key, "display_name_ar": a.display_name_ar,
+        "nafath_owner": person(a.nafath_owner), "robot_operator": person(a.robot_operator),
+        "active": scoped(session.scalars(base.where(
+            RobotRun.status.in_(LOCK_STATUSES))).first()),
+        "queued_count": session.scalar(select(func.count()).select_from(RobotRun).where(
+            RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id,
+            RobotRun.status == "queued")) or 0,
+        "last_run": scoped(session.scalars(base.order_by(RobotRun.id.desc())).first()),
+    }
+
+
+def _robot_row(session: Session, tid: str, d: RobotDefinition) -> dict[str, Any]:
+    last = session.scalars(select(RobotRun).where(
+        RobotRun.tenant_id == tid, RobotRun.robot_definition_id == d.id)
+        .order_by(RobotRun.id.desc())).first()
+    return {"key": d.key, "display_name_ar": d.display_name_ar,
+            "process_name": d.uipath_process_name, "action": d.action, "mode": d.mode,
+            "provider": d.provider, "step_key": d.step_key, "account_key": d.account_key,
+            "is_active": d.is_active, "last_status": last.status if last else None,
+            "last_error_code": last.error_code if last else None}
+
+
+def _scoped_item(session: Session, principal: Principal, r: RobotRun) -> dict[str, Any]:
+    return run_item(session, r, in_scope=principal.can("robots", "read",
+                                                      r.case.asset.branch_id))
+
+
 def diagnostics(session: Session, principal: Principal, web_origins: list[str],
                 now: datetime | None = None) -> dict[str, Any]:
     """Server side of the robot diagnostics page."""
     tid = principal.tenant_id
     sweep(session, tid, now)
     s = rpa_settings()
-
-    def scoped(r: RobotRun | None) -> dict[str, Any] | None:
-        return None if r is None else run_item(
-            session, r, in_scope=principal.can("robots", "read", r.case.asset.branch_id))
-
-    accounts = []
-    for a in session.scalars(select(PortalAccount).where(PortalAccount.tenant_id == tid)
-                             .order_by(PortalAccount.key)):
-        base = select(RobotRun).options(*_RUN_LOAD).where(
-            RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id)
-        accounts.append({
-            "key": a.key, "display_name_ar": a.display_name_ar,
-            "nafath_owner": person(a.nafath_owner),
-            "robot_operator": person(a.robot_operator),
-            "active": scoped(session.scalars(base.where(
-                RobotRun.status.in_(LOCK_STATUSES))).first()),
-            "queued_count": session.scalar(select(func.count()).select_from(RobotRun).where(
-                RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id,
-                RobotRun.status == "queued")) or 0,
-            "last_run": scoped(session.scalars(base.order_by(RobotRun.id.desc())).first()),
-        })
-    robots = []
-    for d in session.scalars(select(RobotDefinition).where(RobotDefinition.tenant_id == tid)
-                             .order_by(RobotDefinition.key)):
-        last = session.scalars(select(RobotRun).where(
-            RobotRun.tenant_id == tid, RobotRun.robot_definition_id == d.id)
-            .order_by(RobotRun.id.desc())).first()
-        robots.append({
-            "key": d.key, "display_name_ar": d.display_name_ar,
-            "process_name": d.uipath_process_name, "action": d.action, "mode": d.mode,
-            "provider": d.provider, "step_key": d.step_key, "account_key": d.account_key,
-            "is_active": d.is_active, "last_status": last.status if last else None,
-            "last_error_code": last.error_code if last else None})
+    accounts = session.scalars(select(PortalAccount).where(PortalAccount.tenant_id == tid)
+                               .order_by(PortalAccount.key)).all()
+    definitions = session.scalars(select(RobotDefinition).where(
+        RobotDefinition.tenant_id == tid).order_by(RobotDefinition.key)).all()
     failures = session.scalars(select(RobotRun).options(*_RUN_LOAD).where(
         RobotRun.tenant_id == tid, RobotRun.status.in_(("failed", "expired")))
         .order_by(RobotRun.id.desc()).limit(10)).all()
     return {
-        "accounts": accounts, "robots": robots,
+        "accounts": [_account_row(session, principal, a) for a in accounts],
+        "robots": [_robot_row(session, tid, d) for d in definitions],
         "config": {
             "https": not insecure_urls([*web_origins, s.callback_base_url]),
             "callback_base_url": s.callback_base_url,
@@ -197,7 +205,7 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
             "heartbeat_seconds": s.heartbeat_seconds,
             "heartbeat_timeout_seconds": int(s.heartbeat_timeout.total_seconds()),
         },
-        "recent_failures": [scoped(r) for r in failures],
+        "recent_failures": [_scoped_item(session, principal, r) for r in failures],
     }
 
 

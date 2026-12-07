@@ -27,6 +27,7 @@ def fast_stream(monkeypatch: pytest.MonkeyPatch) -> None:
     """An open case's stream ends at once (its lifetime is over), so tests never wait."""
     monkeypatch.setenv("SSE_MAX_SECONDS", "0")
     monkeypatch.setenv("SSE_POLL_SECONDS", "0.01")
+    monkeypatch.setenv("SSE_LOOK_BACK_SECONDS", "0")   # exact resume; late commits have a test
 
 
 def close(session: Session, case: Case) -> None:
@@ -84,6 +85,50 @@ def test_an_event_cannot_show_another_case(session: Session, api_world: dict) ->
     assert [e.type for e in batch.events] == ["case"]
     assert batch.last_id == session.query(CaseEvent).filter_by(case_id=mine.id).order_by(
         CaseEvent.id.desc()).first().id                    # skipped events are not re-read
+
+
+def test_an_event_committed_late_is_still_sent_once(session: Session,
+                                                    api_world: dict) -> None:  # noqa: F811
+    """Ids are given at INSERT, rows appear at COMMIT: a lower id can show up after the
+    reader passed it. It is sent while fresh, and not twice on the same connection."""
+    case = case_of(session, "RYD-001")
+    admin = load_principal(session, session.query(User).filter_by(email=ADMIN).one())
+    [opened] = session.query(CaseEvent).filter_by(case_id=case.id).all()
+    now = opened.at
+
+    def add(event_id: int, at: datetime) -> None:
+        session.add(CaseEvent(id=event_id, tenant_id=T, case_id=case.id, type="case",
+                              payload_json={}, at=at))
+        session.commit()
+
+    add(opened.id + 100, now)                               # the faster writer commits first
+    first = read_events(session, admin, case.id, now=now)
+    assert [e.id for e in first.events] == [opened.id, opened.id + 100]
+    add(opened.id + 50, now)                                # the slower one, lower id
+    sent = [e.id for e in first.events]
+
+    late = read_events(session, admin, case.id, first.last_id, now=now, sent=sent)
+    assert [e.id for e in late.events] == [opened.id + 50]
+    assert late.last_id == first.last_id                    # the cursor never moves back
+    again = read_events(session, admin, case.id, late.last_id, now=now,
+                        sent=[*sent, opened.id + 50])
+    assert again.events == []
+    # Old rows are not resent: a reconnect long after gets only what is new.
+    much_later = now + timedelta(minutes=5)
+    assert read_events(session, admin, case.id, first.last_id, now=much_later).events == []
+
+
+def test_a_bad_stream_setting_falls_back_to_the_default(
+        monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    from api.stream import _seconds
+    for bad in ("fast", "-3", ""):
+        monkeypatch.setenv("SSE_PING_SECONDS", bad)
+        assert _seconds("SSE_PING_SECONDS", 15) == 15
+    assert "SSE_PING_SECONDS" in caplog.text
+    monkeypatch.setenv("SSE_PING_SECONDS", "2.5")
+    assert _seconds("SSE_PING_SECONDS", 15) == 2.5
+    monkeypatch.delenv("SSE_PING_SECONDS")
+    assert _seconds("SSE_PING_SECONDS", 15) == 15
 
 
 # --- The endpoint ------------------------------------------------------------------------

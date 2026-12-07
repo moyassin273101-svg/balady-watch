@@ -1,8 +1,8 @@
 # Review: feat/backend-case-model
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings')
 
 ## Round 1
 
@@ -56,3 +56,19 @@ approve with nits
 - `docs/API_CONTRACT_P2.md` includes P2.2 robot content that goes beyond P2.1 scope. It is harmless as documentation, but make sure it is labelled as planned.
 - `/check` gains the field `cases_opened`. This is additive, and `openapi.json` is regenerated.
 - Migration 0007 has a working `downgrade`, and `tests/test_migrations.py` is updated.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings')) - origin/main...a571b65ed846 on 2026-12-07 03:03._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** app/services/cases.py:144 — rule 3.1: `_overdue_clause` and the `assignee_id` subquery (line 192) query `Task` via `exists()` without filtering by `Task.tenant_id == tid`. Because `Case` is already tenant-scoped, no cross-tenant data can leak, but rule 3.1 requires filtering every query on a tenant-scoped table by tenant (and it allows PostgreSQL to use tenant indexes). Fix: pass `tid` into `_overdue_clause` and add `Task.tenant_id == tid` to both `exists()` clauses.
+2. **[nit]** api/schemas.py:198 — rule 6.2: The description for `TaskOut.id` reads `"null for timeline steps not reached or skipped"`, but skipped steps create a task row in state `skipped` and retain their `id` (as specified in `docs/API_CONTRACT_P2.md` and verified in tests; only upcoming steps have `id = None`). Fix: change the field description to `"null for upcoming timeline steps not reached yet"`.
+
+### Notes
+- Round 1 and Round 2 fixes cleanly addressed transaction atomicity in `run_daily`, concurrency safety in `open_case` (nested transaction savepoints), and Arabic localization for `TemplateMismatchError`.
+- Migration `0007_cases.py` correctly defines `downgrade()` and supports partial unique indexing across both PostgreSQL and SQLite.
+- `openapi.json` is fully in sync with the new schema and routes (`/assets`, `/dashboard/summary`, `/cases`, `/cases/{id}`).

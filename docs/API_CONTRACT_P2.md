@@ -30,13 +30,13 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 
 | Enum | Values |
 |---|---|
-| `AssetKind` | `balady`, `civil_defense`, `commercial_register`, `signboard`, `maintenance_contract`, `cleaning_contract`, `other` |
+| `AssetKind` | `balady`, `civil_defense`, `commercial_register`, `signboard`, `other` (`maintenance_contract`, `cleaning_contract` arrive with P7) |
 | `CaseState` | `open`, `in_progress`, `waiting_human`, `escalated`, `closed`, `cancelled` |
 | `TaskState` | `pending`, `assigned`, `submitted`, `checking`, `done`, `rejected`, `escalated`, `cancelled`, `skipped` |
 | `TimelineState` | `TaskState` + `upcoming` (timeline only: a template step not reached yet) |
 | `StepType` | `robot`, `human`, `approval`, `agent_check` |
 | `AgentDecision` | `approved`, `rejected`, `retry`, `info`, `handoff_human` |
-| `RobotRunStatus` | `queued`, `running`, `done`, `failed`, `cancelled` |
+| `RobotRunStatus` | `queued` (waiting for the portal account), `ready` (holds the account; start it now), `running`, `done`, `failed`, `expired` (not started in time), `cancelled` |
 | `RobotStepStatus` | `queued`, `running`, `success`, `failed` |
 
 ## Derived fields
@@ -60,8 +60,13 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 id, step_id, seq, step_name, step_type: StepType, requires_evidence: bool,
 assignee: Assignee|null, state: TaskState, assigned_at, due_at,
 completed_by: Assignee|null, completed_at, note, evidence_file_id,
-check_result: {ok: bool, reason: str, ...}|null, return_reason, attempts
+check_result: {ok: bool, reason: str, ...}|null, return_reason, attempts,
+robot: {key, display_name_ar}|null, can_run_robot: bool          -- P2.2
 ```
+- `robot` / `can_run_robot`: for `robot` steps, the robot definition behind the
+  "تشغيل الروبوت" button, and whether **the caller** may press it (holds a role in
+  `allowed_roles` with scope on the case's branch, and the task is open). `null` / `false`
+  for other step types. Until P2.2 they are `null` / `false`.
 - `check_result`: the last `agent_check` verdict on this task (`ok` and an Arabic `reason`
   at least), or `null`.
 - `attempts`: number of submissions that `agent_check` evaluated on **this same task**;
@@ -93,9 +98,9 @@ KPIs over the caller's scope (one request instead of counting client-side lists)
 ```text
 assets_total, in_renewal_window (days_left ≤ 90, not expired), expired,
 cases_active (open|in_progress|waiting_human|escalated), cases_by_state: {CaseState: int},
-tasks_overdue, tasks_waiting_human (assigned|rejected|escalated),
-robot_runs_running, generated_at
+tasks_overdue, tasks_waiting_human (assigned|rejected|escalated), generated_at
 ```
+P2.2 adds `robot_runs_running` and `robot_runs_queued`.
 
 ### `GET /cases` — P2.1 · `cases:read`
 Filters (all optional, AND): `state` (CaseState, repeatable), `branch_code`, `region`
@@ -117,8 +122,10 @@ CaseItem plus:
 ### `GET /cases/{id}/robot-runs` — P2.2 · `cases:read`
 Newest first:
 ```text
-id, task_id, robot (e.g. "Balady_License"), action, provider: "uipath"|"mock",
-status: RobotRunStatus, started_at, finished_at, error (Arabic, or null),
+id, task_id, robot: {key, display_name_ar}, action, mode: "attended"|"unattended",
+provider: "uipath"|"mock", portal_account, requested_by: Assignee|null,
+status: RobotRunStatus, queue_position: int|null, ready_at, started_at, finished_at,
+error_code, error (Arabic, or null),
 steps[]: { seq, name, status: RobotStepStatus, message, at,
            screenshot_url: str|null }
 ```
@@ -187,12 +194,54 @@ Arabic `detail`. Stores the file in S3 and returns
 `{ id, case_id, kind, filename, content_type, size, uploaded_at }`.
 `evidence_file_id` refers to this `id`.
 
+## Endpoints — robot runs (P2.2, for the web)
+
+Attended robots run on the user's PC (UiPath Assistant) and are started by the browser
+with the UiPath Robot JavaScript SDK; see `docs/rpa/BALADY_ROBOT_CONTRACT.md` §1.
+
+### `POST /tasks/{id}/robot-run` · `robots:run`
+No body. Allowed when the task is a `robot` step, open, and `can_run_robot` is true for the
+caller (otherwise **403**; task outside scope → **404**). One active run per task: if the
+task already has a `queued`/`ready`/`running` run → **409** with that run's id.
+- Portal account free → run `ready` (holds the account lock, start before `start_before`).
+- Portal account busy → run `queued` with `queue_position`; the launch fields are `null`.
+  When its turn comes it becomes `ready` and the requester is notified.
+- On `ready`, the account's Nafath owner is notified that the robot is about to start.
+
+Response **201**:
+```text
+run_id, status: "ready"|"queued", queue_position: int|null, start_before: datetime|null,
+launch: { provider: "uipath"|"mock", mode: "attended",
+          process_name: "Balady_License",
+          input_arguments: { "in_BW_Input": "<JSON string, robot contract §3>" } } | null
+```
+With `provider = mock` the server runs the mock robot itself; the web only shows progress.
+With `uipath`, the web calls `robot.getProcesses()`, finds `process_name`, and
+`createJob(process.id, input_arguments)` + `startJob(job)`. If Robot JS reports
+`missing-components` or the process is missing, the web shows an Arabic message and calls
+`POST /robot-runs/{id}/cancel` to release the account.
+
+### `POST /robot-runs/{id}/launch` · `robots:run`
+For the requester of a run that is `ready` (e.g. it was `queued`, or the page reloaded):
+returns the same body as above with a **new** callback token (the previous one stops
+working). Not `ready` → **409**.
+
+### `POST /robot-runs/{id}/cancel` · `robots:run`
+Requester (or `licensing_manager`/`admin`) cancels a `queued`/`ready` run → `cancelled`,
+lock released, next queued run promoted. A `running` run cannot be cancelled here → **409**.
+
+### `GET /portal-accounts/{key}/queue` · `robots:read`
+The account's current run and the waiting ones, in order:
+`{ account: {key, display_name_ar}, active: RobotRunItem|null, queued: [RobotRunItem] }`
+(the robot-runs item without `steps`, plus `case_ref` and `branch_code`).
+
 ## Endpoints — robot callbacks (P2.2, not for the web)
 
 Called by the robot (UiPath or mock) during a Robot Run; specified in
 `docs/rpa/BALADY_ROBOT_CONTRACT.md`. Auth: `Authorization: Bearer <run callback token>`
-(one random token per run, stored as SHA-256, expires when the run finishes or after
-`RPA_CALLBACK_TTL_HOURS`). Not Keycloak; not in the web client.
+(one random token per run, stored as SHA-256; accepted only while the run is `ready` or
+`running`). Not Keycloak. The token reaches the robot through the browser that launched the
+run (input argument); robot results are still verified by `agent_check`.
 
 - `POST /rpa/runs/{run_id}/steps` — multipart: `meta` (JSON `{seq, name, status, message,
   data}`) + optional `screenshot` (PNG/JPEG ≤ 5 MB). Idempotent on `(run_id, seq, status)`.
@@ -209,6 +258,8 @@ Called by the robot (UiPath or mock) during a Robot Run; specified in
 | `tasks:read`, `tasks:complete` | every role that can be assigned a human task |
 | `approvals:decide` | `finance_approver`, `regional_manager`, `licensing_manager` |
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
+| `robots:run` | `branch_officer`, `licensing_manager` (and the robot definition's `allowed_roles` must also include the role) |
+| `robots:read` | every role with `cases:read` |
 
 `assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every
 role since P1. `admin` keeps `*:*`. Assignment still decides *which* task a user may complete.
@@ -216,7 +267,8 @@ role since P1. `admin` keeps `*:*`. Assignment still decides *which* task a user
 ## Schema additions this contract needs (DESIGN §9)
 
 `tasks.assigned_at`, `tasks.note`; `documents.filename/content_type/size/uploaded_at`;
-`robot_runs` (extended), `robot_run_steps`, `agent_steps`, `case_events`;
+`portal_accounts`, `robot_definitions`, `robot_runs` (extended), `robot_run_steps`,
+`agent_steps`, `case_events`;
 `approvals.token_hash`.
 
 ## Web changes when switching from mocks (for OpenCode)

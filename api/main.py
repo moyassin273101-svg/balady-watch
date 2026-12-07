@@ -10,15 +10,19 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app import extractor
 from app.models import Branch, License, Region, RenewalJob, init_db
 from app.services.access import Principal
-from app.services.checks import run_checks
+from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
+from app.services.templates import TemplateMismatchError
 
 from .admin import router as admin_router
+from .cases import TOTAL_HEADER
+from .cases import router as cases_router
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
 from .schemas import (
     AlertOut,
@@ -49,6 +53,14 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
 app.include_router(admin_router)
+app.include_router(cases_router)
+# The web app (web/) calls the API from the browser; lists return X-Total-Count.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000")
+                   .split(",") if o.strip()],
+    allow_methods=["*"], allow_headers=["*"], expose_headers=[TOTAL_HEADER],
+)
 
 # Every endpoint needs a Keycloak access token (Authorization: Bearer ...). What the user
 # may do comes from their roles in the platform DB (Casbin), limited to their scope.
@@ -148,11 +160,16 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
 @app.post("/check", response_model=CheckResult)
 def check(principal: Principal = Depends(require_global("checks", "run")),
           db: Session = Depends(get_db)) -> CheckResult:
-    alerts = run_checks(db, tenant_id=principal.tenant_id)
+    try:
+        alerts, opened = run_daily(db, tenant_id=principal.tenant_id)
+    except TemplateMismatchError:
+        log.exception("stored workflow template differs from app/templates.py")
+        raise HTTPException(500, detail="قالب التجديد في قاعدة البيانات مختلف عن الكود — "
+                                        "بلّغ فريق التطوير") from None
     queued = db.query(RenewalJob).filter_by(tenant_id=principal.tenant_id,
                                             status="queued").count()
     return CheckResult(alerts=[AlertOut.model_validate(a) for a in alerts],
-                       renewal_jobs_queued=queued)
+                       renewal_jobs_queued=queued, cases_opened=len(opened))
 
 
 @app.get("/renewal-jobs", response_model=list[RenewalJobOut], deprecated=True,

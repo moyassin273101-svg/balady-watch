@@ -35,6 +35,107 @@
         "title": "AlertOut",
         "type": "object"
       },
+      "AssetItem": {
+        "properties": {
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_id": {
+            "title": "Branch Id",
+            "type": "integer"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "days_left": {
+            "description": "expiry_date - today; negative when expired",
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "kind": {
+            "description": "AssetKind; free text for kinds added later",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "open_case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset's running case, if any",
+            "title": "Open Case Id"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "number",
+          "branch_id",
+          "branch_code",
+          "branch_name",
+          "region_code",
+          "issue_date",
+          "expiry_date",
+          "days_left",
+          "status",
+          "open_case_id"
+        ],
+        "title": "AssetItem",
+        "type": "object"
+      },
       "AuditEntryOut": {
         "properties": {
           "action": {
@@ -174,6 +275,336 @@
         "title": "BranchOut",
         "type": "object"
       },
+      "CaseDetail": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "asset_kind": {
+            "title": "Asset Kind",
+            "type": "string"
+          },
+          "asset_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Number"
+          },
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_id": {
+            "title": "Branch Id",
+            "type": "integer"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "current_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when closed or cancelled"
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/CaseDocument"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "ref": {
+            "description": "\"BW-CASE-\" + id zero-padded to 6 digits",
+            "title": "Ref",
+            "type": "string"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting_human",
+              "escalated",
+              "closed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "template_kind": {
+            "title": "Template Kind",
+            "type": "string"
+          },
+          "timeline": {
+            "description": "Every template step in seq order",
+            "items": {
+              "$ref": "#/components/schemas/TaskOut"
+            },
+            "title": "Timeline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "asset_id",
+          "asset_kind",
+          "asset_number",
+          "branch_id",
+          "branch_code",
+          "branch_name",
+          "region_code",
+          "template_id",
+          "template_kind",
+          "state",
+          "opened_at",
+          "closed_at",
+          "expiry_date",
+          "days_left",
+          "current_step",
+          "timeline",
+          "documents"
+        ],
+        "title": "CaseDetail",
+        "type": "object"
+      },
+      "CaseDocument": {
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "filename",
+          "uploaded_at",
+          "uploaded_by"
+        ],
+        "title": "CaseDocument",
+        "type": "object"
+      },
+      "CaseItem": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "asset_kind": {
+            "title": "Asset Kind",
+            "type": "string"
+          },
+          "asset_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Number"
+          },
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_id": {
+            "title": "Branch Id",
+            "type": "integer"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "current_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when closed or cancelled"
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "ref": {
+            "description": "\"BW-CASE-\" + id zero-padded to 6 digits",
+            "title": "Ref",
+            "type": "string"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting_human",
+              "escalated",
+              "closed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "template_kind": {
+            "title": "Template Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "asset_id",
+          "asset_kind",
+          "asset_number",
+          "branch_id",
+          "branch_code",
+          "branch_name",
+          "region_code",
+          "template_id",
+          "template_kind",
+          "state",
+          "opened_at",
+          "closed_at",
+          "expiry_date",
+          "days_left",
+          "current_step"
+        ],
+        "title": "CaseItem",
+        "type": "object"
+      },
       "CheckResult": {
         "properties": {
           "alerts": {
@@ -183,6 +614,11 @@
             "title": "Alerts",
             "type": "array"
           },
+          "cases_opened": {
+            "description": "Renewal cases opened by this check",
+            "title": "Cases Opened",
+            "type": "integer"
+          },
           "renewal_jobs_queued": {
             "title": "Renewal Jobs Queued",
             "type": "integer"
@@ -190,9 +626,117 @@
         },
         "required": [
           "alerts",
-          "renewal_jobs_queued"
+          "renewal_jobs_queued",
+          "cases_opened"
         ],
         "title": "CheckResult",
+        "type": "object"
+      },
+      "CurrentStep": {
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "robot",
+              "human",
+              "approval",
+              "agent_check"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "assignee",
+          "due_at",
+          "overdue"
+        ],
+        "title": "CurrentStep",
+        "type": "object"
+      },
+      "DashboardSummary": {
+        "properties": {
+          "assets_total": {
+            "title": "Assets Total",
+            "type": "integer"
+          },
+          "cases_active": {
+            "title": "Cases Active",
+            "type": "integer"
+          },
+          "cases_by_state": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Cases By State",
+            "type": "object"
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "in_renewal_window": {
+            "description": "Not expired, 90 days or fewer left",
+            "title": "In Renewal Window",
+            "type": "integer"
+          },
+          "tasks_overdue": {
+            "title": "Tasks Overdue",
+            "type": "integer"
+          },
+          "tasks_waiting_human": {
+            "description": "assigned, rejected or escalated",
+            "title": "Tasks Waiting Human",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assets_total",
+          "in_renewal_window",
+          "expired",
+          "cases_active",
+          "cases_by_state",
+          "tasks_overdue",
+          "tasks_waiting_human",
+          "generated_at"
+        ],
+        "title": "DashboardSummary",
         "type": "object"
       },
       "GrantCreate": {
@@ -413,6 +957,29 @@
         "title": "MeOut",
         "type": "object"
       },
+      "Person": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "Person",
+        "type": "object"
+      },
       "RegionOut": {
         "properties": {
           "code": {
@@ -475,6 +1042,24 @@
         "title": "RenewalJobOut",
         "type": "object"
       },
+      "RobotRef": {
+        "properties": {
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar"
+        ],
+        "title": "RobotRef",
+        "type": "object"
+      },
       "RoleOut": {
         "properties": {
           "key": {
@@ -499,6 +1084,209 @@
           "permissions"
         ],
         "title": "RoleOut",
+        "type": "object"
+      },
+      "TaskOut": {
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "can_run_robot": {
+            "description": "The caller may start the robot (P2.2)",
+            "title": "Can Run Robot",
+            "type": "boolean"
+          },
+          "check_result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last agent_check verdict: ok, reason, ...",
+            "title": "Check Result"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "completed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for timeline steps not reached or skipped",
+            "title": "Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "requires_evidence": {
+            "title": "Requires Evidence",
+            "type": "boolean"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Reason"
+          },
+          "robot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Robot behind the run button (P2.2)"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "assigned",
+              "submitted",
+              "checking",
+              "done",
+              "rejected",
+              "escalated",
+              "cancelled",
+              "skipped",
+              "upcoming"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "integer"
+          },
+          "step_name": {
+            "title": "Step Name",
+            "type": "string"
+          },
+          "step_type": {
+            "enum": [
+              "robot",
+              "human",
+              "approval",
+              "agent_check"
+            ],
+            "title": "Step Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "step_id",
+          "seq",
+          "step_name",
+          "step_type",
+          "requires_evidence",
+          "assignee",
+          "state",
+          "assigned_at",
+          "due_at",
+          "completed_by",
+          "completed_at",
+          "note",
+          "evidence_file_id",
+          "check_result",
+          "return_reason",
+          "attempts",
+          "robot",
+          "can_run_robot"
+        ],
+        "title": "TaskOut",
         "type": "object"
       },
       "UploadResult": {
@@ -929,6 +1717,205 @@
         ]
       }
     },
+    "/assets": {
+      "get": {
+        "description": "Licenses and other assets, soonest expiry first. Header X-Total-Count.",
+        "operationId": "get_assets_assets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "balady",
+                    "civil_defense",
+                    "commercial_register",
+                    "signboard",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Code"
+            }
+          },
+          {
+            "description": "Region code",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Region code",
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Days",
+            "in": "query",
+            "name": "expires_within",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Days",
+              "title": "Expires Within"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expired",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expired"
+            }
+          },
+          {
+            "description": "Number or branch",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number or branch",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetItem"
+                  },
+                  "title": "Response Get Assets Assets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Assets",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/branches": {
       "get": {
         "operationId": "list_branches_branches_get",
@@ -956,6 +1943,245 @@
         "summary": "List Branches"
       }
     },
+    "/cases": {
+      "get": {
+        "description": "Renewal cases: overdue first, then fewest days left. Header X-Total-Count.",
+        "operationId": "get_cases_cases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "open",
+                      "in_progress",
+                      "waiting_human",
+                      "escalated",
+                      "closed",
+                      "cancelled"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Code"
+            }
+          },
+          {
+            "description": "Region code",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Region code",
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "balady",
+                    "civil_defense",
+                    "commercial_register",
+                    "signboard",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Kind"
+            }
+          },
+          {
+            "description": "Assignee of an open step",
+            "in": "query",
+            "name": "assignee_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Assignee of an open step",
+              "title": "Assignee Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "overdue",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Overdue"
+            }
+          },
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseItem"
+                  },
+                  "title": "Response Get Cases Cases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Cases",
+        "tags": [
+          "cases"
+        ]
+      }
+    },
+    "/cases/{case_id}": {
+      "get": {
+        "description": "A case with its timeline (every template step) and documents.",
+        "operationId": "get_case_detail_cases__case_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Case Detail",
+        "tags": [
+          "cases"
+        ]
+      }
+    },
     "/check": {
       "post": {
         "operationId": "check_check_post",
@@ -977,6 +2203,33 @@
           }
         ],
         "summary": "Check"
+      }
+    },
+    "/dashboard/summary": {
+      "get": {
+        "description": "KPIs over the caller's scope. Case/task counts are empty without cases:read.",
+        "operationId": "get_dashboard_summary_dashboard_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Dashboard Summary",
+        "tags": [
+          "dashboard"
+        ]
       }
     },
     "/licenses": {

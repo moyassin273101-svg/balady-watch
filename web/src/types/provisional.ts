@@ -10,16 +10,6 @@
 /** DESIGN.md §2 — the four step types. */
 export type StepType = "robot" | "human" | "approval" | "agent_check";
 
-/** Mirrors assets.kind; keeps the demo kinds the backend adds later. */
-export type AssetKind =
-  | "balady"
-  | "civil_defense"
-  | "commercial_register"
-  | "signboard"
-  | "maintenance_contract"
-  | "cleaning_contract"
-  | "other";
-
 /** Kanban columns (published by the API as CaseState). */
 export type CaseState =
   | "open"
@@ -85,7 +75,7 @@ export interface MyTask {
   case_ref: string;
   branch_code: string;
   branch_name: string;
-  asset_kind: AssetKind;
+      asset_kind: string;
   step_name: string;
   step_type: StepType;
   state: TaskState;

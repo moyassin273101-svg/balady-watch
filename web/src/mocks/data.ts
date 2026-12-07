@@ -3,7 +3,7 @@
  * (GET /me/tasks), the agent activity panel and the robot panel. Contract-backed
  * screens (assets, cases, dashboard) call the real API.
  */
-import type { AssetKind, MyTask, StepType, TaskState } from "@/types";
+import type { MyTask, StepType, TaskState } from "@/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -11,7 +11,7 @@ const HOUR_MS = 60 * 60 * 1000;
 interface TaskSeed {
   branchCode: string;
   branchName: string;
-  kind: AssetKind;
+  kind: string;
   stepName: string;
   stepType: StepType;
   state: TaskState;

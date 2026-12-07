@@ -1,7 +1,8 @@
 # Review: feat/web-robot-panel
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -118,3 +119,23 @@ _Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...1ee207bc721f on 202
 - I reviewed from the supplied diff only and did not open `AGENTS.md`, `docs/REVIEW_CHECKLIST.md` or `docs/DESIGN.md`, so the rule references above are by topic rather than by checklist section number. Please map them to the checklist before filing.
 - The `web/` tree is owned by OpenCode per CLAUDE.md. Confirm this branch's authorship matches the ownership rules.
 - `openapi.json` and `api.d.ts` appear consistent with the new endpoints. `api.d.ts` has no hand edits.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...2d94aa5bc817 on 2026-12-08 00:33._
+
+### Verdict
+owner approval
+
+### Reason
+Round 3 majors fixed (401 renew/retry, /auth routes, mock mark-done disabled, 200-case cap notice); AI and mimo rounds exhausted
+
+### Approved commits
+- 2d94aa5 fix: English doc comment and RTL-safe margin in robot run button
+- 17521a3 fix: show "showing N of total" when the case board is capped at 200
+- 3971942 fix: disable mark done on mock tasks until /me/tasks exists
+- b98acbf fix: renew silently and retry once on 401, clear session only if a token was sent
+- d4a76e3 fix: skip AuthProvider side effects on /auth routes
+
+### Findings
+None.

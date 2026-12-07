@@ -220,3 +220,27 @@ def test_open_due_cases_ignores_kinds_without_an_adapter(session: Session, grant
     _asset(session, branch.id, "salama", 10)           # no adapter registered here
     assert open_due_cases(session, today=TODAY) == []
     assert ensure_robot_setup(session, T)[0].key == "balady_main"
+
+
+def test_robot_setup_follows_the_adapter_and_keeps_admin_settings(session: Session,
+                                                                  salama: PortalAdapter,
+                                                                  grant) -> None:
+    operator = grant(OPERATOR, "robot_operator").user_id
+    ensure_robot_setup(session, T)
+    account = session.query(PortalAccount).filter_by(tenant_id=T, key="salama_main").one()
+    account.robot_operator_user_id = operator
+    d = session.query(RobotDefinition).filter_by(tenant_id=T, key="salama_submit").one()
+    d.provider, d.is_active = "uipath", False                # admin settings
+    session.commit()
+    changed = replace(SALAMA, account=replace(SALAMA.account, name_ar="سلامة - الحساب الجديد"),
+                      robots=(replace(SALAMA.robots[0], process_name="Salama_v2"),
+                              SALAMA.robots[1]))
+    unregister(SALAMA.key)
+    register(changed)
+    ensure_robot_setup(session, T)
+    session.commit()
+    session.refresh(account)
+    session.refresh(d)
+    assert account.display_name_ar == "سلامة - الحساب الجديد"
+    assert account.robot_operator_user_id == operator
+    assert (d.uipath_process_name, d.provider, d.is_active) == ("Salama_v2", "uipath", False)

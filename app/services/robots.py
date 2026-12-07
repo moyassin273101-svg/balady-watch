@@ -63,7 +63,6 @@ from orchestrator.contract import (
 
 log = logging.getLogger("balady_watch.robots")
 
-MANAGER_ROLES = ("admin", "licensing_manager")     # may cancel any queued/ready run
 MAX_SCREENSHOT = 5 * 1024 * 1024
 MAX_FILE = 10 * 1024 * 1024
 SCREENSHOT_TYPES = {"image/png": "png", "image/jpeg": "jpg"}
@@ -126,29 +125,35 @@ def _matches(token: str | None, stored: str | None) -> bool:
 
 
 def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[PortalAccount]:
-    """Each Portal Adapter's account and robot definitions (idempotent; never touches admin
-    settings or an existing definition's provider). Flushes."""
+    """Each Portal Adapter's account and robot definitions, kept in step with the adapter
+    (names, process, action, step, account). Admin settings stay: the account's people and
+    a definition's provider, mode and is_active. Flushes."""
     tid = current_tenant(tenant_id)
     accounts = _accounts_by_key(session, tid)
-    existing = set(session.scalars(select(RobotDefinition.key).where(
-        RobotDefinition.tenant_id == tid)))
+    existing = {d.key: d for d in session.scalars(select(RobotDefinition).where(
+        RobotDefinition.tenant_id == tid))}
     provider = rpa_settings().provider_default
     out = []
     for adapter in portal_adapters():
         spec = adapter.account
         account = accounts.get(spec.key)
         if account is None:
-            account = PortalAccount(tenant_id=tid, key=spec.key, display_name_ar=spec.name_ar,
-                                    portal=adapter.key, credential_asset=spec.credential_asset)
+            account = PortalAccount(tenant_id=tid, key=spec.key, portal=adapter.key)
             session.add(account)
+        # Adapter-owned fields follow the code; the people (operator, Nafath owner) are admin
+        # settings and never change here.
+        account.display_name_ar, account.credential_asset = spec.name_ar, spec.credential_asset
         out.append(account)
         for r in adapter.robots:
-            if r.key not in existing:
-                session.add(RobotDefinition(
-                    tenant_id=tid, key=r.key, display_name_ar=r.name_ar,
-                    uipath_process_name=r.process_name, action=r.action, mode="attended",
-                    provider=provider if provider in ("mock", "uipath") else "mock",
-                    step_key=r.step_key, account_key=spec.key, is_active=True))
+            d = existing.get(r.key)
+            if d is None:
+                d = RobotDefinition(tenant_id=tid, key=r.key, mode="attended", is_active=True,
+                                    provider=provider if provider in ("mock", "uipath")
+                                    else "mock")
+                session.add(d)
+            # From the adapter, every time. provider / mode / is_active are left as set.
+            d.display_name_ar, d.uipath_process_name = r.name_ar, r.process_name
+            d.action, d.step_key, d.account_key = r.action, r.step_key, spec.key
     session.flush()
     return out
 
@@ -379,9 +384,8 @@ def cancel(session: Session, principal: Principal, run_id: int,
     at = now or datetime.utcnow()
     run = _operator_run(session, principal, run_id)
     branch_id = run.case.asset.branch_id
-    manager = any(g.role in MANAGER_ROLES and (g.branch_ids is None or branch_id in g.branch_ids)
-                  for g in principal.grants)
-    if not (manager or _may_run(principal, run.account, branch_id)):
+    if not (principal.can("robots", "cancel_any", branch_id)
+            or _may_run(principal, run.account, branch_id)):
         raise RobotError("مش مسموح لك تلغي التشغيلة دي", 403)
     if run.status == "running":
         raise RobotError("الروبوت شغال بالفعل ومينفعش يتلغي من هنا", 409, run.id)
@@ -450,7 +454,12 @@ def sweep(session: Session, tenant_id: str | None = None,
     """Time out runs that hold an account: tab closed (no heartbeat), ready not started in
     time, running without callbacks. Returns how many were finished. Commits unless
     commit=False, so a request that is refused right after still keeps the timeouts and
-    the promotion of the next queued run."""
+    the promotion of the next queued run.
+
+    Lazy on purpose until the Temporal timer (P2.4): every robot endpoint, GETs included,
+    and the daily check call it. It only applies deadlines that are already set, gives the
+    same result whoever calls it, and records the outcome on the run itself (status,
+    error_code, error, finished_at), so it is not an audited user action."""
     tid = current_tenant(tenant_id)
     at = now or datetime.utcnow()
     s = rpa_settings()
@@ -491,8 +500,10 @@ def queue_position(session: Session, run: RobotRun) -> int | None:
 
 
 def _token_run(session: Session, run_id: int) -> RobotRun | None:
-    """A run for a token caller (robot callback, tab beacon): no signed-in user gives the
-    tenant here, the run's own row does, and the token hash is checked by the caller."""
+    """A run for a token caller (robot callback, tab beacon). These requests are
+    authenticated by the run's token, not by a user, so no tenant comes with them: the run's
+    own row gives it, the row is then read tenant-filtered, and the caller must still match
+    the token hash before using it."""
     tid = session.scalar(select(RobotRun.tenant_id).where(RobotRun.id == run_id))
     if tid is None:
         return None

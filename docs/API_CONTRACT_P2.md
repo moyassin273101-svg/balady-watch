@@ -236,8 +236,9 @@ For the account's robot operator, on a run that is `ready` (e.g. it was `queued`
 returns the same body as above with a **new** callback token (the previous one stops
 working). Not `ready` → **409**.
 
-### `POST /robot-runs/{id}/cancel` · `robots:run`
-The account's robot operator (or `licensing_manager`/`admin`) cancels a `queued`/`ready` run → `cancelled`,
+### `POST /robot-runs/{id}/cancel` · `robots:read` + operator or `robots:cancel_any`
+The account's robot operator (or a holder of `robots:cancel_any`: `licensing_manager`,
+`admin`) cancels a `queued`/`ready` run → `cancelled`,
 lock released, next queued run promoted. A `running` run cannot be cancelled here → **409**.
 
 ### `POST /robot-runs/{id}/heartbeat` · `robots:run`
@@ -301,6 +302,7 @@ run (input argument); robot results are still verified by `agent_check`.
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
 | `robots:run` | `robot_operator` (new role, "مشغّل الروبوت"); the button and run actions also need the caller to be the portal account's `robot_operator_user_id` |
 | `robots:read` | every role with `cases:read` |
+| `robots:cancel_any` | `licensing_manager` (and `admin`): cancel any queued/ready run |
 | `robots:diagnose` | `robot_operator`, `licensing_manager` (and `admin`): the diagnostics page shows people and setup |
 
 `assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every

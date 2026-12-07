@@ -326,6 +326,7 @@
         "properties": {
           "meta": {
             "description": "JSON step",
+            "maxLength": 8000,
             "title": "Meta",
             "type": "string"
           },

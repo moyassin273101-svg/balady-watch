@@ -141,6 +141,8 @@ def test_only_robot_operator_may_run_and_everyone_who_sees_cases_sees_runs() -> 
     assert [r for r in ROLES if role_allows(r, "robots", "run")] == ["admin", "robot_operator"]
     assert [r for r in ROLES if role_allows(r, "robots", "diagnose")] == [
         "admin", "licensing_manager", "robot_operator"]
+    assert [r for r in ROLES if role_allows(r, "robots", "cancel_any")] == [
+        "admin", "licensing_manager"]
     for role in ROLES:
         assert role_allows(role, "robots", "read") == role_allows(role, "cases", "read")
 
@@ -222,6 +224,8 @@ def test_one_run_per_account_the_rest_queue_and_cancel_promotes(
     assert svc.queue_position(session, third) == 1
     queue = svc.account_queue(session, op, "balady_main", T0)
     assert queue["active"]["id"] == second.id and [q["id"] for q in queue["queued"]] == [third.id]
+    svc.cancel(session, principal(session, MANAGER), third.id, T0)   # robots:cancel_any
+    assert third.status == "cancelled"
 
 
 def test_a_running_run_cannot_be_cancelled(session: Session, world: dict) -> None:

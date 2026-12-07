@@ -103,7 +103,7 @@ def launch_robot_run(run_id: int, tasks: BackgroundTasks,
 
 @router.post("/robot-runs/{run_id}/cancel", status_code=204,
              responses={**NOT_FOUND, 409: {"description": "Running or already finished"}})
-def cancel_robot_run(run_id: int, principal: Principal = Depends(require("robots", "run")),
+def cancel_robot_run(run_id: int, principal: Principal = Depends(require("robots", "read")),
                      db: Session = Depends(get_db)) -> Response:
     """Cancel a queued/ready run (operator, licensing manager or admin); frees the account."""
     try:
@@ -211,7 +211,8 @@ def _token(authorization: str | None) -> str | None:
 @callbacks.post("/runs/{run_id}/steps", response_model=CallbackStepOut,
                 responses={401: {"description": "Bad token"},
                            409: {"description": "Run finished"}})
-async def robot_step(run_id: int, meta: Annotated[str, Form(description="JSON step")],
+async def robot_step(run_id: int,
+                     meta: Annotated[str, Form(max_length=8000, description="JSON step")],
                      screenshot: Annotated[UploadFile | None, File()] = None,
                      authorization: Authorization = None,
                      db: Session = Depends(get_db)) -> dict:

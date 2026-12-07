@@ -9,9 +9,10 @@ interface RobotRunButtonProps {
   disabled?: boolean;
 }
 
-/** زر "تشغيل الروبوت". يُعرض فقط عندما تملك المهمة صلاحية التشغيل (`task.can_run_robot`).
- * يعمل الآن في وضع تجريبي لأن نهاية `POST /tasks/{id}/robot-run` تُنشر في P2.2
- * وليست موجودة بعد في `openapi.json`؛ عند النقر يُرسَل رسالة توضيحية فقط دون استدعاء API.
+/**
+ * "Run robot" button, enabled only when the server says the caller may run it
+ * (`task.can_run_robot`). Demo only: `POST /tasks/{id}/robot-run` is not in
+ * openapi.json yet, so a click shows a notice and calls no API.
  */
 export function RobotRunButton({ canRunRobot, disabled = false }: RobotRunButtonProps) {
   const t = useTranslate();
@@ -41,7 +42,7 @@ export function RobotRunButton({ canRunRobot, disabled = false }: RobotRunButton
       </button>
       {demo && (
         <p className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-ink">
-          <Info className="size-4 mr-1" aria-hidden />
+          <Info className="size-4 me-1" aria-hidden />
           {demo}
         </p>
       )}

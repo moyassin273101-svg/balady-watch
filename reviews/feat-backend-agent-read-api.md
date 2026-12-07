@@ -1,8 +1,8 @@
 # Review: feat/backend-agent-read-api
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: no answer within 900 s
 
 ## Round 1
 
@@ -46,3 +46,28 @@ None.
 - Releasing the FastAPI request session (`db.close()`) before entering the long-lived SSE streaming loop in `stream_case_events` is an excellent safeguard against DB connection pool exhaustion.
 - The late-commit lookback mechanism in `read_events` combined with a bounded deque of already-sent event IDs cleanly handles the concurrency race where two transactions on the same case commit out of ID sequence.
 - All new tenant-scoped tables (`agent_steps`, `case_events`) carry tenant foreign keys, check constraints, and composite indexes matching the approved schema in `DESIGN.md`.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: no answer within 900 s) - origin/main...c705bc58ebe8 on 2026-12-08 01:18._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** app/services/cases.py (`case_brief`) — CLAUDE.md "Code rules" (today-dependent functions): `case_brief()` takes `now` but calls `_case_item(..., date.today(), ...)`. Day-based values such as `days_left` in the `case` event can't be pinned in tests, and the stream tests can't fix them either. Fix: add `today: date | None = None` to `case_brief()` and pass it through from `_render`/`read_events`.
+2. **[minor]** api/stream.py:`EVENT_MODELS`, api/schemas_live.py — rule "any API change regenerates `openapi.json`" (the contract the web consumes). `RobotStepEvent` and `CaseStateEvent` are not referenced by any route, so they are missing from `openapi.json`. The SSE route only documents `type: string`, so the web (`web/src/types/api.d.ts`) cannot generate types for `robot_step` and `case` events. Fix: add the event models to the OpenAPI output, for example through `app.openapi_extra` or `components.schemas` in `openapi_export.py`. Or list the exact shapes in `docs/API_CONTRACT_P2.md` and say the web types them by hand.
+3. **[nit]** api/stream.py:`stream_case_events` — AGENTS.md "File size" (function ≤ 60 lines). Signature, docstring, setup and the nested `events()` generator together are about 55–60 lines, right at the limit. Fix: move the lifetime/deadline computation into a small helper (e.g. `_lifetime(expires_at)`) so there is some headroom.
+4. **[nit]** app/services/robots.py:`cancel` — a function-level import `from app.services.robot_views import may_cancel` creates a runtime import cycle. `robots.py` and `robot_views.py` now import each other, and `cases.py` does the same with `robot_views.case_documents`. Fix: move `may_run` and `may_cancel` into a small module with no service imports. Both `robots.py` and `robot_views.py` can then import it at the top.
+5. **[nit]** docs/HANDOFF.md — this file records the owner's full name, employer, local paths and working preferences in a committed file, which is personal information in the repo. Fix: confirm the repo stays private. Otherwise keep the owner's personal details out of the committed file.
+
+### Notes
+- Checked and found fine:
+  - File sizes: `cases.py` is 295 lines, `seed.py` 212, and `robots.py` and `schemas.py` only shrink.
+  - Tenant filters are present on the new queries, and `_promote_next`, `_acquire`, `queue_position` and `record_step` gain tenant filters.
+  - `emit()` runs in the same transaction as each change.
+  - Migration 0009 matches the models, has a downgrade, and is covered by `HEAD_TABLES`.
+  - `tasks:read` has a permission test.
+- A role or scope revoked while a stream is open takes effect only at the next reconnect. It is documented in `docs/DECISIONS.md`, and the token-lifetime cap bounds it.
+- The look-back window can resend events on reconnect, because `sent` is per connection. This is documented and harmless with upserts.
+- Codex review is owed after 2026-12-22 for the `tasks:read` permission and the branch-scoped SSE stream. The AGENTS.md table already lists it.

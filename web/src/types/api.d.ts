@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/portal-accounts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Portal Account People
+         * @description Admin: the account's Nafath owner and its one robot operator (audited).
+         */
+        put: operations["set_portal_account_people_admin_portal_accounts__key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/roles": {
         parameters: {
             query?: never;
@@ -92,6 +112,26 @@ export interface paths {
         post?: never;
         /** Revoke Role */
         delete: operations["revoke_role_admin_users__user_id__roles__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asset-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Asset Kinds
+         * @description Every asset kind with its Arabic label and its portal (one Portal Adapter each).
+         */
+        get: operations["get_asset_kinds_asset_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -166,6 +206,26 @@ export interface paths {
          * @description A case with its timeline (every template step) and documents.
          */
         get: operations["get_case_detail_cases__case_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{case_id}/robot-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Case Robot Runs
+         * @description The case's robot runs, newest first, with steps and screenshot URLs (15 minutes).
+         */
+        get: operations["get_case_robot_runs_cases__case_id__robot_runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -265,6 +325,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal-accounts/{key}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Queue
+         * @description The account's current run and the waiting ones, in order. Runs outside the caller's
+         *     scope show without case, task, branch or requester.
+         */
+        get: operations["get_account_queue_portal_accounts__key__queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/regions": {
         parameters: {
             query?: never;
@@ -302,10 +383,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/robot-runs/{run_id}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Abandon Robot Run
+         * @description navigator.sendBeacon on pagehide: fails the run with TAB_CLOSED. No Authorization
+         *     header (a beacon cannot send one): the body's launch token proves the tab. Send it as
+         *     text/plain JSON so the beacon needs no CORS preflight. Idempotent.
+         */
+        post: operations["abandon_robot_run_robot_runs__run_id__abandon_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/robot-runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Robot Run
+         * @description Cancel a queued/ready run (operator, licensing manager or admin); frees the account.
+         */
+        post: operations["cancel_robot_run_robot_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/robot-runs/{run_id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot Run Heartbeat
+         * @description The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED.
+         */
+        post: operations["robot_run_heartbeat_robot_runs__run_id__heartbeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/robot-runs/{run_id}/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Robot Run
+         * @description Launch block of a `ready` run again, with new tokens (the old ones stop working).
+         */
+        post: operations["launch_robot_run_robot_runs__run_id__launch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/robots/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Robot Diagnostics
+         * @description Server side of the robot diagnostics page (accounts, lock, queue, robots, config,
+         *     recent failures). The page adds Robot JS checks from the operator's browser.
+         */
+        get: operations["get_robot_diagnostics_robots_diagnostics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rpa/runs/{run_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot File
+         * @description Robot contract §5.2: a file (license PDF) becomes a document of the run's case.
+         */
+        post: operations["robot_file_rpa_runs__run_id__files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rpa/runs/{run_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot Result
+         * @description Robot contract §5.3: the end of the run. Idempotent.
+         */
+        post: operations["robot_result_rpa_runs__run_id__result_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rpa/runs/{run_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Robot Step
+         * @description Robot contract §5.1: a milestone (+ optional PNG/JPEG ≤ 5 MB).
+         */
+        post: operations["robot_step_rpa_runs__run_id__steps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/robot-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Robot Run
+         * @description The "تشغيل الروبوت" button: a run `ready` (with the launch block) or `queued`.
+         */
+        post: operations["start_robot_run_tasks__task_id__robot_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountQueue */
+        AccountQueue: {
+            account: components["schemas"]["AccountRef"];
+            active: components["schemas"]["RobotRunItem"] | null;
+            /** Queued */
+            queued: components["schemas"]["RobotRunItem"][];
+        };
+        /** AccountRef */
+        AccountRef: {
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Key */
+            key: string;
+        };
         /** AlertOut */
         AlertOut: {
             /**
@@ -346,7 +624,7 @@ export interface components {
             issue_date: string | null;
             /**
              * Kind
-             * @description AssetKind; free text for kinds added later
+             * @description Asset kind key (GET /asset-kinds)
              */
             kind: string;
             /** Number */
@@ -360,6 +638,23 @@ export interface components {
             region_code: string | null;
             /** Status */
             status: string;
+        };
+        /** AssetKindOut */
+        AssetKindOut: {
+            /** Key */
+            key: string;
+            /** Label Ar */
+            label_ar: string;
+            /**
+             * Portal
+             * @description Portal Adapter key; null = tracked, no portal yet
+             */
+            portal: string | null;
+            /**
+             * Template Kind
+             * @description Renewal template (cases open at 90 days)
+             */
+            template_kind: string | null;
         };
         /** AuditEntryOut */
         AuditEntryOut: {
@@ -387,6 +682,27 @@ export interface components {
             /** Id */
             id: number;
         };
+        /** Body_robot_file_rpa_runs__run_id__files_post */
+        Body_robot_file_rpa_runs__run_id__files_post: {
+            /**
+             * File
+             * Format: binary
+             * @description PDF ≤ 10 MB
+             */
+            file: string;
+            /** Kind */
+            kind: string;
+        };
+        /** Body_robot_step_rpa_runs__run_id__steps_post */
+        Body_robot_step_rpa_runs__run_id__steps_post: {
+            /**
+             * Meta
+             * @description JSON step
+             */
+            meta: string;
+            /** Screenshot */
+            screenshot?: string | null;
+        };
         /** Body_upload_license_licenses_upload_post */
         Body_upload_license_licenses_upload_post: {
             /** Branch Code */
@@ -409,6 +725,37 @@ export interface components {
             municipality: string | null;
             /** Name */
             name: string;
+        };
+        /** CallbackFileOut */
+        CallbackFileOut: {
+            /** File Id */
+            file_id: number;
+        };
+        /** CallbackResult */
+        CallbackResult: {
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Output */
+            output?: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "failed";
+        };
+        /** CallbackStepOut */
+        CallbackStepOut: {
+            /** Seq */
+            seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "success" | "failed";
         };
         /** CaseDetail */
         CaseDetail: {
@@ -587,6 +934,62 @@ export interface components {
              */
             tasks_waiting_human: number;
         };
+        /** DiagnosticsAccount */
+        DiagnosticsAccount: {
+            active: components["schemas"]["RobotRunItem"] | null;
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Key */
+            key: string;
+            last_run: components["schemas"]["RobotRunItem"] | null;
+            nafath_owner: components["schemas"]["Person"] | null;
+            /** Queued Count */
+            queued_count: number;
+            robot_operator: components["schemas"]["Person"] | null;
+        };
+        /** DiagnosticsConfig */
+        DiagnosticsConfig: {
+            /** Callback Base Url */
+            callback_base_url: string;
+            /** Heartbeat Seconds */
+            heartbeat_seconds: number;
+            /** Heartbeat Timeout Seconds */
+            heartbeat_timeout_seconds: number;
+            /**
+             * Https
+             * @description Web origins and callback URL are all HTTPS
+             */
+            https: boolean;
+            /** Stale Minutes */
+            stale_minutes: number;
+            /** Start Timeout Minutes */
+            start_timeout_minutes: number;
+        };
+        /** DiagnosticsRobot */
+        DiagnosticsRobot: {
+            /** Account Key */
+            account_key: string;
+            /** Action */
+            action: string;
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Key */
+            key: string;
+            /** Last Error Code */
+            last_error_code: string | null;
+            /** Last Status */
+            last_status: ("queued" | "ready" | "running" | "done" | "failed" | "expired" | "cancelled") | null;
+            /** Mode */
+            mode: string;
+            /** Process Name */
+            process_name: string;
+            /** Provider */
+            provider: string;
+            /** Step Key */
+            step_key: string;
+        };
         /** GrantCreate */
         GrantCreate: {
             /** Role */
@@ -682,6 +1085,27 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PortalAccountOut */
+        PortalAccountOut: {
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Key */
+            key: string;
+            /** Nafath Owner User Id */
+            nafath_owner_user_id: number | null;
+            /** Robot Operator User Id */
+            robot_operator_user_id: number | null;
+        };
+        /** PortalAccountPeople */
+        PortalAccountPeople: {
+            /** Nafath Owner User Id */
+            nafath_owner_user_id: number | null;
+            /**
+             * Robot Operator User Id
+             * @description Must hold the robot_operator role
+             */
+            robot_operator_user_id: number | null;
+        };
         /** RegionOut */
         RegionOut: {
             /** Code */
@@ -709,12 +1133,203 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** RobotDiagnostics */
+        RobotDiagnostics: {
+            /** Accounts */
+            accounts: components["schemas"]["DiagnosticsAccount"][];
+            config: components["schemas"]["DiagnosticsConfig"];
+            /**
+             * Recent Failures
+             * @description Last 10 failed/expired runs
+             */
+            recent_failures: components["schemas"]["RobotRunItem"][];
+            /** Robots */
+            robots: components["schemas"]["DiagnosticsRobot"][];
+        };
+        /** RobotLaunch */
+        RobotLaunch: {
+            /**
+             * Heartbeat Seconds
+             * @description Send POST /robot-runs/{id}/heartbeat this often while the run is active
+             */
+            heartbeat_seconds: number;
+            /**
+             * Input Arguments
+             * @description {"in_BW_Input": "<JSON string, robot contract §3>"}
+             */
+            input_arguments: {
+                [key: string]: string;
+            };
+            /**
+             * Launch Token
+             * @description For the pagehide beacon (POST /robot-runs/{id}/abandon); valid for this run only
+             */
+            launch_token: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "attended" | "unattended";
+            /** Process Name */
+            process_name: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "uipath" | "mock";
+        };
         /** RobotRef */
         RobotRef: {
             /** Display Name Ar */
             display_name_ar: string;
             /** Key */
             key: string;
+        };
+        /** RobotRunDetail */
+        RobotRunDetail: {
+            /** Action */
+            action: string;
+            /** Branch Code */
+            branch_code: string | null;
+            /** Case Id */
+            case_id: number | null;
+            /** Case Ref */
+            case_ref: string | null;
+            /**
+             * Error
+             * @description Arabic
+             */
+            error: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "attended" | "unattended";
+            /** Portal Account */
+            portal_account: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "uipath" | "mock";
+            /** Queue Position */
+            queue_position: number | null;
+            /** Ready At */
+            ready_at: string | null;
+            requested_by: components["schemas"]["Person"] | null;
+            robot: components["schemas"]["RobotRef"];
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "ready" | "running" | "done" | "failed" | "expired" | "cancelled";
+            /** Steps */
+            steps: components["schemas"]["RobotRunStepOut"][];
+            /**
+             * Task Id
+             * @description null outside the caller's branch scope
+             */
+            task_id: number | null;
+        };
+        /** RobotRunItem */
+        RobotRunItem: {
+            /** Action */
+            action: string;
+            /** Branch Code */
+            branch_code: string | null;
+            /** Case Id */
+            case_id: number | null;
+            /** Case Ref */
+            case_ref: string | null;
+            /**
+             * Error
+             * @description Arabic
+             */
+            error: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "attended" | "unattended";
+            /** Portal Account */
+            portal_account: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "uipath" | "mock";
+            /** Queue Position */
+            queue_position: number | null;
+            /** Ready At */
+            ready_at: string | null;
+            requested_by: components["schemas"]["Person"] | null;
+            robot: components["schemas"]["RobotRef"];
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "ready" | "running" | "done" | "failed" | "expired" | "cancelled";
+            /**
+             * Task Id
+             * @description null outside the caller's branch scope
+             */
+            task_id: number | null;
+        };
+        /** RobotRunStarted */
+        RobotRunStarted: {
+            /** @description null while queued */
+            launch: components["schemas"]["RobotLaunch"] | null;
+            /** Queue Position */
+            queue_position: number | null;
+            /** Run Id */
+            run_id: number;
+            /** Start Before */
+            start_before: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "queued";
+        };
+        /** RobotRunStepOut */
+        RobotRunStepOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Message */
+            message: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Screenshot Url
+             * @description Pre-signed GET URL, 15 minutes
+             */
+            screenshot_url: string | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "success" | "failed";
         };
         /** RoleOut */
         RoleOut: {
@@ -753,7 +1368,7 @@ export interface components {
             evidence_file_id: number | null;
             /**
              * Id
-             * @description null for timeline steps not reached or skipped
+             * @description null for upcoming timeline steps not reached yet
              */
             id: number | null;
             /** Note */
@@ -866,6 +1481,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    set_portal_account_people_admin_portal_accounts__key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalAccountPeople"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAccountOut"];
+                };
+            };
+            /** @description Unknown account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown user, or the operator lacks the robot_operator role */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -1007,10 +1662,31 @@ export interface operations {
             };
         };
     };
+    get_asset_kinds_asset_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetKindOut"][];
+                };
+            };
+        };
+    };
     get_assets_assets_get: {
         parameters: {
             query?: {
-                kind?: ("balady" | "civil_defense" | "commercial_register" | "signboard" | "other") | null;
+                /** @description Asset kind key (GET /asset-kinds) */
+                kind?: string | null;
                 branch_code?: string | null;
                 /** @description Region code */
                 region?: string | null;
@@ -1077,7 +1753,8 @@ export interface operations {
                 branch_code?: string | null;
                 /** @description Region code */
                 region?: string | null;
-                asset_kind?: ("balady" | "civil_defense" | "commercial_register" | "signboard" | "other") | null;
+                /** @description Asset kind key (GET /asset-kinds) */
+                asset_kind?: string | null;
                 /** @description Assignee of an open step */
                 assignee_id?: number | null;
                 overdue?: boolean | null;
@@ -1129,6 +1806,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_case_robot_runs_cases__case_id__robot_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotRunDetail"][];
                 };
             };
             /** @description Not found or outside the caller's scope */
@@ -1273,6 +1988,44 @@ export interface operations {
             };
         };
     };
+    get_account_queue_portal_accounts__key__queue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountQueue"];
+                };
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_regions_regions_get: {
         parameters: {
             query?: never;
@@ -1312,6 +2065,416 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RenewalJobOut"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abandon_robot_run_robot_runs__run_id__abandon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Token
+                     * @description launch_token from the launch block
+                     */
+                    token: string;
+                };
+                "text/plain": {
+                    /**
+                     * Token
+                     * @description launch_token from the launch block
+                     */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong launch token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_robot_run_robot_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Running or already finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_run_heartbeat_robot_runs__run_id__heartbeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The run is not active */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_robot_run_robot_runs__run_id__launch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotRunStarted"];
+                };
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The run is not ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_robot_diagnostics_robots_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotDiagnostics"];
+                };
+            };
+        };
+    };
+    robot_file_rpa_runs__run_id__files_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer <run callback token> */
+                authorization?: string | null;
+            };
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_robot_file_rpa_runs__run_id__files_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackFileOut"];
+                };
+            };
+            /** @description Bad token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_result_rpa_runs__run_id__result_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer <run callback token> */
+                authorization?: string | null;
+            };
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallbackResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A different result was already recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    robot_step_rpa_runs__run_id__steps_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer <run callback token> */
+                authorization?: string | null;
+            };
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_robot_step_rpa_runs__run_id__steps_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackStepOut"];
+                };
+            };
+            /** @description Bad token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_robot_run_tasks__task_id__robot_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotRunStarted"];
+                };
+            };
+            /** @description Not the account's robot operator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an open robot step, or a run is active (X-Run-Id) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

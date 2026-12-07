@@ -97,7 +97,7 @@ class CaseFilters:
     overdue: bool | None = None
 
 
-def _person(user: User | None) -> dict[str, Any] | None:
+def person(user: User | None) -> dict[str, Any] | None:
     if user is None:
         return None
     return {"id": user.id, "name": user.display_name or user.email, "email": user.email}
@@ -115,9 +115,9 @@ def task_view(task: Task) -> dict[str, Any]:
         "id": task.id, "step_id": task.step_id, "seq": task.step.seq,
         "step_name": task.step.name, "step_type": task.step.type,
         "requires_evidence": bool(task.step.requires_evidence),
-        "assignee": _person(task.assignee), "state": task.state,
+        "assignee": person(task.assignee), "state": task.state,
         "assigned_at": task.assigned_at, "due_at": task.due_at,
-        "completed_by": _person(task.completer), "completed_at": task.completed_at,
+        "completed_by": person(task.completer), "completed_at": task.completed_at,
         "note": task.note, "evidence_file_id": task.evidence_file_id,
         "check_result": result,
         "return_reason": (result or {}).get("reason") if task.state == "rejected" else None,
@@ -154,7 +154,7 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
         "days_left": asset.days_left(today),
         "current_step": None if current is None else {
             "name": current.step.name, "type": current.step.type,
-            "assignee": _person(current.assignee), "due_at": current.due_at,
+            "assignee": person(current.assignee), "due_at": current.due_at,
             "overdue": is_overdue(current, now),
         },
     }

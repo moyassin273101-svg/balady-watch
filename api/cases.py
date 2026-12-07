@@ -21,6 +21,7 @@ router = APIRouter()
 
 TOTAL_HEADER = "X-Total-Count"
 Limit = Annotated[int, Query(ge=1, le=200, description="Page size")]
+Offset = Annotated[int, Query(ge=0)]
 AssetKind = Annotated[str | None, Query(max_length=64, description="Asset kind key "
                                                                    "(GET /asset-kinds)")]
 
@@ -40,7 +41,6 @@ def get_asset_kinds(_principal: Principal = Depends(require("assets", "read"))) 
         out.append({"key": key, "label_ar": label, "portal": adapter.key if adapter else None,
                     "template_kind": adapter.template.kind if adapter else None})
     return out
-Offset = Annotated[int, Query(ge=0)]
 
 
 @router.get("/assets", response_model=list[AssetItem], tags=["assets"])

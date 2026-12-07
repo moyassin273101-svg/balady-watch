@@ -99,6 +99,8 @@ def upgrade() -> None:
     sa.Column('tenant_id', sa.String(length=64), nullable=False),
     sa.CheckConstraint(_in("action", ROBOT_ACTIONS), name=op.f('ck_robot_runs_action')),
     sa.CheckConstraint(_in("status", RUN_STATUSES), name=op.f('ck_robot_runs_status')),
+    sa.CheckConstraint(_in("mode", ROBOT_MODES), name=op.f('ck_robot_runs_mode')),
+    sa.CheckConstraint(_in("provider", ROBOT_PROVIDERS), name=op.f('ck_robot_runs_provider')),
     sa.ForeignKeyConstraint(['case_id'], ['cases.id'], name=op.f('fk_robot_runs_case_id_cases')),
     sa.ForeignKeyConstraint(['portal_account_id'], ['portal_accounts.id'], name=op.f('fk_robot_runs_portal_account_id_portal_accounts')),
     sa.ForeignKeyConstraint(['requested_by'], ['users.id'], name=op.f('fk_robot_runs_requested_by_users')),

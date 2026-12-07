@@ -35,6 +35,9 @@ POLICY: list[tuple[str, str, str]] = [
         "licensing_manager", "regional_manager", "finance_approver", "accountant",
         "branch_officer", "procurement", "viewer", "robot_operator")],
     ("robot_operator", "robots", "run"),
+    # The diagnostics page shows who operates the robots and the setup: not for everyone.
+    ("robot_operator", "robots", "diagnose"),
+    ("licensing_manager", "robots", "diagnose"),
     ("robot_operator", "branches", "read"),
     ("robot_operator", "assets", "read"),
     ("licensing_manager", "branches", "read"),

@@ -74,7 +74,7 @@ def run_daily(session: Session, today: date | None = None,
         alerts = run_checks(session, today, tenant_id, commit=False)
         opened = open_due_cases(session, today, tenant_id, commit=False)
         ensure_robot_setup(session, tenant_id)      # balady_main + robot definitions
-        sweep(session, tenant_id)                   # time out runs that hold an account
+        sweep(session, tenant_id, commit=False)     # time out runs that hold an account
     except Exception:
         session.rollback()
         raise

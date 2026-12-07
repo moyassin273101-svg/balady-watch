@@ -84,6 +84,8 @@ class RobotRun(TenantScoped, Base):
     __table_args__ = (
         CheckConstraint(_in("status", RUN_STATUSES), name="status"),
         CheckConstraint(_in("action", ROBOT_ACTIONS), name="action"),
+        CheckConstraint(_in("mode", ROBOT_MODES), name="mode"),
+        CheckConstraint(_in("provider", ROBOT_PROVIDERS), name="provider"),
         # The account lock: one ready/running run per portal account.
         Index("uq_robot_runs_account_lock", "portal_account_id", unique=True,
               sqlite_where=text(_in("status", LOCK_STATUSES)),

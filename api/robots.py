@@ -170,7 +170,7 @@ def get_case_robot_runs(case_id: int, principal: Principal = Depends(require("ca
 
 
 @router.get("/robots/diagnostics", response_model=RobotDiagnostics)
-def get_robot_diagnostics(principal: Principal = Depends(require("robots", "read")),
+def get_robot_diagnostics(principal: Principal = Depends(require("robots", "diagnose")),
                           db: Session = Depends(get_db)) -> dict:
     """Server side of the robot diagnostics page (accounts, lock, queue, robots, config,
     recent failures). The page adds Robot JS checks from the operator's browser."""

@@ -139,6 +139,8 @@ def test_every_action_logs_in_and_out() -> None:
 
 def test_only_robot_operator_may_run_and_everyone_who_sees_cases_sees_runs() -> None:
     assert [r for r in ROLES if role_allows(r, "robots", "run")] == ["admin", "robot_operator"]
+    assert [r for r in ROLES if role_allows(r, "robots", "diagnose")] == [
+        "admin", "licensing_manager", "robot_operator"]
     for role in ROLES:
         assert role_allows(role, "robots", "read") == role_allows(role, "cases", "read")
 
@@ -316,15 +318,17 @@ def test_callbacks_record_steps_screenshots_and_the_result(
     assert api_client.post(f"{url}/steps", data={"meta": "{}"},
                            headers={"Authorization": "Bearer wrong"}).status_code == 401
     meta = json.dumps({"seq": 10, "name": "open_portal", "status": "success"})
-    png = ("s.png", b"\x89PNG fake", "image/png")
+    png = ("s.png", b"\x89PNG\r\n\x1a\n fake image", "image/png")
     for _ in range(2):                                          # idempotent
         r = api_client.post(f"{url}/steps", data={"meta": meta}, files={"screenshot": png},
                             headers=bearer)
         assert r.status_code == 200, r.text
     assert list(storage.objects) == [f"{T}/robot-runs/{run_id}/010-success.png"]
-    bad = api_client.post(f"{url}/steps", data={"meta": meta},
-                          files={"screenshot": ("s.gif", b"GIF", "image/gif")}, headers=bearer)
-    assert bad.status_code == 422
+    for shot in (("s.gif", b"GIF89a", "image/gif"),               # type not allowed
+                 ("s.png", b"<html><script>x</script>", "image/png")):  # bytes are not PNG
+        bad = api_client.post(f"{url}/steps", data={"meta": meta}, files={"screenshot": shot},
+                              headers=bearer)
+        assert bad.status_code == 422
 
     output = {"request_number": "R-1", "already_submitted": "false",
               "sadad_bill_number": "B-1", "fee_amount": "100.00", "portal_status": "x"}
@@ -341,6 +345,38 @@ def test_callbacks_record_steps_screenshots_and_the_result(
     assert runs[0]["steps"][0]["screenshot_url"].startswith("memory://")
     session.refresh(task)
     assert task.state == "checking"                 # agent_check verifies the robot (P2.3)
+
+
+def test_done_without_the_output_keys_fails_the_run(session: Session, world: dict) -> None:
+    use_provider(session, "uipath")
+    task = robot_task(session, world["cases"]["RYD-001"])
+    run, body = svc.request_run(session, principal(session, OPERATOR), task.id, T0)
+    token = json.loads(body["input_arguments"]["in_BW_Input"])["callback_token"]
+    svc.record_result(session, svc.callback_run(session, run.id, token, True),
+                      {"status": "done", "output": {"request_number": "R-1"}}, T0)
+    assert (run.status, run.error_code) == ("failed", "SYSTEM_ERROR")
+    assert "sadad_bill_number" in run.error and task.state == "pending"
+
+
+def test_a_refused_request_still_keeps_the_sweep(session: Session, session_factory,
+                                                world: dict) -> None:
+    """heartbeat on a run the sweep just failed: 409, and the failure and the promotion of
+    the next run are saved (the request's own session is closed without a commit)."""
+    use_provider(session, "uipath")
+    op = principal(session, OPERATOR)
+    run, _ = svc.request_run(session, op, robot_task(session, world["cases"]["RYD-001"]).id, T0)
+    nxt, _ = svc.request_run(session, op, robot_task(session, world["cases"]["RYD-002"]).id, T0)
+    ids = (run.id, nxt.id)
+    request = session_factory()
+    with pytest.raises(svc.RobotError) as e:
+        svc.heartbeat(request, principal(request, OPERATOR), ids[0], T0 + timedelta(minutes=2))
+    assert e.value.status == 409
+    request.close()
+    fresh = session_factory()
+    assert [(r.status, r.error_code) for r in
+            fresh.query(RobotRun).filter(RobotRun.id.in_(ids)).order_by(RobotRun.id)] == [
+        ("failed", "TAB_CLOSED"), ("ready", None)]
+    fresh.close()
 
 
 def test_robot_cannot_report_a_platform_error_code(session: Session, world: dict) -> None:
@@ -395,7 +431,10 @@ def test_mock_download_puts_the_license_pdf_in_the_case_documents(
 # --- Diagnostics, admin setting, HTTPS -------------------------------------------------------
 
 
-def test_diagnostics(api_client: TestClient, session: Session, world: dict) -> None:
+def test_diagnostics(api_client: TestClient, session: Session, world: dict, grant) -> None:
+    grant("viewer@deraah.test", "viewer")
+    assert api_client.get("/robots/diagnostics",
+                          headers=auth("viewer@deraah.test")).status_code == 403
     r = api_client.get("/robots/diagnostics", headers=auth(MANAGER))
     assert r.status_code == 200, r.text
     d = r.json()
@@ -434,3 +473,16 @@ def test_production_refuses_http_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("WEB_ORIGINS", "http://localhost:3000")
     check_https()
+
+
+def test_a_role_added_in_code_can_be_granted_on_an_existing_database(session: Session) -> None:
+    """robot_operator is new in P2.2: granting it must not depend on a seed having run."""
+    from app.models import Role
+    from app.services import audit
+    from app.services.users import create_user, ensure_roles, grant_role
+    ensure_roles(session, T)
+    session.query(Role).filter_by(tenant_id=T, key="robot_operator").delete()
+    session.commit()
+    user = create_user(session, T, "late.op@deraah.test", None, audit.CLI)
+    grant = grant_role(session, T, user.id, "robot_operator", "global", None, audit.CLI)
+    assert grant.role_id is not None

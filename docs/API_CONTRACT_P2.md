@@ -253,7 +253,7 @@ set an `Authorization` header, so this endpoint also accepts the run's launch to
 body (`{ "token": "<launch token>" }`, from the launch body, stored as SHA-256). Send the
 body as `text/plain` (a JSON string): a beacon with that type needs no CORS preflight.
 
-### `GET /robots/diagnostics` · `robots:read`
+### `GET /robots/diagnostics` · `robots:diagnose`
 For the robot diagnostics page:
 ```text
 accounts[]: { key, display_name_ar, nafath_owner: Assignee|null, robot_operator: Assignee|null,
@@ -278,7 +278,10 @@ The account's current run and the waiting ones, in order:
 Called by the robot (UiPath or mock) during a Robot Run; specified in
 `docs/rpa/BALADY_ROBOT_CONTRACT.md`. Auth: `Authorization: Bearer <run callback token>`
 (one random token per run, stored as SHA-256; accepted only while the run is `ready` or
-`running`). Not Keycloak. The token reaches the robot through the browser that launched the
+`running`, so it lives at most `RPA_START_TIMEOUT_MINUTES` before the first callback and then
+until the run ends or goes stale (`RPA_STALE_MINUTES` without a callback); a re-launch
+replaces it). A `done` result without the action's output keys fails the run with
+`SYSTEM_ERROR`. Not Keycloak. The token reaches the robot through the browser that launched the
 run (input argument); robot results are still verified by `agent_check`.
 
 - `POST /rpa/runs/{run_id}/steps` — multipart: `meta` (JSON `{seq, name, status, message,
@@ -298,6 +301,7 @@ run (input argument); robot results are still verified by `agent_check`.
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
 | `robots:run` | `robot_operator` (new role, "مشغّل الروبوت"); the button and run actions also need the caller to be the portal account's `robot_operator_user_id` |
 | `robots:read` | every role with `cases:read` |
+| `robots:diagnose` | `robot_operator`, `licensing_manager` (and `admin`): the diagnostics page shows people and setup |
 
 `assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every
 role since P1. `admin` keeps `*:*`. Assignment still decides *which* task a user may complete.

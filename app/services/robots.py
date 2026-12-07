@@ -50,7 +50,7 @@ from app.portals.registry import adapters as portal_adapters
 from app.services import audit
 from app.services.access import Principal
 from app.services.audit import Actor
-from app.services.cases import _person
+from app.services.cases import person
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -67,6 +67,8 @@ MANAGER_ROLES = ("admin", "licensing_manager")     # may cancel any queued/ready
 MAX_SCREENSHOT = 5 * 1024 * 1024
 MAX_FILE = 10 * 1024 * 1024
 SCREENSHOT_TYPES = {"image/png": "png", "image/jpeg": "jpg"}
+# The content must match the claimed type: the screenshot is served back via a URL.
+SCREENSHOT_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
 FILE_KINDS = ("license_pdf",)
 
 
@@ -408,7 +410,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
             now: datetime | None = None) -> None:
     """The pagehide beacon (no Authorization header: the launch token proves the tab).
     Fails a launched run with TAB_CLOSED; already finished = no-op. Commits."""
-    run = session.get(RobotRun, run_id)
+    run = _token_run(session, run_id)
     if run is None or not _matches(launch_token, run.launch_token_hash):
         raise RobotError("مش مسموح", 403)
     if run.status in LOCK_STATUSES:
@@ -444,9 +446,11 @@ def _promote_next(session: Session, account_id: int, at: datetime) -> None:
 
 
 def sweep(session: Session, tenant_id: str | None = None,
-          now: datetime | None = None) -> int:
+          now: datetime | None = None, commit: bool = True) -> int:
     """Time out runs that hold an account: tab closed (no heartbeat), ready not started in
-    time, running without callbacks. Returns how many were finished. Flushes."""
+    time, running without callbacks. Returns how many were finished. Commits unless
+    commit=False, so a request that is refused right after still keeps the timeouts and
+    the promotion of the next queued run."""
     tid = current_tenant(tenant_id)
     at = now or datetime.utcnow()
     s = rpa_settings()
@@ -469,6 +473,8 @@ def sweep(session: Session, tenant_id: str | None = None,
         else:
             continue
         done += 1
+    if commit:
+        session.commit()
     return done
 
 
@@ -484,10 +490,20 @@ def queue_position(session: Session, run: RobotRun) -> int | None:
 # --- Robot callbacks -----------------------------------------------------------------------
 
 
+def _token_run(session: Session, run_id: int) -> RobotRun | None:
+    """A run for a token caller (robot callback, tab beacon): no signed-in user gives the
+    tenant here, the run's own row does, and the token hash is checked by the caller."""
+    tid = session.scalar(select(RobotRun.tenant_id).where(RobotRun.id == run_id))
+    if tid is None:
+        return None
+    return session.scalars(select(RobotRun).where(RobotRun.tenant_id == tid,
+                                                  RobotRun.id == run_id)).first()
+
+
 def callback_run(session: Session, run_id: int, token: str | None,
                  allow_finished: bool = False) -> RobotRun:
     """The run a callback token opens. Finished runs only for the (idempotent) result."""
-    run = session.get(RobotRun, run_id)
+    run = _token_run(session, run_id)
     if run is None or not _matches(token, run.callback_token_hash):
         raise RobotError("callback token غير صالح", 401)
     if run.status not in LOCK_STATUSES and not allow_finished:
@@ -515,6 +531,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
     if status not in STEP_STATUSES or seq not in STEP_BY_SEQ or len(name) > 64:
         raise RobotError("بيانات الخطوة ناقصة أو غلط", 422)
     if screenshot is not None and (screenshot[1] not in SCREENSHOT_TYPES
+                                   or not screenshot[0].startswith(SCREENSHOT_MAGIC[screenshot[1]])
                                    or len(screenshot[0]) > MAX_SCREENSHOT):
         raise RobotError("صورة الشاشة لازم تكون PNG أو JPEG وأقل من 5 ميجا", 422)
     step = session.scalars(select(RobotRunStep).where(
@@ -586,11 +603,13 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
         log.warning("robot run %s: result %s after %s refused", run.id, status, run.status)
         raise RobotError("التشغيلة دي خلصت بنتيجة تانية", 409, run.id)
     missing = [k for k in OUTPUT_KEYS[run.action] if k not in output] if status == "done" else []
-    if missing:
-        log.warning("robot run %s: output without %s", run.id, ", ".join(missing))
     _touch(run, at)
     run.result_json = output
     message = (str(body.get("error_message"))[:2000] if body.get("error_message") else None)
+    if missing:          # a "done" without the contract's keys cannot be checked: fail it
+        log.warning("robot run %s: output without %s", run.id, ", ".join(missing))
+        status, code = "failed", "SYSTEM_ERROR"
+        message = "نتيجة الروبوت ناقصة: " + "، ".join(missing)
     _finish(session, run, status, code if status == "failed" else None, message, at)
     session.commit()
     return run
@@ -600,7 +619,7 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
 
 
 def run_item(session: Session, run: RobotRun, with_steps: bool = False,
-             in_scope: bool = True) -> dict[str, Any]:
+             in_scope: bool = True, position: int | None | bool = False) -> dict[str, Any]:
     """RobotRunItem (API contract). Out of the caller's scope: no case/task/branch."""
     item: dict[str, Any] = {
         "id": run.id, "task_id": run.task_id if in_scope else None,
@@ -610,8 +629,9 @@ def run_item(session: Session, run: RobotRun, with_steps: bool = False,
         "robot": {"key": run.definition.key, "display_name_ar": run.definition.display_name_ar},
         "action": run.action, "mode": run.mode, "provider": run.provider,
         "portal_account": run.account.key,
-        "requested_by": _person(run.requester) if in_scope else None,
-        "status": run.status, "queue_position": queue_position(session, run),
+        "requested_by": person(run.requester) if in_scope else None,
+        "status": run.status,
+        "queue_position": queue_position(session, run) if position is False else position,
         "ready_at": run.ready_at, "started_at": run.started_at,
         "finished_at": run.finished_at, "error_code": run.error_code, "error": run.error,
     }
@@ -629,7 +649,6 @@ def list_case_runs(session: Session, principal: Principal, case_id: int,
     """Newest first; None when the case is not in the tenant or the caller's scope."""
     tid = principal.tenant_id
     sweep(session, tid, now)
-    session.commit()
     case = session.scalars(select(Case).where(Case.tenant_id == tid, Case.id == case_id)
                            ).first()
     if case is None or not principal.can("cases", "read", case.asset.branch_id):
@@ -644,19 +663,20 @@ def account_queue(session: Session, principal: Principal, key: str,
                   now: datetime | None = None) -> dict[str, Any]:
     tid = principal.tenant_id
     sweep(session, tid, now)
-    session.commit()
     account = _account(session, tid, key)
     runs = session.scalars(select(RobotRun).where(
         RobotRun.portal_account_id == account.id,
         RobotRun.status.in_(ACTIVE_RUN_STATUSES)).order_by(RobotRun.id)).all()
 
-    def item(r: RobotRun) -> dict[str, Any]:
+    def item(r: RobotRun, position: int | None) -> dict[str, Any]:
         return run_item(session, r, in_scope=principal.can("robots", "read",
-                                                          r.case.asset.branch_id))
+                                                          r.case.asset.branch_id),
+                        position=position)
     active = next((r for r in runs if r.status in LOCK_STATUSES), None)
+    queued = [r for r in runs if r.status == "queued"]       # id order = queue order
     return {"account": {"key": account.key, "display_name_ar": account.display_name_ar},
-            "active": item(active) if active else None,
-            "queued": [item(r) for r in runs if r.status == "queued"]}
+            "active": item(active, None) if active else None,
+            "queued": [item(r, n) for n, r in enumerate(queued, start=1)]}
 
 
 def diagnostics(session: Session, principal: Principal, web_origins: list[str],
@@ -664,7 +684,6 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
     """Server side of the robot diagnostics page."""
     tid = principal.tenant_id
     sweep(session, tid, now)
-    session.commit()
     s = rpa_settings()
 
     def scoped(r: RobotRun | None) -> dict[str, Any] | None:
@@ -677,8 +696,8 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
         base = select(RobotRun).where(RobotRun.portal_account_id == a.id)
         accounts.append({
             "key": a.key, "display_name_ar": a.display_name_ar,
-            "nafath_owner": _person(a.nafath_owner),
-            "robot_operator": _person(a.robot_operator),
+            "nafath_owner": person(a.nafath_owner),
+            "robot_operator": person(a.robot_operator),
             "active": scoped(session.scalars(base.where(
                 RobotRun.status.in_(LOCK_STATUSES))).first()),
             "queued_count": session.scalar(select(func.count()).select_from(RobotRun).where(
@@ -719,7 +738,7 @@ def case_documents(session: Session, tenant_id: str, case_id: int) -> list[dict[
         Document.tenant_id == tenant_id, Document.case_id == case_id)
         .order_by(Document.id)).all()
     return [{"id": d.id, "kind": d.kind, "filename": d.filename, "uploaded_at": d.uploaded_at,
-             "uploaded_by": _person(d.uploader)} for d in docs]
+             "uploaded_by": person(d.uploader)} for d in docs]
 
 
 # --- The mock robot --------------------------------------------------------------------------

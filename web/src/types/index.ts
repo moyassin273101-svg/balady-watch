@@ -19,6 +19,13 @@ export type CaseDetail = Schemas["CaseDetail"];
 export type CaseDocument = Schemas["CaseDocument"];
 export type CurrentStep = Schemas["CurrentStep"];
 export type TaskOut = Schemas["TaskOut"];
+export type MyTaskOut = Schemas["MyTaskOut"];
+export type AgentStepOut = Schemas["AgentStepOut"];
+export type AgentDecision = AgentStepOut["decision"];
+/** DESIGN.md §2: the four step types. */
+export type StepType = TaskOut["step_type"];
+export type TaskState = TaskOut["state"];
+export type CaseState = CaseItem["state"];
 export type RobotRef = Schemas["RobotRef"];
 export type RobotLaunch = Schemas["RobotLaunch"];
 export type RobotRunStarted = Schemas["RobotRunStarted"];
@@ -33,5 +40,4 @@ export type DiagnosticsConfig = Schemas["DiagnosticsConfig"];
 /** Legacy queue (DESIGN.md §11, replaced by cases in P2). */
 export type RenewalJobOut = Schemas["RenewalJobOut"];
 
-export * from "./provisional";
 export * from "./timeline";

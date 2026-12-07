@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { slaProgress, toneFromDaysLeft, toneFromSla, worstTone } from "./status";
+import { slaProgress, toneFromDaysLeft, toneFromSla, worstTone, taskTone } from "./status";
 
 describe("toneFromDaysLeft", () => {
   it.each([
@@ -52,5 +52,18 @@ describe("worstTone", () => {
   it("returns the most severe tone", () => {
     expect(worstTone("ok", "escalated", "warning")).toBe("escalated");
     expect(worstTone()).toBe("ok");
+  });
+});
+
+describe("taskTone", () => {
+  it.each([
+    [null, 200, "ok"],
+    [0.6, 200, "warning"],
+    [1.2, 200, "escalated"],
+    [1.6, 200, "danger"],
+    [0.1, 5, "danger"],
+    [1.2, 60, "escalated"],
+  ] as const)("sla_ratio=%s days_left=%s -> %s", (sla_ratio, days_left, expected) => {
+    expect(taskTone({ sla_ratio, days_left })).toBe(expected);
   });
 });

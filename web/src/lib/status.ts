@@ -50,3 +50,11 @@ export function worstTone(...tones: StatusTone[]): StatusTone {
     "ok",
   );
 }
+
+/**
+ * A task's tone: the worse of its SLA tone (the server's `sla_ratio`, null = no SLA yet)
+ * and its asset's expiry tone.
+ */
+export function taskTone(task: { sla_ratio: number | null; days_left: number }): StatusTone {
+  return worstTone(toneFromSla(task.sla_ratio ?? 0), toneFromDaysLeft(task.days_left));
+}

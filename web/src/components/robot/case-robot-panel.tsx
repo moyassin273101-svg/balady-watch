@@ -15,8 +15,11 @@ import { RobotRunCard } from "./robot-run-card";
 /** Poll the case's runs this often while one is queued/ready/running. */
 const POLL_MS = 5000;
 
-/** Robot runs of a case (GET /cases/{id}/robot-runs) and the run button of its robot step. */
-export function CaseRobotPanel({ c }: { c: CaseDetail }) {
+/**
+ * Robot runs of a case (GET /cases/{id}/robot-runs) and the run button of its robot step.
+ * `version` changes on robot stream events, which refetches the runs.
+ */
+export function CaseRobotPanel({ c, version }: { c: CaseDetail; version: number }) {
   const t = useTranslate();
   const task = openRobotTask(c);
   const session = useRobotSession();
@@ -29,6 +32,11 @@ export function CaseRobotPanel({ c }: { c: CaseDetail }) {
   });
   const runs = query.isSuccess ? result.data : [];
   const refresh = (): void => void query.refetch();
+  const { refetch } = query;
+
+  useEffect(() => {
+    if (version > 0) void refetch();
+  }, [version, refetch]);
 
   // Stop heartbeats once the run this tab launched has finished.
   const sessionRun = session ? runs.find((run) => run.id === session.runId) : undefined;

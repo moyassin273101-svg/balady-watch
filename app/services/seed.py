@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.migrations import reset_schema
 from app.models import Branch, Company, License, Region, RenewalJob, User
 from app.services import audit
+from app.services.cases import open_due_cases
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant
@@ -113,6 +114,7 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
                 session.add(RenewalJob(tenant_id=tid, license_id=lic.id))
     _seed_users(session, tid)
     session.commit()
+    open_due_cases(session, today=t, tenant_id=tid)   # renewal cases for the 90-day window
     return len(DEMO_BRANCHES)
 
 

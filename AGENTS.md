@@ -8,7 +8,7 @@ Ignore `docs/archive/` (superseded design).
 
 | Who | Role | Owns (may edit) |
 |---|---|---|
-| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
+| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `agents/`, `orchestrator/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
 | OpenCode | Frontend (since 2026-12-06; was Kimi) | `web/` only (Next.js + Refine) |
 | Reviewers | Independent review (see "Review gate") | Nothing. Review diffs into `reviews/<branch>.md` through `scripts/review.ps1`; never edit code |
 | Mohamed (owner) | Product owner | Everything; the only one who merges into `main` |

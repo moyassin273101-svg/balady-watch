@@ -24,8 +24,9 @@ from app.migrations import (
     upgrade_to_head,
 )
 
-HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "companies",
-               "legacy_renewal_jobs", "regions", "roles", "tenants", "user_roles", "users"}
+HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "cases",
+               "companies", "legacy_renewal_jobs", "regions", "roles", "tasks",
+               "template_steps", "tenants", "user_roles", "users", "workflow_templates"}
 
 
 @pytest.fixture

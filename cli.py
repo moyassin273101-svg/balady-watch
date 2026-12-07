@@ -17,7 +17,7 @@ from rich.table import Table
 
 from app.migrations import SchemaStateError
 from app.models import Branch, License, RenewalJob, SessionLocal, init_db
-from app.services.checks import run_checks
+from app.services.checks import run_daily
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
@@ -201,12 +201,13 @@ def status() -> None:
 @cli.command()
 def check() -> None:
     s = SessionLocal()
-    alerts = run_checks(s)
+    alerts, opened = run_daily(s)
     for a in alerts:
         con.print(f"[{COLORS[a.level]}]● {a.level.upper():9}[/] "
                   f"{a.license.branch.name} / {a.license.type}: {a.message}")
     jobs = s.query(RenewalJob).filter_by(tenant_id=current_tenant(), status="queued").count()
-    con.print(f"\n[bold]{len(alerts)} alerts • {jobs} renewal jobs queued[/]")
+    con.print(f"\n[bold]{len(alerts)} alerts • {jobs} renewal jobs queued • "
+              f"{len(opened)} renewal cases opened[/]")
 
 
 if __name__ == "__main__":

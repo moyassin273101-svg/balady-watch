@@ -1,0 +1,106 @@
+"""Read models for assets (GET /assets) and the dashboard KPIs (GET /dashboard/summary)."""
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased, contains_eager
+
+from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Region
+from app.services.cases import case_counts
+from app.templates import RENEWAL_WINDOW_DAYS
+from app.tenancy import current_tenant
+
+
+@dataclass(frozen=True)
+class AssetFilters:
+    kind: str | None = None
+    branch_code: str | None = None
+    region: str | None = None
+    status: str | None = None
+    expires_within: int | None = None     # days from today, expired included
+    expired: bool | None = None
+    q: str | None = None                  # number or branch name/code, contains
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def list_assets(session: Session, branch_ids: Collection[int] | None,
+                filters: AssetFilters | None = None, limit: int = 50, offset: int = 0,
+                today: date | None = None,
+                tenant_id: str | None = None) -> tuple[list[dict[str, Any]], int]:
+    """(page of asset items, total matching), soonest expiry first. branch_ids=None means
+    every branch of the tenant."""
+    tid = current_tenant(tenant_id)
+    day = today or date.today()
+    f = filters or AssetFilters()
+    running = aliased(Case)
+    q = (select(Asset, running.id)
+         .join(Branch, Asset.branch_id == Branch.id)
+         .outerjoin(Region, (Branch.region_id == Region.id) & (Region.tenant_id == tid))
+         .outerjoin(running, (running.asset_id == Asset.id) & (running.tenant_id == tid)
+                    & running.state.in_(ACTIVE_CASE_STATES))
+         .where(Asset.tenant_id == tid, Branch.tenant_id == tid))
+    if branch_ids is not None:
+        q = q.where(Branch.id.in_(branch_ids))
+    if f.kind:
+        q = q.where(Asset.kind == f.kind)
+    if f.branch_code:
+        q = q.where(Branch.code == f.branch_code)
+    if f.region:
+        q = q.where(Region.code == f.region)
+    if f.status:
+        q = q.where(Asset.status == f.status)
+    if f.expires_within is not None:
+        q = q.where(Asset.expiry_date <= day + timedelta(days=f.expires_within))
+    if f.expired is True:
+        q = q.where(Asset.expiry_date < day)
+    elif f.expired is False:
+        q = q.where(Asset.expiry_date >= day)
+    if f.q:
+        like = f"%{_escape_like(f.q.strip())}%"
+        q = q.where(or_(Asset.number.ilike(like, escape="\\"),
+                        Branch.name.ilike(like, escape="\\"),
+                        Branch.code.ilike(like, escape="\\")))
+    total = session.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = session.execute(
+        q.options(contains_eager(Asset.branch).contains_eager(Branch.region))
+        .order_by(Asset.expiry_date, Asset.id).limit(limit).offset(offset)).unique().all()
+    items = []
+    for asset, case_id in rows:
+        b = asset.branch
+        items.append({
+            "id": asset.id, "kind": asset.kind, "number": asset.number, "branch_id": b.id,
+            "branch_code": b.code, "branch_name": b.name,
+            "region_code": b.region.code if b.region else None,
+            "issue_date": asset.issue_date, "expiry_date": asset.expiry_date,
+            "days_left": asset.days_left(day), "status": asset.status,
+            "open_case_id": case_id,
+        })
+    return items, total
+
+
+def summary(session: Session, asset_branches: Collection[int] | None,
+            case_branches: Collection[int] | None, today: date | None = None,
+            now: datetime | None = None, tenant_id: str | None = None) -> dict[str, Any]:
+    """Dashboard KPIs. Asset counts use the caller's assets scope, case/task counts the
+    cases scope (None = every branch)."""
+    tid = current_tenant(tenant_id)
+    day = today or date.today()
+    at = now or datetime.utcnow()
+    q = (select(func.count()).select_from(Asset).join(Branch, Asset.branch_id == Branch.id)
+         .where(Asset.tenant_id == tid, Branch.tenant_id == tid))
+    if asset_branches is not None:
+        q = q.where(Branch.id.in_(asset_branches))
+    window = day + timedelta(days=RENEWAL_WINDOW_DAYS)
+    return {
+        "assets_total": session.scalar(q) or 0,
+        "in_renewal_window": session.scalar(
+            q.where(Asset.expiry_date >= day, Asset.expiry_date <= window)) or 0,
+        "expired": session.scalar(q.where(Asset.expiry_date < day)) or 0,
+        **case_counts(session, case_branches, at, tid),
+        "generated_at": at,
+    }

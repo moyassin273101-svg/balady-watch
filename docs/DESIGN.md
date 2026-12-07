@@ -25,6 +25,9 @@
 | **Step** | خطوة واحدة جوه الـ template، ونوعها واحد من 4 (تحت) |
 | **Case** | تجديد فعلي لـ Asset معين، وماشي على template |
 | **Task** | خطوة شغالة دلوقتي في Case، ومتعيّنة لروبوت أو لشخص |
+| **Renewal Agent** | الـ Agent اللي بيدير الـ Case: يقرر الخطوة اللي بعدها، وينفّذ `agent_check`، ويطلب روبوت أو مهمة بشرية. بيشتغل بـ tools محددة بس (Agent Core، `agents/renewal/`) |
+| **Agent Step** | قرار واحد للـ Agent: الوقت، والـ tool، وملخص عربي قصير للسبب (جاهز للعرض)، والقرار، ودرجة الثقة. بيتسجل ويبان لايف في صفحة الحالة |
+| **Robot Run** | تشغيلة روبوت واحدة لخطوة `robot` (UiPath أو mock) عن طريق RPA Bridge (`orchestrator/`)، وفيها خطوات الروبوت وصورة شاشة لكل خطوة |
 
 ### أنواع الخطوات
 
@@ -42,6 +45,14 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
                ├─ اتأكد ─► يكمل للخطوة اللي بعدها
                └─ ماتأكدش ─► يرجّع المهمة للموظف بسبب واضح (وبعد مرتين تتصعّد)
 ```
+
+### حدود الـ Agent (P2)
+
+- الـ Agent **مالوش** أي tool للدفع، أو قبول الشروط والإقرارات، أو المسح (delete). ده بيتأكد بـ test بيفشل لو اتضاف tool من دول للـ registry.
+- لو درجة ثقة القرار أقل من `AGENT_MIN_CONFIDENCE` (من الـ env)، الـ Agent مايكمّلش لوحده: بيعمل مهمة بشرية بالسبب.
+- خطوات تجديد بلدي في P2 متعرّفة في الكود **كـ data structure (قائمة خطوات)**، بنفس أعمدة `template_steps`، عشان تتنقل للجدول بعدين من غير إعادة كتابة.
+- المهمة البشرية بتروح لـ `branch_officer` بتاع فرع الأصل، ولو مفيش يبقى `licensing_manager`؛ ومهمة السداد للـ `accountant`؛ والـ `approval` بيرد عليه إنسان دايمًا.
+- كل قرار للـ Agent بيتسجل كـ Agent Step (والـ traces الكاملة في Langfuse لو شغال).
 
 ## 3. مثال Template: تجديد رخصة بلدي
 
@@ -106,8 +117,9 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 
 ## 6. شاشات المنصة (القسم كله بيشتغل منها)
 
+0. **لوحة المتابعة (Dashboard):** مؤشرات (أصول في نافذة الـ 90 يوم، وحالات شغالة، ومهام متأخرة، ومهام مستنية بشر) + جدول الأصول — للإدارة
 1. **صندوق مهامي (My Tasks):** كل مهامي مترتبة بالأولوية، وأنفّذ وأقفل من هنا
-2. **الحالات (Cases):** Kanban و جدول، وتفاصيل كل حالة فيها Timeline للخطوات والمستندات والتعليقات
+2. **الحالات (Cases):** Kanban و جدول، وتفاصيل كل حالة فيها Timeline للخطوات والمستندات والتعليقات، ولوحة لايف لخطوات الـ Agent، ولوحة الروبوت (خطواته وصور الشاشة)
 3. **الأصول (Assets):** كل التراخيص والعقود والمستندات، وتاريخ الانتهاء
 4. **الفروع:** ملف كامل لكل فرع
 5. **التقويم:** كل الانتهاءات الجاية
@@ -121,22 +133,41 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
                  ┌───────────── Web App (Next.js + Refine) ─────────────┐
                  │  My Tasks • Cases • Assets • Reports • Admin (RBAC)   │
                  └───────────────────────────┬───────────────────────────┘
-                                             │ REST (OpenAPI)
+                                             │ REST (OpenAPI) + SSE (لايف)
    Keycloak (SSO/MFA/AD) ◄─── FastAPI (Core API) ───► PostgreSQL
-                                   │   │   │            SeaweedFS/S3 (المستندات)
+                                   │   │   │            SeaweedFS/S3 (المستندات + صور الروبوت)
                     ┌──────────────┘   │   └──────────────┐
                     ▼                  ▼                  ▼
-            Temporal (Workflows)   Notification Svc    LLM Gateway
-            - Case = Workflow      (Email/WhatsApp/    (Gemini / Claude /
+            Temporal (Workflows)   Notification Svc    LLM Gateway ──► Langfuse (traces،
+            - Case = Workflow      (Email/WhatsApp/    (Gemini / Claude /   اختياري)
             - Step = Activity       Teams via Apprise)  Ollama local)
-            - Human wait = Signal
-            - SLA = Timer
+            - Human wait = Signal                          ▲
+            - SLA = Timer                                  │
+                    │                                      │
+                    ├──────────► Agent Core (agents/renewal/)
+                    │            - يقرر الخطوة + agent_check
+                    │            - tools محددة، من غير دفع/قبول شروط/مسح
+                    │            - ثقة < AGENT_MIN_CONFIDENCE ◄ مهمة بشرية
+                    ▼
+          RPA Bridge (orchestrator/)
+          - يجهّز Robot Run + قفل حساب البوابة + طابور
+          - يستقبل callbacks الروبوت + صور الشاشة
+          - token لكل تشغيلة (SHA-256 بس في الـ DB)
                     │
-          ┌─────────┴──────────┐
-          ▼                    ▼
-   UiPath Orchestrator     Playwright Workers
-   (Balady, Salama, D365)  (بوابات بسيطة/قراءة حالة)
+          ┌─────────┼─────────────────────────┬──────────────────┐
+          ▼         ▼                         ▼                  ▼
+   Web App ─► Robot JS ─► UiPath Robot   Mock Robot        UiPath Orchestrator
+   (زرار "تشغيل الروبوت")  (attended،     (نفس العقد،       queue (unattended —
+                          على جهاز الموظف) للتطوير والعرض)   بعدين، مش أولوية)
 ```
+
+**Agent Core + RPA Bridge (P2):**
+- **Temporal** هو اللي ماسك الـ Case: كل خطوة activity. خطوة `agent_check` بتنادي Agent Core، وخطوة `robot` بتنادي RPA Bridge، وخطوة `human`/`approval` بتستنى signal.
+- **Agent Core** (`agents/renewal/`): بيستخدم LLM Gateway الموجود (`LLM_PROVIDER`) مع tools محددة (قراءة الأصل والمستندات، وفحص الاعتماديات من `app/rules.py`، وطلب Robot Run، وإنشاء مهمة بشرية). كل قرار بيتسجل في `agent_steps`.
+- **RPA Bridge** (`orchestrator/`): الروبوتات **attended** (UiPath Assistant على جهاز الموظف). كل خطوة `robot` ليها زرار "تشغيل الروبوت" مربوط بـ `robot_definitions`، وبيظهر بس للي عنده صلاحية على المهمة ودوره في `allowed_roles`. الزرار بينادي `POST /tasks/{id}/robot-run`، والـ Bridge يعمل `robot_run` بـ callback token ويرجّع اسم الـ process والـ input arguments، والمتصفح يشغّله على الروبوت المحلي بـ **UiPath Robot JavaScript SDK** (البحث والقرار في `DECISIONS.md`). Orchestrator مايقدرش يشغّل روبوت attended، فوضع **unattended + queue** فاضل في التصميم (`mode`) لبعدين. `MockRobotClient` بيطبّق نفس العقد على السيرفر للتطوير والعرض. عقد الروبوت في `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
+- **حساب البوابة والقفل:** حساب بلدي واحد (`balady_main`) لكل السجلات التجارية، في `portal_accounts`. تشغيلة واحدة بس `ready`/`running` على الحساب في نفس الوقت (unique index جزئي)، والباقي `queued` في طابور بيظهر في الواجهة. كل موافقات نفاذ بتروح لصاحب الحساب (إعداد في الأدمن)، وبيتبلّغ قبل ما الروبوت يبدأ. فورم التجديد مفيهوش تعهدات، فمفيش خطوة قبول شروط.
+- **اللايف:** كل Agent Step وكل خطوة روبوت وكل تغيير في مهمة بيتكتب في `case_events`، والـ API بيبعته للواجهة بـ SSE (`GET /cases/{id}/events/stream`).
+- **Langfuse** للـ traces بتاعة الـ LLM، شغال بـ compose profile (`infra.ps1 up -Observability`) على port 3001، ومش مطلوب للتشغيل العادي.
 
 **الهوية والصلاحيات:** Keycloak للهوية بس (الدخول، وكلمة السر، و MFA، وبعدين ربط Active Directory). أما الأدوار (`roles` و `user_roles`)، ونطاق كل مستخدم (فروع/مناطق)، و `assignment_rules` و `delegations`، فكلها في قاعدة بيانات المنصة وبتتطبق بـ Casbin، عشان الأدمن يغيّرها من شاشة في المنصة من غير ما يدخل Keycloak.
 
@@ -175,7 +206,8 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 
 ```text
 tenants, users, roles, user_roles, delegations
-regions, branches
+regions           (id, code, name)
+branches          (id, region_id, code, name, city, ...)   -- region_id من P1
 assets            (id, branch_id, kind, number, issue_date, expiry_date, status, file_id)
                    -- كان اسمه licenses؛ kind = balady | civil_defense | commercial_register | ...
                    -- License فاضل alias لـ Asset في الكود عشان Streamlit
@@ -183,19 +215,49 @@ legacy_renewal_jobs (id, license_id, status, new_expiry_date, log, created_at)
                    -- renewal_jobs القديم بعد نقله من غير مسح؛ الحالات:
                    -- queued | waiting_approval | done | failed | cancelled | escalated
 workflow_templates(id, kind, version, is_active)
-template_steps    (id, template_id, seq, name, type, default_role, sla_hours,
+template_steps    (id, template_id, seq, key, name, type, default_role, sla_minutes,
                    requires_evidence, check_strategy, email_template_id)
 assignment_rules  (id, step_key, scope_type(branch|region|global), scope_id,
                    user_id, backup_user_id, priority)
 cases             (id, asset_id, template_id, temporal_workflow_id, state, opened_at, closed_at)
-tasks             (id, case_id, step_id, assignee_id, state, due_at, completed_by,
-                   completed_at, evidence_file_id, check_result, attempts)
-approvals         (id, task_id, amount, decision, decided_by, decided_at, token)
-documents/files   (id, case_id, kind, s3_key, uploaded_by, extracted_json)
+                   -- state: open | in_progress | waiting_human | escalated | closed | cancelled
+                   -- ref (BW-CASE-000123) محسوب من id ومش متخزن
+                   -- Case مفتوحة واحدة بس لكل أصل (unique جزئي على asset_id للحالات المفتوحة)
+tasks             (id, case_id, step_id, assignee_id, state, assigned_at, due_at, completed_by,
+                   completed_at, note, evidence_file_id, check_result, attempts)
+                   -- state: pending | assigned | submitted | checking | done | rejected |
+                   --        escalated | cancelled | skipped
+                   -- sla_ratio = (now - assigned_at) / (due_at - assigned_at)؛ overdue = sla_ratio >= 1
+                   -- محاولات agent_check بتتعد في attempts على نفس الـ task
+approvals         (id, task_id, amount, decision, decided_by, decided_at, token_hash)
+documents/files   (id, case_id, kind, s3_key, filename, content_type, size, uploaded_by,
+                   uploaded_at, extracted_json)
 notifications     (id, task_id, channel, to, subject, sent_at, status)
 audit_log         (id, actor, action, entity, entity_id, before, after, at)
-robot_runs        (id, task_id, orchestrator_job_id, status, screenshot_key, error)
+portal_accounts   (id, key, display_name_ar, portal, credential_asset, nafath_owner_user_id)
+                   -- balady_main: حساب بلدي واحد لكل السجلات؛ صاحب نفاذ إعداد أدمن (audited)
+robot_definitions (id, key, display_name_ar, uipath_process_name, action,
+                   mode(attended|unattended), provider(uipath|mock), allowed_roles,
+                   step_key, account_key)
+robot_runs        (id, case_id, task_id, robot_definition_id, portal_account_id, action,
+                   requested_by, status, callback_token_hash, ready_at, started_at,
+                   finished_at, last_callback_at, orchestrator_ref, result_json,
+                   error_code, error)
+                   -- status: queued | ready | running | done | failed | expired | cancelled
+                   -- قفل الحساب: unique جزئي على portal_account_id لما status in (ready, running)
+                   -- orchestrator_ref = reference الـ queue item (unattended بس)
+robot_run_steps   (id, run_id, seq, name, status, screenshot_key, message, at)
+                   -- status: queued | running | success | failed؛ (run_id, seq) unique
+agent_steps       (id, case_id, task_id, at, tool, summary_ar, decision, confidence,
+                   input_json, output_json, trace_id)
+                   -- decision: approved | rejected | retry | info | handoff_human
+                   -- summary_ar: سطر أو اتنين بالعربي جاهزين للعرض (مش الـ chain of thought)
+case_events       (id, case_id, at, type, payload_json)
+                   -- type: agent_step | robot_step | robot_run | task | case
+                   -- outbox للـ SSE؛ الـ id بيتبعت كـ SSE id عشان Last-Event-ID
 ```
+
+كل الـ tokens (لينكات الإيميل، و callbacks الروبوت، والاعتمادات) بتتخزن SHA-256 بس.
 
 ## 10. الأمان
 
@@ -211,11 +273,23 @@ robot_runs        (id, task_id, orchestrator_job_id, status, screenshot_key, err
 
 | المرحلة | المحتوى | معيار الانتهاء |
 |---|---|---|
-| **P1 — الأساس** | Docker Compose (Postgres, SeaweedFS, Keycloak, Temporal, Mailpit) + نقل الـ models + Alembic + المستخدمين والأدوار | `docker compose up` يشغّل كل حاجة، والدخول بـ Keycloak |
-| **P2 — محرك الحالات** | Templates + Steps + Temporal workflow + tasks بشرية + إيميل (Mailpit للتجربة) + "تم" + agent_check | Case بلدي تمشي من 90 يوم لحد الإغلاق، بروبوت mock وموظفين وهميين |
-| **P3 — الصلاحيات والتعيين** | Assignment Matrix + التفويض + Casbin + Audit | الأدمن يغيّر المسؤول، والمهام الجديدة تروح للشخص الجديد |
-| **P4 — الواجهة** | Next.js/Refine: My Tasks و Cases و Assets و Admin (بدل Streamlit) | القسم يقدر يشتغل من الواجهة بس |
-| **P5 — بلدي حقيقي** | ربط UiPath Orchestrator + تعديل Balady_License | تجديد حقيقي لفرع تجريبي |
+| **P1 — الأساس** ✅ | Docker Compose (Postgres, SeaweedFS, Keycloak, Temporal, Mailpit) + نقل الـ models + Alembic + المستخدمين والأدوار (Casbin + Audit) | `docker compose up` يشغّل كل حاجة، والدخول بـ Keycloak |
+| **P2 — Agent Core + RPA Bridge** (شريحة بلدي كاملة) | الـ PRs تحت بالترتيب، واحد واحد | Case بلدي تمشي من 90 يوم لحد الإغلاق بالـ Agent وروبوت mock (أو UiPath التجريبي) وموظفين وهميين، والإدارة شايفة الجداول ولوحة الـ Agent لايف |
+| **P3 — الواجهة** | Next.js/Refine: Dashboard و My Tasks و Cases و Assets و Admin (بدل Streamlit)، على الـ API الحقيقي | القسم يقدر يشتغل من الواجهة بس |
+| **P4 — الصلاحيات المتقدمة** | Assignment Matrix + التفويض (`assignment_rules`, `delegations`) | الأدمن يغيّر المسؤول، والمهام الجديدة تروح للشخص الجديد |
+| **P5 — بلدي حقيقي (pilot)** | UiPath Orchestrator إنتاج + Balady_License المعدّل حسب `docs/rpa/BALADY_ROBOT_CONTRACT.md` | تجديد حقيقي لفرع تجريبي |
 | **P6 — الدفاع المدني + السجل** | روبوتات سلامة + Wathq للسجل التجاري | |
 | **P7 — العقود** | صيانة ونظافة + Dynamics 365 + ردود الموردين بالـ LLM | |
 | **P8 — SaaS** | Multi-tenant + الفوترة + الاستضافة + Monitoring | جاهز لعميل خارجي |
+
+**P2 بالتفصيل** (كل PR بيتفتح بعد merge اللي قبله؛ عقد الـ API في `docs/API_CONTRACT_P2.md`):
+
+| PR | المحتوى | الـ endpoints |
+|---|---|---|
+| P2.0 `feat/backend-p2-docs` | الوثائق دي + عقد الـ API + عقد روبوت بلدي | — |
+| P2.1 case-model | `workflow_templates`/`template_steps` + قائمة خطوات بلدي في الكود + `cases`/`tasks` + فتح Case عند ≤ 90 يوم | `GET /assets`، `GET /dashboard/summary`، `GET /cases`، `GET /cases/{id}` |
+| P2.2 rpa-bridge | `portal_accounts` + `robot_definitions` + `robot_runs`/`robot_run_steps` + قفل الحساب والطابور + Robot JS (attended) + mock + callbacks الروبوت + صور الشاشة في S3 | `POST /tasks/{id}/robot-run`، `POST /robot-runs/{id}/launch`، `GET /portal-accounts/{key}/queue`، `GET /cases/{id}/robot-runs`، `POST /rpa/runs/{id}/steps`، `/files`، `/result` |
+| P2.3 agent-core | `agents/renewal/` + tools + `agent_steps` + حد الثقة + test إن مفيش tool دفع/قبول شروط/مسح | `GET /cases/{id}/agent-steps` |
+| P2.4 temporal-engine | Case = Temporal workflow (`workflows/`) + `case_events` | `GET /cases/{id}/events/stream` (SSE) |
+| P2.5 human-tasks | مهام بشرية + إيميل (Mailpit) + "تم" + الإثبات + التذكير والتصعيد | `GET /me/tasks`، `POST /tasks/{id}/complete`، `POST /tasks/{id}/decide`، `POST /documents` |
+| P2.6 e2e-demo | سيناريو كامل + seed للعرض + Langfuse (`-Observability`) | — |

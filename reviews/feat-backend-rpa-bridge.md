@@ -1,8 +1,8 @@
 # Review: feat/backend-rpa-bridge
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -106,6 +106,22 @@ Round 3 major (unbounded body on token-only endpoints) fixed in 7ba52e3: BodyCap
 
 ### Approved commits
 - 7ba52e3 fix: review round 3 - cap bodies of token-only endpoints, steps and files per action
+
+### Findings
+None.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...d58d65c1ab35 on 2026-12-07 23:42._
+
+### Verdict
+owner approval
+
+### Reason
+Test-only fix d58d65c: chmod the copied pre-commit hook so tests/test_hooks.py passes on Linux CI
+
+### Approved commits
+- d58d65c test: make the copied pre-commit hook executable so hook tests run on Linux CI
 
 ### Findings
 None.

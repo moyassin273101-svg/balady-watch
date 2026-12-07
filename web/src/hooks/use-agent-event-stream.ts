@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { buildAgentEvents } from "@/mocks/case-detail";
-import type { CaseEvent, CaseOut } from "@/types";
+import type { CaseDetail, CaseEvent } from "@/types";
 
 /** How often a new mock event arrives. */
 const INTERVAL_MS = 2500;
@@ -29,7 +29,7 @@ export function eventId(caseId: number, tick: number): string {
  *   source.onmessage = (e) => setEvents((prev) => [JSON.parse(e.data), ...prev].slice(0, MAX_EVENTS));
  * The shape of CaseEvent is already the intended SSE payload.
  */
-export function useAgentEventStream(c: CaseOut): { events: CaseEvent[]; live: boolean } {
+export function useAgentEventStream(c: Pick<CaseDetail, "id" | "opened_at" | "state">): { events: CaseEvent[]; live: boolean } {
   const { id, opened_at, state } = c;
   const templates = useMemo(() => buildAgentEvents({ id, opened_at, state }), [id, opened_at, state]);
   const tick = useRef(0);

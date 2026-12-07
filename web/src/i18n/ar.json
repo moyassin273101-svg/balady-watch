@@ -11,9 +11,17 @@
     "openMenu": "فتح القائمة",
     "closeMenu": "إغلاق القائمة"
   },
+  "auth": {
+    "subtitle": "سجّل الدخول بحساب Keycloak للمتابعة.",
+    "login": "تسجيل الدخول",
+    "logout": "تسجيل الخروج",
+    "provider": "تتم المصادقة عبر Keycloak",
+    "noRoles": "بدون أدوار"
+  },
   "nav": {
     "dashboard": "لوحة التحكم",
     "tasks": "مهامي",
+    "robots": "الروبوت",
     "cases": "الحالات",
     "assets": "الأصول",
     "branches": "الفروع",
@@ -82,6 +90,7 @@
   "tasks": {
     "title": "مهامي",
     "subtitle": "مهامك مرتبة حسب الأولوية: المتأخرة أولًا، ثم الأقرب موعدًا.",
+    "demoNotice": "تجريبي — البيانات والإجراءات لا تُحفظ على الخادم حتى توفر نقطة النهاية.",
     "case": "الحالة",
     "branch": "الفرع",
     "asset": "الأصل",
@@ -92,6 +101,7 @@
     "attempts": "أُعيدت للتعديل: {{value}}",
     "returnReason": "سبب الإرجاع",
     "markDone": "تم التنفيذ",
+    "markDoneDisabled": "غير متاح بعد: سيُفعَّل عند ربط المهام بالخادم.",
     "submitting": "جارِ الإرسال…",
     "submittedNote": "أُرسلت للتحقق الآلي",
     "filterActive": "المفتوحة",
@@ -117,7 +127,9 @@
     "assignee": "المسؤول",
     "expiry": "انتهاء الأصل",
     "unassigned": "غير معيّن",
-    "emptyColumn": "لا توجد حالات"
+    "emptyColumn": "لا توجد حالات",
+    "total": "إجمالي الحالات: {{count}}",
+    "showingOf": "عرض {{shown}} من {{count}} حالة"
   },
   "dashboard": {
     "title": "لوحة التحكم",
@@ -143,7 +155,16 @@
     "status": "الحالة",
     "searchPlaceholder": "ابحث برقم الأصل…",
     "allBranches": "كل الفروع",
+    "allKinds": "كل الأنواع",
     "allTones": "الكل",
+    "expiryFilter": "تاريخ الانتهاء",
+    "anyExpiry": "أي تاريخ",
+    "expiredOnly": "منتهية",
+    "withinDays": "خلال {{days}} يومًا",
+    "total": "إجمالي الأصول: {{count}}",
+    "pageOf": "صفحة {{page}} من {{pages}}",
+    "prev": "السابق",
+    "next": "التالي",
     "none": "لا توجد أصول مطابقة.",
     "assetStatus": {
       "active": "نشط",
@@ -173,13 +194,16 @@
     "approved": "معتمد",
     "rejected": "مرفوض",
     "retry": "إعادة محاولة",
-    "info": "معلومة"
+    "info": "معلومة",
+    "handoff_human": "تحويل لموظف"
   },
   "robot": {
     "title": "الروبوت",
     "steps": "خطوات التنفيذ",
     "screenshots": "لقطات الشاشة",
     "noScreenshots": "لا توجد لقطات بعد.",
+    "runButton": "تشغيل الروبوت",
+    "notOperator": "غير مسموح لك بتشغيل الروبوت.",
     "runStatus": {
       "running": "قيد التشغيل",
       "done": "اكتمل",
@@ -190,7 +214,12 @@
       "running": "قيد التنفيذ",
       "failed": "فشل",
       "queued": "في الانتظار"
-    }
+    },
+    "diagnosticsSubtitle": "حالة تشغيل الروبوت وتشخيص النوافذ المفتوحة.",
+    "demoNotice": "بيانات تجريبية — تُربط بالنهايات الحقيقية عند نشر الخلفية في P2.2.",
+    "refresh": "تحديث",
+    "noDiagnostics": "لا توجد بيانات تشخيص بعد.",
+    "note": "تجريبي — تُربط بالنهايات الحقيقية عند نشر الخلفية في P2.2."
   },
   "plural": {
     "days": {

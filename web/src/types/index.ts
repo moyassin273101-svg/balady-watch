@@ -6,9 +6,19 @@ import type { components } from "./api";
 
 type Schemas = components["schemas"];
 
+export type MeOut = Schemas["MeOut"];
+export type GrantOut = Schemas["GrantOut"];
+export type Person = Schemas["Person"];
 export type BranchOut = Schemas["BranchOut"];
 export type LicenseOut = Schemas["LicenseOut"];
 export type AlertOut = Schemas["AlertOut"];
+export type AssetItem = Schemas["AssetItem"];
+export type DashboardSummary = Schemas["DashboardSummary"];
+export type CaseItem = Schemas["CaseItem"];
+export type CaseDetail = Schemas["CaseDetail"];
+export type CaseDocument = Schemas["CaseDocument"];
+export type CurrentStep = Schemas["CurrentStep"];
+export type TaskOut = Schemas["TaskOut"];
 /** Legacy queue (DESIGN.md §11, replaced by cases in P2). */
 export type RenewalJobOut = Schemas["RenewalJobOut"];
 

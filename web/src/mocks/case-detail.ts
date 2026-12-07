@@ -1,88 +1,16 @@
-import type { CaseEvent, CaseOut, RobotRun, RobotStepStatus, StepType, TimelineStepView, TimelineUiState } from "@/types";
+import type { CaseEvent, CaseState, RobotRun, RobotStepStatus } from "@/types";
 
-interface StepDef {
-  name: string;
-  type: StepType;
-}
-
-/** Default renewal sequence (DESIGN.md §3). */
-const DEFAULT_STEPS: StepDef[] = [
-  { name: "فحص المتطلبات", type: "agent_check" },
-  { name: "استكمال المستندات الناقصة", type: "human" },
-  { name: "تقديم طلب التجديد", type: "robot" },
-  { name: "موافقة نفاذ", type: "human" },
-  { name: "اعتماد الرسوم", type: "approval" },
-  { name: "السداد عبر سداد", type: "human" },
-  { name: "التحقق من السداد على البوابة", type: "agent_check" },
-  { name: "متابعة الطلب يوميًا", type: "robot" },
-  { name: "تنزيل الرخصة وتحديث تاريخ الانتهاء", type: "robot" },
-  { name: "إغلاق الحالة وأرشفة المستندات", type: "agent_check" },
-];
-
-const MAINTENANCE_STEPS: StepDef[] = [
-  { name: "فحص المتطلبات", type: "agent_check" },
-  { name: "استكمال المستندات الناقصة", type: "human" },
-  { name: "اعتماد عرض المورد", type: "approval" },
-  { name: "تقديم طلب التجديد", type: "robot" },
-  { name: "اعتماد الرسوم", type: "approval" },
-  { name: "السداد عبر سداد", type: "human" },
-  { name: "التحقق من السداد على البوابة", type: "agent_check" },
-  { name: "متابعة الطلب يوميًا", type: "robot" },
-  { name: "تنزيل العقد وتحديث تاريخ الانتهاء", type: "robot" },
-  { name: "إغلاق الحالة وأرشفة المستندات", type: "agent_check" },
-];
-
-const HOUR_MS = 60 * 60 * 1000;
-
-function sequenceFor(c: CaseOut): StepDef[] {
-  const base = c.asset_kind === "maintenance_contract" ? MAINTENANCE_STEPS : DEFAULT_STEPS;
-  if (c.current_step_name && !base.some((step) => step.name === c.current_step_name)) {
-    return [...base.slice(0, 3), { name: c.current_step_name, type: c.current_step_type ?? "human" }, ...base.slice(3)];
-  }
-  return base;
-}
-
-/** Deterministic timeline for a case; no timers, safe to render on the server. */
-export function buildCaseSteps(c: CaseOut): TimelineStepView[] {
-  const defs = sequenceFor(c);
-  const currentIdx = c.current_step_name ? defs.findIndex((d) => d.name === c.current_step_name) : -1;
-  const openedMs = new Date(c.opened_at).getTime();
-
-  return defs.map((def, i) => {
-    let state: TimelineUiState;
-    if (c.state === "closed") {
-      state = "done";
-    } else if (c.state === "cancelled") {
-      state = i < Math.max(1, currentIdx) ? "done" : "skipped";
-    } else if (currentIdx === -1) {
-      state = i === 0 ? "active" : "not_started";
-    } else if (i < currentIdx) {
-      state = "done";
-    } else if (i === currentIdx) {
-      state = "active";
-    } else if (i === currentIdx + 1) {
-      state = "upcoming";
-    } else {
-      state = "not_started";
-    }
-
-    return {
-      seq: i + 1,
-      name: def.name,
-      type: def.type,
-      state,
-      assignee:
-        (def.type === "human" || def.type === "approval") && i === currentIdx ? c.assignee_name : null,
-      at: state === "done" ? new Date(openedMs + i * 6 * HOUR_MS).toISOString() : null,
-    };
-  });
+interface DemoCase {
+  id: number;
+  opened_at: string;
+  state: CaseState;
 }
 
 /**
  * Seed for the live agent feed. `at` is derived from the case's opened_at so the first
  * render is deterministic (the hook adds new events client-side after mount).
  */
-export function buildAgentEvents(c: Pick<CaseOut, "id" | "opened_at" | "state">): CaseEvent[] {
+export function buildAgentEvents(c: DemoCase): CaseEvent[] {
   const base = new Date(c.opened_at).getTime();
   const at = (minutes: number): string => new Date(base + minutes * 60_000).toISOString();
 
@@ -168,7 +96,7 @@ const ROBOT_STEP_NAMES = [
   "تنزيل الرخصة الجديدة",
 ];
 
-export function buildRobotRuns(c: CaseOut): RobotRun[] {
+export function buildRobotRuns(c: Pick<DemoCase, "id" | "state">): RobotRun[] {
   const status = c.state === "closed" ? "done" : c.state === "cancelled" ? "failed" : "running";
 
   const steps = ROBOT_STEP_NAMES.map((name, i) => {

@@ -4,6 +4,119 @@
  */
 
 export interface paths {
+    "/admin/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Log
+         * @description Newest first.
+         */
+        get: operations["list_audit_log_admin_audit_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Roles */
+        get: operations["list_roles_admin_roles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_admin_users_get"];
+        put?: never;
+        /**
+         * Create User
+         * @description Pre-register a user by email so roles can be granted before their first login.
+         *     Their Keycloak account is linked on first sign-in (verified email must match).
+         */
+        post: operations["create_user_admin_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant Role */
+        post: operations["grant_role_admin_users__user_id__roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/roles/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Role */
+        delete: operations["revoke_role_admin_users__user_id__roles__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Assets
+         * @description Licenses and other assets, soonest expiry first. Header X-Total-Count.
+         */
+        get: operations["get_assets_assets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/branches": {
         parameters: {
             query?: never;
@@ -13,6 +126,46 @@ export interface paths {
         };
         /** List Branches */
         get: operations["list_branches_branches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cases
+         * @description Renewal cases: overdue first, then fewest days left. Header X-Total-Count.
+         */
+        get: operations["get_cases_cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Case Detail
+         * @description A case with its timeline (every template step) and documents.
+         */
+        get: operations["get_case_detail_cases__case_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -32,6 +185,26 @@ export interface paths {
         put?: never;
         /** Check */
         post: operations["check_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard Summary
+         * @description KPIs over the caller's scope. Case/task counts are empty without cases:read.
+         */
+        get: operations["get_dashboard_summary_dashboard_summary_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -72,6 +245,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Me
+         * @description The signed-in user, their roles (with scope) and resulting permissions.
+         */
+        get: operations["me_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Regions */
+        get: operations["list_regions_regions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/renewal-jobs": {
         parameters: {
             query?: never;
@@ -79,7 +289,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Renewal Jobs */
+        /**
+         * Legacy MVP renewal queue (read-only; replaced by Cases in P2)
+         * @deprecated
+         */
         get: operations["list_renewal_jobs_renewal_jobs_get"];
         put?: never;
         post?: never;
@@ -109,6 +322,71 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** AssetItem */
+        AssetItem: {
+            /** Branch Code */
+            branch_code: string;
+            /** Branch Id */
+            branch_id: number;
+            /** Branch Name */
+            branch_name: string;
+            /**
+             * Days Left
+             * @description expiry_date - today; negative when expired
+             */
+            days_left: number;
+            /**
+             * Expiry Date
+             * Format: date
+             */
+            expiry_date: string;
+            /** Id */
+            id: number;
+            /** Issue Date */
+            issue_date: string | null;
+            /**
+             * Kind
+             * @description AssetKind; free text for kinds added later
+             */
+            kind: string;
+            /** Number */
+            number: string | null;
+            /**
+             * Open Case Id
+             * @description The asset's running case, if any
+             */
+            open_case_id: number | null;
+            /** Region Code */
+            region_code: string | null;
+            /** Status */
+            status: string;
+        };
+        /** AuditEntryOut */
+        AuditEntryOut: {
+            /** Action */
+            action: string;
+            /** Actor */
+            actor: string;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** Entity */
+            entity: string;
+            /** Entity Id */
+            entity_id: string | null;
+            /** Id */
+            id: number;
+        };
         /** Body_upload_license_licenses_upload_post */
         Body_upload_license_licenses_upload_post: {
             /** Branch Code */
@@ -132,12 +410,221 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CaseDetail */
+        CaseDetail: {
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Kind */
+            asset_kind: string;
+            /** Asset Number */
+            asset_number: string | null;
+            /** Branch Code */
+            branch_code: string;
+            /** Branch Id */
+            branch_id: number;
+            /** Branch Name */
+            branch_name: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** @description null when closed or cancelled */
+            current_step: components["schemas"]["CurrentStep"] | null;
+            /** Days Left */
+            days_left: number;
+            /** Documents */
+            documents: components["schemas"]["CaseDocument"][];
+            /**
+             * Expiry Date
+             * Format: date
+             */
+            expiry_date: string;
+            /** Id */
+            id: number;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /**
+             * Ref
+             * @description "BW-CASE-" + id zero-padded to 6 digits
+             */
+            ref: string;
+            /** Region Code */
+            region_code: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "in_progress" | "waiting_human" | "escalated" | "closed" | "cancelled";
+            /** Template Id */
+            template_id: number;
+            /** Template Kind */
+            template_kind: string;
+            /**
+             * Timeline
+             * @description Every template step in seq order
+             */
+            timeline: components["schemas"]["TaskOut"][];
+        };
+        /** CaseDocument */
+        CaseDocument: {
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string | null;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            uploaded_by: components["schemas"]["Person"] | null;
+        };
+        /** CaseItem */
+        CaseItem: {
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Kind */
+            asset_kind: string;
+            /** Asset Number */
+            asset_number: string | null;
+            /** Branch Code */
+            branch_code: string;
+            /** Branch Id */
+            branch_id: number;
+            /** Branch Name */
+            branch_name: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** @description null when closed or cancelled */
+            current_step: components["schemas"]["CurrentStep"] | null;
+            /** Days Left */
+            days_left: number;
+            /**
+             * Expiry Date
+             * Format: date
+             */
+            expiry_date: string;
+            /** Id */
+            id: number;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /**
+             * Ref
+             * @description "BW-CASE-" + id zero-padded to 6 digits
+             */
+            ref: string;
+            /** Region Code */
+            region_code: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "in_progress" | "waiting_human" | "escalated" | "closed" | "cancelled";
+            /** Template Id */
+            template_id: number;
+            /** Template Kind */
+            template_kind: string;
+        };
         /** CheckResult */
         CheckResult: {
             /** Alerts */
             alerts: components["schemas"]["AlertOut"][];
+            /**
+             * Cases Opened
+             * @description Renewal cases opened by this check
+             */
+            cases_opened: number;
             /** Renewal Jobs Queued */
             renewal_jobs_queued: number;
+        };
+        /** CurrentStep */
+        CurrentStep: {
+            assignee: components["schemas"]["Person"] | null;
+            /** Due At */
+            due_at: string | null;
+            /** Name */
+            name: string;
+            /** Overdue */
+            overdue: boolean;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "robot" | "human" | "approval" | "agent_check";
+        };
+        /** DashboardSummary */
+        DashboardSummary: {
+            /** Assets Total */
+            assets_total: number;
+            /** Cases Active */
+            cases_active: number;
+            /** Cases By State */
+            cases_by_state: {
+                [key: string]: number;
+            };
+            /** Expired */
+            expired: number;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * In Renewal Window
+             * @description Not expired, 90 days or fewer left
+             */
+            in_renewal_window: number;
+            /** Tasks Overdue */
+            tasks_overdue: number;
+            /**
+             * Tasks Waiting Human
+             * @description assigned, rejected or escalated
+             */
+            tasks_waiting_human: number;
+        };
+        /** GrantCreate */
+        GrantCreate: {
+            /** Role */
+            role: string;
+            /**
+             * Scope Code
+             * @description Region or branch code; empty for global
+             */
+            scope_code?: string | null;
+            /**
+             * Scope Type
+             * @default global
+             * @enum {string}
+             */
+            scope_type: "global" | "region" | "branch";
+        };
+        /**
+         * GrantOut
+         * @description A role held by a user, limited to the tenant (global), one region or one branch.
+         */
+        GrantOut: {
+            /** Id */
+            id: number;
+            /**
+             * Orphaned
+             * @description The region/branch no longer exists: the grant gives no access; revoke it
+             * @default false
+             */
+            orphaned: boolean;
+            /** Role */
+            role: string;
+            /** Scope Code */
+            scope_code: string | null;
+            /**
+             * Scope Type
+             * @enum {string}
+             */
+            scope_type: "global" | "region" | "branch";
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -168,6 +655,42 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** MeOut */
+        MeOut: {
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string;
+            /** Id */
+            id: number;
+            /**
+             * Permissions
+             * @description "resource:action" strings, e.g. "assets:read"
+             */
+            permissions: string[];
+            /** Roles */
+            roles: components["schemas"]["GrantOut"][];
+            /** Tenant Id */
+            tenant_id: string;
+        };
+        /** Person */
+        Person: {
+            /** Email */
+            email: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** RegionOut */
+        RegionOut: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** RenewalJobOut */
         RenewalJobOut: {
             /** Branch Code */
@@ -186,6 +709,78 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** RobotRef */
+        RobotRef: {
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Key */
+            key: string;
+        };
+        /** RoleOut */
+        RoleOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Permissions */
+            permissions: string[];
+        };
+        /** TaskOut */
+        TaskOut: {
+            /** Assigned At */
+            assigned_at: string | null;
+            assignee: components["schemas"]["Person"] | null;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Can Run Robot
+             * @description The caller may start the robot (P2.2)
+             */
+            can_run_robot: boolean;
+            /**
+             * Check Result
+             * @description Last agent_check verdict: ok, reason, ...
+             */
+            check_result: {
+                [key: string]: unknown;
+            } | null;
+            /** Completed At */
+            completed_at: string | null;
+            completed_by: components["schemas"]["Person"] | null;
+            /** Due At */
+            due_at: string | null;
+            /** Evidence File Id */
+            evidence_file_id: number | null;
+            /**
+             * Id
+             * @description null for timeline steps not reached or skipped
+             */
+            id: number | null;
+            /** Note */
+            note: string | null;
+            /** Requires Evidence */
+            requires_evidence: boolean;
+            /** Return Reason */
+            return_reason: string | null;
+            /** @description Robot behind the run button (P2.2) */
+            robot: components["schemas"]["RobotRef"] | null;
+            /** Seq */
+            seq: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "assigned" | "submitted" | "checking" | "done" | "rejected" | "escalated" | "cancelled" | "skipped" | "upcoming";
+            /** Step Id */
+            step_id: number;
+            /** Step Name */
+            step_name: string;
+            /**
+             * Step Type
+             * @enum {string}
+             */
+            step_type: "robot" | "human" | "approval" | "agent_check";
+        };
         /** UploadResult */
         UploadResult: {
             /** Extracted */
@@ -193,6 +788,33 @@ export interface components {
                 [key: string]: unknown;
             };
             license: components["schemas"]["LicenseOut"];
+        };
+        /** UserCreate */
+        UserCreate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email: string;
+        };
+        /** UserOut */
+        UserOut: {
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /**
+             * Linked
+             * @description True once the user has signed in with Keycloak
+             */
+            linked: boolean;
+            /** Roles */
+            roles: components["schemas"]["GrantOut"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -216,6 +838,218 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_audit_log_admin_audit_log_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_roles_admin_roles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"][];
+                };
+            };
+        };
+    };
+    list_users_admin_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+        };
+    };
+    create_user_admin_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_role_admin_users__user_id__roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_role_admin_users__user_id__roles__grant_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+                grant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_assets_assets_get: {
+        parameters: {
+            query?: {
+                kind?: ("balady" | "civil_defense" | "commercial_register" | "signboard" | "other") | null;
+                branch_code?: string | null;
+                /** @description Region code */
+                region?: string | null;
+                status?: string | null;
+                /** @description Days */
+                expires_within?: number | null;
+                expired?: boolean | null;
+                /** @description Number or branch */
+                q?: string | null;
+                /** @description Page size */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_branches_branches_get: {
         parameters: {
             query?: never;
@@ -236,6 +1070,85 @@ export interface operations {
             };
         };
     };
+    get_cases_cases_get: {
+        parameters: {
+            query?: {
+                state?: ("open" | "in_progress" | "waiting_human" | "escalated" | "closed" | "cancelled")[] | null;
+                branch_code?: string | null;
+                /** @description Region code */
+                region?: string | null;
+                asset_kind?: ("balady" | "civil_defense" | "commercial_register" | "signboard" | "other") | null;
+                /** @description Assignee of an open step */
+                assignee_id?: number | null;
+                overdue?: boolean | null;
+                /** @description Page size */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_case_detail_cases__case_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     check_check_post: {
         parameters: {
             query?: never;
@@ -252,6 +1165,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckResult"];
+                };
+            };
+        };
+    };
+    get_dashboard_summary_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
                 };
             };
         };
@@ -316,6 +1249,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    list_regions_regions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegionOut"][];
                 };
             };
         };

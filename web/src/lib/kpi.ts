@@ -1,42 +1,42 @@
 import type { StatusTone } from "@/lib/status";
-import type { CaseOut, CaseState, LicenseOut, TaskOut, TaskState } from "@/types";
+import type { CaseState, TaskState } from "@/types";
 
 /** DESIGN.md §1 — a renewal starts when the asset has 90 days or fewer left. */
 export const RENEWAL_WINDOW_DAYS = 90;
 
-export function isInRenewalWindow(asset: Pick<LicenseOut, "days_left">): boolean {
+export function isInRenewalWindow(asset: { days_left: number }): boolean {
   return asset.days_left <= RENEWAL_WINDOW_DAYS;
 }
 
-export function countInRenewalWindow(assets: Pick<LicenseOut, "days_left">[]): number {
+export function countInRenewalWindow(assets: { days_left: number }[]): number {
   return assets.filter(isInRenewalWindow).length;
 }
 
 const ACTIVE_CASE_STATES: readonly CaseState[] = ["open", "in_progress", "waiting_human", "escalated"];
 
-export function isActiveCase(c: Pick<CaseOut, "state">): boolean {
+export function isActiveCase(c: { state: CaseState }): boolean {
   return ACTIVE_CASE_STATES.includes(c.state);
 }
 
-export function countActiveCases(cases: Pick<CaseOut, "state">[]): number {
+export function countActiveCases(cases: { state: CaseState }[]): number {
   return cases.filter(isActiveCase).length;
 }
 
 const OVERDUE_TASK_STATES: readonly TaskState[] = ["assigned", "rejected", "escalated"];
 
-export function isOverdueTask(task: Pick<TaskOut, "due_at" | "state">, now: Date): boolean {
+export function isOverdueTask(task: { due_at: string; state: TaskState }, now: Date): boolean {
   return OVERDUE_TASK_STATES.includes(task.state) && new Date(task.due_at).getTime() < now.getTime();
 }
 
-export function countOverdueTasks(tasks: Pick<TaskOut, "due_at" | "state">[], now: Date): number {
+export function countOverdueTasks(tasks: { due_at: string; state: TaskState }[], now: Date): number {
   return tasks.filter((task) => isOverdueTask(task, now)).length;
 }
 
-export function isWaitingOnHuman(task: Pick<TaskOut, "state">): boolean {
+export function isWaitingOnHuman(task: { state: TaskState }): boolean {
   return task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
 }
 
-export function countWaitingOnHumans(tasks: Pick<TaskOut, "state">[]): number {
+export function countWaitingOnHumans(tasks: { state: TaskState }[]): number {
   return tasks.filter(isWaitingOnHuman).length;
 }
 

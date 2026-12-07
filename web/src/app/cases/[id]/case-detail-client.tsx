@@ -4,12 +4,12 @@ import { useOne, useTranslate } from "@refinedev/core";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
-import type { CaseOut } from "@/types";
-import { CaseDetail } from "./case-detail";
+import type { CaseDetail } from "@/types";
+import { CaseDetail as CaseDetailView } from "./case-detail";
 
 export function CaseDetailClient({ id }: { id: number }) {
   const t = useTranslate();
-  const { result, query } = useOne<CaseOut>({ resource: "cases", id });
+  const { result, query } = useOne<CaseDetail>({ resource: "cases", id });
 
   return (
     <section>
@@ -20,11 +20,11 @@ export function CaseDetailClient({ id }: { id: number }) {
 
       {query.isLoading && <p className="mt-4 text-muted">{t("app.loading")}</p>}
       {!query.isLoading && (query.isError || !result) && (
-        <p className="mt-4 rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">
-          {t("caseDetail.notFound")}
+        <p role="alert" className="mt-4 rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">
+          {query.error?.message ?? t("caseDetail.notFound")}
         </p>
       )}
-      {!query.isLoading && !query.isError && result && <CaseDetail key={result.id} c={result} />}
+      {!query.isLoading && !query.isError && result && <CaseDetailView key={result.id} c={result} />}
     </section>
   );
 }

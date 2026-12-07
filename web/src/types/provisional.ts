@@ -1,37 +1,16 @@
 /**
- * PROVISIONAL types for cases and tasks.
+ * Demo-only types for the screens that still run on mock data:
+ * the agent activity panel, the robot panel and "my tasks".
  *
- * The API contract (../openapi.json) has no case/task endpoints yet (planned for P2).
- * These shapes follow docs/DESIGN.md §2, §4 and §9 and are used by mock data only.
- * Replace them with generated types from `api.d.ts` once the backend publishes
- * the endpoints; do not build API calls on top of them.
+ * Contract-backed shapes now come from `api.d.ts` (see `./index.ts`); do not add
+ * API types here. These exist only so the mock panels can render until the backend
+ * publishes their endpoints (agent steps, robot runs, GET /me/tasks).
  */
 
 /** DESIGN.md §2 — the four step types. */
 export type StepType = "robot" | "human" | "approval" | "agent_check";
 
-/** DESIGN.md §4 — platform roles. */
-export type Role =
-  | "admin"
-  | "licensing_manager"
-  | "regional_manager"
-  | "finance_approver"
-  | "accountant"
-  | "branch_officer"
-  | "procurement"
-  | "viewer";
-
-/** Mirrors the backend LICENSE_TYPES (assets.kind in v2). */
-export type AssetKind =
-  | "balady"
-  | "civil_defense"
-  | "commercial_register"
-  | "signboard"
-  | "maintenance_contract"
-  | "cleaning_contract"
-  | "other";
-
-/** Kanban columns (approved for the web demo; backend to publish in DESIGN.md §9 / OpenAPI). */
+/** Kanban columns (published by the API as CaseState). */
 export type CaseState =
   | "open"
   | "in_progress"
@@ -40,13 +19,7 @@ export type CaseState =
   | "closed"
   | "cancelled";
 
-/**
- * Task lifecycle used by the web demo (backend to publish these values in
- * DESIGN.md §9 / OpenAPI): assigned -> submitted ("done" pressed) ->
- * checking (agent_check) -> done, or rejected back to the assignee with a reason
- * (escalated after repeated rejections). Escalated tasks stay actionable by a
- * manager. `upcoming` lives only in the UI timeline type (TimelineUiState).
- */
+/** Task lifecycle values (published by the API as the TaskOut.state enum). */
 export type TaskState =
   | "pending"
   | "assigned"
@@ -56,71 +29,12 @@ export type TaskState =
   | "rejected"
   | "escalated"
   | "cancelled"
-  | "skipped";
+  | "skipped"
+  | "upcoming";
 
-export interface CaseOut {
-  id: number;
-  /** Display number, e.g. "BW-CASE-000123" (DESIGN.md §5). */
-  number: string;
-  asset_id: number;
-  asset_kind: AssetKind;
-  asset_number: string | null;
-  branch_code: string;
-  branch_name: string;
-  template_kind: string;
-  state: CaseState;
-  current_step_name: string | null;
-  current_step_type: StepType | null;
-  assignee_name: string | null;
-  /** ISO date of the asset expiry. */
-  expiry_date: string;
-  days_left: number;
-  /** ISO date-time. */
-  opened_at: string;
-  closed_at: string | null;
-}
+export type AgentDecision = "approved" | "rejected" | "retry" | "info" | "handoff_human";
 
-export interface TaskOut {
-  id: number;
-  case_id: number;
-  case_number: string;
-  branch_code: string;
-  branch_name: string;
-  asset_kind: AssetKind;
-  step_name: string;
-  step_type: StepType;
-  assignee_name: string;
-  state: TaskState;
-  /** ISO date-time when the task opened; SLA progress runs from here to due_at. */
-  opened_at: string;
-  /** ISO date-time. */
-  due_at: string;
-  sla_hours: number;
-  requires_evidence: boolean;
-  /** How many times agent_check returned the task (escalates after 2). */
-  attempts: number;
-  return_reason: string | null;
-  /** Mock only: name of the attached proof until uploads (evidence_file_id) exist. */
-  evidence_name?: string | null;
-  expiry_date: string;
-  days_left: number;
-}
-
-export interface CurrentUser {
-  name: string;
-  email: string;
-  roles: Role[];
-}
-
-/**
- * Demo-only shapes for the case detail screen. The backend does not publish these
- * endpoints yet (planned: GET /cases/{id}, GET /cases/{id}/events/stream); keep them
- * separate from the contract so they are easy to replace with generated types.
- */
-
-export type AgentDecision = "approved" | "rejected" | "retry" | "info";
-
-/** One line in the live "Agent activity" panel. */
+/** One line in the live "Agent activity" panel (P2.3 agent-steps item). */
 export interface CaseEvent {
   id: string;
   /** ISO date-time. */
@@ -149,4 +63,28 @@ export interface RobotRun {
   robot: string;
   status: "running" | "done" | "failed";
   steps: RobotStep[];
+}
+
+/**
+ * A row in the mock "my tasks" inbox. Until `GET /me/tasks` exists these come from
+ * `src/mocks/data.ts`; the contract shape adds `case_ref`, `sla_ratio` and `overdue`.
+ */
+export interface MyTask {
+  id: number;
+  case_id: number;
+  case_ref: string;
+  branch_code: string;
+  branch_name: string;
+  asset_kind: string;
+  step_name: string;
+  step_type: StepType;
+  state: TaskState;
+  /** ISO date-time when the task was assigned; SLA progress runs from here to due_at. */
+  assigned_at: string;
+  due_at: string;
+  requires_evidence: boolean;
+  attempts: number;
+  return_reason: string | null;
+  expiry_date: string;
+  days_left: number;
 }

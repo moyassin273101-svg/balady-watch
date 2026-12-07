@@ -1,4 +1,4 @@
-import type { TaskOut } from "@/types";
+import type { MyTask } from "@/types";
 
 /** Client-side limit; align with the backend upload limit when evidence uploads exist. */
 export const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
@@ -13,7 +13,7 @@ export function validateEvidence(file: Pick<File, "type" | "size">): EvidenceErr
 }
 
 /** A task can be marked done when it is assigned/rejected/escalated and has evidence if required. */
-export function canSubmitTask(task: Pick<TaskOut, "state" | "requires_evidence">, hasEvidence: boolean): boolean {
+export function canSubmitTask(task: Pick<MyTask, "state" | "requires_evidence">, hasEvidence: boolean): boolean {
   const actionable = task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
   return actionable && (!task.requires_evidence || hasEvidence);
 }

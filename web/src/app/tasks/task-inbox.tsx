@@ -1,7 +1,7 @@
 "use client";
 
-import { useList, useTranslate, useUpdate } from "@refinedev/core";
-import { Clock, Paperclip, RotateCcw } from "lucide-react";
+import { useList, useTranslate } from "@refinedev/core";
+import { Clock, Info, Paperclip, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
@@ -10,8 +10,10 @@ import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, ty
 import { formatDate, formatDateTime } from "@/lib/format";
 import { slaProgress, TONE_SEVERITY, toneFromDaysLeft, toneFromSla, worstTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
-import { CURRENT_USER } from "@/mocks/data";
-import type { TaskOut, TaskState } from "@/types";
+import type { MyTask, TaskState } from "@/types";
+
+/** False until the backend publishes the task endpoints (GET /me/tasks, task completion). */
+const TASKS_API_READY = false;
 
 type Filter = "active" | "submitted" | "all";
 
@@ -28,13 +30,13 @@ const FILTER_LABELS: Record<Filter, string> = {
 };
 
 /** A task's tone is the worse of its SLA tone and its asset's expiry tone. */
-function taskTone(task: TaskOut, now: Date): StatusTone {
-  return worstTone(toneFromSla(slaProgress(task.opened_at, task.due_at, now)), toneFromDaysLeft(task.days_left));
+function taskTone(task: MyTask, now: Date): StatusTone {
+  return worstTone(toneFromSla(slaProgress(task.assigned_at, task.due_at, now)), toneFromDaysLeft(task.days_left));
 }
 
 /** Priority: most severe tone first, then the nearest due date. */
 function byPriority(now: Date) {
-  return (a: TaskOut, b: TaskOut): number =>
+  return (a: MyTask, b: MyTask): number =>
     TONE_SEVERITY[taskTone(b, now)] - TONE_SEVERITY[taskTone(a, now)] ||
     new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
 }
@@ -42,11 +44,9 @@ function byPriority(now: Date) {
 export function TaskInbox() {
   const t = useTranslate();
   const [filter, setFilter] = useState<Filter>("active");
-  const { result, query } = useList<TaskOut>({
+  const { result, query } = useList<MyTask>({
+    // MOCK ONLY until GET /me/tasks exists; the API scopes tasks to the caller.
     resource: "tasks",
-    // MOCK ONLY: the real API must scope tasks to the authenticated user server-side
-    // (requested as GET /me/tasks); never filter by display name against the API.
-    filters: [{ field: "assignee_name", operator: "eq", value: CURRENT_USER.name }],
     pagination: { mode: "off" },
   });
 
@@ -58,13 +58,25 @@ export function TaskInbox() {
     <section>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">{t("tasks.title")}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
+            {t("tasks.title")}
+            <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning-ink">
+              {t("caseDetail.demoBadge")}
+            </span>
+          </h1>
           <p className="mt-1 text-sm text-muted">{t("tasks.subtitle")}</p>
         </div>
         {query.isSuccess && (
           <span className="text-sm font-medium text-muted">{countText("plural.openTasks", activeCount, t)}</span>
         )}
       </header>
+
+      <div className="mb-4 rounded-lg bg-warning-soft border border-line p-3">
+        <p className="text-sm text-warning-ink flex items-center gap-2">
+          <Info className="size-4" aria-hidden />
+          {t("tasks.demoNotice")}
+        </p>
+      </div>
 
       <div role="tablist" className="mb-4 inline-flex rounded-lg border border-line bg-surface p-1">
         {(Object.keys(FILTER_STATES) as Filter[]).map((key) => (
@@ -90,7 +102,7 @@ export function TaskInbox() {
   );
 }
 
-function TaskList({ tasks }: { tasks: TaskOut[] }) {
+function TaskList({ tasks }: { tasks: MyTask[] }) {
   const t = useTranslate();
   // Read once per mount so order and tones stay stable across re-renders. This component
   // only renders on the client after data loads, so "now" is the visit time.
@@ -109,13 +121,10 @@ function TaskList({ tasks }: { tasks: TaskOut[] }) {
   );
 }
 
-function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
+function TaskCard({ task, now }: { task: MyTask; now: Date }) {
   const t = useTranslate();
-  const { mutate, mutation } = useUpdate<TaskOut>();
-  const isPending = mutation.isPending;
   const [evidence, setEvidence] = useState<File | null>(null);
   const [evidenceError, setEvidenceError] = useState<EvidenceError | null>(null);
-  const [failed, setFailed] = useState(false);
   const tone = taskTone(task, now);
   const actionable = task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
   const canSubmit = canSubmitTask(task, evidence !== null);
@@ -127,23 +136,12 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
     setEvidence(error ? null : file);
   };
 
-  const markDone = (): void => {
-    if (!canSubmit) return;
-    setFailed(false);
-    // Mock only: the evidence file name stands in for the upload until the backend
-    // publishes the task-completion endpoint (evidence_file_id).
-    mutate(
-      { resource: "tasks", id: task.id, values: { state: "submitted", evidence_name: evidence?.name ?? null } },
-      { onError: () => setFailed(true) },
-    );
-  };
-
   return (
     <li className={`rounded-xl border border-line border-s-4 bg-surface p-4 shadow-sm ${TONE_CLASSES[tone].border}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span className="font-mono" dir="ltr">{task.case_number}</span>
+            <span className="font-mono" dir="ltr">{task.case_ref}</span>
             <span aria-hidden>•</span>
             <span>{task.branch_name} ({task.branch_code})</span>
             <span aria-hidden>•</span>
@@ -202,11 +200,6 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
               : t("tasks.evidenceSize", { mb: MAX_EVIDENCE_BYTES / (1024 * 1024) })}
           </span>
         )}
-        {failed && (
-          <span role="alert" className="text-sm text-danger-ink">
-            {t("tasks.submitError")}
-          </span>
-        )}
         {actionable && task.requires_evidence && (
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-1.5 text-sm text-muted hover:bg-canvas">
             <Paperclip className="size-4" aria-hidden />
@@ -220,15 +213,19 @@ function TaskCard({ task, now }: { task: TaskOut; now: Date }) {
           </label>
         )}
         {actionable && (
+          // Disabled until GET/POST /me/tasks exist: the mock list must not look like a
+          // real submission (TASKS_API_READY flips this when the endpoint ships).
           <button
             type="button"
-            onClick={markDone}
-            disabled={isPending || missingEvidence}
-            title={missingEvidence ? t("tasks.evidenceFirst") : undefined}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            disabled={!TASKS_API_READY || missingEvidence}
+            title={!TASKS_API_READY ? t("tasks.markDoneDisabled") : missingEvidence ? t("tasks.evidenceFirst") : undefined}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isPending ? t("tasks.submitting") : t("tasks.markDone")}
+            {t("tasks.markDone")}
           </button>
+        )}
+        {actionable && !TASKS_API_READY && (
+          <p className="w-full text-end text-xs text-warning-ink">{t("tasks.markDoneDisabled")}</p>
         )}
       </div>
     </li>

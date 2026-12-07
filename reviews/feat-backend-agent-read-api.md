@@ -1,8 +1,8 @@
 # Review: feat/backend-agent-read-api
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -30,3 +30,19 @@ approve with nits
 - Nothing emits a `case` event when a case's state changes after it is opened (closing, cancelling, `waiting_human`), so the "stream ends when the case closes" behaviour is only exercised in tests until P2.4/P2.5 add those writers. The API contract says so.
 - The tenant filters added to the robot queries (`_acquire`, `_promote_next`, `queue_position`, `record_step`) are a real isolation fix, and the diff shows no remaining unfiltered query on tenant-owned tables.
 - `docs/HANDOFF.md` commits the owner's full name, employer and working preferences to the repo. That is fine while the repo is private, but trim it before any outside collaborator or a public repo.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...a4defe74daf4 on 2026-12-08 00:58._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- The extraction of robot read models into `app/services/robot_views.py` successfully shrank `app/services/robots.py` from 801 to ~643 lines, respecting the shrinking rule for existing oversized files.
+- Releasing the FastAPI request session (`db.close()`) before entering the long-lived SSE streaming loop in `stream_case_events` is an excellent safeguard against DB connection pool exhaustion.
+- The late-commit lookback mechanism in `read_events` combined with a bounded deque of already-sent event IDs cleanly handles the concurrency race where two transactions on the same case commit out of ID sequence.
+- All new tenant-scoped tables (`agent_steps`, `case_events`) carry tenant foreign keys, check constraints, and composite indexes matching the approved schema in `DESIGN.md`.

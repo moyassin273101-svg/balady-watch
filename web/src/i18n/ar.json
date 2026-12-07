@@ -128,7 +128,8 @@
     "expiry": "انتهاء الأصل",
     "unassigned": "غير معيّن",
     "emptyColumn": "لا توجد حالات",
-    "total": "إجمالي الحالات: {{count}}"
+    "total": "إجمالي الحالات: {{count}}",
+    "showingOf": "عرض {{shown}} من {{count}} حالة"
   },
   "dashboard": {
     "title": "لوحة التحكم",

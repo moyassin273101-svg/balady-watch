@@ -38,7 +38,11 @@ export function CaseBoard() {
         </div>
         <div className="flex items-center gap-4">
           {query.isSuccess && (
-            <span className="text-sm font-medium text-muted">{t("cases.total", { count: result.total })}</span>
+            <span className="text-sm font-medium text-muted">
+              {(result.total ?? 0) > result.data.length
+                ? t("cases.showingOf", { shown: result.data.length, count: result.total })
+                : t("cases.total", { count: result.total })}
+            </span>
           )}
           <div role="tablist" className="inline-flex rounded-lg border border-line bg-surface p-1">
             {(

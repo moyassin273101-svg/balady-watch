@@ -144,7 +144,7 @@ if ($OwnerApprove) {
     if ($typed -ne $branch) { Fail "not confirmed (you typed '$typed'); nothing was recorded." }
     $round = $total + 1
     $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm")
-    $signer = ("$name <$email>" -replace "[()]", "") -replace " - ", " / "
+    $signer = (("$name <$email>" -replace "[();]", "") -replace " - ", " / ") -replace "\s+", " "
     $list = ($commits | ForEach-Object { "- $_" }) -join "`n"
     $section = "## Round $round`n`n_Reviewer: owner ($signer; owner approval, not an AI review) - $Base...$head on $stamp._`n`n" +
                "### Verdict`nowner approval`n`n### Reason`n$why`n`n### Approved commits`n$list`n`n### Findings`nNone."

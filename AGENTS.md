@@ -33,7 +33,7 @@ Ignore `docs/archive/` (superseded design).
 - Branch names: `feat/backend-<topic>` (Claude), `feat/web-<topic>` (OpenCode). Fixes may use
   `fix/backend-<topic>` / `fix/web-<topic>`.
 - Commits: one logical change each, conventional prefixes (`feat:`, `fix:`, `test:`,
-  `refactor:`, `docs:`, `chore:`), in English.
+  `refactor:`, `docs:`, `chore:`, `ci:`), in English.
 - Every PR uses `.github/pull_request_template.md` and must pass CI.
 
 ## Review gate

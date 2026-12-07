@@ -287,7 +287,8 @@ def test_ci_labels_an_owner_approval_on_the_pr(repo: Path, monkeypatch: pytest.M
     monkeypatch.setenv("REVIEW_GATE_NOTICE", str(notice))
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert review_gate.ci(BRANCH, sha) == 0
-    assert "OWNER APPROVAL" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "OWNER APPROVAL (Owner Name)" in out and "owner@example.test" not in out
     body = notice.read_text(encoding="utf-8")
     assert "<!-- review-gate-owner -->" in body and "not an AI review" in body
     assert "tests only, no production code" in body and code[:12] in body

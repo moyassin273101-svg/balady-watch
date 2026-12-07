@@ -104,8 +104,9 @@ pytest tests/test_rules.py -q        # one file
 - Work on `feat/backend-<topic>` branches. Never push to `main`, **never `--no-verify`**,
   never merge a PR yourself.
 - Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/); pre-push
-  refuses any code commit not covered by an independent round in `reviews/<branch>.md`, and
-  any last round with a blocker/major finding.
+  refuses any code commit not covered by an independent round (or a signed owner approval:
+  `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
+  in `reviews/<branch>.md`, and any last round with a blocker/major finding.
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
   opencode deepseek → another OpenCode Zen free model → Gemini → `claude -p`; never the
   author's model), fix, re-run — **at most two fix rounds**. Commit the review file,
@@ -141,4 +142,4 @@ pytest tests/test_rules.py -q        # one file
   `kind` from `ERROR_KINDS`, `detail` technical (keys redacted). Classify provider errors in
   `classify_error()`, never in callers. Dashboard shows `detail` in a "تفاصيل تقنية" expander.
 - Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
-- One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`.
+- One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `ci:`.

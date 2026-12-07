@@ -268,12 +268,17 @@ def gate(updates: Iterable[str], cwd: Path | None = None,
     return 1 if refused else 0
 
 
+def signer_name(last: Round) -> str:
+    """The owner's name without the email (PR comments and CI logs are widely visible)."""
+    return last.who.split(" <")[0].strip() or "the owner"
+
+
 def owner_notice(branch: str, last: Round) -> str:
     """Markdown for the PR when an owner approval (not an AI review) covers the head."""
     return ("<!-- review-gate-owner -->\n"
             "### ⚠️ Owner approval — not an AI review\n\n"
             f"The last round ({last.number}) of `{review_path(branch)}` is an **owner "
-            f"approval** by {last.who.split(' <')[0] or 'the owner'} for the commits up to "
+            f"approval** by {signer_name(last)} for the commits up to "
             f"`{last.reviewed_sha}`. No independent model reviewed them.\n\n"
             f"**Reason:** {last.reason or '(none given)'}\n")
 
@@ -289,8 +294,9 @@ def ci(branch: str, sha: str) -> int:
         return 1
     if last is not None and last.reviewer == OWNER:
         notice = owner_notice(branch, last)
+        reason = " ".join(last.reason.split())   # one line: a newline ends a workflow command
         print(f"::warning::review gate: {branch} at {sha[:12]} is covered by an OWNER "
-              f"APPROVAL ({last.who}), not an AI review. Reason: {last.reason}")
+              f"APPROVAL ({signer_name(last)}), not an AI review. Reason: {reason}")
         for var in ("REVIEW_GATE_NOTICE", "GITHUB_STEP_SUMMARY"):
             if os.environ.get(var):
                 with open(os.environ[var], "a", encoding="utf-8") as f:

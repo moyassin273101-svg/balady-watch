@@ -45,6 +45,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0                # history + origin/main for the merge base
+          # The next step runs the PR's own review_gate.py: keep the (pull-requests: write)
+          # token out of .git/config; only the fixed "Label" step below gets it.
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

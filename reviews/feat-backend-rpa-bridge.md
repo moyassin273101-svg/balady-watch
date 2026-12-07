@@ -1,8 +1,8 @@
 # Review: feat/backend-rpa-bridge
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -63,3 +63,33 @@ approve with nits
 - The robot callback token stays valid for the whole `ready`/`running` window and is not one-time. The docs justify this because the robot posts many steps. I accept it given the per-run binding and the expiry.
 - Positives: tenant filters on all tenant-owned queries, SHA-256 token storage, the partial unique indexes enforcing the account lock and one active run per task, admin changes audited, migration 0008 with a working downgrade, and `openapi.json` regenerated.
 - This review is based on the supplied diff and `docs/REVIEW_CHECKLIST.md`. Findings are cited by file and function, not by line number.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...e35bfb715cc2 on 2026-12-07 15:16._
+
+### Verdict
+changes requested
+
+### Findings
+
+1. **[major]** api/robots.py (`robot_step`, `robot_file`, `abandon_robot_run`) — rule: security / unauthenticated endpoints. The callback and beacon endpoints take no Keycloak token, and the token check runs inside the handler body. FastAPI parses the multipart `Form`/`File` params before the handler runs, so an anonymous caller can post an arbitrarily large body to `/rpa/runs/{id}/steps` or `/files` before any token is checked. `abandon` also does `await request.body()` with no cap, even though `AbandonBody.token` is `max_length=200`. Fix: reject early on `Content-Length` (for example a small ASGI middleware or dependency scoped to `/rpa/*` and `/robot-runs/*/abandon`, with a cap of about 11 MB for callbacks and 1 KB for abandon). For abandon, read at most about 1 KB. Also check the Bearer token header against the run before the multipart body is consumed.
+
+2. **[minor]** app/services/robots.py (`_acquire`, `_promote_next`, `queue_position`, `account_queue`, `diagnostics`, `record_step`) — rule: CLAUDE.md "filter by tenant in every query". These `RobotRun` and `RobotRunStep` queries filter only by `portal_account_id`, `run_id` or `id`, with no `tenant_id`. The ids are unique, so this is not a leak today. It still departs from the stated rule, and the same diff fixed this class of gap in `app/services/cases.py` (the case-list task subqueries). Fix: add `RobotRun.tenant_id == tid` (or `run.tenant_id`) to these queries.
+
+3. **[minor]** app/services/robots.py (`record_step`, `record_file`) — rule: robot contract §5. A step `seq` is accepted for any action, since only `seq in STEP_BY_SEQ` is checked. A `download_license` run can post `check_existing_request` or `submit_request`. `record_file` doesn't check that the run's action is `download_license`. Fix: reject a `seq` not in `steps_for(run.action)`, and allow files only for actions that produce them.
+
+4. **[minor]** docs/API_CONTRACT_P2.md (`POST /robot-runs/{id}/abandon`) — rule: docs/code consistency. The heading says `· robots:run`, but the endpoint has no permission dependency; the launch token is the credential. The text below the heading says this, but the heading contradicts it. Fix: change the heading to "no Keycloak auth, launch token".
+
+5. **[minor]** app/services/robots.py (`list_case_runs`, `run_item`, `queue_position`) — rule: performance. Each run in a case list triggers several lazy loads (`definition`, `account`, `requester`, `case.asset.branch`) plus a `queue_position` count query. Fix: use `joinedload`/`selectinload` for those relations, and skip `queue_position` for non-queued runs (it already returns early, but only after the run is loaded).
+
+6. **[nit]** app/authz.py — The comment "Migration 0005 seeds the same list" for `ROLES` is now stale, because `robot_operator` exists only in code and is created lazily by `ensure_roles` in `grant_role`. Fix: update the comment, or add a migration that seeds the role.
+
+7. **[nit]** app/services/robots.py (`ensure_robot_setup`) — Robot definitions removed from an adapter stay `is_active=True` in the DB. Fix: deactivate definitions whose key is no longer in any adapter.
+
+### Notes
+- This diff includes unrelated work: the `.githooks/pre-commit` MERGE_HEAD guard with `tests/test_hooks.py`, and the tenant-filter fix in `app/services/cases.py` from the #13 round. They are in separate commits, but they widen what reviewers have to cover in this PR.
+- `sweep()` writes (fails runs, promotes the next one) from GET endpoints. The docstring justifies this until the Temporal timer lands in P2.4. Concurrent sweeps are safe because of the partial unique index.
+- The `ASSET_KINDS`, `LICENSE_TYPES`, `TYPE_ALIASES` and `PROMPT` removals have no remaining references in `*.py`, so those removals are clean.
+- Tokens are hashed with SHA-256 and compared with `hmac.compare_digest`. The migration has a working `downgrade`, and `0008` matches the models. Both are good.
+- I reviewed from the diff and one grep for removed names. I did not read `docs/REVIEW_CHECKLIST.md`, so the rule references above are from CLAUDE.md and general practice, not checklist numbers.

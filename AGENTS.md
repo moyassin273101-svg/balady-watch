@@ -36,13 +36,30 @@ Ignore `docs/archive/` (superseded design).
   `refactor:`, `docs:`, `chore:`, `ci:`), in English.
 - Every PR uses `.github/pull_request_template.md` and must pass CI.
 
+## File size
+
+Small files keep reviews and agent edits reliable. Reviewers reject a violation.
+
+- A code file (`.py`, `.ts`, `.tsx`): **at most 300 lines**. A test file: **at most 500**.
+- A function or a React component: **at most 60 lines**.
+- Exempt: `openapi.json`, `web/src/types/api.d.ts`, `alembic/versions/`.
+- Files over the limit today **must not grow**: `app/services/robots.py`, `api/schemas.py`,
+  `app/extractor.py`, `scripts/review_gate.py`, `app/services/users.py`,
+  `web/.../case-detail.tsx`. To change one, move the part you change to a new file (the
+  file only shrinks). Splitting them fully is separate work
+  (`refactor/backend-split-robots` is the first).
+- The pre-commit hook `file-size` (`scripts/hooks/file_size.py`) refuses a new file over its
+  limit and any file over its limit that the commit makes longer. Function length is checked
+  in review.
+
 ## Review gate
 
 Every commit that reaches GitHub has been reviewed by a model **other than the one that wrote
 it**, or explicitly approved by the owner (owner approval, labelled as such on the PR). Enforced by git hooks (enable once per clone: `powershell -File scripts/setup-dev.ps1`):
 
 - **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), ruff (`[tool.ruff]` in
-  `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config.
+  `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config, and the file
+  size rule ("File size" above).
 - **pre-push** (`scripts/review_gate.py`): refused unless `reviews/<branch>.md` is committed,
   its last round is by an independent reviewer (opencode, gemini, claude, codex; never an
   author "self-check") or is a signed owner approval, every code commit after the reviewed one is reviewed, and the last
@@ -121,7 +138,8 @@ extra rounds). If the PR is open, before merge; if merged, on its merged diff
 
 ## Environment
 
-Windows + PowerShell, Python 3.11 (`py -3.11 -m venv .venv`), Docker Desktop.
+Windows + PowerShell, Python 3.11 installed with `uv` (`uv venv --python 3.11 --seed .venv`),
+Docker Desktop.
 Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
 
 ### Codex review owed
@@ -135,3 +153,7 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `fix/backend-auth-followups` | claude | **yes** — `user_roles` unique indexes, last-admin lock, first-login race | ☐ after 2026-12-22 |
 | `feat/backend-review-gate` | see `reviews/` | **yes** — last-admin check now counts grants (duplicate admin copy) | ☐ after 2026-12-22 |
 | `feat/backend-case-model` (#13) | claude, gemini | **yes**: `cases:read` permission, branch-scoped case/asset queries | ☐ after 2026-12-22 |
+| `feat/backend-rpa-bridge` (#16) | claude, owner approval | **yes**: robot callback and launch tokens, `robot_operator` role, `robots:*` permissions, token-only endpoints | ☐ after 2026-12-22 |
+| `feat/web-robot-panel` (#17, web) | see `reviews/` | **yes**: Keycloak sign-in in the browser (oidc-client-ts), access token handling | ☐ after 2026-12-22 |
+| `feat/web-robot-wiring` (#18, web) | gemini | **yes**: robot launch token (the `/abandon` beacon), shared Keycloak silent renew | ☐ after 2026-12-22 |
+| `feat/backend-agent-read-api` (P2.3 A) | see `reviews/` | **yes**: `tasks:read` permission, `GET /me/tasks`, branch-scoped SSE stream | ☐ after 2026-12-22 |

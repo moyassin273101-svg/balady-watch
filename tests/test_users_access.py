@@ -435,3 +435,16 @@ def test_an_admin_can_drop_a_duplicate_copy_of_their_own_admin_grant(
     with pytest.raises(UserAdminError) as e:
         revoke_role(session, T, user.id, first.id, audit.CLI)
     assert e.value.kind == "conflict"
+
+
+def test_every_seeded_demo_user_can_log_in_to_the_dev_realm() -> None:
+    """A seeded user missing from the Keycloak import cannot log in (robot operator, P2.2)."""
+    import json
+    from pathlib import Path
+
+    from app.services.seed import DEMO_USERS
+
+    realm = json.loads((Path(__file__).resolve().parents[1] / "infra" / "keycloak" / "import"
+                        / "deraah-realm.json").read_text(encoding="utf-8"))
+    verified = {u["email"] for u in realm["users"] if u.get("emailVerified") and u["enabled"]}
+    assert {email for email, *_ in DEMO_USERS} <= verified

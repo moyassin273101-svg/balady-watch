@@ -50,6 +50,69 @@
         "title": "AccountRef",
         "type": "object"
       },
+      "AgentStepOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "decision": {
+            "description": "handoff_human: confidence was below AGENT_MIN_CONFIDENCE, a human task was made",
+            "enum": [
+              "approved",
+              "rejected",
+              "retry",
+              "info",
+              "handoff_human"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "summary": {
+            "description": "One or two Arabic lines, ready to display (a summary of the reason, not the model's raw reasoning)",
+            "title": "Summary",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "tool": {
+            "description": "Short display label of the tool the agent used",
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "task_id",
+          "tool",
+          "summary",
+          "decision",
+          "confidence"
+        ],
+        "title": "AgentStepOut",
+        "type": "object"
+      },
       "AlertOut": {
         "properties": {
           "created_at": {
@@ -1374,6 +1437,255 @@
         "title": "MeOut",
         "type": "object"
       },
+      "MyTaskOut": {
+        "properties": {
+          "asset_kind": {
+            "title": "Asset Kind",
+            "type": "string"
+          },
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "can_run_robot": {
+            "description": "The caller may start the robot (P2.2)",
+            "title": "Can Run Robot",
+            "type": "boolean"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "case_ref": {
+            "title": "Case Ref",
+            "type": "string"
+          },
+          "check_result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last agent_check verdict: ok, reason, ...",
+            "title": "Check Result"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "completed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence File Id"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "overdue": {
+            "description": "sla_ratio >= 1 and the task waits for the assignee",
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "requires_evidence": {
+            "title": "Requires Evidence",
+            "type": "boolean"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Reason"
+          },
+          "robot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Robot behind the run button (P2.2)"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "sla_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(now - assigned_at) / (due_at - assigned_at); >= 0.5 reminder, >= 1 overdue, >= 1.5 escalated",
+            "title": "Sla Ratio"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "assigned",
+              "submitted",
+              "checking",
+              "done",
+              "rejected",
+              "escalated",
+              "cancelled",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "integer"
+          },
+          "step_name": {
+            "title": "Step Name",
+            "type": "string"
+          },
+          "step_type": {
+            "enum": [
+              "robot",
+              "human",
+              "approval",
+              "agent_check"
+            ],
+            "title": "Step Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "step_id",
+          "seq",
+          "step_name",
+          "step_type",
+          "requires_evidence",
+          "assignee",
+          "state",
+          "assigned_at",
+          "due_at",
+          "completed_by",
+          "completed_at",
+          "note",
+          "evidence_file_id",
+          "check_result",
+          "return_reason",
+          "attempts",
+          "robot",
+          "can_run_robot",
+          "case_id",
+          "case_ref",
+          "branch_code",
+          "branch_name",
+          "asset_kind",
+          "expiry_date",
+          "days_left",
+          "sla_ratio",
+          "overdue"
+        ],
+        "title": "MyTaskOut",
+        "type": "object"
+      },
       "Person": {
         "properties": {
           "email": {
@@ -1658,6 +1970,11 @@
             ],
             "title": "Branch Code"
           },
+          "can_cancel": {
+            "description": "The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any",
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
           "case_id": {
             "anyOf": [
               {
@@ -1839,6 +2156,7 @@
           "finished_at",
           "error_code",
           "error",
+          "can_cancel",
           "steps"
         ],
         "title": "RobotRunDetail",
@@ -1860,6 +2178,11 @@
               }
             ],
             "title": "Branch Code"
+          },
+          "can_cancel": {
+            "description": "The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any",
+            "title": "Can Cancel",
+            "type": "boolean"
           },
           "case_id": {
             "anyOf": [
@@ -2034,7 +2357,8 @@
           "started_at",
           "finished_at",
           "error_code",
-          "error"
+          "error",
+          "can_cancel"
         ],
         "title": "RobotRunItem",
         "type": "object"
@@ -3358,6 +3682,156 @@
         ]
       }
     },
+    "/cases/{case_id}/agent-steps": {
+      "get": {
+        "description": "The Renewal Agent's decisions on the case, newest first. Header X-Total-Count.",
+        "operationId": "get_case_agent_steps_cases__case_id__agent_steps_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentStepOut"
+                  },
+                  "title": "Response Get Case Agent Steps Cases  Case Id  Agent Steps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Case Agent Steps",
+        "tags": [
+          "cases"
+        ]
+      }
+    },
+    "/cases/{case_id}/events/stream": {
+      "get": {
+        "description": "Live events of a case: agent steps, robot runs and steps, task and case changes.\n\nAuthentication is the bearer token in the `Authorization` header (never in the URL), so\nthe browser needs a fetch-based SSE client. A `: ping` comment keeps proxies open. The\nserver closes the stream when the case is closed or cancelled, and when the access token\nexpires: reconnect with a fresh token and `Last-Event-ID`.",
+        "operationId": "stream_case_events_cases__case_id__events_stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Send only the events after this id. Without it the case's whole history is sent first.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Send only the events after this id. Without it the case's whole history is sent first.",
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-Sent Events. Each event: `id` (resume with Last-Event-ID), `event` (agent_step | robot_step | robot_run | task | case) and `data` (JSON in the matching REST shape)."
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Stream Case Events",
+        "tags": [
+          "cases"
+        ]
+      }
+    },
     "/cases/{case_id}/robot-runs": {
       "get": {
         "description": "The case's robot runs, newest first, with steps and screenshot URLs (15 minutes).",
@@ -3590,6 +4064,74 @@
         "summary": "Me",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/me/tasks": {
+      "get": {
+        "description": "Open tasks assigned to the caller (assigned, rejected, escalated; submitted and\nchecking wait for verification): overdue first, then nearest due date. Header\nX-Total-Count.",
+        "operationId": "get_my_tasks_me_tasks_get",
+        "parameters": [
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyTaskOut"
+                  },
+                  "title": "Response Get My Tasks Me Tasks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get My Tasks",
+        "tags": [
+          "tasks"
         ]
       }
     },

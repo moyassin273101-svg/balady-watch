@@ -19,3 +19,9 @@ repos:
         entry: python scripts/hooks/eslint_web.py
         files: ^web/.*\.(js|jsx|mjs|cjs|ts|tsx)$
         require_serial: true    # one eslint run (and one message) per commit
+
+      - id: file-size
+        name: file size (300 lines, tests 500; AGENTS.md "File size")
+        language: python
+        entry: python scripts/hooks/file_size.py
+        files: \.(py|ts|tsx)$

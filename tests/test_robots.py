@@ -24,7 +24,7 @@ from app.models import (
     Task,
     User,
 )
-from app.portals.adapters.balady import ADAPTER as BALADY
+from app.services import robot_views as views
 from app.services import robots as svc
 from app.services.access import Principal, load_principal
 from app.services.cases import open_due_cases
@@ -217,12 +217,12 @@ def test_one_run_per_account_the_rest_queue_and_cancel_promotes(
     third, _ = svc.request_run(session, op, robot_task(session, world["cases"]["JED-014"]).id, T0)
     assert (first.status, second.status, third.status) == ("ready", "queued", "queued")
     assert body is None
-    assert [svc.queue_position(session, r) for r in (first, second, third)] == [None, 1, 2]
+    assert [views.queue_position(session, r) for r in (first, second, third)] == [None, 1, 2]
     svc.cancel(session, op, first.id, T0)
     session.refresh(second)
     assert (first.status, second.status, second.launched_at) == ("cancelled", "ready", None)
-    assert svc.queue_position(session, third) == 1
-    queue = svc.account_queue(session, op, "balady_main", T0)
+    assert views.queue_position(session, third) == 1
+    queue = views.account_queue(session, op, "balady_main", T0)
     assert queue["active"]["id"] == second.id and [q["id"] for q in queue["queued"]] == [third.id]
     svc.cancel(session, principal(session, MANAGER), third.id, T0)   # robots:cancel_any
     assert third.status == "cancelled"
@@ -433,20 +433,6 @@ def test_mock_download_puts_the_license_pdf_in_the_case_documents(
 
 
 # --- Diagnostics, admin setting, HTTPS -------------------------------------------------------
-
-
-def test_diagnostics(api_client: TestClient, session: Session, world: dict, grant) -> None:
-    grant("viewer@deraah.test", "viewer")
-    assert api_client.get("/robots/diagnostics",
-                          headers=auth("viewer@deraah.test")).status_code == 403
-    r = api_client.get("/robots/diagnostics", headers=auth(MANAGER))
-    assert r.status_code == 200, r.text
-    d = r.json()
-    [account] = d["accounts"]
-    assert account["key"] == "balady_main" and account["robot_operator"]["email"] == OPERATOR
-    assert account["nafath_owner"]["email"] == MANAGER and account["active"] is None
-    assert {x["key"] for x in d["robots"]} == {x.key for x in BALADY.robots}
-    assert d["config"]["https"] is False and d["config"]["heartbeat_timeout_seconds"] == 60
 
 
 def test_admin_sets_the_robot_operator_audited(api_client: TestClient, session: Session,

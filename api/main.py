@@ -39,6 +39,8 @@ from .schemas import (
     RenewalJobOut,
     UploadResult,
 )
+from .stream import router as stream_router
+from .tasks import router as tasks_router
 
 log = logging.getLogger("balady_watch.api")
 
@@ -74,6 +76,8 @@ app.add_middleware(BodyCapMiddleware)
 app.include_router(admin_router)
 app.include_router(cases_router)
 app.include_router(robots_router)
+app.include_router(tasks_router)
+app.include_router(stream_router)
 app.include_router(robot_callbacks)
 # The web app (web/) calls the API from the browser; lists return X-Total-Count.
 app.add_middleware(

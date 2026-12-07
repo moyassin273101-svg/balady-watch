@@ -31,7 +31,8 @@ app/
                      assets (assets + License alias, alerts), legacy (legacy_renewal_jobs),
                      auth (users, roles, user_roles with scope, append-only audit_log),
                      cases (workflow_templates, template_steps, cases, tasks),
-                     robots (portal_accounts, robot_definitions, robot_runs/_steps, documents)
+                     robots (portal_accounts, robot_definitions, robot_runs/_steps, documents),
+                     agent (agent_steps, case_events = the live stream's outbox)
   portals/           Portal Adapters: one file per government portal in adapters/ (balady.py
                      first): asset kind, template, account, robots, extraction hints.
                      The core reads app.portals, never a portal name (docs/ADDING_A_PORTAL.md)
@@ -43,8 +44,14 @@ app/
     templates.py     ensure_templates(): code templates -> workflow_templates rows
     cases.py         open_due_cases() (≤ 90 days), list_cases(), get_case() (timeline)
     robots.py        RPA Bridge: run button (robot operator), account lock + queue, heartbeat
-                     (TAB_CLOSED), timeouts, robot callbacks, diagnostics, mock runs
+                     (TAB_CLOSED), timeouts, robot callbacks, mock runs
+    robot_views.py   robot read models: run item, case runs, account queue, diagnostics,
+                     case documents, a task's robot / can_run_robot
     storage.py       S3 (screenshots, documents); MemoryStorage in tests
+    events.py        emit(): queue a case event (ids only) in the transaction of the change
+    stream.py        read_events(): render the outbox for a reader (REST shapes, scope)
+    agent_steps.py   record_agent_step(), list_agent_steps() (GET /cases/{id}/agent-steps)
+    tasks.py         my_tasks() (GET /me/tasks), sla_ratio()
     assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
     licenses.py      create_from_extraction(), uncertain_fields()
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
@@ -57,7 +64,10 @@ app/
 api/
   main.py            FastAPI app (me, regions, branches, licenses, upload, check, renewal-jobs)
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
-  cases.py           /assets, /dashboard/summary, /cases, /cases/{id} (X-Total-Count)
+  cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
+  tasks.py           /me/tasks
+  stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
+  schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
@@ -67,7 +77,8 @@ docs/
 reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
-                     review_gemini.py, hooks/eslint_web.py, setup-dev.ps1 (git hooks),
+                     review_gemini.py, hooks/eslint_web.py, hooks/file_size.py,
+                     setup-dev.ps1 (git hooks),
                      infra.ps1 (up/down/reset/status/logs/smoke), smoke_infra.py
 samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
@@ -77,7 +88,7 @@ cli.py               Typer CLI (init, seed, import, status, check, add-license, 
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
-                     → 0008 robot runs)
+                     → 0008 robot runs → 0009 agent steps + case events)
 orchestrator/        robot contract in code (contract.py) and the mock robot (mock.py)
 Planned (P2, DESIGN §11): `agents/renewal/` (Agent Core), `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
@@ -87,8 +98,8 @@ duplicate logic there.
 
 ## Commands (Windows PowerShell, Python 3.11)
 ```powershell
-py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+uv venv --python 3.11 --seed .venv; .\.venv\Scripts\Activate.ps1   # Python comes from uv, not `py`
+pip install -e ".[dev]"              # only with (.venv) showing in the prompt
 Copy-Item .env.example .env          # then set GEMINI_API_KEY (or another provider)
 powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push hook
 
@@ -117,13 +128,15 @@ pytest tests/test_rules.py -q        # one file
 ## Workflow (see AGENTS.md)
 - Work on `feat/backend-<topic>` branches. Never push to `main`, **never `--no-verify`**,
   never merge a PR yourself.
-- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/); pre-push
+- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/) + the
+  file size rule; pre-push
   refuses any code commit not covered by an independent round (or a signed owner approval:
   `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
   opencode deepseek → another OpenCode Zen free model → Gemini → `claude -p`; never the
-  author's model), fix, re-run — **at most two fix rounds**. Commit the review file,
+  author's model), fix, re-run — **at most 3 AI rounds** (the review + two fix rounds; a fix
+  after the third needs the owner's approval round). Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
 - If a reviewer CLI asks for an interactive login, stop and tell the owner.
 - PRs touching auth/permissions/tokens owe a Codex round after 2026-12-22 (AGENTS.md table).
@@ -131,6 +144,12 @@ pytest tests/test_rules.py -q        # one file
 
 ## Code rules
 - Type hints on every function signature (params and return).
+- **File size (AGENTS.md "File size"):** code files (`.py`, `.ts`, `.tsx`) ≤ 300 lines, test
+  files ≤ 500, a function or component ≤ 60 lines. Exempt: `openapi.json`,
+  `web/src/types/api.d.ts`, `alembic/versions/`. Files already over the limit
+  (`app/services/robots.py`, `api/schemas.py`, `app/extractor.py`, `scripts/review_gate.py`,
+  `app/services/users.py`) must not grow: move the part you change to a new file. The
+  pre-commit hook `file-size` refuses new or growing oversized files.
 - User-facing messages (alerts, API error `detail`, CLI output meant for end users, emails)
   are in **Arabic**.
 - Code, identifiers, comments, docstrings, and commit messages are in **English**.
@@ -148,6 +167,8 @@ pytest tests/test_rules.py -q        # one file
 - Role/permission/assignment changes go through `app/services/users.py` (writes audit_log);
   never UPDATE/DELETE `audit_log`.
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
+- A change the live panel must show (task, case, robot run/step, agent step) calls
+  `app.services.events.emit()` in the same transaction, with ids only in the payload.
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call
   (no real LLM calls); mock SMTP, Keycloak and S3 in unit tests.
 - Unit tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.

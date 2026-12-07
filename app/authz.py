@@ -22,6 +22,10 @@ ROLES: dict[str, str] = {
     "robot_operator": "مشغّل الروبوت",
 }
 
+# Roles a human task or an approval can be assigned to (DESIGN §3, §4).
+TASK_ROLES: tuple[str, ...] = ("licensing_manager", "regional_manager", "finance_approver",
+                               "accountant", "branch_officer", "procurement")
+
 # (role, resource, action). "*" matches anything. Keep it least-privilege: P2 adds
 # tasks/approvals/robots permissions as those endpoints land.
 POLICY: list[tuple[str, str, str]] = [
@@ -30,6 +34,9 @@ POLICY: list[tuple[str, str, str]] = [
     *[(role, "cases", "read") for role in (
         "licensing_manager", "regional_manager", "finance_approver", "accountant",
         "branch_officer", "procurement", "viewer", "robot_operator")],
+    # "My tasks": every role that can be assigned a human task or an approval. Which tasks
+    # are listed is decided by assignment (and the grant's scope), not by the role.
+    *[(role, "tasks", "read") for role in TASK_ROLES],
     # Robot runs, queue and diagnostics are visible to everyone who sees cases. Starting a
     # run also needs to be the portal account's robot operator (app.services.robots).
     *[(role, "robots", "read") for role in (

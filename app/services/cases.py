@@ -23,6 +23,7 @@ from app.models import (
     WorkflowTemplate,
     case_ref,
 )
+from app.services.events import emit
 from app.services.templates import ensure_templates
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
@@ -50,6 +51,7 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
             session.add(Task(tenant_id=tenant_id, case_id=new.id, step_id=first.id,
                              state="pending"))
             session.flush()
+            emit(session, tenant_id, new.id, "case")
     except IntegrityError:
         if has_running_case(session, tenant_id, asset.id):
             return None
@@ -175,6 +177,14 @@ def _scoped_cases(session: Session, tid: str, branch_ids: Collection[int] | None
     return q
 
 
+def scoped_case(session: Session, tid: str, branch_ids: Collection[int] | None,
+                case_id: int) -> Case | None:
+    """The case, or None when it is not in the tenant or outside branch_ids (None = every
+    branch). Callers answer None with a 404, so ids of other branches are not revealed."""
+    return session.scalars(_scoped_cases(session, tid, branch_ids)
+                           .where(Case.id == case_id)).first()
+
+
 def _open_tasks(session: Session, tid: str, case_ids: list[int]) -> dict[int, list[Task]]:
     by_case: dict[int, list[Task]] = {cid: [] for cid in case_ids}
     if not case_ids:
@@ -235,8 +245,7 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     tid = current_tenant(tenant_id)
     day = today or date.today()
     at = now or datetime.utcnow()
-    c = session.scalars(_scoped_cases(session, tid, branch_ids)
-                        .where(Case.id == case_id)).first()
+    c = scoped_case(session, tid, branch_ids, case_id)
     if c is None:
         return None
     tasks = (session.query(Task)
@@ -251,8 +260,15 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     timeline = [task_view(latest[step.id]) if step.id in latest else _upcoming_view(step)
                 for step in sorted(c.template.steps, key=lambda s: s.seq)]
     item = _case_item(c, [t for t in tasks if t.state in OPEN_TASK_STATES], day, at)
-    from app.services.robots import case_documents  # robots imports this module
+    from app.services.robot_views import case_documents  # it imports this module
     return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id)}
+
+
+def case_brief(session: Session, c: Case, now: datetime | None = None) -> dict[str, Any]:
+    """The `case` event of the live stream: { id, state, current_step }."""
+    tasks = _open_tasks(session, c.tenant_id, [c.id])[c.id]
+    item = _case_item(c, tasks, date.today(), now or datetime.utcnow())
+    return {"id": c.id, "state": c.state, "current_step": item["current_step"]}
 
 
 # --- Dashboard counts ----------------------------------------------------------------

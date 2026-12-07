@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.models import (
     ACTIVE_RUN_STATUSES,
@@ -50,7 +50,7 @@ from app.portals.registry import adapters as portal_adapters
 from app.services import audit
 from app.services.access import Principal
 from app.services.audit import Actor
-from app.services.cases import person
+from app.services.events import emit
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -132,7 +132,7 @@ def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[P
     (names, process, action, step, account). Admin settings stay: the account's people and
     a definition's provider, mode and is_active. Flushes."""
     tid = current_tenant(tenant_id)
-    accounts = _accounts_by_key(session, tid)
+    accounts = accounts_by_key(session, tid)
     existing = {d.key: d for d in session.scalars(select(RobotDefinition).where(
         RobotDefinition.tenant_id == tid))}
     provider = rpa_settings().provider_default
@@ -171,7 +171,7 @@ def set_account_people(session: Session, tenant_id: str, key: str, actor: Actor,
                        robot_operator_user_id: int | None) -> PortalAccount:
     """Admin setting: the account's Nafath owner and its one robot operator (audited). The
     operator must hold the robot_operator role. Commits."""
-    account = _account(session, tenant_id, key)
+    account = account_by_key(session, tenant_id, key)
     for uid in (nafath_owner_user_id, robot_operator_user_id):
         user = session.get(User, uid) if uid is not None else None
         if uid is not None and (user is None or user.tenant_id != tenant_id):
@@ -195,7 +195,7 @@ def set_account_people(session: Session, tenant_id: str, key: str, actor: Actor,
     return account
 
 
-def _account(session: Session, tid: str, key: str) -> PortalAccount:
+def account_by_key(session: Session, tid: str, key: str) -> PortalAccount:
     account = session.scalars(select(PortalAccount).where(
         PortalAccount.tenant_id == tid, PortalAccount.key == key)).first()
     if account is None:
@@ -203,7 +203,7 @@ def _account(session: Session, tid: str, key: str) -> PortalAccount:
     return account
 
 
-def _definitions_by_step(session: Session, tid: str,
+def definitions_by_step(session: Session, tid: str,
                          template_kind: str) -> dict[str, RobotDefinition]:
     """{step key: active robot definition} for one template: its Portal Adapter's robots
     (two portals may both have a "submit_renewal" step)."""
@@ -216,7 +216,7 @@ def _definitions_by_step(session: Session, tid: str,
         RobotDefinition.key.in_(keys)))}
 
 
-def _accounts_by_key(session: Session, tid: str) -> dict[str, PortalAccount]:
+def accounts_by_key(session: Session, tid: str) -> dict[str, PortalAccount]:
     return {a.key: a for a in session.scalars(
         select(PortalAccount).where(PortalAccount.tenant_id == tid))}
 
@@ -224,29 +224,9 @@ def _accounts_by_key(session: Session, tid: str) -> dict[str, PortalAccount]:
 # --- The run button ----------------------------------------------------------------------
 
 
-def _may_run(principal: Principal, account: PortalAccount | None, branch_id: int) -> bool:
+def may_run(principal: Principal, account: PortalAccount | None, branch_id: int) -> bool:
     return (account is not None and account.robot_operator_user_id == principal.user_id
             and principal.can("robots", "run", branch_id))
-
-
-def annotate_robot_tasks(session: Session, principal: Principal,
-                         detail: dict[str, Any]) -> dict[str, Any]:
-    """Fill `robot` / `can_run_robot` on a case detail's robot steps (API contract Task)."""
-    tid = principal.tenant_id
-    template = session.scalars(
-        select(Case).where(Case.tenant_id == tid, Case.id == detail["id"])).one().template
-    defs = _definitions_by_step(session, tid, template.kind)
-    accounts = _accounts_by_key(session, tid)
-    steps = {s.id: s.key for s in template.steps}
-    for t in detail["timeline"]:
-        d = defs.get(steps.get(t["step_id"], ""))
-        if t["step_type"] != "robot" or d is None:
-            continue
-        t["robot"] = {"key": d.key, "display_name_ar": d.display_name_ar}
-        t["can_run_robot"] = (t["id"] is not None and t["state"] in OPEN_TASK_STATES
-                              and _may_run(principal, accounts.get(d.account_key),
-                                           detail["branch_id"]))
-    return detail
 
 
 # --- Runs: request, launch, cancel, heartbeat, abandon ------------------------------------
@@ -283,6 +263,7 @@ def launch_body(session: Session, run: RobotRun, callback_token: str,
 def _acquire(session: Session, run: RobotRun, now: datetime) -> bool:
     """queued → ready if the account is free. The partial unique index decides a race."""
     holder = session.scalar(select(func.count()).select_from(RobotRun).where(
+        RobotRun.tenant_id == run.tenant_id,
         RobotRun.portal_account_id == run.portal_account_id,
         RobotRun.status.in_(LOCK_STATUSES), RobotRun.id != run.id))
     if holder:
@@ -329,11 +310,11 @@ def request_run(session: Session, principal: Principal, task_id: int,
     task = _scoped_task(session, principal, task_id)
     if task.step.type != "robot" or task.state not in OPEN_TASK_STATES:
         raise RobotError("الخطوة دي مش خطوة روبوت مفتوحة", 409)
-    definition = _definitions_by_step(session, tid, task.case.template.kind).get(task.step.key)
+    definition = definitions_by_step(session, tid, task.case.template.kind).get(task.step.key)
     if definition is None:
         raise RobotError("مفيش روبوت متعرّف للخطوة دي", 409)
-    account = _accounts_by_key(session, tid).get(definition.account_key)
-    if not _may_run(principal, account, task.case.asset.branch_id):
+    account = accounts_by_key(session, tid).get(definition.account_key)
+    if not may_run(principal, account, task.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت لمشغّل الروبوت المعيّن على الحساب بس", 403)
     active = session.scalars(select(RobotRun).where(
         RobotRun.tenant_id == tid, RobotRun.task_id == task.id,
@@ -352,8 +333,14 @@ def request_run(session: Session, principal: Principal, task_id: int,
         session.rollback()
         raise RobotError("فيه تشغيلة شغالة بالفعل للمهمة دي", 409) from e
     body = _launch(session, run, at) if _acquire(session, run, at) else None
+    _emit_run(session, run)
     session.commit()
     return run, body
+
+
+def _emit_run(session: Session, run: RobotRun) -> None:
+    """Queue the run's new status for the case's live stream."""
+    emit(session, run.tenant_id, run.case_id, "robot_run", {"run_id": run.id})
 
 
 def _launch(session: Session, run: RobotRun, at: datetime) -> dict[str, Any]:
@@ -377,7 +364,7 @@ def launch(session: Session, principal: Principal, run_id: int,
     at = now or datetime.utcnow()
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
-    if not _may_run(principal, run.account, run.case.asset.branch_id):
+    if not may_run(principal, run.account, run.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت لمشغّل الروبوت المعيّن على الحساب بس", 403)
     if run.status != "ready":
         raise RobotError("التشغيلة دي مش جاهزة للتشغيل", 409, run.id)
@@ -391,9 +378,8 @@ def cancel(session: Session, principal: Principal, run_id: int,
     """Operator or manager cancels a queued/ready run; the lock goes to the next. Commits."""
     at = now or datetime.utcnow()
     run = _operator_run(session, principal, run_id)
-    branch_id = run.case.asset.branch_id
-    if not (principal.can("robots", "cancel_any", branch_id)
-            or _may_run(principal, run.account, branch_id)):
+    from app.services.robot_views import may_cancel  # it imports this module
+    if not may_cancel(principal, run):
         raise RobotError("مش مسموح لك تلغي التشغيلة دي", 403)
     if run.status == "running":
         raise RobotError("الروبوت شغال بالفعل ومينفعش يتلغي من هنا", 409, run.id)
@@ -442,19 +428,22 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     # Token hashes stay: a repeated result or beacon is answered idempotently, and nothing
     # else is accepted on a finished run.
     session.flush()
+    _emit_run(session, run)
     if status == "done" and run.task.state in OPEN_TASK_STATES:
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
+        emit(session, run.tenant_id, run.case_id, "task", {"task_id": run.task_id})
     if was_holding:
-        _promote_next(session, run.portal_account_id, at)
+        _promote_next(session, run.tenant_id, run.portal_account_id, at)
     log.info("robot run %s %s %s", run.id, status, error_code or "")
 
 
-def _promote_next(session: Session, account_id: int, at: datetime) -> None:
+def _promote_next(session: Session, tid: str, account_id: int, at: datetime) -> None:
     nxt = session.scalars(select(RobotRun).where(
-        RobotRun.portal_account_id == account_id, RobotRun.status == "queued")
+        RobotRun.tenant_id == tid, RobotRun.portal_account_id == account_id,
+        RobotRun.status == "queued")
         .order_by(RobotRun.id)).first()
-    if nxt is not None:
-        _acquire(session, nxt, at)
+    if nxt is not None and _acquire(session, nxt, at):
+        _emit_run(session, nxt)
 
 
 def sweep(session: Session, tenant_id: str | None = None,
@@ -495,15 +484,6 @@ def sweep(session: Session, tenant_id: str | None = None,
     return done
 
 
-def queue_position(session: Session, run: RobotRun) -> int | None:
-    if run.status != "queued":
-        return None
-    ahead = session.scalar(select(func.count()).select_from(RobotRun).where(
-        RobotRun.portal_account_id == run.portal_account_id, RobotRun.status == "queued",
-        RobotRun.id < run.id))
-    return (ahead or 0) + 1
-
-
 # --- Robot callbacks -----------------------------------------------------------------------
 
 
@@ -531,9 +511,10 @@ def callback_run(session: Session, run_id: int, token: str | None,
     return run
 
 
-def _touch(run: RobotRun, at: datetime) -> None:
+def _touch(session: Session, run: RobotRun, at: datetime) -> None:
     if run.status == "ready":                 # the first callback starts the run
         run.status, run.started_at = "running", at
+        _emit_run(session, run)
     run.last_callback_at = at
 
 
@@ -555,8 +536,9 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
                                    or len(screenshot[0]) > MAX_SCREENSHOT):
         raise RobotError("صورة الشاشة لازم تكون PNG أو JPEG وأقل من 5 ميجا", 422)
     step = session.scalars(select(RobotRunStep).where(
-        RobotRunStep.run_id == run.id, RobotRunStep.seq == seq)).first()
-    _touch(run, at)
+        RobotRunStep.tenant_id == run.tenant_id, RobotRunStep.run_id == run.id,
+        RobotRunStep.seq == seq)).first()
+    _touch(session, run, at)
     if step is not None and step.status == status:
         session.commit()
         return step
@@ -572,6 +554,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
         key = f"{run.tenant_id}/robot-runs/{run.id}/{seq:03d}-{status}.{ext}"
         get_storage().put(key, data, content_type)
         step.screenshot_key = key
+    emit(session, run.tenant_id, run.case_id, "robot_step", {"run_id": run.id, "seq": seq})
     if name == "login_nafath_requested" and status == "running":
         # The Nafath human task for the account's owner lands with human tasks (P2.5).
         log.info("robot run %s waits for Nafath (owner user %s)", run.id,
@@ -593,7 +576,7 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
     if content_type != "application/pdf" or not data.startswith(b"%PDF") or len(data) > MAX_FILE:
         raise RobotError("الملف لازم يكون PDF وأقل من 10 ميجا", 422)
     at = now or datetime.utcnow()
-    _touch(run, at)
+    _touch(session, run, at)
     safe = _SAFE.sub("_", filename)[-100:] or "file.pdf"
     key = f"{run.tenant_id}/cases/{run.case_id}/documents/{uuid.uuid4().hex}-{safe}"
     get_storage().put(key, data, content_type)
@@ -625,7 +608,7 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
         log.warning("robot run %s: result %s after %s refused", run.id, status, run.status)
         raise RobotError("التشغيلة دي خلصت بنتيجة تانية", 409, run.id)
     missing = [k for k in OUTPUT_KEYS[run.action] if k not in output] if status == "done" else []
-    _touch(run, at)
+    _touch(session, run, at)
     run.result_json = output
     message = (str(body.get("error_message"))[:2000] if body.get("error_message") else None)
     if missing:          # a "done" without the contract's keys cannot be checked: fail it
@@ -635,132 +618,6 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
     _finish(session, run, status, code if status == "failed" else None, message, at)
     session.commit()
     return run
-
-
-# --- Reads ------------------------------------------------------------------------------
-
-
-def run_item(session: Session, run: RobotRun, with_steps: bool = False,
-             in_scope: bool = True, position: int | None | bool = False) -> dict[str, Any]:
-    """RobotRunItem (API contract). Out of the caller's scope: no case/task/branch."""
-    item: dict[str, Any] = {
-        "id": run.id, "task_id": run.task_id if in_scope else None,
-        "case_id": run.case_id if in_scope else None,
-        "case_ref": case_ref(run.case_id) if in_scope else None,
-        "branch_code": run.case.asset.branch.code if in_scope else None,
-        "robot": {"key": run.definition.key, "display_name_ar": run.definition.display_name_ar},
-        "action": run.action, "mode": run.mode, "provider": run.provider,
-        "portal_account": run.account.key,
-        "requested_by": person(run.requester) if in_scope else None,
-        "status": run.status,
-        "queue_position": queue_position(session, run) if position is False else position,
-        "ready_at": run.ready_at, "started_at": run.started_at,
-        "finished_at": run.finished_at, "error_code": run.error_code, "error": run.error,
-    }
-    if with_steps:
-        storage = get_storage() if any(s.screenshot_key for s in run.steps) else None
-        item["steps"] = [{
-            "seq": s.seq, "name": s.name, "status": s.status, "message": s.message,
-            "at": s.at, "screenshot_url": storage.url(s.screenshot_key)
-            if storage and s.screenshot_key else None} for s in run.steps]
-    return item
-
-
-def list_case_runs(session: Session, principal: Principal, case_id: int,
-                   now: datetime | None = None) -> list[dict[str, Any]] | None:
-    """Newest first; None when the case is not in the tenant or the caller's scope."""
-    tid = principal.tenant_id
-    sweep(session, tid, now)
-    case = session.scalars(select(Case).where(Case.tenant_id == tid, Case.id == case_id)
-                           ).first()
-    if case is None or not principal.can("cases", "read", case.asset.branch_id):
-        return None
-    runs = session.scalars(select(RobotRun).options(joinedload(RobotRun.steps)).where(
-        RobotRun.tenant_id == tid, RobotRun.case_id == case_id)
-        .order_by(RobotRun.id.desc())).unique().all()
-    return [run_item(session, r, with_steps=True) for r in runs]
-
-
-def account_queue(session: Session, principal: Principal, key: str,
-                  now: datetime | None = None) -> dict[str, Any]:
-    tid = principal.tenant_id
-    sweep(session, tid, now)
-    account = _account(session, tid, key)
-    runs = session.scalars(select(RobotRun).where(
-        RobotRun.portal_account_id == account.id,
-        RobotRun.status.in_(ACTIVE_RUN_STATUSES)).order_by(RobotRun.id)).all()
-
-    def item(r: RobotRun, position: int | None) -> dict[str, Any]:
-        return run_item(session, r, in_scope=principal.can("robots", "read",
-                                                          r.case.asset.branch_id),
-                        position=position)
-    active = next((r for r in runs if r.status in LOCK_STATUSES), None)
-    queued = [r for r in runs if r.status == "queued"]       # id order = queue order
-    return {"account": {"key": account.key, "display_name_ar": account.display_name_ar},
-            "active": item(active, None) if active else None,
-            "queued": [item(r, n) for n, r in enumerate(queued, start=1)]}
-
-
-def diagnostics(session: Session, principal: Principal, web_origins: list[str],
-                now: datetime | None = None) -> dict[str, Any]:
-    """Server side of the robot diagnostics page."""
-    tid = principal.tenant_id
-    sweep(session, tid, now)
-    s = rpa_settings()
-
-    def scoped(r: RobotRun | None) -> dict[str, Any] | None:
-        return None if r is None else run_item(
-            session, r, in_scope=principal.can("robots", "read", r.case.asset.branch_id))
-
-    accounts = []
-    for a in session.scalars(select(PortalAccount).where(PortalAccount.tenant_id == tid)
-                             .order_by(PortalAccount.key)):
-        base = select(RobotRun).where(RobotRun.portal_account_id == a.id)
-        accounts.append({
-            "key": a.key, "display_name_ar": a.display_name_ar,
-            "nafath_owner": person(a.nafath_owner),
-            "robot_operator": person(a.robot_operator),
-            "active": scoped(session.scalars(base.where(
-                RobotRun.status.in_(LOCK_STATUSES))).first()),
-            "queued_count": session.scalar(select(func.count()).select_from(RobotRun).where(
-                RobotRun.portal_account_id == a.id, RobotRun.status == "queued")) or 0,
-            "last_run": scoped(session.scalars(base.order_by(RobotRun.id.desc())).first()),
-        })
-    robots = []
-    for d in session.scalars(select(RobotDefinition).where(RobotDefinition.tenant_id == tid)
-                             .order_by(RobotDefinition.key)):
-        last = session.scalars(select(RobotRun).where(RobotRun.robot_definition_id == d.id)
-                               .order_by(RobotRun.id.desc())).first()
-        robots.append({
-            "key": d.key, "display_name_ar": d.display_name_ar,
-            "process_name": d.uipath_process_name, "action": d.action, "mode": d.mode,
-            "provider": d.provider, "step_key": d.step_key, "account_key": d.account_key,
-            "is_active": d.is_active, "last_status": last.status if last else None,
-            "last_error_code": last.error_code if last else None})
-    failures = session.scalars(select(RobotRun).where(
-        RobotRun.tenant_id == tid, RobotRun.status.in_(("failed", "expired")))
-        .order_by(RobotRun.id.desc()).limit(10)).all()
-    return {
-        "accounts": accounts, "robots": robots,
-        "config": {
-            "https": not insecure_urls([*web_origins, s.callback_base_url]),
-            "callback_base_url": s.callback_base_url,
-            "start_timeout_minutes": int(s.start_timeout.total_seconds() // 60),
-            "stale_minutes": int(s.stale.total_seconds() // 60),
-            "heartbeat_seconds": s.heartbeat_seconds,
-            "heartbeat_timeout_seconds": int(s.heartbeat_timeout.total_seconds()),
-        },
-        "recent_failures": [scoped(r) for r in failures],
-    }
-
-
-def case_documents(session: Session, tenant_id: str, case_id: int) -> list[dict[str, Any]]:
-    """CaseDetail.documents (API contract)."""
-    docs = session.scalars(select(Document).options(joinedload(Document.uploader)).where(
-        Document.tenant_id == tenant_id, Document.case_id == case_id)
-        .order_by(Document.id)).all()
-    return [{"id": d.id, "kind": d.kind, "filename": d.filename, "uploaded_at": d.uploaded_at,
-             "uploaded_by": person(d.uploader)} for d in docs]
 
 
 # --- The mock robot --------------------------------------------------------------------------
@@ -792,7 +649,7 @@ def run_mock(session: Session, run_id: int, launch: dict[str, Any]) -> None:
     from orchestrator.mock import MockRobot
     s = rpa_settings()
     inputs = json.loads(launch["input_arguments"]["in_BW_Input"])
-    run = session.get(RobotRun, run_id)
+    run = _token_run(session, run_id)
     try:
         MockRobot(s.mock_scenario, s.mock_step_seconds).run(
             run.action, inputs, _ServiceCallbacks(session, run_id, inputs["callback_token"]))

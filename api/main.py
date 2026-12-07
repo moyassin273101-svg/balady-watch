@@ -24,6 +24,9 @@ from .admin import router as admin_router
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
+from .robots import callbacks as robot_callbacks
+from .robots import router as robots_router
+from .robots import web_origins
 from .schemas import (
     AlertOut,
     BranchOut,
@@ -47,18 +50,31 @@ LicenseStatus = Literal["active", "renewing", "expired"]
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    check_https()
     init_db()
     yield
+
+
+def check_https() -> None:
+    """APP_ENV=production serves over HTTPS only (Robot JS pages and robot callbacks)."""
+    from app.services.robots import insecure_urls, rpa_settings
+    if os.getenv("APP_ENV", "development") != "production":
+        return
+    bad = insecure_urls([*web_origins(), rpa_settings().callback_base_url])
+    if bad:
+        raise RuntimeError(f"APP_ENV=production needs HTTPS URLs, got: {', '.join(bad)} "
+                           "(WEB_ORIGINS, RPA_CALLBACK_BASE_URL)")
 
 
 app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
 app.include_router(admin_router)
 app.include_router(cases_router)
+app.include_router(robots_router)
+app.include_router(robot_callbacks)
 # The web app (web/) calls the API from the browser; lists return X-Total-Count.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000")
-                   .split(",") if o.strip()],
+    allow_origins=web_origins(),
     allow_methods=["*"], allow_headers=["*"], expose_headers=[TOTAL_HEADER],
 )
 

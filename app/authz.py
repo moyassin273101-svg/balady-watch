@@ -18,6 +18,7 @@ ROLES: dict[str, str] = {
     "branch_officer": "مسؤول فرع",
     "procurement": "المشتريات",
     "viewer": "مشاهد",
+    "robot_operator": "مشغّل الروبوت",
 }
 
 # (role, resource, action). "*" matches anything. Keep it least-privilege: P2 adds
@@ -27,7 +28,15 @@ POLICY: list[tuple[str, str, str]] = [
     # Renewal cases are visible to every role, limited to the grant's scope.
     *[(role, "cases", "read") for role in (
         "licensing_manager", "regional_manager", "finance_approver", "accountant",
-        "branch_officer", "procurement", "viewer")],
+        "branch_officer", "procurement", "viewer", "robot_operator")],
+    # Robot runs, queue and diagnostics are visible to everyone who sees cases. Starting a
+    # run also needs to be the portal account's robot operator (app.services.robots).
+    *[(role, "robots", "read") for role in (
+        "licensing_manager", "regional_manager", "finance_approver", "accountant",
+        "branch_officer", "procurement", "viewer", "robot_operator")],
+    ("robot_operator", "robots", "run"),
+    ("robot_operator", "branches", "read"),
+    ("robot_operator", "assets", "read"),
     ("licensing_manager", "branches", "read"),
     ("licensing_manager", "regions", "read"),
     ("licensing_manager", "assets", "read"),

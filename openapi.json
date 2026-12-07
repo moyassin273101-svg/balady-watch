@@ -1,6 +1,55 @@
 {
   "components": {
     "schemas": {
+      "AccountQueue": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queued": {
+            "items": {
+              "$ref": "#/components/schemas/RobotRunItem"
+            },
+            "title": "Queued",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "active",
+          "queued"
+        ],
+        "title": "AccountQueue",
+        "type": "object"
+      },
+      "AccountRef": {
+        "properties": {
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar"
+        ],
+        "title": "AccountRef",
+        "type": "object"
+      },
       "AlertOut": {
         "properties": {
           "created_at": {
@@ -208,6 +257,54 @@
         "title": "AuditEntryOut",
         "type": "object"
       },
+      "Body_robot_file_rpa_runs__run_id__files_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "PDF ≤ 10 MB",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "file"
+        ],
+        "title": "Body_robot_file_rpa_runs__run_id__files_post",
+        "type": "object"
+      },
+      "Body_robot_step_rpa_runs__run_id__steps_post": {
+        "properties": {
+          "meta": {
+            "description": "JSON step",
+            "title": "Meta",
+            "type": "string"
+          },
+          "screenshot": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshot"
+          }
+        },
+        "required": [
+          "meta"
+        ],
+        "title": "Body_robot_step_rpa_runs__run_id__steps_post",
+        "type": "object"
+      },
       "Body_upload_license_licenses_upload_post": {
         "properties": {
           "branch_code": {
@@ -273,6 +370,89 @@
           "municipality"
         ],
         "title": "BranchOut",
+        "type": "object"
+      },
+      "CallbackFileOut": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id"
+        ],
+        "title": "CallbackFileOut",
+        "type": "object"
+      },
+      "CallbackResult": {
+        "properties": {
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "output": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Output",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "CallbackResult",
+        "type": "object"
+      },
+      "CallbackStepOut": {
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "status"
+        ],
+        "title": "CallbackStepOut",
         "type": "object"
       },
       "CaseDetail": {
@@ -739,6 +919,198 @@
         "title": "DashboardSummary",
         "type": "object"
       },
+      "DiagnosticsAccount": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nafath_owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queued_count": {
+            "title": "Queued Count",
+            "type": "integer"
+          },
+          "robot_operator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "nafath_owner",
+          "robot_operator",
+          "active",
+          "queued_count",
+          "last_run"
+        ],
+        "title": "DiagnosticsAccount",
+        "type": "object"
+      },
+      "DiagnosticsConfig": {
+        "properties": {
+          "callback_base_url": {
+            "title": "Callback Base Url",
+            "type": "string"
+          },
+          "heartbeat_seconds": {
+            "title": "Heartbeat Seconds",
+            "type": "integer"
+          },
+          "heartbeat_timeout_seconds": {
+            "title": "Heartbeat Timeout Seconds",
+            "type": "integer"
+          },
+          "https": {
+            "description": "Web origins and callback URL are all HTTPS",
+            "title": "Https",
+            "type": "boolean"
+          },
+          "stale_minutes": {
+            "title": "Stale Minutes",
+            "type": "integer"
+          },
+          "start_timeout_minutes": {
+            "title": "Start Timeout Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "https",
+          "callback_base_url",
+          "start_timeout_minutes",
+          "stale_minutes",
+          "heartbeat_seconds",
+          "heartbeat_timeout_seconds"
+        ],
+        "title": "DiagnosticsConfig",
+        "type": "object"
+      },
+      "DiagnosticsRobot": {
+        "properties": {
+          "account_key": {
+            "title": "Account Key",
+            "type": "string"
+          },
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Code"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queued",
+                  "ready",
+                  "running",
+                  "done",
+                  "failed",
+                  "expired",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "process_name": {
+            "title": "Process Name",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "process_name",
+          "action",
+          "mode",
+          "provider",
+          "step_key",
+          "account_key",
+          "is_active",
+          "last_status",
+          "last_error_code"
+        ],
+        "title": "DiagnosticsRobot",
+        "type": "object"
+      },
       "GrantCreate": {
         "properties": {
           "role": {
@@ -980,6 +1352,81 @@
         "title": "Person",
         "type": "object"
       },
+      "PortalAccountOut": {
+        "properties": {
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "nafath_owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nafath Owner User Id"
+          },
+          "robot_operator_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Robot Operator User Id"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "nafath_owner_user_id",
+          "robot_operator_user_id"
+        ],
+        "title": "PortalAccountOut",
+        "type": "object"
+      },
+      "PortalAccountPeople": {
+        "properties": {
+          "nafath_owner_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nafath Owner User Id"
+          },
+          "robot_operator_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Must hold the robot_operator role",
+            "title": "Robot Operator User Id"
+          }
+        },
+        "required": [
+          "nafath_owner_user_id",
+          "robot_operator_user_id"
+        ],
+        "title": "PortalAccountPeople",
+        "type": "object"
+      },
       "RegionOut": {
         "properties": {
           "code": {
@@ -1042,6 +1489,95 @@
         "title": "RenewalJobOut",
         "type": "object"
       },
+      "RobotDiagnostics": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsAccount"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/DiagnosticsConfig"
+          },
+          "recent_failures": {
+            "description": "Last 10 failed/expired runs",
+            "items": {
+              "$ref": "#/components/schemas/RobotRunItem"
+            },
+            "title": "Recent Failures",
+            "type": "array"
+          },
+          "robots": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsRobot"
+            },
+            "title": "Robots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts",
+          "robots",
+          "config",
+          "recent_failures"
+        ],
+        "title": "RobotDiagnostics",
+        "type": "object"
+      },
+      "RobotLaunch": {
+        "properties": {
+          "heartbeat_seconds": {
+            "description": "Send POST /robot-runs/{id}/heartbeat this often while the run is active",
+            "title": "Heartbeat Seconds",
+            "type": "integer"
+          },
+          "input_arguments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "{\"in_BW_Input\": \"<JSON string, robot contract §3>\"}",
+            "title": "Input Arguments",
+            "type": "object"
+          },
+          "launch_token": {
+            "description": "For the pagehide beacon (POST /robot-runs/{id}/abandon); valid for this run only",
+            "title": "Launch Token",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "attended",
+              "unattended"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "process_name": {
+            "title": "Process Name",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "uipath",
+              "mock"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "mode",
+          "process_name",
+          "launch_token",
+          "heartbeat_seconds",
+          "input_arguments"
+        ],
+        "title": "RobotLaunch",
+        "type": "object"
+      },
       "RobotRef": {
         "properties": {
           "display_name_ar": {
@@ -1058,6 +1594,523 @@
           "display_name_ar"
         ],
         "title": "RobotRef",
+        "type": "object"
+      },
+      "RobotRunDetail": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "branch_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Code"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Arabic",
+            "title": "Error"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "attended",
+              "unattended"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "portal_account": {
+            "title": "Portal Account",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "uipath",
+              "mock"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "robot": {
+            "$ref": "#/components/schemas/RobotRef"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "ready",
+              "running",
+              "done",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/RobotRunStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null outside the caller's branch scope",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "case_id",
+          "case_ref",
+          "branch_code",
+          "robot",
+          "action",
+          "mode",
+          "provider",
+          "portal_account",
+          "requested_by",
+          "status",
+          "queue_position",
+          "ready_at",
+          "started_at",
+          "finished_at",
+          "error_code",
+          "error",
+          "steps"
+        ],
+        "title": "RobotRunDetail",
+        "type": "object"
+      },
+      "RobotRunItem": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "branch_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Code"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Arabic",
+            "title": "Error"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "attended",
+              "unattended"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "portal_account": {
+            "title": "Portal Account",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "uipath",
+              "mock"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "robot": {
+            "$ref": "#/components/schemas/RobotRef"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "ready",
+              "running",
+              "done",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null outside the caller's branch scope",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "case_id",
+          "case_ref",
+          "branch_code",
+          "robot",
+          "action",
+          "mode",
+          "provider",
+          "portal_account",
+          "requested_by",
+          "status",
+          "queue_position",
+          "ready_at",
+          "started_at",
+          "finished_at",
+          "error_code",
+          "error"
+        ],
+        "title": "RobotRunItem",
+        "type": "object"
+      },
+      "RobotRunStarted": {
+        "properties": {
+          "launch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobotLaunch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null while queued"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "start_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Before"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "queued"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "queue_position",
+          "start_before",
+          "launch"
+        ],
+        "title": "RobotRunStarted",
+        "type": "object"
+      },
+      "RobotRunStepOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "screenshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pre-signed GET URL, 15 minutes",
+            "title": "Screenshot Url"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "name",
+          "status",
+          "message",
+          "at",
+          "screenshot_url"
+        ],
+        "title": "RobotRunStepOut",
         "type": "object"
       },
       "RoleOut": {
@@ -1502,6 +2555,61 @@
         ],
         "summary": "List Audit Log",
         "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/portal-accounts/{key}": {
+      "put": {
+        "description": "Admin: the account's Nafath owner and its one robot operator (audited).",
+        "operationId": "set_portal_account_people_admin_portal_accounts__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalAccountPeople"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown account"
+          },
+          "422": {
+            "description": "Unknown user, or the operator lacks the robot_operator role"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Set Portal Account People",
+        "tags": [
+          "robots",
           "admin"
         ]
       }
@@ -2182,6 +3290,61 @@
         ]
       }
     },
+    "/cases/{case_id}/robot-runs": {
+      "get": {
+        "description": "The case's robot runs, newest first, with steps and screenshot URLs (15 minutes).",
+        "operationId": "get_case_robot_runs_cases__case_id__robot_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RobotRunDetail"
+                  },
+                  "title": "Response Get Case Robot Runs Cases  Case Id  Robot Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Case Robot Runs",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
     "/check": {
       "post": {
         "operationId": "check_check_post",
@@ -2362,6 +3525,57 @@
         ]
       }
     },
+    "/portal-accounts/{key}/queue": {
+      "get": {
+        "description": "The account's current run and the waiting ones, in order. Runs outside the caller's\nscope show without case, task, branch or requester.",
+        "operationId": "get_account_queue_portal_accounts__key__queue_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountQueue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Account Queue",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
     "/regions": {
       "get": {
         "operationId": "list_regions_regions_get",
@@ -2443,6 +3657,540 @@
           }
         ],
         "summary": "Legacy MVP renewal queue (read-only; replaced by Cases in P2)"
+      }
+    },
+    "/robot-runs/{run_id}/abandon": {
+      "post": {
+        "description": "navigator.sendBeacon on pagehide: fails the run with TAB_CLOSED. No Authorization\nheader (a beacon cannot send one): the body's launch token proves the tab. Send it as\ntext/plain JSON so the beacon needs no CORS preflight. Idempotent.",
+        "operationId": "abandon_robot_run_robot_runs__run_id__abandon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "token": {
+                    "description": "launch_token from the launch block",
+                    "maxLength": 200,
+                    "title": "Token",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "title": "AbandonBody",
+                "type": "object"
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "properties": {
+                  "token": {
+                    "description": "launch_token from the launch block",
+                    "maxLength": 200,
+                    "title": "Token",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "title": "AbandonBody",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Wrong launch token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Abandon Robot Run",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
+    "/robot-runs/{run_id}/cancel": {
+      "post": {
+        "description": "Cancel a queued/ready run (operator, licensing manager or admin); frees the account.",
+        "operationId": "cancel_robot_run_robot_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "409": {
+            "description": "Running or already finished"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Cancel Robot Run",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
+    "/robot-runs/{run_id}/heartbeat": {
+      "post": {
+        "description": "The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED.",
+        "operationId": "robot_run_heartbeat_robot_runs__run_id__heartbeat_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "409": {
+            "description": "The run is not active"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Robot Run Heartbeat",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
+    "/robot-runs/{run_id}/launch": {
+      "post": {
+        "description": "Launch block of a `ready` run again, with new tokens (the old ones stop working).",
+        "operationId": "launch_robot_run_robot_runs__run_id__launch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotRunStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "409": {
+            "description": "The run is not ready"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Launch Robot Run",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
+    "/robots/diagnostics": {
+      "get": {
+        "description": "Server side of the robot diagnostics page (accounts, lock, queue, robots, config,\nrecent failures). The page adds Robot JS checks from the operator's browser.",
+        "operationId": "get_robot_diagnostics_robots_diagnostics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotDiagnostics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Robot Diagnostics",
+        "tags": [
+          "robots"
+        ]
+      }
+    },
+    "/rpa/runs/{run_id}/files": {
+      "post": {
+        "description": "Robot contract §5.2: a file (license PDF) becomes a document of the run's case.",
+        "operationId": "robot_file_rpa_runs__run_id__files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Bearer <run callback token>",
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bearer <run callback token>",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_robot_file_rpa_runs__run_id__files_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackFileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Bad token"
+          },
+          "409": {
+            "description": "Run finished"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot File",
+        "tags": [
+          "robot callbacks"
+        ]
+      }
+    },
+    "/rpa/runs/{run_id}/result": {
+      "post": {
+        "description": "Robot contract §5.3: the end of the run. Idempotent.",
+        "operationId": "robot_result_rpa_runs__run_id__result_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Bearer <run callback token>",
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bearer <run callback token>",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallbackResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Bad token"
+          },
+          "409": {
+            "description": "A different result was already recorded"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Result",
+        "tags": [
+          "robot callbacks"
+        ]
+      }
+    },
+    "/rpa/runs/{run_id}/steps": {
+      "post": {
+        "description": "Robot contract §5.1: a milestone (+ optional PNG/JPEG ≤ 5 MB).",
+        "operationId": "robot_step_rpa_runs__run_id__steps_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Bearer <run callback token>",
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bearer <run callback token>",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_robot_step_rpa_runs__run_id__steps_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackStepOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Bad token"
+          },
+          "409": {
+            "description": "Run finished"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Robot Step",
+        "tags": [
+          "robot callbacks"
+        ]
+      }
+    },
+    "/tasks/{task_id}/robot-run": {
+      "post": {
+        "description": "The \"تشغيل الروبوت\" button: a run `ready` (with the launch block) or `queued`.",
+        "operationId": "start_robot_run_tasks__task_id__robot_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotRunStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not the account's robot operator"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "409": {
+            "description": "Not an open robot step, or a run is active (X-Run-Id)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Start Robot Run",
+        "tags": [
+          "robots"
+        ]
       }
     }
   }

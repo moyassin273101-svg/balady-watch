@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.services.access import Principal
 from app.services.assets import AssetFilters, list_assets, summary
 from app.services.cases import CaseFilters, get_case, list_cases
+from app.services.robots import annotate_robot_tasks
 
 from .deps import get_db, require
 from .schemas import AssetItem, AssetKind, CaseDetail, CaseItem, CaseState, DashboardSummary
@@ -89,4 +90,4 @@ def get_case_detail(case_id: int,
                       tenant_id=principal.tenant_id)
     if detail is None:
         raise HTTPException(404, detail="الحالة دي مش موجودة")
-    return detail
+    return annotate_robot_tasks(db, principal, detail)

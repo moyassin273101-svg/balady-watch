@@ -75,6 +75,14 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 - CI runs the same check on the PR head (`review_gate.py --ci`), so a push that skipped the
   hook still fails the PR. A hand-edited review file is not prevented by tooling: the owner's
   merge review is the last check.
+- **Owner approval.** When the AI rounds are used up (or for a trivial change), the owner
+  may approve the remaining commits in an interactive terminal:
+  `.\scripts\review.ps1 -OwnerApprove -Reason "<why>"`. It records a round signed with the
+  owner's git `user.name`/`user.email`, the reason and the approved commits; the gate and CI
+  accept it, and CI posts a comment on the PR saying it is an owner approval, **not an AI
+  review**. A code commit after it needs a new round. The script refuses non-interactive
+  sessions and coding-agent sessions. **Agents never run `-OwnerApprove`** and never
+  write or edit an `owner` round. They tell the owner the exact command instead.
 - **PR-Agent** (GitHub Action, Gemini, `.pr_agent.toml`) adds `/describe`, `/review`,
   `/improve` on every PR push. It is a second opinion; it does not replace the local review.
 
@@ -126,3 +134,4 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `feat/backend-auth-keycloak` (P1 PR 3) | claude | **yes** — Keycloak JWT, Casbin, `user_roles`, admin role endpoints, audit log | ☐ after 2026-12-22 |
 | `fix/backend-auth-followups` | claude | **yes** — `user_roles` unique indexes, last-admin lock, first-login race | ☐ after 2026-12-22 |
 | `feat/backend-review-gate` | see `reviews/` | **yes** — last-admin check now counts grants (duplicate admin copy) | ☐ after 2026-12-22 |
+| `feat/backend-case-model` (#13) | claude, gemini | **yes**: `cases:read` permission, branch-scoped case/asset queries | ☐ after 2026-12-22 |

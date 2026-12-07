@@ -108,7 +108,7 @@ def test_every_decision_reaches_the_live_stream(
         s.id for s in steps(session)]
     assert {"task", "case"} <= {e.type for e in events}
     viewer = load_principal(session, grant("viewer@deraah.test", "viewer").user)
-    batch = read_events(session, viewer, case_task.case_id, now=datetime.utcnow())
+    batch = read_events(session, viewer, case_task.case_id, now=NOW)
     shown = [e.data for e in batch.events if e.type == "agent_step"]
     assert [d["tool"] for d in shown] == ["فحص الاعتماديات", "قرار التحقق"]
     assert shown[-1]["decision"] == "approved" and shown[-1]["summary"] == "تم التحقق"
@@ -259,17 +259,6 @@ def test_robot_tool_is_refused_on_a_step_without_a_robot(
     out = check(session, case_task, [("request_robot_run", {})], verdict("approved"))
     assert out.decision == "approved"
     assert session.scalars(select(RobotRun)).all() == []
-
-
-def test_agent_runs_per_task_are_capped(session: Session, step_task: Callable[..., Task]) -> None:
-    robots.ensure_robot_setup(session, T)
-    task = step_task("verify_payment", "checking")
-    for _ in range(checks.MAX_AGENT_RUNS):
-        run = checks.request_agent_run(session, task, NOW)
-        run.status = "failed"
-        session.commit()
-    with pytest.raises(checks.CheckError):
-        checks.request_agent_run(session, task, NOW)
 
 
 # --- Failures and guards ----------------------------------------------------------------

@@ -37,6 +37,10 @@ POLICY: list[tuple[str, str, str]] = [
     # "My tasks": every role that can be assigned a human task or an approval. Which tasks
     # are listed is decided by assignment (and the grant's scope), not by the role.
     *[(role, "tasks", "read") for role in TASK_ROLES],
+    # Closing a task assigned to you (P2.5 endpoint; today the hand-offs of
+    # app.services.handoff). An escalated task may also be closed by its manager.
+    *[(role, "tasks", "complete") for role in TASK_ROLES],
+    ("licensing_manager", "tasks", "complete_escalated"),
     # Robot runs, queue and diagnostics are visible to everyone who sees cases. Starting a
     # run also needs to be the portal account's robot operator (app.services.robots).
     *[(role, "robots", "read") for role in (

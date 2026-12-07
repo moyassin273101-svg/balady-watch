@@ -2,7 +2,8 @@
 (LLM_PROVIDER = gemini | anthropic | ollama, and each provider's key and model variables)."""
 from pydantic_ai.models import Model
 
-from app.extractor import PROVIDER_INFO, _env, _ollama_host, current_model, current_provider
+from app.extractor import PROVIDER_INFO, current_model, current_provider
+from app.llm_env import env, ollama_host
 
 
 class LLMConfigError(RuntimeError):
@@ -16,7 +17,7 @@ def build_model() -> Model:
     info = PROVIDER_INFO.get(provider)
     if info is None:
         raise LLMConfigError(f"unknown LLM_PROVIDER: {provider}")
-    key = _env(info.key_var) if info.key_var else ""
+    key = env(info.key_var) if info.key_var else ""
     if info.key_var and not key:
         raise LLMConfigError(f"environment variable {info.key_var} is empty or missing")
     name = current_model(provider)
@@ -30,4 +31,4 @@ def build_model() -> Model:
         return AnthropicModel(name, provider=AnthropicProvider(api_key=key))
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.ollama import OllamaProvider
-    return OpenAIChatModel(name, provider=OllamaProvider(base_url=f"{_ollama_host()}/v1"))
+    return OpenAIChatModel(name, provider=OllamaProvider(base_url=f"{ollama_host()}/v1"))

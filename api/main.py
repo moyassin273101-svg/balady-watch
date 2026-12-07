@@ -70,6 +70,18 @@ def check_https() -> None:
 
 
 app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
+
+
+def _openapi() -> dict:
+    """The generated schema, with the case stream's events as a clean union."""
+    from .stream import event_stream_schema
+    if app.openapi_schema is None:
+        app.openapi_schema = event_stream_schema(_generate_openapi())
+    return app.openapi_schema
+
+
+_generate_openapi = app.openapi
+app.openapi = _openapi  # type: ignore[method-assign]
 # Endpoints without a Keycloak token (robot callbacks, the tab beacon): cap the body before
 # it is parsed, so an anonymous caller cannot send an unbounded upload.
 app.add_middleware(BodyCapMiddleware)

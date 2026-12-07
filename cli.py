@@ -158,6 +158,9 @@ def agent_check(task_id: int) -> None:
         except CheckError as e:
             con.print(f"[red]✘ {e.message}[/]")
             raise typer.Exit(code=1) from e
+    if out is None:
+        con.print("[yellow]فيه تحقق تاني شغال على نفس المهمة دلوقتي[/]")
+        return
     con.print(f"[green]{out.decision}[/] ({out.confidence:.0%}) — {out.summary_ar}")
 
 

@@ -20,10 +20,12 @@ from app.models import (
     RobotDefinition,
     RobotRun,
     RobotRunStep,
+    Task,
     case_ref,
 )
 from app.services.access import Principal
 from app.services.cases import person
+from app.services.robot_guards import button
 from app.services.robots import (
     account_by_key,
     accounts_by_key,
@@ -46,14 +48,20 @@ def annotate_robot_tasks(session: Session, principal: Principal,
     accounts = accounts_by_key(session, tid)
     steps = {s.id: s.key for s in template.steps}
     for t in detail["timeline"]:
-        d = defs.get(steps.get(t["step_id"], ""))
+        d, allowed = defs.get(steps.get(t["step_id"], "")), True
         if t["step_type"] != "robot" or d is None:
             continue
+        open_ = t["id"] is not None and t["state"] in OPEN_TASK_STATES
+        if open_:      # the next run's robot (a status check may be due), and the guards
+            d, allowed = button(session, _task(session, tid, t["id"]), defs)
         t["robot"] = {"key": d.key, "display_name_ar": d.display_name_ar}
-        t["can_run_robot"] = (t["id"] is not None and t["state"] in OPEN_TASK_STATES
-                              and may_run(principal, accounts.get(d.account_key),
-                                           detail["branch_id"]))
+        t["can_run_robot"] = (open_ and allowed and may_run(
+            principal, accounts.get(d.account_key), detail["branch_id"]))
     return detail
+
+
+def _task(session: Session, tid: str, task_id: int) -> Task:
+    return session.scalars(select(Task).where(Task.tenant_id == tid, Task.id == task_id)).one()
 
 
 def queue_position(session: Session, run: RobotRun) -> int | None:

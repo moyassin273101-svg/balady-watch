@@ -1,12 +1,12 @@
 """Response models of the P2.3 read API: agent steps, my tasks and the events of the case
 stream (docs/API_CONTRACT_P2.md). The shared case/task/robot models are in api.schemas."""
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from .schemas import CaseState, CurrentStep, TaskOut, TaskState
-from .schemas_robots import RobotRunStepOut
+from .schemas_robots import RobotRunItem, RobotRunStepOut
 
 AgentDecision = Literal["approved", "rejected", "retry", "info", "handoff_human"]
 
@@ -49,3 +49,43 @@ class CaseStateEvent(BaseModel):
     id: int
     state: CaseState
     current_step: CurrentStep | None
+
+
+# --- The case stream as OpenAPI schemas ------------------------------------------------
+# One SSE message = `id:` + `event:` + `data:` (JSON). These models describe the three
+# fields together so that web/ can generate its types; nothing is sent in this envelope.
+
+
+class AgentStepStreamEvent(BaseModel):
+    id: int = Field(description="case_events.id, the SSE id (Last-Event-ID)")
+    event: Literal["agent_step"]
+    data: AgentStepOut
+
+
+class RobotStepStreamEvent(BaseModel):
+    id: int
+    event: Literal["robot_step"]
+    data: RobotStepEvent
+
+
+class RobotRunStreamEvent(BaseModel):
+    id: int
+    event: Literal["robot_run"]
+    data: RobotRunItem
+
+
+class TaskStreamEvent(BaseModel):
+    id: int
+    event: Literal["task"]
+    data: TaskOut
+
+
+class CaseStreamStateEvent(BaseModel):
+    id: int
+    event: Literal["case"]
+    data: CaseStateEvent
+
+
+CaseStreamEvent = Annotated[
+    AgentStepStreamEvent | RobotStepStreamEvent | RobotRunStreamEvent | TaskStreamEvent
+    | CaseStreamStateEvent, Field(discriminator="event")]

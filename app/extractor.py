@@ -15,7 +15,6 @@ import io
 import json
 import logging
 import mimetypes
-import os
 import re
 import time
 from collections.abc import Callable
@@ -23,6 +22,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+
+from app.llm_env import env as _env
+from app.llm_env import ollama_host as _ollama_host
 
 log = logging.getLogger("balady_watch.extractor")
 
@@ -94,10 +96,6 @@ class ExtractorError(RuntimeError):
         self.detail = detail
 
 
-def _env(name: str, default: str = "") -> str:
-    return os.getenv(name, default).strip()
-
-
 def current_provider() -> str:
     return (_env("LLM_PROVIDER") or DEFAULT_PROVIDER).lower()
 
@@ -114,10 +112,6 @@ def _redact(text: str) -> str:
         if len(secret) >= 6:
             text = text.replace(secret, "***")
     return text
-
-
-def _ollama_host() -> str:
-    return (_env("OLLAMA_HOST") or "http://localhost:11434").rstrip("/")
 
 
 # --- providers: (file bytes, mime, prompt) -> raw model text ----------------------

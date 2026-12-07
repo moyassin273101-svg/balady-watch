@@ -26,7 +26,7 @@ from app.services.stream import LOOK_BACK_IDS, Batch, StreamEvent, read_events
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
 from .schemas import TaskOut
-from .schemas_live import AgentStepOut, CaseStateEvent, RobotStepEvent
+from .schemas_live import AgentStepOut, CaseStateEvent, CaseStreamEvent, RobotStepEvent
 from .schemas_robots import RobotRunItem
 
 log = logging.getLogger("balady_watch.api.stream")
@@ -38,6 +38,18 @@ EVENT_MODELS: dict[str, type[BaseModel]] = {
     "task": TaskOut, "case": CaseStateEvent,
 }
 PING = ": ping\n\n"
+
+
+class EventStreamResponse(StreamingResponse):
+    media_type = "text/event-stream"
+
+
+def event_stream_schema(spec: dict) -> dict:
+    """FastAPI marks a non-JSON body `type: string` next to our `oneOf`; drop the marker so
+    code generators read the event union."""
+    ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
+    ok["content"]["text/event-stream"]["schema"].pop("type", None)
+    return spec
 
 
 def _seconds(name: str, default: float) -> float:
@@ -68,12 +80,12 @@ def _read(factory: sessionmaker, principal: Principal, case_id: int, after_id: i
                            look_back=look_back)
 
 
-@router.get("/cases/{case_id}/events/stream", response_class=StreamingResponse,
-            responses={200: {"description": "Server-Sent Events. Each event: `id` (resume "
-                                            "with Last-Event-ID), `event` (agent_step | "
-                                            "robot_step | robot_run | task | case) and "
-                                            "`data` (JSON in the matching REST shape).",
-                             "content": {"text/event-stream": {"schema": {"type": "string"}}}},
+@router.get("/cases/{case_id}/events/stream", response_class=EventStreamResponse,
+            responses={200: {"description": "Server-Sent Events. Each message has `id` "
+                                            "(resume with Last-Event-ID), `event` and `data` "
+                                            "(JSON); the schema describes the three together, "
+                                            "one variant per event type.",
+                             "model": CaseStreamEvent},
                        404: {"description": "Not found or outside the caller's scope"}})
 async def stream_case_events(
         case_id: int, request: Request,
@@ -124,5 +136,5 @@ async def stream_case_events(
             batch = await run_in_threadpool(_read, factory, principal, case_id,
                                             batch.last_id, tuple(sent))
 
-    return StreamingResponse(events(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return EventStreamResponse(
+        events(), headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

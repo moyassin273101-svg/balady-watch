@@ -113,6 +113,30 @@
         "title": "AgentStepOut",
         "type": "object"
       },
+      "AgentStepStreamEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentStepOut"
+          },
+          "event": {
+            "const": "agent_step",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "case_events.id, the SSE id (Last-Event-ID)",
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "AgentStepStreamEvent",
+        "type": "object"
+      },
       "AlertOut": {
         "properties": {
           "created_at": {
@@ -891,6 +915,67 @@
           "current_step"
         ],
         "title": "CaseItem",
+        "type": "object"
+      },
+      "CaseStateEvent": {
+        "description": "`case` event of the case stream.",
+        "properties": {
+          "current_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentStep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting_human",
+              "escalated",
+              "closed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "current_step"
+        ],
+        "title": "CaseStateEvent",
+        "type": "object"
+      },
+      "CaseStreamStateEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CaseStateEvent"
+          },
+          "event": {
+            "const": "case",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "CaseStreamStateEvent",
         "type": "object"
       },
       "CheckResult": {
@@ -2482,6 +2567,70 @@
         "title": "RobotRunStepOut",
         "type": "object"
       },
+      "RobotRunStreamEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RobotRunItem"
+          },
+          "event": {
+            "const": "robot_run",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "RobotRunStreamEvent",
+        "type": "object"
+      },
+      "RobotStepEvent": {
+        "description": "`robot_step` event of the case stream.",
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "step": {
+            "$ref": "#/components/schemas/RobotRunStepOut"
+          }
+        },
+        "required": [
+          "run_id",
+          "step"
+        ],
+        "title": "RobotStepEvent",
+        "type": "object"
+      },
+      "RobotStepStreamEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RobotStepEvent"
+          },
+          "event": {
+            "const": "robot_step",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "RobotStepStreamEvent",
+        "type": "object"
+      },
       "RoleOut": {
         "properties": {
           "key": {
@@ -2709,6 +2858,29 @@
           "can_run_robot"
         ],
         "title": "TaskOut",
+        "type": "object"
+      },
+      "TaskStreamEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TaskOut"
+          },
+          "event": {
+            "const": "task",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "TaskStreamEvent",
         "type": "object"
       },
       "UploadResult": {
@@ -3801,11 +3973,38 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "agent_step": "#/components/schemas/AgentStepStreamEvent",
+                      "case": "#/components/schemas/CaseStreamStateEvent",
+                      "robot_run": "#/components/schemas/RobotRunStreamEvent",
+                      "robot_step": "#/components/schemas/RobotStepStreamEvent",
+                      "task": "#/components/schemas/TaskStreamEvent"
+                    },
+                    "propertyName": "event"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AgentStepStreamEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RobotStepStreamEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RobotRunStreamEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskStreamEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseStreamStateEvent"
+                    }
+                  ],
+                  "title": "Response 200 Stream Case Events Cases  Case Id  Events Stream Get"
                 }
               }
             },
-            "description": "Server-Sent Events. Each event: `id` (resume with Last-Event-ID), `event` (agent_step | robot_step | robot_run | task | case) and `data` (JSON in the matching REST shape)."
+            "description": "Server-Sent Events. Each message has `id` (resume with Last-Event-ID), `event` and `data` (JSON); the schema describes the three together, one variant per event type."
           },
           "404": {
             "description": "Not found or outside the caller's scope"

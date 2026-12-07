@@ -55,6 +55,10 @@ app/
     agent_checks.py  everything the agent may change: check verdict on a task, robot run of
                      the step, hand-off to a person (no payment, no terms, no delete)
     assignment.py    default_assignee(): role holder for a branch, narrowest scope first
+    handoff.py       hand_to_human(), close_handoff(): a person closes a hand-off (note
+                     mandatory; agent_steps + audit_log as a human decision)
+    robot_guards.py  check_status before a new submit_renewal; 3 failed runs escalate
+    robot_mock.py    run_mock(): the mock robot server-side; robot_errors.py: RobotError
     assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
     licenses.py      create_from_extraction(), uncertain_fields()
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
@@ -91,7 +95,8 @@ cli.py               Typer CLI (init, seed, import, status, check, add-license, 
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
-                     → 0008 robot runs → 0009 agent steps + case events)
+                     → 0008 robot runs → 0009 agent steps + case events
+                     → 0010 tasks.check_claimed_at)
 orchestrator/        robot contract in code (contract.py) and the mock robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
                      tools.py (the whole registry), agent.py (instructions, Verdict), llm.py

@@ -4,27 +4,22 @@ a verdict on the task being checked, a robot run for the step's own robot, and a
 person. There is no payment, no accepted terms and no delete in this module."""
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, ACTIVE_RUN_STATUSES, Case, RobotRun, Task
 from app.services import robots
-from app.services.assignment import default_assignee
-from app.services.events import emit
+from app.services.handoff import hand_to_human as hand_to_human  # the agent's hand-off
+from app.services.handoff import set_case_state, touch
+from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
 
 # A person's submission is returned to them this many times, then it is escalated.
 MAX_REJECTIONS = 2
-# Robot runs the agent may request for one task (failed, expired or cancelled ones count).
-MAX_AGENT_RUNS = 3
-# DESIGN §2: a human task goes to the branch's officer, or to the licensing manager.
-HANDOFF_ROLES: tuple[str, ...] = ("branch_officer", "licensing_manager")
-# A person's own submission is reviewed by the licensing manager, not by its author.
-REVIEW_ROLES: tuple[str, ...] = ("licensing_manager",)
-HANDOFF_SLA_MINUTES = 24 * 60
-_CHECK_STATES: dict[bool, tuple[str, ...]] = {
-    True: ("pending", "checking"),          # an agent_check step
-    False: ("submitted", "checking"),       # a person's step that the agent verifies
+_CHECK_STATES: dict[str, tuple[str, ...]] = {
+    "agent_check": ("pending", "checking"),
+    "human": ("submitted", "checking"),     # a person's step that has a check strategy
+    "robot": ("checking",),                 # a robot's finished work (robots._finish)
 }
 
 
@@ -41,8 +36,9 @@ def is_agent_step(task: Task) -> bool:
 
 
 def checkable_task(session: Session, tenant_id: str, task_id: int) -> Task:
-    """The task, when the agent may check it now: an agent_check step that is waiting, or a
-    person's submitted step that has a check strategy, in a case that still runs."""
+    """The task, when the agent may check it now: an agent_check step that is waiting, a
+    person's submitted step that has a check strategy, or a robot step whose run finished,
+    in a case that still runs."""
     task = session.scalars(
         select(Task).join(Case, Task.case_id == Case.id)
         .where(Task.tenant_id == tenant_id, Case.tenant_id == tenant_id,
@@ -51,30 +47,48 @@ def checkable_task(session: Session, tenant_id: str, task_id: int) -> Task:
         raise CheckError("المهمة دي مش موجودة")
     if task.case.state not in ACTIVE_CASE_STATES:
         raise CheckError("الحالة دي مقفولة")
-    agent_step = is_agent_step(task)
-    if not agent_step and (task.step.type != "human" or not task.step.check_strategy):
+    kind = task.step.type
+    if kind not in _CHECK_STATES or (kind == "human" and not task.step.check_strategy):
         raise CheckError("الخطوة دي مالهاش تحقق من الـ Agent")
-    if task.state not in _CHECK_STATES[agent_step]:
+    if task.state not in _CHECK_STATES[kind]:
         raise CheckError("المهمة دي مش مستنية تحقق")
     return task
 
 
-def _set_case_state(session: Session, case: Case, state: str) -> None:
-    if case.state != state:
-        case.state = state
-        emit(session, case.tenant_id, case.id, "case")
+def claim_check(session: Session, task: Task, now: datetime, lease: timedelta) -> bool:
+    """Take the task for one check: a single atomic UPDATE, so of two callers only one
+    gets True. A claim older than `lease` belongs to a check that died and may be taken.
+    The winner's task is `checking`. Commits (the claim must be visible to the other)."""
+    states = _CHECK_STATES[task.step.type]
+    taken = session.execute(
+        update(Task).where(
+            Task.tenant_id == task.tenant_id, Task.id == task.id, Task.state.in_(states),
+            Task.case_id.in_(select(Case.id).where(      # closed meanwhile: no claim
+                Case.tenant_id == task.tenant_id, Case.state.in_(ACTIVE_CASE_STATES))),
+            or_(Task.check_claimed_at.is_(None), Task.check_claimed_at <= now - lease))
+        .values(check_claimed_at=now, state="checking")
+        .execution_options(synchronize_session=False)).rowcount
+    if taken != 1:
+        session.rollback()
+        return False
+    session.refresh(task)
+    set_case_state(session, task.case, "in_progress")
+    touch(session, task)
+    session.commit()
+    return True
 
 
-def _touch(session: Session, task: Task) -> None:
-    session.flush()
-    emit(session, task.tenant_id, task.case_id, "task", {"task_id": task.id})
-
-
-def start_check(session: Session, task: Task) -> None:
-    """Mark the task as being verified. Flushes."""
-    task.state = "checking"
-    _set_case_state(session, task.case, "in_progress")
-    _touch(session, task)
+def release_check(session: Session, task: Task, claimed_at: datetime) -> None:
+    """Give back the claim taken at `claimed_at`, whatever the outcome was. Anything left
+    uncommitted (an error mid-check) is rolled back first. A claim that another check took
+    over after the lease is not touched. Commits."""
+    session.rollback()
+    session.execute(
+        update(Task).where(Task.tenant_id == task.tenant_id, Task.id == task.id,
+                           Task.check_claimed_at == claimed_at)
+        .values(check_claimed_at=None).execution_options(synchronize_session=False))
+    session.commit()
+    session.refresh(task)
 
 
 def task_runs(session: Session, task: Task) -> list[RobotRun]:
@@ -92,16 +106,19 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     tid = task.tenant_id
     if not is_agent_step(task):
         raise CheckError("طلب الروبوت متاح لخطوات تحقق الـ Agent بس")
-    definition = robots.definitions_by_step(session, tid, task.case.template.kind).get(
-        task.step.key)
+    try:        # the same guards as the operator's button (robot_guards)
+        definition = next_definition(
+            session, task, robots.definitions_by_step(session, tid, task.case.template.kind))
+    except robots.RobotError as e:
+        raise CheckError(e.message) from e
     if definition is None:
         raise CheckError("مفيش روبوت متعرّف للخطوة دي")
     runs = task_runs(session, task)
     active = next((r for r in runs if r.status in ACTIVE_RUN_STATUSES), None)
     if active is not None:
         return active
-    if len(runs) >= MAX_AGENT_RUNS:
-        raise CheckError("الروبوت اتطلب للمهمة دي أكتر من الحد المسموح")
+    if failed_runs(runs) >= MAX_FAILED_RUNS:
+        raise CheckError("الروبوت فشل للمهمة دي أكتر من الحد المسموح")
     try:
         account = robots.account_by_key(session, tid, definition.account_key)
     except robots.RobotError as e:
@@ -122,47 +139,24 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     return run
 
 
-def hand_to_human(session: Session, task: Task, reason: str, confidence: float,
-                  now: datetime | None = None) -> Task:
-    """The human task of a hand-off: the checked task goes to a person with the reason.
-    An agent_check step goes to the branch's officer (or the licensing manager) as
-    `assigned`; a person's own submission goes to the licensing manager as `escalated`.
-    With nobody to assign it stays unassigned and `escalated`. Flushes."""
-    at = now or datetime.utcnow()
-    agent_step = is_agent_step(task)
-    person = default_assignee(session, task.tenant_id,
-                              HANDOFF_ROLES if agent_step else REVIEW_ROLES,
-                              task.case.asset.branch)
-    if person is not None:
-        task.assignee_id = person.id
-    task.state = "assigned" if agent_step and person is not None else "escalated"
-    task.assigned_at = at
-    task.due_at = at + timedelta(minutes=task.step.sla_minutes or HANDOFF_SLA_MINUTES)
-    task.check_result = {"ok": False, "reason": reason, "handoff": True,
-                         "confidence": confidence}
-    _set_case_state(session, task.case, "waiting_human")
-    _touch(session, task)
-    return task
-
-
 def pass_check(session: Session, task: Task, reason: str, now: datetime | None = None) -> None:
     """The check passed: the task is done. Flushes."""
     task.state = "done"
     task.completed_at = now or datetime.utcnow()
     task.check_result = {"ok": True, "reason": reason}
-    _set_case_state(session, task.case, "in_progress")
-    _touch(session, task)
+    set_case_state(session, task.case, "in_progress")
+    touch(session, task)
 
 
 def fail_check(session: Session, task: Task, reason: str) -> None:
     """The check failed. A person's submission goes back to them (`rejected`), and after
-    MAX_REJECTIONS it is `escalated`. An agent_check step is `rejected` with the reason;
-    the workflow engine (P2.4) decides what follows. Flushes."""
+    MAX_REJECTIONS it is `escalated`. An agent_check step or a robot's work is `rejected`
+    with the reason; the workflow engine (P2.4) decides what follows. Flushes."""
     task.attempts = (task.attempts or 0) + 1
     task.check_result = {"ok": False, "reason": reason}
-    if is_agent_step(task):
+    if task.step.type != "human":          # agent_check, or a robot's work
         task.state = "rejected"
     else:
         task.state = "escalated" if task.attempts >= MAX_REJECTIONS else "rejected"
-        _set_case_state(session, task.case, "waiting_human")
-    _touch(session, task)
+        set_case_state(session, task.case, "waiting_human")
+    touch(session, task)

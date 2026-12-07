@@ -503,3 +503,30 @@ def test_steps_and_files_must_belong_to_the_run_action(session: Session, world: 
     svc.record_step(session, run, {"seq": 70, "status": "success"}, None, T0)
     with pytest.raises(svc.RobotError, match="مش بترفع ملفات"):
         svc.record_file(session, run, "license_pdf", "l.pdf", "application/pdf", b"%PDF-1.7", T0)
+
+
+def test_the_queue_costs_the_same_queries_however_long_it_is(session: Session, engine,
+                                                             world: dict) -> None:
+    """run_item() reads the run's robot, account, requester and branch: loaded with the list,
+    not one query per run (review of #16)."""
+    from sqlalchemy import event
+
+    op = principal(session, OPERATOR)
+    codes = ("RYD-001", "RYD-002", "JED-014")
+    counts = []
+    for n, code in enumerate(codes, start=1):
+        svc.request_run(session, op, robot_task(session, world["cases"][code]).id, T0)
+        session.expire_all()
+        seen: list[str] = []
+
+        def on_execute(conn, cursor, statement, *_: object, seen: list[str] = seen) -> None:
+            seen.append(statement)
+
+        event.listen(engine, "before_cursor_execute", on_execute)
+        try:
+            queue = svc.account_queue(session, op, "balady_main", T0)
+        finally:
+            event.remove(engine, "before_cursor_execute", on_execute)
+        assert len(queue["queued"]) == n - 1
+        counts.append(len(seen))
+    assert counts[1] == counts[2]

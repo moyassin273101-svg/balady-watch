@@ -283,6 +283,7 @@ def launch_body(session: Session, run: RobotRun, callback_token: str,
 def _acquire(session: Session, run: RobotRun, now: datetime) -> bool:
     """queued → ready if the account is free. The partial unique index decides a race."""
     holder = session.scalar(select(func.count()).select_from(RobotRun).where(
+        RobotRun.tenant_id == run.tenant_id,
         RobotRun.portal_account_id == run.portal_account_id,
         RobotRun.status.in_(LOCK_STATUSES), RobotRun.id != run.id))
     if holder:
@@ -445,13 +446,14 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     if status == "done" and run.task.state in OPEN_TASK_STATES:
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
     if was_holding:
-        _promote_next(session, run.portal_account_id, at)
+        _promote_next(session, run.tenant_id, run.portal_account_id, at)
     log.info("robot run %s %s %s", run.id, status, error_code or "")
 
 
-def _promote_next(session: Session, account_id: int, at: datetime) -> None:
+def _promote_next(session: Session, tid: str, account_id: int, at: datetime) -> None:
     nxt = session.scalars(select(RobotRun).where(
-        RobotRun.portal_account_id == account_id, RobotRun.status == "queued")
+        RobotRun.tenant_id == tid, RobotRun.portal_account_id == account_id,
+        RobotRun.status == "queued")
         .order_by(RobotRun.id)).first()
     if nxt is not None:
         _acquire(session, nxt, at)
@@ -499,6 +501,7 @@ def queue_position(session: Session, run: RobotRun) -> int | None:
     if run.status != "queued":
         return None
     ahead = session.scalar(select(func.count()).select_from(RobotRun).where(
+        RobotRun.tenant_id == run.tenant_id,
         RobotRun.portal_account_id == run.portal_account_id, RobotRun.status == "queued",
         RobotRun.id < run.id))
     return (ahead or 0) + 1
@@ -555,7 +558,8 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
                                    or len(screenshot[0]) > MAX_SCREENSHOT):
         raise RobotError("صورة الشاشة لازم تكون PNG أو JPEG وأقل من 5 ميجا", 422)
     step = session.scalars(select(RobotRunStep).where(
-        RobotRunStep.run_id == run.id, RobotRunStep.seq == seq)).first()
+        RobotRunStep.tenant_id == run.tenant_id, RobotRunStep.run_id == run.id,
+        RobotRunStep.seq == seq)).first()
     _touch(run, at)
     if step is not None and step.status == status:
         session.commit()
@@ -640,6 +644,12 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
 # --- Reads ------------------------------------------------------------------------------
 
 
+# What run_item() reads from a run: loaded with the list instead of one query per run.
+_RUN_LOAD = (joinedload(RobotRun.definition), joinedload(RobotRun.account),
+             joinedload(RobotRun.requester),
+             joinedload(RobotRun.case).joinedload(Case.asset).joinedload(Asset.branch))
+
+
 def run_item(session: Session, run: RobotRun, with_steps: bool = False,
              in_scope: bool = True, position: int | None | bool = False) -> dict[str, Any]:
     """RobotRunItem (API contract). Out of the caller's scope: no case/task/branch."""
@@ -675,8 +685,8 @@ def list_case_runs(session: Session, principal: Principal, case_id: int,
                            ).first()
     if case is None or not principal.can("cases", "read", case.asset.branch_id):
         return None
-    runs = session.scalars(select(RobotRun).options(joinedload(RobotRun.steps)).where(
-        RobotRun.tenant_id == tid, RobotRun.case_id == case_id)
+    runs = session.scalars(select(RobotRun).options(joinedload(RobotRun.steps), *_RUN_LOAD)
+                           .where(RobotRun.tenant_id == tid, RobotRun.case_id == case_id)
         .order_by(RobotRun.id.desc())).unique().all()
     return [run_item(session, r, with_steps=True) for r in runs]
 
@@ -686,8 +696,8 @@ def account_queue(session: Session, principal: Principal, key: str,
     tid = principal.tenant_id
     sweep(session, tid, now)
     account = _account(session, tid, key)
-    runs = session.scalars(select(RobotRun).where(
-        RobotRun.portal_account_id == account.id,
+    runs = session.scalars(select(RobotRun).options(*_RUN_LOAD).where(
+        RobotRun.tenant_id == tid, RobotRun.portal_account_id == account.id,
         RobotRun.status.in_(ACTIVE_RUN_STATUSES)).order_by(RobotRun.id)).all()
 
     def item(r: RobotRun, position: int | None) -> dict[str, Any]:
@@ -715,7 +725,8 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
     accounts = []
     for a in session.scalars(select(PortalAccount).where(PortalAccount.tenant_id == tid)
                              .order_by(PortalAccount.key)):
-        base = select(RobotRun).where(RobotRun.portal_account_id == a.id)
+        base = select(RobotRun).options(*_RUN_LOAD).where(
+            RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id)
         accounts.append({
             "key": a.key, "display_name_ar": a.display_name_ar,
             "nafath_owner": person(a.nafath_owner),
@@ -723,21 +734,23 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
             "active": scoped(session.scalars(base.where(
                 RobotRun.status.in_(LOCK_STATUSES))).first()),
             "queued_count": session.scalar(select(func.count()).select_from(RobotRun).where(
-                RobotRun.portal_account_id == a.id, RobotRun.status == "queued")) or 0,
+                RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id,
+                RobotRun.status == "queued")) or 0,
             "last_run": scoped(session.scalars(base.order_by(RobotRun.id.desc())).first()),
         })
     robots = []
     for d in session.scalars(select(RobotDefinition).where(RobotDefinition.tenant_id == tid)
                              .order_by(RobotDefinition.key)):
-        last = session.scalars(select(RobotRun).where(RobotRun.robot_definition_id == d.id)
-                               .order_by(RobotRun.id.desc())).first()
+        last = session.scalars(select(RobotRun).where(
+            RobotRun.tenant_id == tid, RobotRun.robot_definition_id == d.id)
+            .order_by(RobotRun.id.desc())).first()
         robots.append({
             "key": d.key, "display_name_ar": d.display_name_ar,
             "process_name": d.uipath_process_name, "action": d.action, "mode": d.mode,
             "provider": d.provider, "step_key": d.step_key, "account_key": d.account_key,
             "is_active": d.is_active, "last_status": last.status if last else None,
             "last_error_code": last.error_code if last else None})
-    failures = session.scalars(select(RobotRun).where(
+    failures = session.scalars(select(RobotRun).options(*_RUN_LOAD).where(
         RobotRun.tenant_id == tid, RobotRun.status.in_(("failed", "expired")))
         .order_by(RobotRun.id.desc()).limit(10)).all()
     return {
@@ -792,7 +805,7 @@ def run_mock(session: Session, run_id: int, launch: dict[str, Any]) -> None:
     from orchestrator.mock import MockRobot
     s = rpa_settings()
     inputs = json.loads(launch["input_arguments"]["in_BW_Input"])
-    run = session.get(RobotRun, run_id)
+    run = _token_run(session, run_id)
     try:
         MockRobot(s.mock_scenario, s.mock_step_seconds).run(
             run.action, inputs, _ServiceCallbacks(session, run_id, inputs["callback_token"]))

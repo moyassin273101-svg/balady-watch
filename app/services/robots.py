@@ -51,6 +51,7 @@ from app.services import audit
 from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.cases import person
+from app.services.events import emit
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -353,8 +354,14 @@ def request_run(session: Session, principal: Principal, task_id: int,
         session.rollback()
         raise RobotError("فيه تشغيلة شغالة بالفعل للمهمة دي", 409) from e
     body = _launch(session, run, at) if _acquire(session, run, at) else None
+    _emit_run(session, run)
     session.commit()
     return run, body
+
+
+def _emit_run(session: Session, run: RobotRun) -> None:
+    """Queue the run's new status for the case's live stream."""
+    emit(session, run.tenant_id, run.case_id, "robot_run", {"run_id": run.id})
 
 
 def _launch(session: Session, run: RobotRun, at: datetime) -> dict[str, Any]:
@@ -443,8 +450,10 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     # Token hashes stay: a repeated result or beacon is answered idempotently, and nothing
     # else is accepted on a finished run.
     session.flush()
+    _emit_run(session, run)
     if status == "done" and run.task.state in OPEN_TASK_STATES:
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
+        emit(session, run.tenant_id, run.case_id, "task", {"task_id": run.task_id})
     if was_holding:
         _promote_next(session, run.tenant_id, run.portal_account_id, at)
     log.info("robot run %s %s %s", run.id, status, error_code or "")
@@ -455,8 +464,8 @@ def _promote_next(session: Session, tid: str, account_id: int, at: datetime) -> 
         RobotRun.tenant_id == tid, RobotRun.portal_account_id == account_id,
         RobotRun.status == "queued")
         .order_by(RobotRun.id)).first()
-    if nxt is not None:
-        _acquire(session, nxt, at)
+    if nxt is not None and _acquire(session, nxt, at):
+        _emit_run(session, nxt)
 
 
 def sweep(session: Session, tenant_id: str | None = None,
@@ -534,9 +543,10 @@ def callback_run(session: Session, run_id: int, token: str | None,
     return run
 
 
-def _touch(run: RobotRun, at: datetime) -> None:
+def _touch(session: Session, run: RobotRun, at: datetime) -> None:
     if run.status == "ready":                 # the first callback starts the run
         run.status, run.started_at = "running", at
+        _emit_run(session, run)
     run.last_callback_at = at
 
 
@@ -560,7 +570,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
     step = session.scalars(select(RobotRunStep).where(
         RobotRunStep.tenant_id == run.tenant_id, RobotRunStep.run_id == run.id,
         RobotRunStep.seq == seq)).first()
-    _touch(run, at)
+    _touch(session, run, at)
     if step is not None and step.status == status:
         session.commit()
         return step
@@ -576,6 +586,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
         key = f"{run.tenant_id}/robot-runs/{run.id}/{seq:03d}-{status}.{ext}"
         get_storage().put(key, data, content_type)
         step.screenshot_key = key
+    emit(session, run.tenant_id, run.case_id, "robot_step", {"run_id": run.id, "seq": seq})
     if name == "login_nafath_requested" and status == "running":
         # The Nafath human task for the account's owner lands with human tasks (P2.5).
         log.info("robot run %s waits for Nafath (owner user %s)", run.id,
@@ -597,7 +608,7 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
     if content_type != "application/pdf" or not data.startswith(b"%PDF") or len(data) > MAX_FILE:
         raise RobotError("الملف لازم يكون PDF وأقل من 10 ميجا", 422)
     at = now or datetime.utcnow()
-    _touch(run, at)
+    _touch(session, run, at)
     safe = _SAFE.sub("_", filename)[-100:] or "file.pdf"
     key = f"{run.tenant_id}/cases/{run.case_id}/documents/{uuid.uuid4().hex}-{safe}"
     get_storage().put(key, data, content_type)
@@ -629,7 +640,7 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
         log.warning("robot run %s: result %s after %s refused", run.id, status, run.status)
         raise RobotError("التشغيلة دي خلصت بنتيجة تانية", 409, run.id)
     missing = [k for k in OUTPUT_KEYS[run.action] if k not in output] if status == "done" else []
-    _touch(run, at)
+    _touch(session, run, at)
     run.result_json = output
     message = (str(body.get("error_message"))[:2000] if body.get("error_message") else None)
     if missing:          # a "done" without the contract's keys cannot be checked: fail it
@@ -668,12 +679,24 @@ def run_item(session: Session, run: RobotRun, with_steps: bool = False,
         "finished_at": run.finished_at, "error_code": run.error_code, "error": run.error,
     }
     if with_steps:
-        storage = get_storage() if any(s.screenshot_key for s in run.steps) else None
-        item["steps"] = [{
-            "seq": s.seq, "name": s.name, "status": s.status, "message": s.message,
-            "at": s.at, "screenshot_url": storage.url(s.screenshot_key)
-            if storage and s.screenshot_key else None} for s in run.steps]
+        item["steps"] = [step_item(s) for s in run.steps]
     return item
+
+
+def step_item(step: RobotRunStep) -> dict[str, Any]:
+    """A robot step as the API serves it; the screenshot is a fresh pre-signed URL."""
+    return {"seq": step.seq, "name": step.name, "status": step.status,
+            "message": step.message, "at": step.at,
+            "screenshot_url": get_storage().url(step.screenshot_key)
+            if step.screenshot_key else None}
+
+
+def annotate_task(session: Session, principal: Principal, case: Case,
+                  view: dict[str, Any]) -> dict[str, Any]:
+    """Fill `robot` / `can_run_robot` on one task view of the case, for this caller."""
+    annotate_robot_tasks(session, principal, {"id": case.id, "timeline": [view],
+                                              "branch_id": case.asset.branch_id})
+    return view
 
 
 def list_case_runs(session: Session, principal: Principal, case_id: int,

@@ -2,6 +2,7 @@
 import logging
 import os
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
@@ -109,6 +110,20 @@ def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
         raise HTTPException(403, detail="الحساب ده موقوف — كلّم مدير النظام")
     db.commit()
     return load_principal(db, user)
+
+
+def token_expiry(creds: HTTPAuthorizationCredentials | None = Depends(bearer)
+                 ) -> datetime | None:
+    """When the caller's access token expires (UTC), for long responses that must not outlive
+    it. Use only next to require()/get_principal, which verify the token: this reads `exp`
+    from the already verified token without checking it again."""
+    if creds is None:
+        return None
+    try:
+        claims = jwt.decode(creds.credentials, options={"verify_signature": False})
+        return datetime.fromtimestamp(float(claims["exp"]), tz=UTC).replace(tzinfo=None)
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 def require(resource: str, action: str) -> Callable[..., Principal]:

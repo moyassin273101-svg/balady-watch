@@ -335,6 +335,19 @@ class RobotRunDetail(RobotRunItem):
     steps: list[RobotRunStepOut]
 
 
+class RobotStepEvent(BaseModel):
+    """`robot_step` event of the case stream."""
+    run_id: int
+    step: RobotRunStepOut
+
+
+class CaseStateEvent(BaseModel):
+    """`case` event of the case stream."""
+    id: int
+    state: CaseState
+    current_step: CurrentStep | None
+
+
 class AccountRef(BaseModel):
     key: str
     display_name_ar: str

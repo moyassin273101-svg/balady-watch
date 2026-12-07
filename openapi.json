@@ -3750,6 +3750,76 @@
         ]
       }
     },
+    "/cases/{case_id}/events/stream": {
+      "get": {
+        "description": "Live events of a case: agent steps, robot runs and steps, task and case changes.\n\nAuthentication is the bearer token in the `Authorization` header (never in the URL), so\nthe browser needs a fetch-based SSE client. A `: ping` comment keeps proxies open. The\nserver closes the stream when the case is closed or cancelled, and when the access token\nexpires: reconnect with a fresh token and `Last-Event-ID`.",
+        "operationId": "stream_case_events_cases__case_id__events_stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Send only the events after this id. Without it the case's whole history is sent first.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Send only the events after this id. Without it the case's whole history is sent first.",
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-Sent Events. Each event: `id` (resume with Last-Event-ID), `event` (agent_step | robot_step | robot_run | task | case) and `data` (JSON in the matching REST shape)."
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Stream Case Events",
+        "tags": [
+          "cases"
+        ]
+      }
+    },
     "/cases/{case_id}/robot-runs": {
       "get": {
         "description": "The case's robot runs, newest first, with steps and screenshot URLs (15 minutes).",

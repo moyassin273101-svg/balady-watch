@@ -5,7 +5,9 @@ in `reviews/<branch>.md` (written by scripts/review.ps1) inside the pushed commi
 
 - pushing to `main` is refused;
 - the review file must exist and its last round must come from an independent reviewer
-  (opencode, gemini, claude or codex; never an author "self-check");
+  (opencode, gemini, claude or codex; never an author "self-check") or be an **owner
+  approval** (`scripts/review.ps1 -OwnerApprove -Reason ...`, run by the owner in an
+  interactive terminal: a person's sign-off, not an AI review, and labelled as such in CI);
 - the reviewed commit must be in the pushed history, and every later commit may only touch
   `reviews/` (any code commit after the review needs a new round);
 - the last round must have no `blocker` / `major` finding (`minor` and `nit` do not block).
@@ -30,6 +32,8 @@ from pathlib import Path
 ZERO = "0" * 40
 PROTECTED = "refs/heads/main"
 INDEPENDENT = ("opencode", "gemini", "claude", "codex")
+OWNER = "owner"                  # owner approval round (review.ps1 -OwnerApprove)
+ACCEPTED = (*INDEPENDENT, OWNER)
 BLOCKING = ("blocker", "major")
 
 ROUND_RE = re.compile(r"(?m)^## Round (\d+)\s*$")
@@ -41,6 +45,8 @@ REVIEWER_RE = re.compile(r"(?m)^_Reviewer: (\S+)(?:[^\n]|\n(?!\s*\n))*? - \S+?\.
 FINDINGS_RE = re.compile(r"(?ims)^#{2,4}\s*Findings\s*$(.*?)(?=^#{1,4}\s|\Z)")
 SEVERITY_RE = re.compile(r"\[\s*(blocker|major|minor|nit)\s*\]", re.IGNORECASE)
 ITEM_RE = re.compile(r"^\s*(?:\d+[.)]|[-*+])\s+(.*)$")
+SIGNER_RE = re.compile(r"[^<>\n]+ <[^<>@\s]+@[^<>\s]+>")
+REASON_RE = re.compile(r"(?ms)^### Reason\s*$(.*?)(?=^#{1,4}\s|\Z)")
 
 
 class GateError(Exception):
@@ -54,6 +60,8 @@ class Round:
     reviewed_sha: str
     blocking: list[str]
     unparsed: list[str]          # finding items with no recognisable severity
+    who: str = ""                # reviewer line, in parentheses up to "; " (model or signer)
+    reason: str = ""             # owner approval: the owner's reason
 
 
 def git(*args: str, cwd: Path | None = None, check: bool = True) -> str:
@@ -106,8 +114,12 @@ def parse_rounds(text: str) -> list[Round]:
         body = text[m.end():end]
         who = REVIEWER_RE.search(body)
         blocking, unparsed = parse_findings(body)
+        detail = re.search(r"\(([^;)\n]*)", who.group(0)) if who else None
+        reason = REASON_RE.search(body)
         rounds.append(Round(int(m.group(1)), who.group(1) if who else "?",
-                            who.group(2) if who else "", blocking, unparsed))
+                            who.group(2) if who else "", blocking, unparsed,
+                            detail.group(1).strip() if detail else "",
+                            reason.group(1).strip() if reason else ""))
     return rounds
 
 
@@ -128,11 +140,16 @@ def changed_outside_reviews(commit: str, cwd: Path | None) -> bool:
     return any(not f.startswith("reviews/") for f in files)
 
 
-def check_branch(branch: str, sha: str, cwd: Path | None = None) -> None:
-    """Raise GateError if `sha` may not be pushed as `branch`."""
+def _subject(commit: str, cwd: Path | None) -> str:
+    return git("log", "-1", "--format=%s", commit, cwd=cwd).strip()[:72]
+
+
+def check_branch(branch: str, sha: str, cwd: Path | None = None) -> Round | None:
+    """Raise GateError if `sha` may not be pushed as `branch`; else the round that covers
+    it (None when the branch has nothing new compared to main)."""
     base = base_of(sha, cwd)
     if not git("rev-list", f"{base}..{sha}", cwd=cwd).split():
-        return                                    # nothing new compared to main
+        return None                               # nothing new compared to main
     path = review_path(branch)
     shown = subprocess.run(["git", "show", f"{sha}:{path}"], cwd=cwd, capture_output=True,
                            text=True, encoding="utf-8", check=False)
@@ -142,9 +159,14 @@ def check_branch(branch: str, sha: str, cwd: Path | None = None) -> None:
     if not rounds:
         raise GateError(f"{path} has no review round.")
     last = rounds[-1]
-    if last.reviewer not in INDEPENDENT:
+    if last.reviewer not in ACCEPTED:
         raise GateError(f"round {last.number} in {path} is by '{last.reviewer}', not an "
-                        f"independent reviewer ({', '.join(INDEPENDENT)}).")
+                        f"independent reviewer ({', '.join(INDEPENDENT)}) or an owner "
+                        "approval.")
+    if last.reviewer == OWNER and not (SIGNER_RE.fullmatch(last.who) and last.reason):
+        raise GateError(f"round {last.number} in {path} is an owner approval without a "
+                        "signer (Name <email>) or a '### Reason': only "
+                        "scripts/review.ps1 -OwnerApprove -Reason ... (owner) writes it.")
     reviewed = git("rev-parse", "--verify", "--quiet", f"{last.reviewed_sha}^{{commit}}",
                    cwd=cwd, check=False).strip()
     if not reviewed or subprocess.run(
@@ -157,9 +179,14 @@ def check_branch(branch: str, sha: str, cwd: Path | None = None) -> None:
     unreviewed = [c for c in git("rev-list", sha, f"^{reviewed}", f"^{base}", cwd=cwd).split()
                   if changed_outside_reviews(c, cwd)]
     if unreviewed:
-        short = ", ".join(c[:7] for c in unreviewed)
-        raise GateError(f"{len(unreviewed)} commit(s) after the last review change code "
-                        f"({short}): review them.")
+        what = "owner approval" if last.reviewer == OWNER else "review"
+        lines = "\n    ".join(f'commit {c[:7]} ("{_subject(c, cwd)}") came after the last '
+                              f"{what} (round {last.number}, at {last.reviewed_sha[:7]})"
+                              for c in reversed(unreviewed))
+        raise GateError(f"{len(unreviewed)} commit(s) after the last review change code:"
+                        f"\n    {lines}\n  review them (scripts/review.ps1), or, once the AI "
+                        "rounds are used up, the owner approves them "
+                        "(scripts/review.ps1 -OwnerApprove -Reason ...).")
     if last.unparsed:
         raise GateError(f"round {last.number} in {path} has findings the gate cannot read "
                         "(each needs a [blocker|major|minor|nit] tag, or 'None.'):\n    "
@@ -167,6 +194,7 @@ def check_branch(branch: str, sha: str, cwd: Path | None = None) -> None:
     if last.blocking:
         raise GateError(f"round {last.number} has blocking findings — fix them and review "
                         "again:\n    " + "\n    ".join(last.blocking))
+    return last
 
 
 def _current_branch(cwd: Path | None) -> str:
@@ -240,14 +268,40 @@ def gate(updates: Iterable[str], cwd: Path | None = None,
     return 1 if refused else 0
 
 
+def signer_name(last: Round) -> str:
+    """The owner's name without the email (PR comments and CI logs are widely visible)."""
+    return last.who.split(" <")[0].strip() or "the owner"
+
+
+def owner_notice(branch: str, last: Round) -> str:
+    """Markdown for the PR when an owner approval (not an AI review) covers the head."""
+    return ("<!-- review-gate-owner -->\n"
+            "### ⚠️ Owner approval — not an AI review\n\n"
+            f"The last round ({last.number}) of `{review_path(branch)}` is an **owner "
+            f"approval** by {signer_name(last)} for the commits up to "
+            f"`{last.reviewed_sha}`. No independent model reviewed them.\n\n"
+            f"**Reason:** {last.reason or '(none given)'}\n")
+
+
 def ci(branch: str, sha: str) -> int:
     """CI mode (`review_gate.py --ci <branch> <sha>`): same check on the PR head, so a push
-    that skipped the local hook still fails the PR. Never runs a reviewer."""
+    that skipped the local hook still fails the PR. Never runs a reviewer. For an owner
+    approval it writes the PR notice to $REVIEW_GATE_NOTICE (if set) and the job summary."""
     try:
-        check_branch(branch, sha)
+        last = check_branch(branch, sha)
     except GateError as e:
         print(f"::error::review gate: {e}", file=sys.stderr)
         return 1
+    if last is not None and last.reviewer == OWNER:
+        notice = owner_notice(branch, last)
+        reason = " ".join(last.reason.split())   # one line: a newline ends a workflow command
+        print(f"::warning::review gate: {branch} at {sha[:12]} is covered by an OWNER "
+              f"APPROVAL ({signer_name(last)}), not an AI review. Reason: {reason}")
+        for var in ("REVIEW_GATE_NOTICE", "GITHUB_STEP_SUMMARY"):
+            if os.environ.get(var):
+                with open(os.environ[var], "a", encoding="utf-8") as f:
+                    f.write(notice)
+        return 0
     print(f"review gate: {branch} at {sha[:12]} is covered by an independent review.")
     return 0
 

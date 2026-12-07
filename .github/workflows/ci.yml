@@ -34,14 +34,20 @@ jobs:
         run: python cli.py export-openapi --check
 
   review-gate:
-    name: Review gate (independent review covers the PR head)
+    name: Review gate (independent review or owner approval covers the PR head)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write              # only to post the owner-approval notice
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0                # history + origin/main for the merge base
+          # The next step runs the PR's own review_gate.py: keep the (pull-requests: write)
+          # token out of .git/config; only the fixed "Label" step below gets it.
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -49,7 +55,34 @@ jobs:
         env:                            # via env, never interpolated into the script
           BRANCH: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_GATE_NOTICE: ${{ runner.temp }}/owner-notice.md
         run: python scripts/review_gate.py --ci "$BRANCH" "$HEAD_SHA"
+      - name: Label an owner approval on the PR (not an AI review)
+        # One comment per PR (marker <!-- review-gate-owner -->), updated on each push; when an
+        # AI review covers the head again, the comment says the approval was superseded. The
+        # gate step above decides pass/fail; a GitHub API hiccup here must not fail the job
+        # (the gate's ::warning:: and the job summary still show the owner approval).
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NOTICE: ${{ runner.temp }}/owner-notice.md
+        run: |
+          marker='<!-- review-gate-owner -->'
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+               --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | tail -n 1)
+          if [ ! -s "$NOTICE" ]; then
+            [ -z "$id" ] && exit 0
+            printf '%s\n~~Owner approval~~ superseded: an independent AI review covers `%s`.\n' \
+              "$marker" "$HEAD_SHA" > "$NOTICE"
+          fi
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$NOTICE" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file "$NOTICE"
+          fi
 
   secrets:
     name: Secrets scan (gitleaks, full history)

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Pre-push review gate (scripts/review_gate.py, AGENTS.md "Review gate"):
 #   - pushes to main are blocked;
-#   - every pushed code commit must be covered by an independent review round committed in
-#     reviews/<branch>.md, with no blocker/major finding in the last round;
+#   - every pushed code commit must be covered by an independent review round (or a signed
+#     owner approval, review.ps1 -OwnerApprove) committed in reviews/<branch>.md, with no
+#     blocker/major finding in the last round;
 #   - a missing or stale review is run on the spot (scripts/review.ps1); if the reviewer
 #     fails, the push is refused with the reason.
 # Installed by scripts/setup-dev.ps1 (core.hooksPath=.githooks). Never use --no-verify.

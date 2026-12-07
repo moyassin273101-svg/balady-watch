@@ -28,15 +28,27 @@
   -Reviewer codex|opencode|claude|gemini runs only that reviewer (no fallback), e.g. the owed
   Codex review: powershell -File scripts/review.ps1 -Reviewer codex
 
+  -OwnerApprove -Reason "<why>" records an OWNER APPROVAL round instead of a review: the
+  owner's git user.name/email, the reason, and the commits approved (everything up to HEAD).
+  The gate accepts it like a review (a later code commit needs a new round) and CI labels it
+  on the PR as an owner approval, not an AI review. Only for the owner, typed in an
+  interactive terminal: it refuses redirected input/output, a non-interactive session, or a
+  session started by a coding agent, and asks the owner to type the branch name to confirm.
+  These checks stop an agent from approving by accident; they are not a security boundary
+  (anyone with the repo can edit files); the owner's merge review is the last check.
+
 .EXAMPLE
   powershell -File scripts/review.ps1
   powershell -File scripts/review.ps1 -Reviewer codex
+  .\scripts\review.ps1 -OwnerApprove -Reason "tests only: it.each rewrite, no production code"
 #>
 param(
     [ValidateSet("auto", "opencode", "gemini", "claude", "codex")]
     [string]$Reviewer = "auto",
     [string]$Base = "",    # default: origin/main (what the pre-push gate compares with), else main
-    [switch]$Gate          # called by the pre-push gate
+    [switch]$Gate,         # called by the pre-push gate
+    [switch]$OwnerApprove, # owner approval round instead of a review (see .DESCRIPTION)
+    [string]$Reason = ""
 )
 $ErrorActionPreference = "Stop"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -59,6 +71,86 @@ $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 if ($branch -eq "main" -or $branch -eq "HEAD") { Fail "run the review from a feature branch, not '$branch'." }
 if (git status --porcelain -- . ":(exclude)reviews") {
     Fail "commit your changes first: the reviewer reads committed history ($Base...HEAD)."
+}
+
+# --- existing rounds -----------------------------------------------------------------------------
+$reviewDir = Join-Path $root "reviews"
+New-Item -ItemType Directory -Force $reviewDir | Out-Null
+$reviewFile = Join-Path $reviewDir (($branch -replace "/", "-") + ".md")
+$sections = ""
+if (Test-Path $reviewFile) {
+    $existing = [IO.File]::ReadAllText($reviewFile, $utf8)
+    $idx = $existing.IndexOf("## Round ")
+    if ($idx -ge 0) { $sections = $existing.Substring($idx).TrimEnd() }
+}
+$total = ([regex]::Matches($sections, "(?m)^## Round \d+")).Count
+$codexRounds = ([regex]::Matches($sections, "(?m)^_Reviewer: codex\b")).Count
+$ownerRounds = ([regex]::Matches($sections, "(?m)^_Reviewer: owner\b")).Count
+
+function Write-ReviewFile([string]$section, [string]$extraHeader) {
+    # Appends a round and rewrites the header (who reviewed each round).
+    $all = if ($sections) { "$sections`n`n$section" } else { $section }
+    $who = [regex]::Matches($all, "(?m)^## Round (\d+)\s*\n\s*\n_Reviewer: (\S+) \(([^;)]*)") |
+        ForEach-Object { "round $($_.Groups[1].Value): $($_.Groups[2].Value) ($($_.Groups[3].Value))" }
+    $header = "# Review: $branch`n`n**Reviewed by:** $($who -join '; ')  `n**Checklist:** docs/REVIEW_CHECKLIST.md"
+    if ($extraHeader) { $header += "  `n$extraHeader" }
+    [IO.File]::WriteAllText($reviewFile, "$header`n`n$all`n", $utf8)
+}
+
+# --- owner approval ------------------------------------------------------------------------------
+if ($OwnerApprove) {
+    if ($Gate) { Fail "-OwnerApprove cannot run from the pre-push gate." }
+    # Coding agents run commands without a console: no interactive session, redirected streams,
+    # and (Claude Code) CLAUDECODE=1 in the environment. Refuse all of them.
+    $agentVars = @("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "OPENCODE", "CODEX_SANDBOX")
+    $agent = @($agentVars | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+    if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected -or
+            [Console]::IsOutputRedirected -or $agent.Count) {
+        Fail ("-OwnerApprove is for the owner, typed in an interactive terminal (not a script or a coding agent)." +
+              $(if ($agent.Count) { " Agent session detected: $($agent -join ', ')." } else { "" }))
+    }
+    $why = ($Reason -replace "[\r\n]+", " ").Trim()
+    if ($why.Length -lt 10) { Fail "give the reason for the approval: -Reason `"<at least 10 characters>`"." }
+    $name = (git config user.name | Out-String).Trim()
+    $email = (git config user.email | Out-String).Trim()
+    if (-not $name -or -not $email) { Fail "set git user.name and user.email first (they sign the approval)." }
+    $head = (git rev-parse --short=12 HEAD).Trim()
+    # The commits this approval covers: after the last round (or main) up to HEAD, without
+    # main's own commits (a merge of main brings those in). Same reviewer-line pattern as the
+    # gate (REVIEWER_RE), which tolerates a line split by a stray CR.
+    $from = $Base
+    $prev = [regex]::Matches($sections, "(?m)^_Reviewer: \S+(?:[^\n]|\n(?!\s*\n))*? - \S+?\.\.\.([0-9a-f]{7,40}) on ")
+    if ($prev.Count) {
+        $last = $prev[$prev.Count - 1].Groups[1].Value
+        cmd /c "git merge-base --is-ancestor $last HEAD >NUL 2>&1"
+        if ($LASTEXITCODE -eq 0) { $from = $last }
+    }
+    $commits = @(git log --format="%h %s" "$from..HEAD" "^$Base" -- . ":(exclude)reviews")
+    if (-not $commits.Count) { Fail "nothing to approve: no code commit after $from." }
+    # What the approval overrides: the last round's blocker/major findings.
+    $lastRound = if ($sections) { ($sections -split "(?m)^(?=## Round \d+)")[-1] } else { "" }
+    $blocking = @($lastRound -split "\r?\n" | Where-Object { $_ -match "(?i)\[\s*(blocker|major)\s*\]" })
+    Write-Host ""
+    Write-Host "OWNER APPROVAL for $branch (not an AI review), signed by $name <$email>"
+    Write-Host "Reason: $why"
+    Write-Host "AI rounds used: $($total - $codexRounds - $ownerRounds) of 3 (+ $codexRounds Codex, $ownerRounds owner)"
+    if ($blocking.Count) {
+        Write-Host "The last round has blocker/major findings that this approval overrides:" -ForegroundColor Yellow
+        $blocking | ForEach-Object { Write-Host "  $($_.Trim())" -ForegroundColor Yellow }
+    }
+    Write-Host "Commits ($from..$head):"
+    $commits | ForEach-Object { Write-Host "  $_" }
+    $typed = Read-Host "Type the branch name ($branch) to approve these commits"
+    if ($typed -ne $branch) { Fail "not confirmed (you typed '$typed'); nothing was recorded." }
+    $round = $total + 1
+    $stamp = (Get-Date).ToString("yyyy-MM-dd HH:mm")
+    $signer = (("$name <$email>" -replace "[();]", "") -replace " - ", " / ") -replace "\s+", " "
+    $list = ($commits | ForEach-Object { "- $_" }) -join "`n"
+    $section = "## Round $round`n`n_Reviewer: owner ($signer; owner approval, not an AI review) - $Base...$head on $stamp._`n`n" +
+               "### Verdict`nowner approval`n`n### Reason`n$why`n`n### Approved commits`n$list`n`n### Findings`nNone."
+    Write-ReviewFile $section "**Round ${round}:** owner approval by $signer (not an AI review)"
+    Write-Host "Saved $reviewFile (round $round, owner approval). Commit it, then push."
+    exit 0
 }
 
 # --- settings: process env first, then REVIEW_* keys from .env (no other key is read) ----------
@@ -104,22 +196,11 @@ foreach ($spec in $chain) {
     if ($spec -notmatch '^[A-Za-z0-9._:/-]+$') { Fail "reviewer model '$spec' has characters a model id cannot have (check REVIEW_* in .env)." }
 }
 
-# --- existing rounds -----------------------------------------------------------------------------
-$reviewDir = Join-Path $root "reviews"
-New-Item -ItemType Directory -Force $reviewDir | Out-Null
-$reviewFile = Join-Path $reviewDir (($branch -replace "/", "-") + ".md")
-$sections = ""
-if (Test-Path $reviewFile) {
-    $existing = [IO.File]::ReadAllText($reviewFile, $utf8)
-    $idx = $existing.IndexOf("## Round ")
-    if ($idx -ge 0) { $sections = $existing.Substring($idx).TrimEnd() }
-}
-$total = ([regex]::Matches($sections, "(?m)^## Round \d+")).Count
-$codexRounds = ([regex]::Matches($sections, "(?m)^_Reviewer: codex\b")).Count
 if ($Reviewer -eq "codex") {
     if ($codexRounds -ge 3) { Fail "Codex already ran 3 rounds on this branch." }
-} elseif ($total - $codexRounds -ge 3) {
-    Fail "round limit reached (3 rounds). List what is left under 'Remaining review findings' in the PR, and ask the owner about any blocker/major."
+} elseif ($total - $codexRounds - $ownerRounds -ge 3) {
+    Fail ("round limit reached (3 AI rounds). List what is left under 'Remaining review findings' in the PR, and ask the owner about any blocker/major. " +
+          "The owner can approve the remaining commits: .\scripts\review.ps1 -OwnerApprove -Reason `"<why>`".")
 }
 
 # --- inputs for the reviewers --------------------------------------------------------------------
@@ -293,12 +374,7 @@ $tool = ($used -split "/")[0]
 $why = if ($attempts.Count) { "; after " + ($attempts -join ", ") } else { "" }
 $why = ($why -replace "[\r\n]+", " ") -replace " - ", " / "   # one line; keep the gate's " - <base>...<sha> on " anchor unique
 $section = "## Round $round`n`n_Reviewer: $tool ($used$why) - $Base...$head on $stamp._`n`n$body"
-$sections = if ($sections) { "$sections`n`n$section" } else { $section }
-
 # Header: who reviewed each round, and why the latest round moved down the chain.
-$who = [regex]::Matches($sections, "(?m)^## Round (\d+)\s*\n\s*\n_Reviewer: (\S+) \(([^;)]*)") |
-    ForEach-Object { "round $($_.Groups[1].Value): $($_.Groups[2].Value) ($($_.Groups[3].Value))" }
-$header = "# Review: $branch`n`n**Reviewed by:** $($who -join '; ')  `n**Checklist:** docs/REVIEW_CHECKLIST.md"
-if ($attempts.Count) { $header += "  `n**Round $round moved to ${used}:** $($attempts -join '; ')" }
-[IO.File]::WriteAllText($reviewFile, "$header`n`n$sections`n", $utf8)
+$moved = if ($attempts.Count) { "**Round $round moved to ${used}:** $($attempts -join '; ')" } else { "" }
+Write-ReviewFile $section $moved
 Write-Host "Saved $reviewFile (round $round, reviewer: $used). Commit it with the branch."

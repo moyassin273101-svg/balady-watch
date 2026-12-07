@@ -114,3 +114,20 @@ def test_eslint_hook_runs_web_eslint_on_web_relative_paths(
     monkeypatch.setattr(eslint_web.subprocess, "run", fake_run)
     assert eslint_web.main(["web/src/a.tsx", "app/b.py"]) == 0
     assert calls == [(["npx", "--no-install", "eslint", str(Path("src/a.tsx"))], web)]
+
+
+def test_powershell_scripts_are_ascii_only() -> None:
+    """Windows PowerShell 5.1 reads a BOM-less script as ANSI: a UTF-8 em dash turns into a
+    curly quote and breaks parsing of the whole file."""
+    for script in (Path(__file__).resolve().parents[1] / "scripts").glob("*.ps1"):
+        text = script.read_bytes()
+        assert text.isascii(), f"{script.name} has non-ASCII bytes"
+
+
+def test_owner_round_format_matches_the_gate_tests() -> None:
+    """review.ps1 -OwnerApprove writes what tests/test_review_gate.py:owner_text() parses."""
+    ps1 = (Path(__file__).resolve().parents[1] / "scripts" / "review.ps1").read_text("ascii")
+    for piece in ("_Reviewer: owner ($signer; owner approval, not an AI review) - $Base...$head on",
+                  "### Verdict`nowner approval", "### Reason`n$why",
+                  "### Approved commits`n$list", "### Findings`nNone."):
+        assert piece in ps1, piece

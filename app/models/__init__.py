@@ -17,6 +17,18 @@ from app.models.cases import (
 )
 from app.models.legacy import LEGACY_JOB_STATUSES, LegacyRenewalJob, RenewalJob
 from app.models.org import Branch, Company, Region
+from app.models.robots import (
+    ACTIVE_RUN_STATUSES,
+    LOCK_STATUSES,
+    ROBOT_ACTIONS,
+    RUN_STATUSES,
+    STEP_STATUSES,
+    Document,
+    PortalAccount,
+    RobotDefinition,
+    RobotRun,
+    RobotRunStep,
+)
 from app.models.tenancy import Tenant, TenantScoped
 
 __all__ = [
@@ -26,4 +38,6 @@ __all__ = [
     "DB_URL", "LEGACY_JOB_STATUSES", "LICENSE_TYPES", "LegacyRenewalJob", "License", "Region",
     "RenewalJob", "Role", "SCOPE_TYPES", "SessionLocal", "Tenant", "TenantScoped", "User",
     "UserRole", "engine", "init_db",
+    "ACTIVE_RUN_STATUSES", "LOCK_STATUSES", "ROBOT_ACTIONS", "RUN_STATUSES", "STEP_STATUSES",
+    "Document", "PortalAccount", "RobotDefinition", "RobotRun", "RobotRunStep",
 ]

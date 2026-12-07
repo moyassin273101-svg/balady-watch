@@ -52,7 +52,7 @@ from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.events import emit
 from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
-from app.services.robot_guards import escalate_failed, next_definition
+from app.services.robot_guards import after_finish, is_gate_run, next_definition
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -423,12 +423,10 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     # else is accepted on a finished run.
     session.flush()
     emit_run(session, run)
-    own = run.definition.step_key == run.task.step.key     # not a status check before a submit
-    if status == "done" and own and run.task.state in OPEN_TASK_STATES:
+    after_finish(session, run, at)         # status check before a submit, failed-run limit
+    if status == "done" and not is_gate_run(run) and run.task.state in OPEN_TASK_STATES:
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
         emit(session, run.tenant_id, run.case_id, "task", {"task_id": run.task_id})
-    if status in ("failed", "expired"):
-        escalate_failed(session, run, at)
     if was_holding:
         _promote_next(session, run.tenant_id, run.portal_account_id, at)
     log.info("robot run %s %s %s", run.id, status, error_code or "")

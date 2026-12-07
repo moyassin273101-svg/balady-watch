@@ -44,6 +44,14 @@ class EventStreamResponse(StreamingResponse):
     media_type = "text/event-stream"
 
 
+def event_stream_schema(spec: dict) -> dict:
+    """FastAPI marks a non-JSON body `type: string` next to our `oneOf`; drop the marker so
+    code generators read the event union."""
+    ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
+    ok["content"]["text/event-stream"]["schema"].pop("type", None)
+    return spec
+
+
 def _seconds(name: str, default: float) -> float:
     """A duration setting from the environment; a bad value falls back to the default."""
     raw = os.getenv(name)

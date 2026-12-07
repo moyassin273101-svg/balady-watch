@@ -3,8 +3,9 @@
 
 - No blind re-submission. After a `submit_renewal` run that was launched and did not finish
   `done` (tab closed, timeout, any failure), nobody knows whether the portal got the
-  request. The next run of that step is therefore `check_status`, and only after it
-  answered may `submit_renewal` run again.
+  request. The next run of that step is therefore `check_status`. Only `REQUEST_NOT_FOUND`
+  (nothing was submitted) allows `submit_renewal` again; a status check that finds the
+  request hands the step to a person, with the request number, and never re-submits.
 - After MAX_FAILED_RUNS failed runs of one task the task is escalated to a person."""
 from collections.abc import Iterable, Mapping
 from datetime import datetime
@@ -23,13 +24,19 @@ SUBMIT, STATUS = "submit_renewal", "check_status"
 GUARD_TOOL = "robot_guard"
 
 
+def _nothing_submitted(run: RobotRun) -> bool:
+    """A status check's answer "no such request": an answer, not a failure of the robot."""
+    return run.action == STATUS and run.error_code == "REQUEST_NOT_FOUND" and is_gate_run(run)
+
+
 def failed_runs(runs: Iterable[RobotRun]) -> int:
-    return sum(1 for r in runs if r.status in FAILED_STATUSES)
+    return sum(1 for r in runs if r.status in FAILED_STATUSES and not _nothing_submitted(r))
 
 
 def needs_status_check(session: Session, task: Task) -> bool:
     """True when the case's last submission attempt has an unknown outcome and no status
-    check has answered since. `REQUEST_NOT_FOUND` is an answer too: nothing was submitted."""
+    check has since proved that nothing was submitted (`REQUEST_NOT_FOUND`). A status check
+    that found the request does not clear it: see after_finish()."""
     runs = session.scalars(select(RobotRun).where(
         RobotRun.tenant_id == task.tenant_id, RobotRun.case_id == task.case_id,
         RobotRun.action.in_((SUBMIT, STATUS))).order_by(RobotRun.id.desc())).all()
@@ -37,7 +44,7 @@ def needs_status_check(session: Session, task: Task) -> bool:
         if run.status in ACTIVE_RUN_STATUSES:
             continue
         if run.action == STATUS:
-            if run.status == "done" or run.error_code == "REQUEST_NOT_FOUND":
+            if run.error_code == "REQUEST_NOT_FOUND":
                 return False
         elif run.status == "done":
             return False
@@ -64,6 +71,40 @@ def next_definition(session: Session, task: Task,
     return status
 
 
+def after_finish(session: Session, run: RobotRun, at: datetime) -> None:
+    """The guards' part of finishing a run (called by robots._finish). Flushes."""
+    if run.status in FAILED_STATUSES:
+        escalate_failed(session, run, at)
+    elif run.status == "done" and run.action == STATUS and is_gate_run(run):
+        request_found(session, run, at)
+
+
+def is_gate_run(run: RobotRun) -> bool:
+    """A run of another step's robot on this task: the status check before a submission."""
+    return run.definition.step_key != run.task.step.key
+
+
+def request_found(session: Session, run: RobotRun, at: datetime) -> None:
+    """The status check found a request on the portal after a submission of unknown
+    outcome: the application exists, so nothing is submitted again. A person takes the
+    step, with the request number. Flushes."""
+    task = run.task
+    if task.state not in OPEN_TASK_STATES or is_handoff(task):
+        return
+    number = str((run.result_json or {}).get("request_number") or "").strip()[:64]
+    reason = (f"الطلب موجود على البوابة{' برقم ' + number if number else ''} بعد تقديم "
+              "نتيجته غير مؤكدة؛ مش هيتقدم تاني. راجع الطلب والفاتورة وكمّل الخطوة")
+    _escalate(session, run, reason, {"run_id": run.id, "request_number": number}, at)
+
+
+def _escalate(session: Session, run: RobotRun, reason: str, output: dict[str, object],
+              at: datetime) -> None:
+    hand_to_human(session, run.task, reason, 1.0, at, roles=REVIEW_ROLES)
+    record_agent_step(session, run.tenant_id, run.case_id, tool=GUARD_TOOL, summary_ar=reason,
+                      decision="handoff_human", confidence=1.0, task_id=run.task.id,
+                      output_json=output, at=at, commit=False)
+
+
 def escalate_failed(session: Session, run: RobotRun, at: datetime) -> bool:
     """Called when a run failed or expired: at MAX_FAILED_RUNS failures the task goes to
     the licensing manager with the reason, and the decision shows on the live panel.
@@ -77,9 +118,5 @@ def escalate_failed(session: Session, run: RobotRun, at: datetime) -> bool:
         return False
     reason = (f"الروبوت فشل {failed} مرات (آخر سبب: {run.error_code or run.status})؛ "
               "المهمة محتاجة متابعة يدوية")
-    hand_to_human(session, task, reason, 1.0, at, roles=REVIEW_ROLES)
-    record_agent_step(session, run.tenant_id, run.case_id, tool=GUARD_TOOL, summary_ar=reason,
-                      decision="handoff_human", confidence=1.0, task_id=task.id,
-                      output_json={"run_id": run.id, "failed_runs": failed}, at=at,
-                      commit=False)
+    _escalate(session, run, reason, {"run_id": run.id, "failed_runs": failed}, at)
     return True

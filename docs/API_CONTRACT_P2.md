@@ -199,8 +199,7 @@ missing case) when the case is outside the caller's branch scope.
   `TaskStreamEvent`, `CaseStreamStateEvent`, discriminated by `event`; each is
   `{ id, event, data }` with `data` = `AgentStepOut`, `RobotStepEvent`, `RobotRunItem`,
   `TaskOut`, `CaseStateEvent`. They describe the SSE message's three fields together;
-  generate the web types from these components. (The response schema also says
-  `type: string`: the body is a text stream, not one JSON document.)
+  generate the web types from these components.
 - Written today by: case opening, robot runs and steps, the task change after a robot
   result, agent steps, agent checks (task and case state). Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
   not change.
@@ -234,7 +233,8 @@ Body (both optional): `{ "note": string|null (max 2000), "evidence_file_id": int
 true` in `assigned`/`escalated` is the human task of an agent hand-off (or of 3 failed
 robot runs, or of an LLM outage). Its `step_type` is whatever the step is (`agent_check`,
 `robot`, `human`), and this endpoint accepts it:
-- caller = the assignee, or `licensing_manager`/`admin` on the branch when it is
+- caller = the assignee holding `tasks:complete`, or a holder of
+  `tasks:complete_escalated` (`licensing_manager`, `admin`) on the branch when it is
   `escalated` → otherwise **403**; not a hand-off → **409**;
 - **`note` is mandatory** (the reason of the decision, 1..2000 chars) → otherwise **422**;
 - `evidence_file_id` is mandatory when the step `requires_evidence`, and must be a
@@ -243,7 +243,7 @@ robot runs, or of an LLM outage). Its `step_type` is whatever the step is (`agen
   the agent), `completed_by`/`completed_at`, `check_result = {ok: true, reason: <note>,
   handoff: true, decided_by: "human", decided_by_user_id, decided_by_name}`; one
   agent-steps item (`tool` = `"قرار بشري"`, `decision` = `approved`, `summary` =
-  `"قرار بشري بدل الـ Agent — <name>: <note>"`) and one `audit_log` row
+  `"قرار بشري بدل الـ Agent — <display name>: <note>"`, never the email) and one `audit_log` row
   (`task.human_decision`, actor = the person).
 
 ### `POST /tasks/{id}/decide` · `approvals:decide`
@@ -275,7 +275,8 @@ task already has a `queued`/`ready`/`running` run → **409** with that run's id
 - On `ready`, the account's Nafath owner is notified that the robot is about to start.
 - **The run's `action` may be `check_status` on a submit step**: after a `submit_renewal`
   run of unknown outcome (launched, not `done`), the platform starts the status check
-  first, and `submit_renewal` again only after it answered. Show the run's own `robot` /
+  first. `submit_renewal` runs again only if the check failed with `REQUEST_NOT_FOUND`;
+  if it found the request, the task is handed to the licensing manager (never re-submitted). Show the run's own `robot` /
   `action`, not the step's.
 - After 3 failed runs (`failed`/`expired`) the task is escalated to the licensing manager
   (a hand-off, see `POST /tasks/{id}/complete`) and this endpoint answers **409** until

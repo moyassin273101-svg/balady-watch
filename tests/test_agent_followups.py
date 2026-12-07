@@ -81,7 +81,8 @@ def test_person_closes_a_handoff_with_a_mandatory_note(
     assert case_task.case.state == "in_progress"
     last = steps(session)[-1]
     assert (last.tool, last.decision, last.confidence) == ("human_decision", "approved", 1.0)
-    assert "قرار بشري بدل الـ Agent" in last.summary_ar and OFFICER in last.summary_ar
+    assert "قرار بشري بدل الـ Agent" in last.summary_ar
+    assert OFFICER not in last.summary_ar and "@" not in last.summary_ar   # no email on the panel
     audit = session.scalars(select(AuditLog).where(
         AuditLog.action == "task.human_decision")).one()
     assert (audit.actor, audit.actor_user_id, audit.entity_id) == (
@@ -100,6 +101,7 @@ def test_only_the_assignee_or_a_manager_of_an_escalated_task_may_close(
     manager = who(MANAGER, "licensing_manager")
     outsider = who("viewer@deraah.test", "viewer")
     check(session, case_task, verdict("approved", 0.4))
+    assert not outsider.can("tasks", "complete") and manager.can("tasks", "complete_escalated")
     for person in (other, manager, outsider):        # assigned, not escalated: assignee only
         with pytest.raises(handoff.HandoffError) as e:
             handoff.close_handoff(session, person, case_task.id, "سبب", now=NOW)
@@ -168,10 +170,37 @@ def test_status_check_runs_before_a_new_submission_after_tab_closed(
     _end(session, status, "failed", "PORTAL_UNAVAILABLE")       # no answer yet
     status, _ = robots.request_run(session, operator, task.id, NOW)
     assert status.action == "check_status"
-    _end(session, status, "done", result={"request_number": "REQ-1", "status": "submitted"})
-    assert task.state != "checking"          # the status check does not finish the submit step
+    _end(session, status, "failed", "REQUEST_NOT_FOUND")        # nothing was submitted
+    assert task.state == "pending"
     again, _ = robots.request_run(session, operator, task.id, NOW)
     assert again.action == "submit_renewal"
+
+
+def test_status_check_that_finds_the_request_never_resubmits(
+        session: Session, step_task: Callable[..., Task], operator: Principal, who) -> None:
+    manager = who(MANAGER, "licensing_manager")
+    task = step_task("submit_renewal")
+    run, _ = robots.request_run(session, operator, task.id, NOW)
+    _end(session, run, "failed", "TAB_CLOSED")
+    status, _ = robots.request_run(session, operator, task.id, NOW)
+    _end(session, status, "done", result={"request_number": "REQ-1", "status": "submitted"})
+    assert (task.state, task.assignee_id) == ("escalated", manager.user_id)
+    assert "REQ-1" in task.check_result["reason"] and handoff.is_handoff(task)
+    assert robot_guards.needs_status_check(session, task)      # still no submission allowed
+    with pytest.raises(robots.RobotError):
+        robots.request_run(session, operator, task.id, NOW)
+    assert [r.action for r in session.scalars(select(RobotRun).order_by(RobotRun.id))] == [
+        "submit_renewal", "check_status"]
+    assert steps(session)[-1].tool == "robot_guard"
+
+
+def test_agent_run_requests_pass_the_same_guards(
+        session: Session, step_task: Callable[..., Task], operator: Principal) -> None:
+    task = step_task("verify_payment", "checking")
+    checks.hand_to_human(session, task, "سبب", 1.0, NOW)
+    session.commit()
+    with pytest.raises(checks.CheckError):                      # handed off: no robot
+        checks.request_agent_run(session, task, NOW)
 
 
 def test_request_not_found_is_an_answer_and_an_unlaunched_run_needs_none(
@@ -315,6 +344,7 @@ def test_every_stream_event_type_is_a_schema_in_the_contract() -> None:
     ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
     schema = ok["content"]["text/event-stream"]["schema"]
     mapping = schema["discriminator"]["mapping"]
+    assert "type" not in schema and len(schema["oneOf"]) == len(EVENT_TYPES)
     assert set(mapping) == set(EVENT_TYPES) == set(EVENT_MODELS)
     components = spec["components"]["schemas"]
     for event, ref in mapping.items():

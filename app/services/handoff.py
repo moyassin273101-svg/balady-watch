@@ -2,7 +2,7 @@
 the person's answer is recorded as a human decision that replaced the agent's.
 
 The human task of a hand-off is the checked task itself (docs/DECISIONS.md 2026-12-08). A
-person closes it with close_handoff(): a note is mandatory, the evidence too when the step
+person (the assignee with tasks:complete, or tasks:complete_escalated) closes it with close_handoff(): a note is mandatory, the evidence too when the step
 needs it, and the decision is written to agent_steps and audit_log under the person's name."""
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -21,8 +21,6 @@ from app.services.events import emit
 HANDOFF_ROLES: tuple[str, ...] = ("branch_officer", "licensing_manager")
 # A person's own submission, a robot's work and an outage go to the licensing manager.
 REVIEW_ROLES: tuple[str, ...] = ("licensing_manager",)
-# Who may close an escalated hand-off that is not assigned to them.
-MANAGER_ROLES: frozenset[str] = frozenset({"licensing_manager", "admin"})
 HANDOFF_SLA_MINUTES = 24 * 60
 HUMAN_TOOL = "human_decision"
 MAX_NOTE = 2000
@@ -86,10 +84,11 @@ def _handed_task(session: Session, principal: Principal, task_id: int) -> Task:
         raise HandoffError("المهمة دي مش موجودة", 404)
     if not is_handoff(task) or task.case.state not in ACTIVE_CASE_STATES:
         raise HandoffError("المهمة دي مش مسلّمة لإنسان")
-    manager = task.state == "escalated" and any(
-        g.role in MANAGER_ROLES and (g.branch_ids is None or branch_id in g.branch_ids)
-        for g in principal.grants)
-    if task.assignee_id != principal.user_id and not manager:
+    mine = (task.assignee_id == principal.user_id
+            and principal.can("tasks", "complete", branch_id))
+    manager = (task.state == "escalated"
+               and principal.can("tasks", "complete_escalated", branch_id))
+    if not mine and not manager:
         raise HandoffError("المهمة دي مش متعيّنة ليك", 403)
     return task
 
@@ -122,7 +121,8 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
         raise HandoffError("الملاحظة أطول من المسموح", 422)
     file_id = _evidence(session, task, evidence_file_id)
     before = {"state": task.state, "check_result": task.check_result}
-    name = principal.display_name or principal.email
+    # Shown to every viewer of the case: a name, never the email address.
+    name = (principal.display_name or "").strip() or f"مستخدم رقم {principal.user_id}"
     task.state, task.note, task.evidence_file_id = "done", reason, file_id
     task.completed_by, task.completed_at = principal.user_id, at
     task.check_result = {"ok": True, "reason": reason, "handoff": True, "decided_by": "human",

@@ -15,7 +15,6 @@ import io
 import json
 import logging
 import mimetypes
-import os
 import re
 import time
 from collections.abc import Callable
@@ -85,6 +84,10 @@ ERROR_KINDS: tuple[str, ...] = (
 )
 
 
+from app.llm_env import env as _env  # noqa: E402
+from app.llm_env import ollama_host as _ollama_host  # noqa: E402
+
+
 class ExtractorError(RuntimeError):
     """Extraction failed. str(e) is user-facing Arabic; `detail` is technical."""
 
@@ -92,10 +95,6 @@ class ExtractorError(RuntimeError):
         super().__init__(message)
         self.kind = kind
         self.detail = detail
-
-
-def _env(name: str, default: str = "") -> str:
-    return os.getenv(name, default).strip()
 
 
 def current_provider() -> str:
@@ -114,10 +113,6 @@ def _redact(text: str) -> str:
         if len(secret) >= 6:
             text = text.replace(secret, "***")
     return text
-
-
-def _ollama_host() -> str:
-    return (_env("OLLAMA_HOST") or "http://localhost:11434").rstrip("/")
 
 
 # --- providers: (file bytes, mime, prompt) -> raw model text ----------------------

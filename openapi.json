@@ -4000,8 +4000,7 @@
                       "$ref": "#/components/schemas/CaseStreamStateEvent"
                     }
                   ],
-                  "title": "Response 200 Stream Case Events Cases  Case Id  Events Stream Get",
-                  "type": "string"
+                  "title": "Response 200 Stream Case Events Cases  Case Id  Events Stream Get"
                 }
               }
             },

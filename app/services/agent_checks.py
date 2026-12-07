@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.models import ACTIVE_CASE_STATES, ACTIVE_RUN_STATUSES, Case, RobotRun, Task
 from app.services import robots
 from app.services.handoff import hand_to_human, set_case_state, touch
-from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs
+from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
 
 # A person's submission is returned to them this many times, then it is escalated.
 MAX_REJECTIONS = 2
@@ -99,8 +99,11 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     tid = task.tenant_id
     if not is_agent_step(task):
         raise CheckError("طلب الروبوت متاح لخطوات تحقق الـ Agent بس")
-    definition = robots.definitions_by_step(session, tid, task.case.template.kind).get(
-        task.step.key)
+    try:        # the same guards as the operator's button (robot_guards)
+        definition = next_definition(
+            session, task, robots.definitions_by_step(session, tid, task.case.template.kind))
+    except robots.RobotError as e:
+        raise CheckError(e.message) from e
     if definition is None:
         raise CheckError("مفيش روبوت متعرّف للخطوة دي")
     runs = task_runs(session, task)

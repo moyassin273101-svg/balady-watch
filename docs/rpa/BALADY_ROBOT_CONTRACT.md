@@ -65,10 +65,10 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
 - **No blind re-submission (enforced by the platform since 2026-12-08).** After a
   `submit_renewal` run that was launched and did not end `done` (`TAB_CLOSED`, a timeout,
   any error), the next run of that step is `check_status`, whoever asks for it; it carries
-  an empty `request_number` when no submission ever returned one. Only after a status
-  check ended `done`, or failed with `REQUEST_NOT_FOUND` (nothing was submitted), may
-  `submit_renewal` run again (it is idempotent itself: seq 50). The status check does not
-  finish the submit step.
+  an empty `request_number` when no submission ever returned one. Only a status
+  check that failed with `REQUEST_NOT_FOUND` (nothing was submitted) allows `submit_renewal`
+  again. A status check that ends `done` found the request: the platform does not submit
+  again and hands the step to the licensing manager with the request number.
 - **Three failed runs of one task** (`failed` or `expired`) escalate the task to the
   licensing manager; no further run starts until that person decides.
 - **Retries are the platform's decision** (agent `retry` → a new run, usually

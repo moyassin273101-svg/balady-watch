@@ -45,6 +45,7 @@ REVIEWER_RE = re.compile(r"(?m)^_Reviewer: (\S+)(?:[^\n]|\n(?!\s*\n))*? - \S+?\.
 FINDINGS_RE = re.compile(r"(?ims)^#{2,4}\s*Findings\s*$(.*?)(?=^#{1,4}\s|\Z)")
 SEVERITY_RE = re.compile(r"\[\s*(blocker|major|minor|nit)\s*\]", re.IGNORECASE)
 ITEM_RE = re.compile(r"^\s*(?:\d+[.)]|[-*+])\s+(.*)$")
+SIGNER_RE = re.compile(r"[^<>\n]+ <[^<>@\s]+@[^<>\s]+>")
 REASON_RE = re.compile(r"(?ms)^### Reason\s*$(.*?)(?=^#{1,4}\s|\Z)")
 
 
@@ -59,7 +60,7 @@ class Round:
     reviewed_sha: str
     blocking: list[str]
     unparsed: list[str]          # finding items with no recognisable severity
-    who: str = ""                # text in the reviewer line's parentheses
+    who: str = ""                # reviewer line, in parentheses up to "; " (model or signer)
     reason: str = ""             # owner approval: the owner's reason
 
 
@@ -113,7 +114,7 @@ def parse_rounds(text: str) -> list[Round]:
         body = text[m.end():end]
         who = REVIEWER_RE.search(body)
         blocking, unparsed = parse_findings(body)
-        detail = re.search(r"\(([^)\n]*)\)", who.group(0)) if who else None
+        detail = re.search(r"\(([^;)\n]*)", who.group(0)) if who else None
         reason = REASON_RE.search(body)
         rounds.append(Round(int(m.group(1)), who.group(1) if who else "?",
                             who.group(2) if who else "", blocking, unparsed,
@@ -162,6 +163,10 @@ def check_branch(branch: str, sha: str, cwd: Path | None = None) -> Round | None
         raise GateError(f"round {last.number} in {path} is by '{last.reviewer}', not an "
                         f"independent reviewer ({', '.join(INDEPENDENT)}) or an owner "
                         "approval.")
+    if last.reviewer == OWNER and not (SIGNER_RE.fullmatch(last.who) and last.reason):
+        raise GateError(f"round {last.number} in {path} is an owner approval without a "
+                        "signer (Name <email>) or a '### Reason': only "
+                        "scripts/review.ps1 -OwnerApprove -Reason ... (owner) writes it.")
     reviewed = git("rev-parse", "--verify", "--quiet", f"{last.reviewed_sha}^{{commit}}",
                    cwd=cwd, check=False).strip()
     if not reviewed or subprocess.run(
@@ -268,7 +273,7 @@ def owner_notice(branch: str, last: Round) -> str:
     return ("<!-- review-gate-owner -->\n"
             "### ⚠️ Owner approval — not an AI review\n\n"
             f"The last round ({last.number}) of `{review_path(branch)}` is an **owner "
-            f"approval** by {last.who or 'the owner'} for the commits up to "
+            f"approval** by {last.who.split(' <')[0] or 'the owner'} for the commits up to "
             f"`{last.reviewed_sha}`. No independent model reviewed them.\n\n"
             f"**Reason:** {last.reason or '(none given)'}\n")
 

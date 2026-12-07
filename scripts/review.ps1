@@ -73,49 +73,6 @@ if (git status --porcelain -- . ":(exclude)reviews") {
     Fail "commit your changes first: the reviewer reads committed history ($Base...HEAD)."
 }
 
-# --- settings: process env first, then REVIEW_* keys from .env (no other key is read) ----------
-$dotenv = @{}
-$envFile = Join-Path $root ".env"
-if (Test-Path $envFile) {
-    foreach ($line in [IO.File]::ReadAllLines($envFile, $utf8)) {
-        if ($line -match '^\s*(REVIEW_[A-Z_]+)\s*=\s*(.*?)\s*$') { $dotenv[$Matches[1]] = $Matches[2].Trim('"', "'") }
-    }
-}
-function Setting([string]$name, [string]$default) {
-    $v = [Environment]::GetEnvironmentVariable($name)
-    if ($v) { return $v }
-    if ($dotenv.ContainsKey($name) -and $dotenv[$name]) { return $dotenv[$name] }
-    return $default
-}
-$timeoutSec = [int](Setting "REVIEW_TIMEOUT_SEC" "900")
-$claudeModel = Setting "REVIEW_MODEL_CLAUDE" "claude-sonnet-5-5"
-$geminiModel = Setting "REVIEW_MODEL_GEMINI" "gemini-3.8-flash"
-$isWeb = $branch -match '^(feat|fix)/web-'
-
-function Normalize-Spec([string]$spec) {
-    if ($spec -eq "claude") { return "claude/$claudeModel" }
-    if ($spec -eq "gemini") { return "gemini/$geminiModel" }
-    return $spec
-}
-if ($isWeb) {
-    $author = Setting "REVIEW_AUTHOR_MODEL_WEB" ""
-    $chain = @((Setting "REVIEW_MODEL_WEB" "claude"), (Setting "REVIEW_MODEL_WEB_FALLBACK" "opencode/mimo-v2.6-flash-free"))
-} else {
-    $author = Setting "REVIEW_AUTHOR_MODEL_BACKEND" "claude-opus-5-5"
-    $chain = @((Setting "REVIEW_MODEL_BACKEND" "opencode/deepseek-v4.1-flash-free"),
-               (Setting "REVIEW_MODEL_BACKEND_FALLBACK" "opencode/mimo-v2.6-flash-free"),
-               "gemini", "claude")
-}
-$chain = @($chain | ForEach-Object { Normalize-Spec $_ })
-if ($Reviewer -ne "auto") {
-    $pick = @($chain | Where-Object { $_ -like "$Reviewer*" } | Select-Object -First 1)
-    $chain = if ($pick.Count) { $pick } elseif ($Reviewer -eq "codex") { @("codex") } else { @(Normalize-Spec $Reviewer) }
-}
-# Specs go into a cmd line: allow only model-id characters.
-foreach ($spec in $chain) {
-    if ($spec -notmatch '^[A-Za-z0-9._:/-]+$') { Fail "reviewer model '$spec' has characters a model id cannot have (check REVIEW_* in .env)." }
-}
-
 # --- existing rounds -----------------------------------------------------------------------------
 $reviewDir = Join-Path $root "reviews"
 New-Item -ItemType Directory -Force $reviewDir | Out-Null
@@ -158,19 +115,29 @@ if ($OwnerApprove) {
     $email = (git config user.email | Out-String).Trim()
     if (-not $name -or -not $email) { Fail "set git user.name and user.email first (they sign the approval)." }
     $head = (git rev-parse --short=12 HEAD).Trim()
-    # The commits this approval covers: everything after the last round (or main) up to HEAD.
+    # The commits this approval covers: after the last round (or main) up to HEAD, without
+    # main's own commits (a merge of main brings those in). Same reviewer-line pattern as the
+    # gate (REVIEWER_RE), which tolerates a line split by a stray CR.
     $from = $Base
-    $prev = [regex]::Matches($sections, "(?m)^_Reviewer: \S+.*? - \S+?\.\.\.([0-9a-f]{7,40}) on ")
+    $prev = [regex]::Matches($sections, "(?m)^_Reviewer: \S+(?:[^\n]|\n(?!\s*\n))*? - \S+?\.\.\.([0-9a-f]{7,40}) on ")
     if ($prev.Count) {
         $last = $prev[$prev.Count - 1].Groups[1].Value
-        git merge-base --is-ancestor $last HEAD 2>$null
+        cmd /c "git merge-base --is-ancestor $last HEAD >NUL 2>&1"
         if ($LASTEXITCODE -eq 0) { $from = $last }
     }
-    $commits = @(git log --format="%h %s" "$from..HEAD" -- . ":(exclude)reviews")
+    $commits = @(git log --format="%h %s" "$from..HEAD" "^$Base" -- . ":(exclude)reviews")
     if (-not $commits.Count) { Fail "nothing to approve: no code commit after $from." }
+    # What the approval overrides: the last round's blocker/major findings.
+    $lastRound = if ($sections) { ($sections -split "(?m)^(?=## Round \d+)")[-1] } else { "" }
+    $blocking = @($lastRound -split "\r?\n" | Where-Object { $_ -match "(?i)\[\s*(blocker|major)\s*\]" })
     Write-Host ""
     Write-Host "OWNER APPROVAL for $branch (not an AI review), signed by $name <$email>"
     Write-Host "Reason: $why"
+    Write-Host "AI rounds used: $($total - $codexRounds - $ownerRounds) of 3 (+ $codexRounds Codex, $ownerRounds owner)"
+    if ($blocking.Count) {
+        Write-Host "The last round has blocker/major findings that this approval overrides:" -ForegroundColor Yellow
+        $blocking | ForEach-Object { Write-Host "  $($_.Trim())" -ForegroundColor Yellow }
+    }
     Write-Host "Commits ($from..$head):"
     $commits | ForEach-Object { Write-Host "  $_" }
     $typed = Read-Host "Type the branch name ($branch) to approve these commits"
@@ -184,6 +151,49 @@ if ($OwnerApprove) {
     Write-ReviewFile $section "**Round ${round}:** owner approval by $signer (not an AI review)"
     Write-Host "Saved $reviewFile (round $round, owner approval). Commit it, then push."
     exit 0
+}
+
+# --- settings: process env first, then REVIEW_* keys from .env (no other key is read) ----------
+$dotenv = @{}
+$envFile = Join-Path $root ".env"
+if (Test-Path $envFile) {
+    foreach ($line in [IO.File]::ReadAllLines($envFile, $utf8)) {
+        if ($line -match '^\s*(REVIEW_[A-Z_]+)\s*=\s*(.*?)\s*$') { $dotenv[$Matches[1]] = $Matches[2].Trim('"', "'") }
+    }
+}
+function Setting([string]$name, [string]$default) {
+    $v = [Environment]::GetEnvironmentVariable($name)
+    if ($v) { return $v }
+    if ($dotenv.ContainsKey($name) -and $dotenv[$name]) { return $dotenv[$name] }
+    return $default
+}
+$timeoutSec = [int](Setting "REVIEW_TIMEOUT_SEC" "900")
+$claudeModel = Setting "REVIEW_MODEL_CLAUDE" "claude-sonnet-5-5"
+$geminiModel = Setting "REVIEW_MODEL_GEMINI" "gemini-3.8-flash"
+$isWeb = $branch -match '^(feat|fix)/web-'
+
+function Normalize-Spec([string]$spec) {
+    if ($spec -eq "claude") { return "claude/$claudeModel" }
+    if ($spec -eq "gemini") { return "gemini/$geminiModel" }
+    return $spec
+}
+if ($isWeb) {
+    $author = Setting "REVIEW_AUTHOR_MODEL_WEB" ""
+    $chain = @((Setting "REVIEW_MODEL_WEB" "claude"), (Setting "REVIEW_MODEL_WEB_FALLBACK" "opencode/mimo-v2.6-flash-free"))
+} else {
+    $author = Setting "REVIEW_AUTHOR_MODEL_BACKEND" "claude-opus-5-5"
+    $chain = @((Setting "REVIEW_MODEL_BACKEND" "opencode/deepseek-v4.1-flash-free"),
+               (Setting "REVIEW_MODEL_BACKEND_FALLBACK" "opencode/mimo-v2.6-flash-free"),
+               "gemini", "claude")
+}
+$chain = @($chain | ForEach-Object { Normalize-Spec $_ })
+if ($Reviewer -ne "auto") {
+    $pick = @($chain | Where-Object { $_ -like "$Reviewer*" } | Select-Object -First 1)
+    $chain = if ($pick.Count) { $pick } elseif ($Reviewer -eq "codex") { @("codex") } else { @(Normalize-Spec $Reviewer) }
+}
+# Specs go into a cmd line: allow only model-id characters.
+foreach ($spec in $chain) {
+    if ($spec -notmatch '^[A-Za-z0-9._:/-]+$') { Fail "reviewer model '$spec' has characters a model id cannot have (check REVIEW_* in .env)." }
 }
 
 if ($Reviewer -eq "codex") {

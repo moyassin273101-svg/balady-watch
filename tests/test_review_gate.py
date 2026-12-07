@@ -249,9 +249,8 @@ def test_owner_approval_is_accepted_and_parsed(repo: Path) -> None:
     sha = commit(repo, REVIEW, owner_text(code), "owner approval")
     assert push(repo, sha) == 0
     [r] = review_gate.parse_rounds(owner_text(code))
-    assert (r.reviewer, r.who, r.reason) == (
-        "owner", "Owner Name <owner@example.test>; owner approval, not an AI review",
-        "tests only, no production code")
+    assert (r.reviewer, r.who, r.reason) == ("owner", "Owner Name <owner@example.test>",
+                                             "tests only, no production code")
     assert r.blocking == [] and r.unparsed == []
 
 
@@ -292,6 +291,7 @@ def test_ci_labels_an_owner_approval_on_the_pr(repo: Path, monkeypatch: pytest.M
     body = notice.read_text(encoding="utf-8")
     assert "<!-- review-gate-owner -->" in body and "not an AI review" in body
     assert "tests only, no production code" in body and code[:12] in body
+    assert "by Owner Name for" in body and "owner@example.test" not in body
 
 
 def test_ci_writes_no_notice_for_an_ai_review(repo: Path, monkeypatch: pytest.MonkeyPatch,
@@ -303,3 +303,21 @@ def test_ci_writes_no_notice_for_an_ai_review(repo: Path, monkeypatch: pytest.Mo
     monkeypatch.setenv("REVIEW_GATE_NOTICE", str(notice))
     assert review_gate.ci(BRANCH, sha) == 0
     assert not notice.exists()
+
+
+@pytest.mark.parametrize("signer", ["", " (someone; owner approval, not an AI review)"])
+def test_owner_round_without_a_signer_is_refused(
+        repo: Path, signer: str, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    text = owner_text(code).replace(
+        " (Owner Name <owner@example.test>; owner approval, not an AI review)", signer)
+    sha = commit(repo, REVIEW, text, "hand-written owner round")
+    assert push(repo, sha) == 1
+    assert "without a signer" in capsys.readouterr().err
+
+
+def test_owner_round_without_a_reason_is_refused(repo: Path) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    text = owner_text(code).replace("### Reason\ntests only, no production code\n\n", "")
+    sha = commit(repo, REVIEW, text, "no reason")
+    assert push(repo, sha) == 1

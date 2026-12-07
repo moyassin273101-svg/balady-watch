@@ -56,7 +56,10 @@ jobs:
         run: python scripts/review_gate.py --ci "$BRANCH" "$HEAD_SHA"
       - name: Label an owner approval on the PR (not an AI review)
         # One comment per PR (marker <!-- review-gate-owner -->), updated on each push; when an
-        # AI review covers the head again, the comment says the approval was superseded.
+        # AI review covers the head again, the comment says the approval was superseded. The
+        # gate step above decides pass/fail; a GitHub API hiccup here must not fail the job
+        # (the gate's ::warning:: and the job summary still show the owner approval).
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

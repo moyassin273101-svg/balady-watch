@@ -39,13 +39,13 @@ Ignore `docs/archive/` (superseded design).
 ## Review gate
 
 Every commit that reaches GitHub has been reviewed by a model **other than the one that wrote
-it**. Enforced by git hooks (enable once per clone: `powershell -File scripts/setup-dev.ps1`):
+it**, or explicitly approved by the owner (owner approval, labelled as such on the PR). Enforced by git hooks (enable once per clone: `powershell -File scripts/setup-dev.ps1`):
 
 - **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), ruff (`[tool.ruff]` in
   `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config.
 - **pre-push** (`scripts/review_gate.py`): refused unless `reviews/<branch>.md` is committed,
   its last round is by an independent reviewer (opencode, gemini, claude, codex; never an
-  author "self-check"), every code commit after the reviewed one is reviewed, and the last
+  author "self-check") or is a signed owner approval, every code commit after the reviewed one is reviewed, and the last
   round has no `blocker`/`major` finding (`minor`/`nit` don't block). A missing or stale
   review is run on the spot; if the reviewer fails, the push is refused with the reason.
 

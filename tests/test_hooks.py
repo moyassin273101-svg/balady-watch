@@ -33,6 +33,8 @@ def worktree(tmp_path: Path) -> tuple[Path, Path]:
         git(main, "config", key, value)
     (main / ".githooks").mkdir()
     shutil.copyfile(HOOK, main / ".githooks" / "pre-commit")
+    # copyfile drops the mode bits; on Linux/macOS git ignores a hook that is not executable.
+    (main / ".githooks" / "pre-commit").chmod(0o755)
     write(main / ".gitignore", ".venv/\n")
     write(main / "a.txt", "a\n")
     git(main, "add", ".")

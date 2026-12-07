@@ -14,7 +14,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from pydantic_ai.exceptions import AgentRunError, UserError
+from pydantic_ai.exceptions import (
+    AgentRunError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+    UserError,
+)
 from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 from sqlalchemy import select
@@ -35,6 +40,7 @@ log = logging.getLogger(__name__)
 VERDICT_TOOL = "verdict"
 MODEL_FAILED_AR = "تعذّر تشغيل نموذج الذكاء الاصطناعي؛ التحقق هيتعاد"
 LLM_OUTAGE_AR = "خدمة الـ LLM غير متاحة"
+NO_DECISION_AR = "الـ Agent ماقدرش يوصل لقرار (رد غير صالح أو تجاوز حد المحاولات)؛ محتاجة قرار يدوي"
 
 
 @dataclass(frozen=True)
@@ -131,6 +137,11 @@ def _model_failed(deps: CheckDeps, error: Exception) -> CheckOutcome:
     log.warning("agent check of task %s failed: %s", task.id, kind)
     if deps.handoff_step_id is not None:           # handed off before the failure
         return _handed(deps)
+    if isinstance(error, (UsageLimitExceeded, UnexpectedModelBehavior)):
+        # The service answered; the agent looped or answered badly. Retrying will not help.
+        checks.hand_to_human(session, task, NO_DECISION_AR, 0.0, deps.now)
+        return _step(deps, "create_human_task", "handoff_human", NO_DECISION_AR, 0.0,
+                     {"failure": kind})
     limit = timedelta(hours=settings.llm_outage_hours())
     down = deps.now - _outage_started(deps)
     if down < limit:

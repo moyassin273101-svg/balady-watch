@@ -112,6 +112,17 @@ def _escalate(session: Session, run: RobotRun, reason: str, output: dict[str, ob
                       output_json=output, at=at, commit=False)
 
 
+def button(session: Session, task: Task, definitions: Mapping[str, RobotDefinition]
+           ) -> tuple[RobotDefinition | None, bool]:
+    """What the "تشغيل الروبوت" button of an open task stands for: the robot its next run
+    would use (the status check when one is due), and False when the guards would refuse
+    the run (the task is with a person)."""
+    try:
+        return next_definition(session, task, definitions), True
+    except RobotError:
+        return definitions.get(task.step.key), False
+
+
 def escalate_failed(session: Session, run: RobotRun, at: datetime) -> bool:
     """Called when a run failed or expired: at MAX_FAILED_RUNS failures the task goes to
     the licensing manager with the reason, and the decision shows on the live panel.

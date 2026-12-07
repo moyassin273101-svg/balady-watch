@@ -139,6 +139,14 @@ def test_a_task_that_was_not_handed_off_cannot_be_closed_this_way(
     assert e.value.status == 409
 
 
+def test_handoff_without_anyone_to_assign_clears_the_old_assignee(
+        session: Session, branch: Branch, step_task: Callable[..., Task], who) -> None:
+    officer = who(OFFICER, "branch_officer", "branch", branch.code)
+    task = step_task("complete_documents", "submitted", assignee_id=officer.user_id)
+    check(session, task, verdict("approved", 0.3))               # no licensing manager exists
+    assert (task.state, task.assignee_id) == ("escalated", None)
+
+
 # --- 2. Robots: status check before a new submission, escalation after failures ---------
 
 
@@ -226,6 +234,43 @@ def test_done_submission_sends_the_task_to_the_agent_check(
     assert task.state == "checking"
     out = check(session, task, verdict("approved", 0.95, "الطلب اتقدم برقم REQ-1"))
     assert out.decision == "approved" and task.state == "done"
+
+
+def test_button_follows_the_guards(
+        session: Session, step_task: Callable[..., Task], operator: Principal, who) -> None:
+    from app.services.cases import get_case
+    from app.services.robot_views import annotate_robot_tasks
+    who(MANAGER, "licensing_manager")
+    task = step_task("submit_renewal")
+
+    def shown() -> tuple[str, bool]:
+        detail = annotate_robot_tasks(session, operator, get_case(
+            session, task.case_id, None, today=TODAY, now=NOW))
+        row = next(t for t in detail["timeline"] if t["id"] == task.id)
+        return row["robot"]["key"], row["can_run_robot"]
+    assert shown() == ("balady_submit_renewal", True)
+    run, _ = robots.request_run(session, operator, task.id, NOW)
+    _end(session, run, "failed", "TAB_CLOSED")
+    assert shown() == ("balady_check_status", True)            # the next run's own robot
+    status, _ = robots.request_run(session, operator, task.id, NOW)
+    _end(session, status, "done", result={"request_number": "REQ-1"})
+    assert shown()[1] is False                                 # with a person: no button
+
+
+def test_a_ready_run_that_never_started_needs_no_status_check(
+        session: Session, step_task: Callable[..., Task], operator: Principal) -> None:
+    """launched_at is set when the launch block is issued. A queued run promoted to
+    `ready` and expired before anyone launched it never reached the robot."""
+    first, _ = robots.request_run(session, operator, step_task("download_license").id, NOW)
+    task = step_task("submit_renewal")
+    run, body = robots.request_run(session, operator, task.id, NOW)
+    assert (run.status, body, run.launched_at) == ("queued", None, None)
+    _end(session, first, "done", result={})                    # promotes the queued run
+    assert (run.status, run.launched_at) == ("ready", None)
+    robots.sweep(session, T, NOW + timedelta(hours=1))
+    assert run.status == "expired" and not robot_guards.needs_status_check(session, task)
+    again, _ = robots.request_run(session, operator, task.id, NOW + timedelta(hours=1))
+    assert again.action == "submit_renewal"
 
 
 def test_three_failed_runs_escalate_the_task_to_a_person(
@@ -370,6 +415,25 @@ def test_claim_is_released_after_a_failure_and_after_a_handoff(
     assert case_task.check_claimed_at is None and handoff.is_handoff(case_task)
     with pytest.raises(checks.CheckError):                  # handed off: not checkable
         check(session, case_task, verdict("approved"))
+
+
+def test_a_case_closed_meanwhile_is_not_claimed_or_reopened(
+        session: Session, case_task: Task) -> None:
+    task = checks.checkable_task(session, T, case_task.id)        # validated, then ...
+    task.case.state = "cancelled"                                 # ... the case is cancelled
+    session.commit()
+    assert checks.claim_check(session, task, NOW, timedelta(minutes=15)) is False
+    assert (task.case.state, task.state, task.check_claimed_at) == ("cancelled", "pending", None)
+
+
+def test_an_agent_that_loops_is_handed_off_at_once_with_the_real_reason(
+        session: Session, case_task: Task, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_MAX_REQUESTS", "2")
+    out = check(session, case_task, [("read_asset", {})], [("read_asset", {})],
+                [("read_asset", {})], verdict("approved"))
+    assert out.decision == "handoff_human" and "خدمة الـ LLM" not in out.summary_ar
+    assert steps(session)[-1].output_json == {"failure": "UsageLimitExceeded"}
+    assert handoff.is_handoff(case_task)
 
 
 # --- 5. The stream's events in openapi.json ---------------------------------------------

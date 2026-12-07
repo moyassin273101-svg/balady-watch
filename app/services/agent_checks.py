@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, ACTIVE_RUN_STATUSES, Case, RobotRun, Task
 from app.services import robots
-from app.services.handoff import hand_to_human, set_case_state, touch
+from app.services.handoff import hand_to_human as hand_to_human  # the agent's hand-off
+from app.services.handoff import set_case_state, touch
 from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
 
 # A person's submission is returned to them this many times, then it is escalated.
@@ -20,9 +21,6 @@ _CHECK_STATES: dict[str, tuple[str, ...]] = {
     "human": ("submitted", "checking"),     # a person's step that has a check strategy
     "robot": ("checking",),                 # a robot's finished work (robots._finish)
 }
-
-
-__all__ = ["hand_to_human"]      # the agent's hand-off, re-exported with its other actions
 
 
 class CheckError(Exception):
@@ -65,6 +63,8 @@ def claim_check(session: Session, task: Task, now: datetime, lease: timedelta) -
     taken = session.execute(
         update(Task).where(
             Task.tenant_id == task.tenant_id, Task.id == task.id, Task.state.in_(states),
+            Task.case_id.in_(select(Case.id).where(      # closed meanwhile: no claim
+                Case.tenant_id == task.tenant_id, Case.state.in_(ACTIVE_CASE_STATES))),
             or_(Task.check_claimed_at.is_(None), Task.check_claimed_at <= now - lease))
         .values(check_claimed_at=now, state="checking")
         .execution_options(synchronize_session=False)).rowcount

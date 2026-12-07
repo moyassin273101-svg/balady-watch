@@ -51,13 +51,12 @@ def hand_to_human(session: Session, task: Task, reason: str, confidence: float,
     """Give the task to a person with the reason. By default an agent_check step goes to the
     branch's officer (or the licensing manager) as `assigned`; any other step (a person's
     own submission, a robot step) goes to the licensing manager as `escalated`. With nobody
-    to assign it stays unassigned and `escalated`. Flushes."""
+    to assign it is unassigned and `escalated`. Flushes."""
     at = now or datetime.utcnow()
     agent_step = task.step.type == "agent_check"
     wanted = roles or (HANDOFF_ROLES if agent_step else REVIEW_ROLES)
     person = default_assignee(session, task.tenant_id, wanted, task.case.asset.branch)
-    if person is not None:
-        task.assignee_id = person.id
+    task.assignee_id = person.id if person is not None else None    # never a stale one
     task.state = "assigned" if agent_step and person is not None else "escalated"
     task.assigned_at = at
     task.due_at = at + timedelta(minutes=task.step.sla_minutes or HANDOFF_SLA_MINUTES)

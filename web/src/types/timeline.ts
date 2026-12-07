@@ -1,9 +1,9 @@
-import type { StepType } from "./provisional";
+import type { StepType } from "./index";
 
 /**
  * Presentation-only state for a case timeline row.
  * `active`, `not_started` and `upcoming` are UI-derived;
- * the real states come from the task states in DESIGN.md/provisional.
+ * the real states are TaskOut["state"].
  * The API contract has no `TimelineState` yet.
  */
 export type TimelineUiState = "done" | "active" | "not_started" | "skipped" | "upcoming";

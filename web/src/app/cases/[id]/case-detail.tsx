@@ -1,25 +1,17 @@
 "use client";
 
 import { useTranslate } from "@refinedev/core";
-import { Check, Circle, CircleDashed, Cpu, ListChecks, Loader2, SkipForward, type LucideIcon } from "lucide-react";
+import { Check, Circle, CircleDashed, ListChecks, Loader2, SkipForward, type LucideIcon } from "lucide-react";
 
+import { AgentPanel } from "@/components/agent/agent-panel";
 import { CaseRobotPanel } from "@/components/robot/case-robot-panel";
-import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
-import { useAgentEventStream } from "@/hooks/use-agent-event-stream";
+import { useCaseLive } from "@/hooks/use-case-live";
 import { formatDateTime } from "@/lib/format";
-import { confidenceTone } from "@/lib/kpi";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import type {
-  AgentDecision,
-  CaseDetail as CaseDetailData,
-  CaseEvent,
-  StepType,
-  TaskOut,
-  TimelineStepView,
-  TimelineUiState,
-} from "@/types";
+import type { CaseDetail as CaseDetailData, TaskOut, TimelineStepView, TimelineUiState } from "@/types";
 
 /** Map a contract task state to the timeline presentation state. */
 function timelineState(state: TaskOut["state"]): TimelineUiState {
@@ -48,7 +40,7 @@ function buildSteps(c: CaseDetailData): TimelineStepView[] {
     return {
       seq: task.seq,
       name: task.step_name,
-      type: task.step_type as StepType,
+      type: task.step_type,
       state: isCurrent ? "active" : timelineState(task.state),
       assignee: task.assignee?.name ?? null,
       at: task.completed_at,
@@ -56,10 +48,11 @@ function buildSteps(c: CaseDetailData): TimelineStepView[] {
   });
 }
 
-export function CaseDetail({ c }: { c: CaseDetailData }) {
+/** `onChanged` refetches the case when the live stream reports a task or case change. */
+export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () => void }) {
   const t = useTranslate();
   const steps = buildSteps(c);
-  const { events, live } = useAgentEventStream(c);
+  const live = useCaseLive(c, onChanged);
 
   return (
     <div className="mt-2">
@@ -84,8 +77,8 @@ export function CaseDetail({ c }: { c: CaseDetailData }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <Timeline steps={steps} />
         <div className="space-y-6">
-          <AgentPanel events={events} live={live} />
-          <CaseRobotPanel c={c} />
+          <AgentPanel live={live} />
+          <CaseRobotPanel c={c} version={live.robotVersion} />
         </div>
       </div>
     </div>
@@ -160,71 +153,5 @@ function Timeline({ steps }: { steps: TimelineStepView[] }) {
         })}
       </ol>
     </section>
-  );
-}
-
-function AgentPanel({ events, live }: { events: CaseEvent[]; live: boolean }) {
-  const t = useTranslate();
-  return (
-    <section className="rounded-xl border border-line bg-surface">
-      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <Cpu className="size-5 text-muted" aria-hidden />
-          {t("agent.title")}
-          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning-ink">
-            {t("caseDetail.demoBadge")}
-          </span>
-        </h2>
-        {live && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ok-ink">
-            <span className="size-2 animate-pulse rounded-full bg-ok" aria-hidden />
-            {t("agent.live")}
-          </span>
-        )}
-      </header>
-      <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto">
-        {events.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{t("agent.waiting")}</li>}
-        {events.map((event) => (
-          <AgentEventRow key={event.id} event={event} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-const DECISION_CLASSES: Record<AgentDecision, string> = {
-  approved: "bg-ok-soft text-ok-ink",
-  rejected: "bg-danger-soft text-danger-ink",
-  retry: "bg-warning-soft text-warning-ink",
-  info: "bg-brand-soft text-brand",
-  handoff_human: "bg-escalated-soft text-escalated-ink",
-};
-
-function AgentEventRow({ event }: { event: CaseEvent }) {
-  const t = useTranslate();
-  const tone = confidenceTone(event.confidence);
-  const percent = Math.round(event.confidence * 100);
-  return (
-    <li className="px-4 py-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-xs text-muted" dir="ltr">
-          {formatDateTime(event.at)}
-        </span>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DECISION_CLASSES[event.decision]}`}>
-          {t(`decisions.${event.decision}`, event.decision)}
-        </span>
-      </div>
-      <p className="mt-1.5 text-sm text-ink">{event.summary}</p>
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="truncate text-xs text-muted">{event.tool}</span>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="sr-only">{t("agent.confidence")}</span>
-          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-line" aria-hidden>
-            <div className={`h-full rounded-full ${TONE_CLASSES[tone].dot}`} style={{ width: `${percent}%` }} />
-          </div>
-          <span className="w-8 text-end text-xs tabular-nums text-muted">{percent}%</span>
-        </div>
-      </div>
-    </li>
   );
 }

@@ -214,6 +214,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{case_id}/agent-steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Case Agent Steps
+         * @description The Renewal Agent's decisions on the case, newest first. Header X-Total-Count.
+         */
+        get: operations["get_case_agent_steps_cases__case_id__agent_steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{case_id}/events/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Case Events
+         * @description Live events of a case: agent steps, robot runs and steps, task and case changes.
+         *
+         *     Authentication is the bearer token in the `Authorization` header (never in the URL), so
+         *     the browser needs a fetch-based SSE client. A `: ping` comment keeps proxies open. The
+         *     server closes the stream when the case is closed or cancelled, and when the access token
+         *     expires: reconnect with a fresh token and `Last-Event-ID`.
+         */
+        get: operations["stream_case_events_cases__case_id__events_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases/{case_id}/robot-runs": {
         parameters: {
             query?: never;
@@ -317,6 +362,28 @@ export interface paths {
          * @description The signed-in user, their roles (with scope) and resulting permissions.
          */
         get: operations["me_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Tasks
+         * @description Open tasks assigned to the caller (assigned, rejected, escalated; submitted and
+         *     checking wait for verification): overdue first, then nearest due date. Header
+         *     X-Total-Count.
+         */
+        get: operations["get_my_tasks_me_tasks_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -583,6 +650,36 @@ export interface components {
             display_name_ar: string;
             /** Key */
             key: string;
+        };
+        /** AgentStepOut */
+        AgentStepOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Decision
+             * @description handoff_human: confidence was below AGENT_MIN_CONFIDENCE, a human task was made
+             * @enum {string}
+             */
+            decision: "approved" | "rejected" | "retry" | "info" | "handoff_human";
+            /** Id */
+            id: number;
+            /**
+             * Summary
+             * @description One or two Arabic lines, ready to display (a summary of the reason, not the model's raw reasoning)
+             */
+            summary: string;
+            /** Task Id */
+            task_id: number | null;
+            /**
+             * Tool
+             * @description Short display label of the tool the agent used
+             */
+            tool: string;
         };
         /** AlertOut */
         AlertOut: {
@@ -1076,6 +1173,86 @@ export interface components {
             /** Tenant Id */
             tenant_id: string;
         };
+        /** MyTaskOut */
+        MyTaskOut: {
+            /** Asset Kind */
+            asset_kind: string;
+            /** Assigned At */
+            assigned_at: string | null;
+            assignee: components["schemas"]["Person"] | null;
+            /** Attempts */
+            attempts: number;
+            /** Branch Code */
+            branch_code: string;
+            /** Branch Name */
+            branch_name: string;
+            /**
+             * Can Run Robot
+             * @description The caller may start the robot (P2.2)
+             */
+            can_run_robot: boolean;
+            /** Case Id */
+            case_id: number;
+            /** Case Ref */
+            case_ref: string;
+            /**
+             * Check Result
+             * @description Last agent_check verdict: ok, reason, ...
+             */
+            check_result: {
+                [key: string]: unknown;
+            } | null;
+            /** Completed At */
+            completed_at: string | null;
+            completed_by: components["schemas"]["Person"] | null;
+            /** Days Left */
+            days_left: number;
+            /** Due At */
+            due_at: string | null;
+            /** Evidence File Id */
+            evidence_file_id: number | null;
+            /**
+             * Expiry Date
+             * Format: date
+             */
+            expiry_date: string;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string | null;
+            /**
+             * Overdue
+             * @description sla_ratio >= 1 and the task waits for the assignee
+             */
+            overdue: boolean;
+            /** Requires Evidence */
+            requires_evidence: boolean;
+            /** Return Reason */
+            return_reason: string | null;
+            /** @description Robot behind the run button (P2.2) */
+            robot: components["schemas"]["RobotRef"] | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Sla Ratio
+             * @description (now - assigned_at) / (due_at - assigned_at); >= 0.5 reminder, >= 1 overdue, >= 1.5 escalated
+             */
+            sla_ratio: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "assigned" | "submitted" | "checking" | "done" | "rejected" | "escalated" | "cancelled" | "skipped";
+            /** Step Id */
+            step_id: number;
+            /** Step Name */
+            step_name: string;
+            /**
+             * Step Type
+             * @enum {string}
+             */
+            step_type: "robot" | "human" | "approval" | "agent_check";
+        };
         /** Person */
         Person: {
             /** Email */
@@ -1191,6 +1368,11 @@ export interface components {
             action: string;
             /** Branch Code */
             branch_code: string | null;
+            /**
+             * Can Cancel
+             * @description The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any
+             */
+            can_cancel: boolean;
             /** Case Id */
             case_id: number | null;
             /** Case Ref */
@@ -1245,6 +1427,11 @@ export interface components {
             action: string;
             /** Branch Code */
             branch_code: string | null;
+            /**
+             * Can Cancel
+             * @description The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any
+             */
+            can_cancel: boolean;
             /** Case Id */
             case_id: number | null;
             /** Case Ref */
@@ -1826,6 +2013,89 @@ export interface operations {
             };
         };
     };
+    get_case_agent_steps_cases__case_id__agent_steps_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStepOut"][];
+                };
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_case_events_cases__case_id__events_stream_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Send only the events after this id. Without it the case's whole history is sent first. */
+                "Last-Event-ID"?: number | null;
+            };
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events. Each event: `id` (resume with Last-Event-ID), `event` (agent_step | robot_step | robot_run | task | case) and `data` (JSON in the matching REST shape). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Not found or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_case_robot_runs_cases__case_id__robot_runs_get: {
         parameters: {
             query?: never;
@@ -1984,6 +2254,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    get_my_tasks_me_tasks_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTaskOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

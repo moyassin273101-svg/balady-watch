@@ -1,21 +1,13 @@
 import type { BaseRecord, CrudFilter, DataProvider, GetListResponse } from "@refinedev/core";
 
 import { API_URL, apiFetch, buildQuery } from "@/lib/api";
-import { buildMockTasks } from "@/mocks/data";
-import type { AssetItem, BranchOut, CaseDetail, CaseItem, MyTask } from "@/types";
+import type { AssetItem, BranchOut, CaseDetail, CaseItem, MyTaskOut } from "@/types";
 
 /**
  * Rows fetched for screens that draw a full board (kanban): the API maximum `limit`.
  * Boards show "showing N of total" when the real total is larger.
  */
 const BOARD_LIMIT = 200;
-
-/** One in-memory "my tasks" table (read-only mock until GET /me/tasks exists). */
-let mockTasks: MyTask[] | null = null;
-function tasksDb(): MyTask[] {
-  mockTasks ??= buildMockTasks();
-  return mockTasks;
-}
 
 function filterValue(filters: CrudFilter[] | undefined, field: string): unknown {
   for (const filter of filters ?? []) {
@@ -68,10 +60,17 @@ async function listCases(filters: CrudFilter[] | undefined, pagination?: { curre
   return { data, total: total ?? data.length };
 }
 
+/** GET /me/tasks: the caller's open tasks, overdue first then nearest due date. */
+async function listMyTasks(pagination?: { currentPage?: number; pageSize?: number }) {
+  const { limit, offset } = pageParams(pagination);
+  const { data, total } = await apiFetch<MyTaskOut[]>(`/me/tasks${buildQuery({ limit, offset })}`);
+  return { data, total: total ?? data.length };
+}
+
 /**
  * Refine data provider that calls the real API for contract-backed resources
- * (`assets`, `cases`, `branches`, dashboard summary) and keeps `tasks` on mock data
- * until `GET /me/tasks` exists.
+ * (`assets`, `cases`, `branches`, `tasks` = GET /me/tasks, dashboard summary).
+ * Nothing is written yet: task completion arrives with POST /tasks/{id}/complete (P2.5).
  */
 export const dataProvider: DataProvider = {
   getApiUrl: () => API_URL,
@@ -98,11 +97,9 @@ export const dataProvider: DataProvider = {
         result = { data, total: data.length };
         break;
       }
-      case "tasks": {
-        const data = tasksDb();
-        result = { data, total: data.length };
+      case "tasks":
+        result = await listMyTasks(pagination);
         break;
-      }
       default:
         throw new Error(`Unknown resource: ${resource}`);
     }
@@ -114,11 +111,6 @@ export const dataProvider: DataProvider = {
       const { data } = await apiFetch<CaseDetail>(`/cases/${id}`);
       return { data: data as never };
     }
-    if (resource === "tasks") {
-      const row = tasksDb().find((task) => String(task.id) === String(id));
-      if (!row) throw new Error(`Not found: ${resource}/${id}`);
-      return { data: row as never };
-    }
     throw new Error(`getOne is not supported for ${resource}`);
   },
 
@@ -127,7 +119,7 @@ export const dataProvider: DataProvider = {
   },
 
   update: async () => {
-    // Task completion stays disabled until the backend publishes it: never fake server state.
+    // Task completion waits for POST /tasks/{id}/complete (P2.5): never fake server state.
     throw new Error("update is not supported");
   },
 

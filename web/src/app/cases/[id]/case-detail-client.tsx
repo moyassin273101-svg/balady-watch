@@ -3,6 +3,7 @@
 import { useOne, useTranslate } from "@refinedev/core";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { useCallback } from "react";
 
 import type { CaseDetail } from "@/types";
 import { CaseDetail as CaseDetailView } from "./case-detail";
@@ -10,6 +11,7 @@ import { CaseDetail as CaseDetailView } from "./case-detail";
 export function CaseDetailClient({ id }: { id: number }) {
   const t = useTranslate();
   const { result, query } = useOne<CaseDetail>({ resource: "cases", id });
+  const refetch = useCallback((): void => void query.refetch(), [query]);
 
   return (
     <section>
@@ -24,7 +26,7 @@ export function CaseDetailClient({ id }: { id: number }) {
           {query.error?.message ?? t("caseDetail.notFound")}
         </p>
       )}
-      {!query.isLoading && !query.isError && result && <CaseDetailView key={result.id} c={result} />}
+      {!query.isLoading && !query.isError && result && <CaseDetailView key={result.id} c={result} onChanged={refetch} />}
     </section>
   );
 }

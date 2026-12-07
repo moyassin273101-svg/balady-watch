@@ -51,6 +51,8 @@ from app.services import audit
 from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.events import emit
+from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
+from app.services.robot_guards import escalate_failed, next_definition
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -72,15 +74,6 @@ SCREENSHOT_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\
 FILE_KINDS = ("license_pdf",)
 # The actions whose robot uploads files (§5.2): only the download hands back a PDF.
 FILE_ACTIONS = ("download_license",)
-
-
-class RobotError(Exception):
-    """A refused robot request: Arabic message for the API detail, HTTP status, and the run
-    it is about (e.g. the active run on 409)."""
-
-    def __init__(self, message: str, status: int = 409, run_id: int | None = None) -> None:
-        super().__init__(message)
-        self.message, self.status, self.run_id = message, status, run_id
 
 
 @dataclass(frozen=True)
@@ -310,7 +303,8 @@ def request_run(session: Session, principal: Principal, task_id: int,
     task = _scoped_task(session, principal, task_id)
     if task.step.type != "robot" or task.state not in OPEN_TASK_STATES:
         raise RobotError("الخطوة دي مش خطوة روبوت مفتوحة", 409)
-    definition = definitions_by_step(session, tid, task.case.template.kind).get(task.step.key)
+    definition = next_definition(
+        session, task, definitions_by_step(session, tid, task.case.template.kind))
     if definition is None:
         raise RobotError("مفيش روبوت متعرّف للخطوة دي", 409)
     account = accounts_by_key(session, tid).get(definition.account_key)
@@ -429,9 +423,12 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     # else is accepted on a finished run.
     session.flush()
     emit_run(session, run)
-    if status == "done" and run.task.state in OPEN_TASK_STATES:
+    own = run.definition.step_key == run.task.step.key     # not a status check before a submit
+    if status == "done" and own and run.task.state in OPEN_TASK_STATES:
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
         emit(session, run.tenant_id, run.case_id, "task", {"task_id": run.task_id})
+    if status in ("failed", "expired"):
+        escalate_failed(session, run, at)
     if was_holding:
         _promote_next(session, run.tenant_id, run.portal_account_id, at)
     log.info("robot run %s %s %s", run.id, status, error_code or "")
@@ -618,41 +615,3 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
     _finish(session, run, status, code if status == "failed" else None, message, at)
     session.commit()
     return run
-
-
-# --- The mock robot --------------------------------------------------------------------------
-
-
-class _ServiceCallbacks:
-    """orchestrator.mock.Callbacks over the same checks as the HTTP callbacks."""
-
-    def __init__(self, session: Session, run_id: int, token: str) -> None:
-        self.session, self.run_id, self.token = session, run_id, token
-
-    def _run(self, allow_finished: bool = False) -> RobotRun:
-        return callback_run(self.session, self.run_id, self.token, allow_finished)
-
-    def step(self, meta: dict[str, Any], screenshot: tuple[bytes, str] | None) -> None:
-        record_step(self.session, self._run(), meta, screenshot)
-
-    def file(self, kind: str, filename: str, content_type: str, data: bytes) -> int:
-        return record_file(self.session, self._run(), kind, filename, content_type, data).id
-
-    def result(self, body: dict[str, Any]) -> None:
-        record_result(self.session, self._run(allow_finished=True), body)
-
-
-def run_mock(session: Session, run_id: int, launch: dict[str, Any]) -> None:
-    """Run the mock robot for a `ready` mock run (server-side, after the response)."""
-    import json
-
-    from orchestrator.mock import MockRobot
-    s = rpa_settings()
-    inputs = json.loads(launch["input_arguments"]["in_BW_Input"])
-    run = _token_run(session, run_id)
-    try:
-        MockRobot(s.mock_scenario, s.mock_step_seconds).run(
-            run.action, inputs, _ServiceCallbacks(session, run_id, inputs["callback_token"]))
-    except RobotError as e:            # e.g. the run was cancelled meanwhile
-        session.rollback()
-        log.warning("mock robot run %s stopped: %s", run_id, e.message)

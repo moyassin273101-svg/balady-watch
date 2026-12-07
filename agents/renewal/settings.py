@@ -29,3 +29,27 @@ def max_requests() -> int:
     """AGENT_MAX_REQUESTS: model requests allowed in one check (bounds the tool loop)."""
     raw = os.getenv("AGENT_MAX_REQUESTS", "").strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_MAX_REQUESTS
+
+
+def _positive(name: str, default: float) -> float:
+    raw = os.getenv(name, "").strip()
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        value = -1.0
+    if value <= 0:
+        log.warning("%s=%r is not a positive number; using %s", name, raw, default)
+        return default
+    return value
+
+
+def llm_outage_hours() -> float:
+    """AGENT_LLM_OUTAGE_HOURS: after this long without a working model the task goes to the
+    licensing manager ("خدمة الـ LLM غير متاحة")."""
+    return _positive("AGENT_LLM_OUTAGE_HOURS", 24.0)
+
+
+def check_lease_minutes() -> float:
+    """AGENT_CHECK_LEASE_MINUTES: how long a running check keeps its claim on the task. A
+    claim older than this belongs to a check that died, and another one may start."""
+    return _positive("AGENT_CHECK_LEASE_MINUTES", 15.0)

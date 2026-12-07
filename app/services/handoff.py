@@ -1,0 +1,141 @@
+"""Hand-offs (DESIGN §2): a step the agent or a robot could not finish goes to a person, and
+the person's answer is recorded as a human decision that replaced the agent's.
+
+The human task of a hand-off is the checked task itself (docs/DECISIONS.md 2026-12-08). A
+person closes it with close_handoff(): a note is mandatory, the evidence too when the step
+needs it, and the decision is written to agent_steps and audit_log under the person's name."""
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import ACTIVE_CASE_STATES, Asset, Case, Document, Task
+from app.services import audit
+from app.services.access import Principal
+from app.services.agent_steps import record_agent_step
+from app.services.assignment import default_assignee
+from app.services.events import emit
+
+# DESIGN §2: a human task goes to the branch's officer, or to the licensing manager.
+HANDOFF_ROLES: tuple[str, ...] = ("branch_officer", "licensing_manager")
+# A person's own submission, a robot's work and an outage go to the licensing manager.
+REVIEW_ROLES: tuple[str, ...] = ("licensing_manager",)
+# Who may close an escalated hand-off that is not assigned to them.
+MANAGER_ROLES: frozenset[str] = frozenset({"licensing_manager", "admin"})
+HANDOFF_SLA_MINUTES = 24 * 60
+HUMAN_TOOL = "human_decision"
+MAX_NOTE = 2000
+
+
+class HandoffError(Exception):
+    """A refused hand-off action: Arabic message and the HTTP status P2.5 answers with."""
+
+    def __init__(self, message: str, status: int = 409) -> None:
+        super().__init__(message)
+        self.message, self.status = message, status
+
+
+def set_case_state(session: Session, case: Case, state: str) -> None:
+    if case.state != state:
+        case.state = state
+        emit(session, case.tenant_id, case.id, "case")
+
+
+def touch(session: Session, task: Task) -> None:
+    """Flush the task and queue its change for the live stream."""
+    session.flush()
+    emit(session, task.tenant_id, task.case_id, "task", {"task_id": task.id})
+
+
+def hand_to_human(session: Session, task: Task, reason: str, confidence: float,
+                  now: datetime | None = None, roles: Sequence[str] | None = None) -> Task:
+    """Give the task to a person with the reason. By default an agent_check step goes to the
+    branch's officer (or the licensing manager) as `assigned`; any other step (a person's
+    own submission, a robot step) goes to the licensing manager as `escalated`. With nobody
+    to assign it stays unassigned and `escalated`. Flushes."""
+    at = now or datetime.utcnow()
+    agent_step = task.step.type == "agent_check"
+    wanted = roles or (HANDOFF_ROLES if agent_step else REVIEW_ROLES)
+    person = default_assignee(session, task.tenant_id, wanted, task.case.asset.branch)
+    if person is not None:
+        task.assignee_id = person.id
+    task.state = "assigned" if agent_step and person is not None else "escalated"
+    task.assigned_at = at
+    task.due_at = at + timedelta(minutes=task.step.sla_minutes or HANDOFF_SLA_MINUTES)
+    task.check_result = {"ok": False, "reason": reason, "handoff": True,
+                         "confidence": confidence}
+    set_case_state(session, task.case, "waiting_human")
+    touch(session, task)
+    return task
+
+
+def is_handoff(task: Task) -> bool:
+    return bool((task.check_result or {}).get("handoff")) and task.state in (
+        "assigned", "escalated")
+
+
+def _handed_task(session: Session, principal: Principal, task_id: int) -> Task:
+    tid = principal.tenant_id
+    task = session.scalars(
+        select(Task).join(Case, Task.case_id == Case.id).join(Asset, Case.asset_id == Asset.id)
+        .where(Task.tenant_id == tid, Case.tenant_id == tid, Asset.tenant_id == tid,
+               Task.id == task_id)).first()
+    branch_id = task.case.asset.branch_id if task is not None else None
+    if task is None or not principal.can("cases", "read", branch_id):
+        raise HandoffError("المهمة دي مش موجودة", 404)
+    if not is_handoff(task) or task.case.state not in ACTIVE_CASE_STATES:
+        raise HandoffError("المهمة دي مش مسلّمة لإنسان")
+    manager = task.state == "escalated" and any(
+        g.role in MANAGER_ROLES and (g.branch_ids is None or branch_id in g.branch_ids)
+        for g in principal.grants)
+    if task.assignee_id != principal.user_id and not manager:
+        raise HandoffError("المهمة دي مش متعيّنة ليك", 403)
+    return task
+
+
+def _evidence(session: Session, task: Task, evidence_file_id: int | None) -> int | None:
+    file_id = evidence_file_id or task.evidence_file_id
+    if file_id is None:
+        if task.step.requires_evidence:
+            raise HandoffError("الخطوة دي محتاجة إثبات مرفق", 422)
+        return None
+    doc = session.scalars(select(Document).where(
+        Document.tenant_id == task.tenant_id, Document.id == file_id,
+        Document.case_id == task.case_id)).first()
+    if doc is None:
+        raise HandoffError("الإثبات لازم يكون من مستندات نفس الحالة", 422)
+    return file_id
+
+
+def close_handoff(session: Session, principal: Principal, task_id: int, note: str,
+                  evidence_file_id: int | None = None, now: datetime | None = None) -> Task:
+    """A person closes a handed-off task: a human decision instead of the agent's. The note
+    (the reason) is mandatory, and the evidence when the step requires it. Writes the
+    decision to agent_steps (live) and audit_log with the person's name. Commits."""
+    at = now or datetime.utcnow()
+    task = _handed_task(session, principal, task_id)
+    reason = (note or "").strip()
+    if not reason:
+        raise HandoffError("اكتب سبب القرار أو ملاحظة", 422)
+    if len(reason) > MAX_NOTE:
+        raise HandoffError("الملاحظة أطول من المسموح", 422)
+    file_id = _evidence(session, task, evidence_file_id)
+    before = {"state": task.state, "check_result": task.check_result}
+    name = principal.display_name or principal.email
+    task.state, task.note, task.evidence_file_id = "done", reason, file_id
+    task.completed_by, task.completed_at = principal.user_id, at
+    task.check_result = {"ok": True, "reason": reason, "handoff": True, "decided_by": "human",
+                         "decided_by_user_id": principal.user_id, "decided_by_name": name}
+    set_case_state(session, task.case, "in_progress")
+    touch(session, task)
+    audit.record(session, task.tenant_id, audit.Actor(principal.email, principal.user_id),
+                 "task.human_decision", "task", task.id, before=before,
+                 after={"state": "done", "note": reason, "evidence_file_id": file_id,
+                        "instead_of": "agent"})
+    record_agent_step(
+        session, task.tenant_id, task.case_id, tool=HUMAN_TOOL, decision="approved",
+        summary_ar=f"قرار بشري بدل الـ Agent — {name}: {reason[:200]}", confidence=1.0,
+        task_id=task.id, output_json={"user_id": principal.user_id,
+                                      "evidence_file_id": file_id}, at=at)
+    return task

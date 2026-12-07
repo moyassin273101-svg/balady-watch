@@ -21,6 +21,8 @@ TOOL_LABELS: dict[str, str] = {
     "request_robot_run": "طلب تشغيل روبوت",
     "create_human_task": "إنشاء مهمة بشرية",
     "verdict": "قرار التحقق",
+    "human_decision": "قرار بشري",
+    "robot_guard": "حارس الروبوت",
 }
 
 

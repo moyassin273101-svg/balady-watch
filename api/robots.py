@@ -26,6 +26,7 @@ from app.services import robot_views as views
 from app.services import robots as svc
 from app.services.access import Principal
 from app.services.audit import Actor
+from app.services.robot_mock import run_mock
 
 from .deps import get_db, require, require_global
 from .schemas_robots import (
@@ -71,7 +72,7 @@ def _started(db: Session, run: Any, body: dict[str, Any] | None,
 
 def _mock(factory: sessionmaker, run_id: int, body: dict[str, Any]) -> None:
     with factory() as session:
-        svc.run_mock(session, run_id, body)
+        run_mock(session, run_id, body)
 
 
 @router.post("/tasks/{task_id}/robot-run", response_model=RobotRunStarted, status_code=201,

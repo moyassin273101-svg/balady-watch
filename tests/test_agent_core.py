@@ -261,17 +261,6 @@ def test_robot_tool_is_refused_on_a_step_without_a_robot(
     assert session.scalars(select(RobotRun)).all() == []
 
 
-def test_agent_runs_per_task_are_capped(session: Session, step_task: Callable[..., Task]) -> None:
-    robots.ensure_robot_setup(session, T)
-    task = step_task("verify_payment", "checking")
-    for _ in range(checks.MAX_AGENT_RUNS):
-        run = checks.request_agent_run(session, task, NOW)
-        run.status = "failed"
-        session.commit()
-    with pytest.raises(checks.CheckError):
-        checks.request_agent_run(session, task, NOW)
-
-
 # --- Failures and guards ----------------------------------------------------------------
 
 

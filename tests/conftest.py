@@ -163,5 +163,6 @@ def no_model_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     FunctionModel run. Langfuse stays off too."""
     import pydantic_ai.models
     monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", False)
-    for var in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "AGENT_MIN_CONFIDENCE"):
+    for var in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "AGENT_MIN_CONFIDENCE",
+                "AGENT_LLM_OUTAGE_HOURS", "AGENT_CHECK_LEASE_MINUTES"):
         monkeypatch.delenv(var, raising=False)

@@ -133,6 +133,7 @@ class Task(TenantScoped, Base):
     evidence_file_id = Column(Integer)                   # documents.id (FK from P2.5)
     check_result = Column(JSON)                          # last agent_check verdict
     attempts = Column(Integer, nullable=False, default=0)
+    check_claimed_at = Column(DateTime)                  # an agent check is running (lease)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     case = relationship("Case", back_populates="tasks")
     step = relationship("TemplateStep")

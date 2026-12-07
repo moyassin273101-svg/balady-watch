@@ -66,15 +66,28 @@ def queue_position(session: Session, run: RobotRun) -> int | None:
     return (ahead or 0) + 1
 
 
+CANCELLABLE = ("queued", "ready")      # a running run cannot be cancelled from the platform
+
 # What run_item() reads from a run: loaded with the list instead of one query per run.
 _RUN_LOAD = (joinedload(RobotRun.definition), joinedload(RobotRun.account),
              joinedload(RobotRun.requester),
              joinedload(RobotRun.case).joinedload(Case.asset).joinedload(Asset.branch))
 
 
-def run_item(session: Session, run: RobotRun, with_steps: bool = False,
-             in_scope: bool = True, position: int | None | bool = False) -> dict[str, Any]:
-    """RobotRunItem (API contract). Out of the caller's scope: no case/task/branch."""
+def may_cancel(principal: Principal, run: RobotRun) -> bool:
+    """The account's robot operator, or a holder of robots:cancel_any on the run's branch.
+    cancel() refuses on this; `can_cancel` shows the button from it."""
+    branch_id = run.case.asset.branch_id
+    return (principal.can("robots", "cancel_any", branch_id)
+            or may_run(principal, run.account, branch_id))
+
+
+def run_item(session: Session, principal: Principal, run: RobotRun,
+             with_steps: bool = False, position: int | None | bool = False
+             ) -> dict[str, Any]:
+    """RobotRunItem (API contract) for this caller. Out of the caller's scope: no
+    case/task/branch."""
+    in_scope = principal.can("robots", "read", run.case.asset.branch_id)
     item: dict[str, Any] = {
         "id": run.id, "task_id": run.task_id if in_scope else None,
         "case_id": run.case_id if in_scope else None,
@@ -88,6 +101,7 @@ def run_item(session: Session, run: RobotRun, with_steps: bool = False,
         "queue_position": queue_position(session, run) if position is False else position,
         "ready_at": run.ready_at, "started_at": run.started_at,
         "finished_at": run.finished_at, "error_code": run.error_code, "error": run.error,
+        "can_cancel": run.status in CANCELLABLE and may_cancel(principal, run),
     }
     if with_steps:
         item["steps"] = [step_item(s) for s in run.steps]
@@ -122,7 +136,7 @@ def list_case_runs(session: Session, principal: Principal, case_id: int,
     runs = session.scalars(select(RobotRun).options(joinedload(RobotRun.steps), *_RUN_LOAD)
                            .where(RobotRun.tenant_id == tid, RobotRun.case_id == case_id)
         .order_by(RobotRun.id.desc())).unique().all()
-    return [run_item(session, r, with_steps=True) for r in runs]
+    return [run_item(session, principal, r, with_steps=True) for r in runs]
 
 
 def account_queue(session: Session, principal: Principal, key: str,
@@ -135,9 +149,7 @@ def account_queue(session: Session, principal: Principal, key: str,
         RobotRun.status.in_(ACTIVE_RUN_STATUSES)).order_by(RobotRun.id)).all()
 
     def item(r: RobotRun, position: int | None) -> dict[str, Any]:
-        return run_item(session, r, in_scope=principal.can("robots", "read",
-                                                          r.case.asset.branch_id),
-                        position=position)
+        return run_item(session, principal, r, position=position)
     active = next((r for r in runs if r.status in LOCK_STATUSES), None)
     queued = [r for r in runs if r.status == "queued"]       # id order = queue order
     return {"account": {"key": account.key, "display_name_ar": account.display_name_ar},
@@ -149,7 +161,7 @@ def _account_row(session: Session, principal: Principal, a: PortalAccount) -> di
     tid = principal.tenant_id
 
     def scoped(r: RobotRun | None) -> dict[str, Any] | None:
-        return None if r is None else _scoped_item(session, principal, r)
+        return None if r is None else run_item(session, principal, r)
 
     base = select(RobotRun).options(*_RUN_LOAD).where(
         RobotRun.tenant_id == tid, RobotRun.portal_account_id == a.id)
@@ -176,11 +188,6 @@ def _robot_row(session: Session, tid: str, d: RobotDefinition) -> dict[str, Any]
             "last_error_code": last.error_code if last else None}
 
 
-def _scoped_item(session: Session, principal: Principal, r: RobotRun) -> dict[str, Any]:
-    return run_item(session, r, in_scope=principal.can("robots", "read",
-                                                      r.case.asset.branch_id))
-
-
 def diagnostics(session: Session, principal: Principal, web_origins: list[str],
                 now: datetime | None = None) -> dict[str, Any]:
     """Server side of the robot diagnostics page."""
@@ -205,7 +212,7 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
             "heartbeat_seconds": s.heartbeat_seconds,
             "heartbeat_timeout_seconds": int(s.heartbeat_timeout.total_seconds()),
         },
-        "recent_failures": [_scoped_item(session, principal, r) for r in failures],
+        "recent_failures": [run_item(session, principal, r) for r in failures],
     }
 
 

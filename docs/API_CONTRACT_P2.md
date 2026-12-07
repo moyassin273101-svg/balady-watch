@@ -131,10 +131,14 @@ Newest first:
 id, task_id, robot: {key, display_name_ar}, action, mode: "attended"|"unattended",
 provider: "uipath"|"mock", portal_account, requested_by: Assignee|null,
 status: RobotRunStatus, queue_position: int|null, ready_at, started_at, finished_at,
-error_code, error (Arabic, or null),
+error_code, error (Arabic, or null), can_cancel: bool,
 steps[]: { seq, name, status: RobotStepStatus, message, at,
            screenshot_url: str|null }
 ```
+`can_cancel` (P2.3, asked by the web in #18): **the caller** may cancel the run now: it is
+`queued` or `ready`, and the caller is the account's robot operator or holds
+`robots:cancel_any`. Show the cancel button from it; it is on every robot-run item (case
+runs, the account queue, diagnostics, the stream's `robot_run` event).
 `screenshot_url` is a pre-signed S3 GET URL valid for 15 minutes (re-fetch the run to renew
 it); `null` when the step has no screenshot.
 

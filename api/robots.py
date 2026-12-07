@@ -28,7 +28,7 @@ from app.services.access import Principal
 from app.services.audit import Actor
 
 from .deps import get_db, require, require_global
-from .schemas import (
+from .schemas_robots import (
     AbandonBody,
     AccountQueue,
     CallbackFileOut,

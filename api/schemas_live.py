@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .schemas import CaseState, CurrentStep, RobotRunStepOut, TaskOut, TaskState
+from .schemas import CaseState, CurrentStep, TaskOut, TaskState
+from .schemas_robots import RobotRunStepOut
 
 AgentDecision = Literal["approved", "rejected", "retry", "info", "handoff_human"]
 

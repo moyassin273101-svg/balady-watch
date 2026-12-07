@@ -25,8 +25,9 @@ from app.services.stream import LOOK_BACK_IDS, Batch, StreamEvent, read_events
 
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
-from .schemas import RobotRunItem, TaskOut
+from .schemas import TaskOut
 from .schemas_live import AgentStepOut, CaseStateEvent, RobotStepEvent
+from .schemas_robots import RobotRunItem
 
 log = logging.getLogger("balady_watch.api.stream")
 router = APIRouter(tags=["cases"])

@@ -66,8 +66,7 @@ def _render(session: Session, principal: Principal, case: Case, event: CaseEvent
     if run is None:
         return None
     if event.type == "robot_run":
-        return robots.run_item(session, run, in_scope=principal.can(
-            "robots", "read", case.asset.branch_id))
+        return robots.run_item(session, principal, run)
     step = session.scalars(select(RobotRunStep).where(
         RobotRunStep.tenant_id == tid, RobotRunStep.run_id == run.id,
         RobotRunStep.seq == ref.get("seq"))).first()

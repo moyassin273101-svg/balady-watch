@@ -15,6 +15,7 @@ from .test_robots import (  # noqa: F401 - storage and world are fixtures
     principal,
     robot_task,
     storage,
+    use_provider,
     world,
 )
 
@@ -57,3 +58,38 @@ def test_diagnostics(api_client: TestClient, session: Session, world: dict,  # n
     assert account["nafath_owner"]["email"] == MANAGER and account["active"] is None
     assert {x["key"] for x in d["robots"]} == {x.key for x in BALADY.robots}
     assert d["config"]["https"] is False and d["config"]["heartbeat_timeout_seconds"] == 60
+
+
+def test_can_cancel_is_for_the_operator_and_cancel_any_while_the_run_can_be_cancelled(
+        api_client: TestClient, session: Session, world: dict, grant) -> None:  # noqa: F811
+    """`can_cancel` shows the cancel button; it answers exactly what cancel() would allow."""
+    use_provider(session, "uipath")             # runs stay ready/queued: no mock robot
+    grant("viewer@deraah.test", "viewer")
+    grant("admin@deraah.test", "admin")
+    case, other = world["cases"]["RYD-001"], world["cases"]["RYD-002"]
+    op = principal(session, OPERATOR)
+    # The real clock: the API sweeps with it, and a run from the past would have expired.
+    ready, _ = svc.request_run(session, op, robot_task(session, case).id)
+    queued, _ = svc.request_run(session, op, robot_task(session, other).id)
+
+    def flags(email: str, case_id: int) -> list[bool]:
+        runs = api_client.get(f"/cases/{case_id}/robot-runs", headers=auth(email)).json()
+        return [r["can_cancel"] for r in runs]
+
+    for email in (OPERATOR, MANAGER, "admin@deraah.test"):       # operator / cancel_any
+        assert flags(email, case.id) == [True] and flags(email, other.id) == [True]
+    assert flags("viewer@deraah.test", case.id) == [False]
+    queue = api_client.get("/portal-accounts/balady_main/queue", headers=auth(MANAGER)).json()
+    assert (queue["active"]["can_cancel"], queue["queued"][0]["can_cancel"]) == (True, True)
+
+    # What the flag promises is what cancel() does.
+    assert api_client.post(f"/robot-runs/{queued.id}/cancel",
+                           headers=auth("viewer@deraah.test")).status_code == 403
+    assert api_client.post(f"/robot-runs/{queued.id}/cancel",
+                           headers=auth(MANAGER)).status_code == 204
+    assert flags(MANAGER, other.id) == [False]                    # cancelled: nothing to cancel
+    ready.status = "running"                                      # the robot started
+    session.commit()
+    assert flags(OPERATOR, case.id) == [False] and flags(MANAGER, case.id) == [False]
+    assert api_client.post(f"/robot-runs/{ready.id}/cancel",
+                           headers=auth(MANAGER)).status_code == 409

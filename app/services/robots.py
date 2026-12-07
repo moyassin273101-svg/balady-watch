@@ -378,9 +378,8 @@ def cancel(session: Session, principal: Principal, run_id: int,
     """Operator or manager cancels a queued/ready run; the lock goes to the next. Commits."""
     at = now or datetime.utcnow()
     run = _operator_run(session, principal, run_id)
-    branch_id = run.case.asset.branch_id
-    if not (principal.can("robots", "cancel_any", branch_id)
-            or may_run(principal, run.account, branch_id)):
+    from app.services.robot_views import may_cancel  # it imports this module
+    if not may_cancel(principal, run):
         raise RobotError("مش مسموح لك تلغي التشغيلة دي", 403)
     if run.status == "running":
         raise RobotError("الروبوت شغال بالفعل ومينفعش يتلغي من هنا", 409, run.id)

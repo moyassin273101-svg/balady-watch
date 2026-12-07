@@ -1970,6 +1970,11 @@
             ],
             "title": "Branch Code"
           },
+          "can_cancel": {
+            "description": "The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any",
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
           "case_id": {
             "anyOf": [
               {
@@ -2151,6 +2156,7 @@
           "finished_at",
           "error_code",
           "error",
+          "can_cancel",
           "steps"
         ],
         "title": "RobotRunDetail",
@@ -2172,6 +2178,11 @@
               }
             ],
             "title": "Branch Code"
+          },
+          "can_cancel": {
+            "description": "The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any",
+            "title": "Can Cancel",
+            "type": "boolean"
           },
           "case_id": {
             "anyOf": [
@@ -2346,7 +2357,8 @@
           "started_at",
           "finished_at",
           "error_code",
-          "error"
+          "error",
+          "can_cancel"
         ],
         "title": "RobotRunItem",
         "type": "object"

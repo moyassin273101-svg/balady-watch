@@ -67,6 +67,7 @@ api/
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
+  schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it

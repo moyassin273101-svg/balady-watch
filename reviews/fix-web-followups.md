@@ -1,7 +1,8 @@
 # Review: fix/web-followups
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -67,3 +68,21 @@ approve with nits
 - Exporting `eventId` from a hook module only to test it is acceptable. A small `lib/` util would keep the hook module's public surface clean, but that is optional.
 - The fallback regex `[0-9a-z]{1,8}-[0-9a-z]{1,8}` matches the current `Date.now().toString(36)` output. That is 8 characters until about 2059. `Math.random().toString(36).slice(2,10)` can occasionally be shorter than 8, so the `{1,8}` bounds are correct.
 - I read the diff and the repo files but did not run `vitest`, so I haven't confirmed the tests pass.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...769006456f93 on 2026-12-07 11:12._
+
+### Verdict
+owner approval
+
+### Reason
+3dbeb68: test refactor + comment rewrite, reviewed manually by owner
+
+### Approved commits
+- 7690064 Merge remote-tracking branch 'origin/main' into fix/web-followups
+- 7f79724 Merge remote-tracking branch 'origin/main' into fix/web-followups
+- 3dbeb68 test: use it.each for fallback cases; docs: reword timeline comment per DESIGN.md
+
+### Findings
+None.

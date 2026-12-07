@@ -31,7 +31,8 @@ app/
                      assets (assets + License alias, alerts), legacy (legacy_renewal_jobs),
                      auth (users, roles, user_roles with scope, append-only audit_log),
                      cases (workflow_templates, template_steps, cases, tasks),
-                     robots (portal_accounts, robot_definitions, robot_runs/_steps, documents)
+                     robots (portal_accounts, robot_definitions, robot_runs/_steps, documents),
+                     agent (agent_steps, case_events = the live stream's outbox)
   portals/           Portal Adapters: one file per government portal in adapters/ (balady.py
                      first): asset kind, template, account, robots, extraction hints.
                      The core reads app.portals, never a portal name (docs/ADDING_A_PORTAL.md)
@@ -45,6 +46,10 @@ app/
     robots.py        RPA Bridge: run button (robot operator), account lock + queue, heartbeat
                      (TAB_CLOSED), timeouts, robot callbacks, diagnostics, mock runs
     storage.py       S3 (screenshots, documents); MemoryStorage in tests
+    events.py        emit(): queue a case event (ids only) in the transaction of the change
+    stream.py        read_events(): render the outbox for a reader (REST shapes, scope)
+    agent_steps.py   record_agent_step(), list_agent_steps() (GET /cases/{id}/agent-steps)
+    tasks.py         my_tasks() (GET /me/tasks), sla_ratio()
     assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
     licenses.py      create_from_extraction(), uncertain_fields()
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
@@ -57,7 +62,9 @@ app/
 api/
   main.py            FastAPI app (me, regions, branches, licenses, upload, check, renewal-jobs)
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
-  cases.py           /assets, /dashboard/summary, /cases, /cases/{id} (X-Total-Count)
+  cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
+  tasks.py           /me/tasks
+  stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
@@ -77,7 +84,7 @@ cli.py               Typer CLI (init, seed, import, status, check, add-license, 
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
-                     → 0008 robot runs)
+                     → 0008 robot runs → 0009 agent steps + case events)
 orchestrator/        robot contract in code (contract.py) and the mock robot (mock.py)
 Planned (P2, DESIGN §11): `agents/renewal/` (Agent Core), `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
@@ -149,6 +156,8 @@ pytest tests/test_rules.py -q        # one file
 - Role/permission/assignment changes go through `app/services/users.py` (writes audit_log);
   never UPDATE/DELETE `audit_log`.
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
+- A change the live panel must show (task, case, robot run/step, agent step) calls
+  `app.services.events.emit()` in the same transaction, with ids only in the payload.
 - Tests never call the network: mock `app.extractor.extract` or the provider SDK/HTTP call
   (no real LLM calls); mock SMTP, Keycloak and S3 in unit tests.
 - Unit tests use in-memory SQLite via fixtures in `tests/conftest.py`, never `balady_watch.db`.

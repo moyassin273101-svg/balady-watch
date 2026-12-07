@@ -138,8 +138,8 @@ steps[]: { seq, name, status: RobotStepStatus, message, at,
 `screenshot_url` is a pre-signed S3 GET URL valid for 15 minutes (re-fetch the run to renew
 it); `null` when the step has no screenshot.
 
-### `GET /cases/{id}/agent-steps` — P2.3 · `cases:read`
-Newest first, `limit`/`offset`, `X-Total-Count`:
+### `GET /cases/{id}/agent-steps` — P2.3 (read API) · `cases:read`
+Newest first, `limit`/`offset`, `X-Total-Count`; `404` outside the caller's scope:
 ```text
 id, at, task_id, tool, summary, decision: AgentDecision, confidence (0..1)
 ```
@@ -148,8 +148,9 @@ id, at, task_id, tool, summary, decision: AgentDecision, confidence (0..1)
   the model's raw reasoning; prompts and full traces stay in Langfuse.
 - `handoff_human`: confidence was below `AGENT_MIN_CONFIDENCE`, so a human task was created.
 
-### `GET /cases/{id}/events/stream` — P2.4 · `cases:read`
-Server-Sent Events, `Content-Type: text/event-stream`.
+### `GET /cases/{id}/events/stream` — P2.3 (read API) · `cases:read`
+Server-Sent Events, `Content-Type: text/event-stream`. `404` (Arabic `detail`, same as a
+missing case) when the case is outside the caller's branch scope.
 - **Auth:** the bearer token in the `Authorization` header — the browser `EventSource`
   cannot send headers, so the web uses a fetch-based SSE client (e.g.
   `@microsoft/fetch-event-source`). No tokens in the URL.
@@ -162,13 +163,28 @@ Server-Sent Events, `Content-Type: text/event-stream`.
   | `robot_run` | a robot-runs item without `steps` |
   | `task` | a Task (state change) |
   | `case` | `{ id, state, current_step }` |
-- Reconnect with `Last-Event-ID` to receive the missed events. A `: ping` comment every
-  15 s keeps proxies open. The stream ends (server closes) when the case is closed or
-  cancelled.
+- **Data is rendered when the event is sent**, in the shape of the matching REST item and
+  for the reader (`can_run_robot` is the reader's own; `screenshot_url` is fresh). An event
+  therefore shows the row's current state: apply events as upserts keyed by the item's id
+  (agent step `id`, task `id`, run `id`, `run_id` + `step.seq`), not as a history log.
+- **Without `Last-Event-ID` the case's whole history is sent first**, then new events, so a
+  page can be built from the stream alone. Reconnect with `Last-Event-ID` (an integer ≥ 0,
+  else **422**) to receive only the missed events.
+- A `: ping` comment every 15 s (`SSE_PING_SECONDS`) keeps proxies open.
+- The server closes the stream when the case is closed or cancelled (the last event is the
+  `case` event with that state: do not reconnect), and when the access token expires or
+  after `SSE_MAX_SECONDS` (default 15 minutes): reconnect with a fresh token and
+  `Last-Event-ID`.
+- Written today by: case opening, robot runs and steps, the task change after a robot
+  result, agent steps. Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
+  not change.
 
-## Endpoints — human tasks (P2.5)
+## Endpoints — human tasks (P2.5; `GET /me/tasks` since P2.3)
 
-### `GET /me/tasks` · `tasks:read`
+### `GET /me/tasks` — P2.3 (read API) · `tasks:read`
+Narrowed to the caller's branch scope: a task on a branch the caller's grant no longer
+covers is not listed. `sla_ratio` is `null` without both `assigned_at` and `due_at`.
+Until P2.5 assigns tasks, only seeded tasks are listed.
 Open tasks assigned to the current user (`assigned`, `rejected`, `escalated`; `submitted`
 and `checking` are shown as waiting for verification). Order: **overdue first**, then by
 `due_at` ascending. `limit`/`offset`, `X-Total-Count`. Each item: Task fields plus
@@ -297,7 +313,8 @@ run (input argument); robot results are still verified by `agent_check`.
 | Resource:action | Roles |
 |---|---|
 | `cases:read` | all roles (scoped) |
-| `tasks:read`, `tasks:complete` | every role that can be assigned a human task |
+| `tasks:read` (P2.3) | every role that can be assigned a human task or an approval: `licensing_manager`, `regional_manager`, `finance_approver`, `accountant`, `branch_officer`, `procurement` (and `admin`). Not `viewer`, not `robot_operator` |
+| `tasks:complete` (P2.5) | the same roles |
 | `approvals:decide` | `finance_approver`, `regional_manager`, `licensing_manager` |
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
 | `robots:run` | `robot_operator` (new role, "مشغّل الروبوت"); the button and run actions also need the caller to be the portal account's `robot_operator_user_id` |

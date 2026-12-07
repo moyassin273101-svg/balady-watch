@@ -31,7 +31,7 @@ export const SERVER_DOWN_MESSAGE =
   "تعذّر الاتصال بالخادم. تأكد من تشغيل الخادم ثم أعد المحاولة.";
 
 /** Read the Arabic `detail` of a FastAPI error, falling back to a status-specific message. */
-function errorMessage(status: number, body: unknown): string {
+export function errorMessage(status: number, body: unknown): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string" && detail.trim() !== "") return detail;

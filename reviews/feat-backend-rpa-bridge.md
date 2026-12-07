@@ -1,8 +1,8 @@
 # Review: feat/backend-rpa-bridge
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -93,3 +93,19 @@ changes requested
 - The `ASSET_KINDS`, `LICENSE_TYPES`, `TYPE_ALIASES` and `PROMPT` removals have no remaining references in `*.py`, so those removals are clean.
 - Tokens are hashed with SHA-256 and compared with `hmac.compare_digest`. The migration has a working `downgrade`, and `0008` matches the models. Both are good.
 - I reviewed from the diff and one grep for removed names. I did not read `docs/REVIEW_CHECKLIST.md`, so the rule references above are from CLAUDE.md and general practice, not checklist numbers.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...7ba52e39e7a8 on 2026-12-07 23:05._
+
+### Verdict
+owner approval
+
+### Reason
+Round 3 major (unbounded body on token-only endpoints) fixed in 7ba52e3: BodyCapMiddleware + tests; 387 passed
+
+### Approved commits
+- 7ba52e3 fix: review round 3 - cap bodies of token-only endpoints, steps and files per action
+
+### Findings
+None.

@@ -157,7 +157,11 @@ id, at, task_id, tool, summary, decision: AgentDecision, confidence (0..1)
   `check_result` is `{ok: false, reason, handoff: true, confidence}`; the case becomes
   `waiting_human`. `summary` is the reason.
 - `retry`: the agent is waiting for the robot run it requested (or the model was
-  unavailable); the task stays `checking`.
+  unavailable); the task stays `checking`. Every model failure is one item; after
+  `AGENT_LLM_OUTAGE_HOURS` (24) of failures the task is handed to the licensing manager
+  with the reason `"خدمة الـ LLM غير متاحة…"`.
+- Items not written by the agent: `tool` = `"قرار بشري"` (a person closed a hand-off) and
+  `"حارس الروبوت"` (3 failed robot runs escalated the task).
 - The agent writes one item per tool call (`info`) and one for the verdict (`tool` =
   `"قرار التحقق"`), each as it happens (P2.3 B).
 
@@ -190,9 +194,13 @@ missing case) when the case is outside the caller's branch scope.
   `case` event with that state: do not reconnect), and when the access token expires or
   after `SSE_MAX_SECONDS` (default 15 minutes): reconnect with a fresh token and
   `Last-Event-ID`.
-- The `robot_step` and `case` shapes are not in `openapi.json` (an SSE body has no schema
-  there): type them by hand from this table (`api/schemas_live.py`: `RobotStepEvent`,
-  `CaseStateEvent`).
+- **Every event type is a schema in `openapi.json`**: the 200 response of this endpoint is
+  `oneOf` `AgentStepStreamEvent`, `RobotStepStreamEvent`, `RobotRunStreamEvent`,
+  `TaskStreamEvent`, `CaseStreamStateEvent`, discriminated by `event`; each is
+  `{ id, event, data }` with `data` = `AgentStepOut`, `RobotStepEvent`, `RobotRunItem`,
+  `TaskOut`, `CaseStateEvent`. They describe the SSE message's three fields together;
+  generate the web types from these components. (The response schema also says
+  `type: string`: the body is a text stream, not one JSON document.)
 - Written today by: case opening, robot runs and steps, the task change after a robot
   result, agent steps, agent checks (task and case state). Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
   not change.
@@ -221,6 +229,23 @@ Body (both optional): `{ "note": string|null (max 2000), "evidence_file_id": int
   `agent_check` then moves it to `done` or back to `rejected` (with `return_reason`).
   The client sees the verdict on the event stream (or by refreshing).
 
+**Handed-off tasks (decided 2026-12-08; rules live in `app/services/handoff.py`
+`close_handoff()`, P2.5 only adds the HTTP layer).** A task with `check_result.handoff =
+true` in `assigned`/`escalated` is the human task of an agent hand-off (or of 3 failed
+robot runs, or of an LLM outage). Its `step_type` is whatever the step is (`agent_check`,
+`robot`, `human`), and this endpoint accepts it:
+- caller = the assignee, or `licensing_manager`/`admin` on the branch when it is
+  `escalated` → otherwise **403**; not a hand-off → **409**;
+- **`note` is mandatory** (the reason of the decision, 1..2000 chars) → otherwise **422**;
+- `evidence_file_id` is mandatory when the step `requires_evidence`, and must be a
+  document of the same case → otherwise **422**;
+- effect: `state = done` directly (no `agent_check` after it: the person decided instead of
+  the agent), `completed_by`/`completed_at`, `check_result = {ok: true, reason: <note>,
+  handoff: true, decided_by: "human", decided_by_user_id, decided_by_name}`; one
+  agent-steps item (`tool` = `"قرار بشري"`, `decision` = `approved`, `summary` =
+  `"قرار بشري بدل الـ Agent — <name>: <note>"`) and one `audit_log` row
+  (`task.human_decision`, actor = the person).
+
 ### `POST /tasks/{id}/decide` · `approvals:decide`
 Body: `{ "decision": "approve"|"reject", "note": string|null }` (`note` required on reject → 422).
 Only for `step_type = approval`, assigned to the caller, in `assigned`/`escalated`;
@@ -248,6 +273,13 @@ task already has a `queued`/`ready`/`running` run → **409** with that run's id
 - Portal account busy → run `queued` with `queue_position`; the launch fields are `null`.
   When its turn comes it becomes `ready` and the requester is notified.
 - On `ready`, the account's Nafath owner is notified that the robot is about to start.
+- **The run's `action` may be `check_status` on a submit step**: after a `submit_renewal`
+  run of unknown outcome (launched, not `done`), the platform starts the status check
+  first, and `submit_renewal` again only after it answered. Show the run's own `robot` /
+  `action`, not the step's.
+- After 3 failed runs (`failed`/`expired`) the task is escalated to the licensing manager
+  (a hand-off, see `POST /tasks/{id}/complete`) and this endpoint answers **409** until
+  that person closes it.
 
 Response **201**:
 ```text

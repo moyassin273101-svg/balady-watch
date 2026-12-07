@@ -62,6 +62,15 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
   (enforced by a partial unique index). A `ready` run that is not started within
   `RPA_START_TIMEOUT_MINUTES` (default 10) expires; a `running` run with no callback for
   `RPA_STALE_MINUTES` (default 30) is failed with `LOCK_TIMEOUT`. Both release the lock.
+- **No blind re-submission (enforced by the platform since 2026-12-08).** After a
+  `submit_renewal` run that was launched and did not end `done` (`TAB_CLOSED`, a timeout,
+  any error), the next run of that step is `check_status`, whoever asks for it; it carries
+  an empty `request_number` when no submission ever returned one. Only after a status
+  check ended `done`, or failed with `REQUEST_NOT_FOUND` (nothing was submitted), may
+  `submit_renewal` run again (it is idempotent itself: seq 50). The status check does not
+  finish the submit step.
+- **Three failed runs of one task** (`failed` or `expired`) escalate the task to the
+  licensing manager; no further run starts until that person decides.
 - **Retries are the platform's decision** (agent `retry` → a new run, usually
   `check_status` first). The robot never retries a submission by itself: a blind retry of
   `submit_renewal` could submit a second application.
@@ -100,7 +109,7 @@ are the queue item's `SpecificContent`.
 | `branch_code` | `"RYD-001"` | |
 | `license_number` | `"4105123456"` | Balady license number (`assets.number`) |
 | `cr_number` | `"1010123456"` | commercial register of the branch, if the form needs it; may be empty |
-| `request_number` | `""` | Balady request number from an earlier `submit_renewal` (required for `check_status`, `verify_payment`, `download_license`) |
+| `request_number` | `""` | Balady request number from an earlier `submit_renewal` (required for `verify_payment`, `download_license`; for `check_status` see below) |
 | `portal_account` | `"balady_main"` | `portal_accounts.key`; the robot reads Orchestrator credential asset `BW_Portal_balady_main` |
 | `callback_base_url` | `"http://127.0.0.1:8000"` | platform API base; empty = do not call back (offline testing) |
 | `callback_token` | (random, 43 chars) | Bearer token for this run only |
@@ -294,7 +303,10 @@ Create these workflows (right-click project → *Add → Folder*, then *New → 
      - `out_Run("contract_version").Split("."c)(0) = in_Config("ContractMajorVersion").ToString`
      - `run_id`, `action`, `license_number`, `portal_account` not empty
      - `action` in `{"submit_renewal","check_status","verify_payment","download_license"}`
-     - `request_number` not empty when `action` ≠ `submit_renewal`.
+     - `request_number` not empty when `action` is `verify_payment` or `download_license`.
+       `check_status` with an empty `request_number` is the status check after a
+       submission of unknown outcome (§1): look for an open renewal request of
+       `license_number` (same screen as seq 50); none → `REQUEST_NOT_FOUND`.
   5. **Add Log Fields**: `bw_run_id`, `bw_case_ref`, `bw_action`.
   6. Never log `in_Json` (it contains the token).
 

@@ -21,9 +21,13 @@ ROLES: dict[str, str] = {
 }
 
 # (role, resource, action). "*" matches anything. Keep it least-privilege: P2 adds
-# cases/tasks/approvals permissions as those endpoints land.
+# tasks/approvals/robots permissions as those endpoints land.
 POLICY: list[tuple[str, str, str]] = [
     ("admin", "*", "*"),
+    # Renewal cases are visible to every role, limited to the grant's scope.
+    *[(role, "cases", "read") for role in (
+        "licensing_manager", "regional_manager", "finance_approver", "accountant",
+        "branch_officer", "procurement", "viewer")],
     ("licensing_manager", "branches", "read"),
     ("licensing_manager", "regions", "read"),
     ("licensing_manager", "assets", "read"),

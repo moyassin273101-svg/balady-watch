@@ -4,7 +4,8 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.orm import Session
 
 from app import rules
-from app.models import Alert, License, RenewalJob
+from app.models import Alert, Case, License, RenewalJob
+from app.services.cases import open_due_cases
 from app.tenancy import current_tenant
 
 
@@ -28,8 +29,9 @@ def _already_alerted(session: Session, tenant_id: str, license_id: int, level: s
 
 
 def run_checks(session: Session, today: date | None = None,
-               tenant_id: str | None = None) -> list[Alert]:
-    """Evaluate every license, create alerts, and queue renewals. Commits.
+               tenant_id: str | None = None, commit: bool = True) -> list[Alert]:
+    """Evaluate every license, create alerts, and queue renewals. Commits unless
+    commit=False (the caller commits).
 
     Re-running on the same day does not duplicate an alert of the same level
     for the same license.
@@ -54,5 +56,24 @@ def run_checks(session: Session, today: date | None = None,
                       created_at=_alert_timestamp(day))
         session.add(alert)
         created.append(alert)
-    session.commit()
+    if commit:
+        session.commit()
+    else:
+        session.flush()
     return created
+
+
+def run_daily(session: Session, today: date | None = None,
+              tenant_id: str | None = None) -> tuple[list[Alert], list[Case]]:
+    """The daily check: alerts + legacy renewal jobs, then renewal cases for assets inside
+    the 90-day window. One transaction on purpose: both are saved or neither, so a re-run
+    after a failure sees the same state (pinned by test_run_daily_saves_alerts_and_cases_
+    together). Commits."""
+    try:
+        alerts = run_checks(session, today, tenant_id, commit=False)
+        opened = open_due_cases(session, today, tenant_id, commit=False)
+    except Exception:
+        session.rollback()
+        raise
+    session.commit()
+    return alerts, opened

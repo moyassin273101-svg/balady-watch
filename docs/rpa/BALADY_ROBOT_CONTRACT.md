@@ -4,32 +4,51 @@
 > مشروع الـ REFramework في UiPath Studio خطوة بخطوة. الـ Mock Robot في المنصة بيطبّق نفس
 > العقد بالظبط، فأي تغيير هنا لازم يتعمل في الاتنين.
 
-- **Status:** draft for P2.0 (owner edits the robot in Studio in parallel; the platform side
-  lands in P2.2 `feat/backend-rpa-bridge`).
+- **Status:** v2 (2026-12-07): the owner's answers applied — **attended** robots started
+  from the browser with the UiPath **Robot JavaScript SDK**, one Balady account with a run
+  lock and a visible queue, no pledges on the renewal form. Platform side lands in P2.2
+  `feat/backend-rpa-bridge`.
 - **Design:** `docs/DESIGN.md` §3 (Balady template steps 3, 4, 7, 8, 9), §7 (RPA Bridge), §10.
-- **API side:** `docs/API_CONTRACT_P2.md` → "Robot callbacks".
+  Decision and Robot JS research: `docs/DECISIONS.md` (2026-12-07).
+- **API side:** `docs/API_CONTRACT_P2.md` → "Robot runs" and "Robot callbacks".
 
-## 1. How a Robot Run flows
+## 1. How a Robot Run flows (attended, P2)
 
 ```
-Temporal step (robot) ─► RPA Bridge: create robot_runs row + callback token
-                       ─► UiPath Orchestrator: AddQueueItem (queue BW_Balady_Renewal)
-                                 │  queue trigger starts Balady_License (REFramework)
-                                 ▼
-             Balady_License: Get Transaction Data ─► Process (action) ─► Set Transaction Status
-                  │ every milestone: POST /rpa/runs/{run_id}/steps  (+ screenshot)
-                  │ files (new license PDF): POST /rpa/runs/{run_id}/files
-                  └ end: POST /rpa/runs/{run_id}/result   (+ queue item Output)
-RPA Bridge ─► robot_run_steps / case_events (live panel) ─► Temporal resumes the case
+User on the case page (task of type robot) ─► button "تشغيل الروبوت"
+   (shown only if the user may act on the task and holds a role in robot_definitions.allowed_roles)
+        │ POST /tasks/{id}/robot-run
+        ▼
+RPA Bridge: create robot_runs row for the robot definition
+   ├─ portal account busy (another run ready/running on balady_main)
+   │     ─► status queued, queue position shown in the UI; when it is this run's turn
+   │        it becomes ready and the requester is told to start it
+   └─ account free ─► status ready (holds the account lock) + one-time callback token
+        │ response: process name + input arguments (incl. the token)
+        │ Nafath owner of the account is notified: "الروبوت هيبدأ — جهّز تطبيق نفاذ"
+        ▼
+Browser (Robot JS SDK) ─► local UiPath Robot (Assistant) runs Balady_License with the inputs
+        │ every milestone: POST /rpa/runs/{run_id}/steps  (+ screenshot)
+        │ files (new license PDF): POST /rpa/runs/{run_id}/files
+        └ end: POST /rpa/runs/{run_id}/result
+RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
+              promotes the next queued run ─► Temporal resumes the case
 ```
 
-- The **queue item is the transaction** (standard REFramework). One run = one queue item.
-- Callbacks are the primary channel. As a fallback the Bridge polls the queue item
-  (`GET /odata/QueueItems?$filter=Reference eq 'BW-RUN-<run_id>'`) and reads its `Status` and
-  `Output`, so a lost result callback does not lose the outcome.
-- **Orchestrator never retries a run by itself** (queue *Auto retry = No*). Retrying
-  `submit_renewal` blindly could submit a second application; the platform decides retries
-  (agent decision `retry` → a new run, usually `check_status` first).
+- **One run = one transaction.** In attended mode the input comes from the process input
+  argument `in_BW_Input`, not from a queue (Step 4).
+- **The account lock:** at most one run in `ready` or `running` per portal account
+  (enforced by a partial unique index). A `ready` run that is not started within
+  `RPA_START_TIMEOUT_MINUTES` (default 10) expires; a `running` run with no callback for
+  `RPA_STALE_MINUTES` (default 30) is failed with `LOCK_TIMEOUT`. Both release the lock.
+- **Retries are the platform's decision** (agent `retry` → a new run, usually
+  `check_status` first). The robot never retries a submission by itself: a blind retry of
+  `submit_renewal` could submit a second application.
+- **Later (not a P2 priority): unattended mode.** A robot definition with
+  `mode = unattended` is started by the Bridge through an Orchestrator queue
+  (`AddQueueItem`, queue `BW_Balady_Renewal`, *Auto retry = No*, unique reference
+  `BW-RUN-<run_id>`) with the same input keys as `SpecificContent` and the same callbacks.
+  Step 4 keeps both paths in the robot, so nothing changes in the actions.
 
 ## 2. Actions
 
@@ -41,38 +60,41 @@ RPA Bridge ─► robot_run_steps / case_events (live panel) ─► Temporal res
 | `download_license` | 9 | log in, download the issued license PDF, read the new expiry date | any change |
 
 **Safety (DESIGN §10):** the robot never pays, never deletes or cancels anything on the
-portal, and never accepts terms other than the pledges listed in Config `AllowedPledges`
-(the ones the renewal form requires). Any other checkbox, terms dialog or payment screen →
-`BusinessRuleException` `UNEXPECTED_TERMS` with a screenshot.
+portal. The renewal form has **no pledges**, so the robot never ticks a terms/pledge
+checkbox: any terms dialog, pledge, or payment screen it meets → `BusinessRuleException`
+`UNEXPECTED_TERMS` with a screenshot (the portal changed; a human looks).
 
-## 3. Input — queue item `SpecificContent`
+## 3. Input — `in_BW_Input` (JSON string)
 
-Queue: **`BW_Balady_Renewal`** in folder **`BaladyWatch`**. `Reference` = `BW-RUN-<run_id>`
-(queue setting *Enforce unique references = Yes*, so a duplicate add fails instead of
-running twice). Priority: `High` when `days_left ≤ 7`, else `Normal`.
+The platform returns it from `POST /tasks/{id}/robot-run`; the browser passes it unchanged
+as the process input argument **`in_BW_Input`** (String). In unattended mode the same keys
+are the queue item's `SpecificContent`.
 
-| Key | Type | Example | Notes |
-|---|---|---|---|
-| `contract_version` | String | `"1"` | robot rejects an unknown major version (`INVALID_INPUT`) |
-| `run_id` | String | `"481"` | `robot_runs.id` |
-| `case_ref` | String | `"BW-CASE-000123"` | for logs only |
-| `action` | String | `"submit_renewal"` | one of §2 |
-| `branch_code` | String | `"RYD-001"` | |
-| `license_number` | String | `"4105123456"` | Balady license number (`assets.number`) |
-| `cr_number` | String | `"1010123456"` | commercial register, if the form needs it; may be empty |
-| `request_number` | String | `""` | Balady request number from an earlier `submit_renewal` (required for `check_status`, `verify_payment`, `download_license`) |
-| `balady_account` | String | `"deraah-main"` | which Orchestrator **credential asset** to use: `BW_Balady_<balady_account>` |
-| `callback_base_url` | String | `"http://127.0.0.1:8000"` | platform API base; empty = do not call back (offline testing) |
-| `callback_token` | String | (random, 43 chars) | Bearer token for this run only; expires when the run ends |
+| Key | Example | Notes |
+|---|---|---|
+| `contract_version` | `"2"` | robot rejects an unknown major version (`INVALID_INPUT`) |
+| `run_id` | `"481"` | `robot_runs.id` |
+| `case_ref` | `"BW-CASE-000123"` | for logs only |
+| `action` | `"submit_renewal"` | one of §2 |
+| `branch_code` | `"RYD-001"` | |
+| `license_number` | `"4105123456"` | Balady license number (`assets.number`) |
+| `cr_number` | `"1010123456"` | commercial register of the branch, if the form needs it; may be empty |
+| `request_number` | `""` | Balady request number from an earlier `submit_renewal` (required for `check_status`, `verify_payment`, `download_license`) |
+| `portal_account` | `"balady_main"` | `portal_accounts.key`; the robot reads Orchestrator credential asset `BW_Portal_balady_main` |
+| `callback_base_url` | `"http://127.0.0.1:8000"` | platform API base; empty = do not call back (offline testing) |
+| `callback_token` | (random, 43 chars) | Bearer token for this run only |
 
-No passwords, national IDs or personal data in the queue item: credentials stay in
-Orchestrator assets. The callback token is visible to Orchestrator admins; it is accepted
-only for this run and only until the run finishes (stored as SHA-256 in the platform).
+No passwords, national IDs or personal data in the input: credentials stay in Orchestrator
+assets. The callback token passes through the browser of the user who started the run
+(see the DECISIONS trade-off): it is valid for this run only, only while the run is
+`ready`/`running`, and stored as SHA-256 in the platform; every robot result is still
+verified by an `agent_check` before the case moves on.
 
 ## 4. Output
 
-Sent in the result callback **and** set as the queue item `Output` (same keys), all values
-strings or numbers (Orchestrator output values must be simple types):
+Sent in the result callback. Also set as the process output argument **`out_BW_Output`**
+(String, JSON, same keys) for logs and for unattended mode (queue item `Output`).
+All values are strings:
 
 | `action` | Output keys |
 |---|---|
@@ -90,13 +112,15 @@ agent decides (or hands off to a human).
 
 All with header `Authorization: Bearer <callback_token>`. Timeout 30 s, 3 attempts with
 5 s / 15 s back-off. **A failed callback never fails the transaction**: log a warning and
-continue (the Bridge falls back to polling the queue item).
+continue. If the result callback never arrives, the run goes stale (`LOCK_TIMEOUT`) and the
+agent/human decides; the robot's `out_BW_Output` and Orchestrator logs keep the outcome.
 
 ### 5.1 `POST {callback_base_url}/rpa/runs/{run_id}/steps` — multipart
 - `meta` (JSON text): `{"seq": 20, "name": "login_nafath_requested", "status": "running",
   "message": "في انتظار موافقة نفاذ", "data": {"nafath_number": "42"}}`
 - `screenshot` (optional file, PNG/JPEG ≤ 5 MB).
 - Send `running` when a milestone starts and `success`/`failed` when it ends (same `seq`).
+  The first callback moves the run from `ready` to `running`.
 
 Fixed step names and `seq` (the live panel and the mock use exactly these):
 
@@ -114,8 +138,10 @@ Fixed step names and `seq` (the live panel and the mock use exactly these):
 | 100 | `download_license` | `download_license` | yes |
 | 110 | `logout` | all | no |
 
-`login_nafath_requested` makes the platform create the human task "موافقة نفاذ"
-(DESIGN §3 step 4, SLA 5 minutes) for the account owner with the Nafath number.
+`login_nafath_requested` makes the platform create (or reuse) the human task
+"موافقة نفاذ" (DESIGN §3 step 4, SLA 5 minutes) assigned to the **Nafath owner of the
+portal account** (`portal_accounts.nafath_owner_user_id`, set by an admin), with the
+Nafath number. The owner was already told before the run started (§1).
 
 ### 5.2 `POST {callback_base_url}/rpa/runs/{run_id}/files` — multipart
 `kind` (`license_pdf`) + `file` (PDF ≤ 10 MB). Returns `{"file_id": 77}`; put it in the output.
@@ -136,16 +162,17 @@ and message.
 
 | `error_code` | When | What the platform does |
 |---|---|---|
-| `INVALID_INPUT` | missing/invalid queue item key or unknown `contract_version` | fail the step, alert the licensing manager |
-| `LOGIN_FAILED` | credential rejected / account locked | human task to the account owner |
+| `INVALID_INPUT` | missing/invalid input key or unknown `contract_version` | fail the step, alert the licensing manager |
+| `LOGIN_FAILED` | credential rejected / account locked | human task to the Nafath owner |
 | `NAFATH_TIMEOUT` | Nafath not approved within `NafathTimeoutSeconds` | task reminder, agent may `retry` |
 | `LICENSE_NOT_FOUND` | license number not found in the account | human task (check data) |
 | `NOT_ELIGIBLE` | portal refuses renewal (violations, missing Civil Defense, …); message = portal text | agent reads the reason, human task |
 | `REQUEST_NOT_FOUND` | `request_number` not found | agent runs `check_status` / human task |
-| `UNEXPECTED_TERMS` | unknown terms/checkbox/payment screen | stop, human task with the screenshot |
+| `UNEXPECTED_TERMS` | any terms/pledge/payment screen | stop, human task with the screenshot |
 | `PORTAL_CHANGED` | an expected element is missing (selector failed after retries) | alert the RPA owner |
 | `PORTAL_UNAVAILABLE` | portal down / maintenance page | agent `retry` later |
 | `SYSTEM_ERROR` | any other exception | agent `retry` once, then human |
+| `LOCK_TIMEOUT` | set by the platform, not the robot: run not started / no callback in time | release the account, agent decides |
 
 ## 7. REFramework edits, step by step (UiPath Studio)
 
@@ -160,85 +187,94 @@ if your Studio shows a different name, use the equivalent activity.
 2. Open it in Studio. In *Manage Packages* update `UiPath.System.Activities`,
    `UiPath.UIAutomation.Activities` and install/update `UiPath.WebAPI.Activities` (HTTP
    Request, Deserialize JSON).
-3. Note how the robot gets its work today (Excel/DataTable or queue). Steps 3–4 below
-   change it to the queue if needed.
+3. Note where login happens today (usually `InitAllApplications.xaml`); Step 5 moves it.
 
 ### Step 1 — `Data/Config.xlsx`
-**Settings** sheet (Name / Value / Description):
+**Settings** sheet (Name / Value):
 
 | Name | Value |
 |---|---|
-| `OrchestratorQueueName` | `BW_Balady_Renewal` |
+| `OrchestratorQueueName` | `BW_Balady_Renewal` (unattended mode only) |
 | `OrchestratorQueueFolder` | `BaladyWatch` |
 | `BaladyUrl` | portal start URL used today |
 | `NafathTimeoutSeconds` | `300` |
-| `AllowedPledges` | `;`-separated exact texts of the pledges the renewal form requires |
-| `ContractMajorVersion` | `1` |
+| `ContractMajorVersion` | `2` |
 
-**Constants** sheet: set `MaxRetryNumber` = `0` (with an Orchestrator queue, retries belong
-to the queue, and we turn them off — see §1). Add `CallbackTimeoutMs` = `30000`,
-`CallbackAttempts` = `3`, `ScreenshotsFolder` = `screenshots`.
+**Constants** sheet: `MaxRetryNumber` = `0` (no in-robot retry; §1). Add
+`CallbackTimeoutMs` = `30000`, `CallbackAttempts` = `3`.
 
 **Assets** sheet: remove any hard-coded Balady username/password rows. Credentials are
-read at runtime from the asset named in the queue item (Step 6).
+read at runtime from the asset named after the portal account (Step 5, BW_Login).
 
-### Step 2 — Orchestrator (Automation Cloud trial)
-1. Create folder `BaladyWatch`; assign your robot/user to it.
-2. Create **Credential** asset `BW_Balady_deraah-main` (username = Nafath login ID,
-   password = the portal password if any). One asset per Balady account.
-3. Create queue `BW_Balady_Renewal`: *Auto retry* **No**, *Enforce unique references*
-   **Yes**, *Max # retries* 0.
-4. After publishing (Step 10): create the process `Balady_License` in the folder and a
-   **queue trigger** on `BW_Balady_Renewal` — minimum items 1, **max concurrent jobs 1**
-   (one portal session per account).
-5. For the platform (P2.2): *Admin → External Applications → Add* a confidential
-   application with application scopes `OR.Queues`, `OR.Jobs`, `OR.Folders.Read`. Keep the
-   client id/secret for `.env` (§9). Do not paste them in chat or commit them.
+**New sheet `StatusMap`** (columns `PortalText`, `Status`): the exact portal status texts
+→ `submitted` / `under_review` / `returned` / `approved` / `rejected` / `issued`. Read it in
+`InitAllSettings` like the other sheets, so the mapping changes without editing workflows.
 
-### Step 3 — `Main.xaml` variables
-1. If `TransactionItem` is not already `QueueItem`, change its type to
-   `UiPath.Core.QueueItem` (variables panel → Variable type → Browse →
-   `UiPath.Core.QueueItem`).
-2. Add variables (scope: *Main*):
-   - `BW_Run` — `Dictionary(Of String, String)` — parsed queue item input.
-   - `BW_Output` — `Dictionary(Of String, Object)` — `New Dictionary(Of String, Object)`.
-   - `BW_CallbackToken` — `SecureString`.
-3. Pass them as `In/Out` arguments to `Process.xaml` and `SetTransactionStatus.xaml`
-   (Step 7, Step 8) — open each *Invoke Workflow File* → *Import Arguments*.
+### Step 2 — Orchestrator (Automation Cloud) and the user PCs
+1. Create folder `BaladyWatch`. Add every user who will press "تشغيل الروبوت" to the
+   folder with a role that can run processes, and give each an **attended** license
+   (Attended, Citizen Developer or Automation Developer user license).
+2. *Manage Access → Access Rules*: enable **personal automation / attended robots** for
+   those users (Assistant only shows processes of folders the user belongs to).
+3. Create **Credential** asset `BW_Portal_balady_main` (username = the Nafath login ID of
+   the account, password if the portal asks for one).
+4. On each user PC: UiPath Assistant/Robot signed in to the tenant (interactive sign-in),
+   connected to Orchestrator, and the **UiPath Robot JavaScript add-on** installed on that
+   machine (UiPath admin guide, "About the Robot JavaScript SDK"). Open the platform once and accept the RobotJS consent
+   dialog (two steps), or have IT set the machine variable `UIPATH_ROBOTJS_ALLOWLIST` to
+   the platform URL to skip it.
+5. Later, unattended mode only: queue `BW_Balady_Renewal` (*Auto retry* **No**, *Enforce
+   unique references* **Yes**), an unattended robot, and an External Application
+   (scopes `OR.Queues`, `OR.Jobs`, `OR.Folders.Read`) for the Bridge.
 
-### Step 4 — `Framework/GetTransactionData.xaml`
-1. If the robot reads Excel today: delete that sequence and use the standard REFramework
-   body: **Get Transaction Item** — QueueName `in_Config("OrchestratorQueueName").ToString`,
-   Folder Path `in_Config("OrchestratorQueueFolder").ToString`, output
-   `out_TransactionItem`.
-2. Keep the "no more data" behavior (`out_TransactionItem Is Nothing` → End Process).
-3. Set `out_TransactionID` = `out_TransactionItem.Reference` (= `BW-RUN-<run_id>`) so logs
-   and the Orchestrator transaction table show the run.
+### Step 3 — `Main.xaml` arguments and variables
+1. **Arguments** (Main.xaml → Arguments panel):
+   - `in_BW_Input` — In — String — default `""`.
+   - `out_BW_Output` — Out — String.
+2. Change the type of `TransactionItem` to `Dictionary(Of String, String)` (variables
+   panel → Variable type → Browse → `System.Collections.Generic.Dictionary<String,String>`).
+   Update the matching argument type in `GetTransactionData.xaml`, `Process.xaml`,
+   `SetTransactionStatus.xaml` and `RetryCurrentTransaction.xaml` (Studio flags each one).
+3. Add variables (scope *Main*): `BW_CallbackToken` — `SecureString`;
+   `BW_Output` — `Dictionary(Of String, Object)` = `New Dictionary(Of String, Object)`.
+4. Pass `in_BW_Input`, `BW_CallbackToken` and `BW_Output` to `GetTransactionData.xaml`,
+   `Process.xaml` and `SetTransactionStatus.xaml` (each *Invoke Workflow File* →
+   *Import Arguments*).
+
+### Step 4 — `Framework/GetTransactionData.xaml` (one transaction from the input)
+Replace the body with an **If**:
+- **`in_TransactionNumber = 1 AndAlso Not String.IsNullOrWhiteSpace(in_BW_Input)`**
+  (attended): **Invoke** `BalladyWatch\BW_ParseInput.xaml` with `in_Json = in_BW_Input`
+  → `out_TransactionItem`, `out_CallbackToken`; `out_TransactionID =
+  "BW-RUN-" + out_TransactionItem("run_id")`.
+- **Else If** `in_BW_Input` is empty and `in_TransactionNumber = 1` (unattended, later):
+  **Get Transaction Item** (queue `in_Config("OrchestratorQueueName")`, folder
+  `in_Config("OrchestratorQueueFolder")`) → if not Nothing, serialize its `SpecificContent`
+  to JSON and invoke `BW_ParseInput` the same way.
+- **Else**: `out_TransactionItem = Nothing` (End Process after the single transaction).
 
 ### Step 5 — new folder `BaladyWatch/` with shared workflows
-Create these workflows (Right-click project → *Add → Folder*, then *New → Workflow*):
+Create these workflows (right-click project → *Add → Folder*, then *New → Workflow*):
 
-**`BaladyWatch/BW_ParseQueueItem.xaml`**
-- Arguments: `in_TransactionItem` (QueueItem), `in_Config` (Dictionary(Of String,
-  Object)), `out_Run` (Dictionary(Of String, String)), `out_CallbackToken` (SecureString).
+**`BaladyWatch/BW_ParseInput.xaml`**
+- Arguments: `in_Json` (String), `in_Config` (Dictionary(Of String, Object)),
+  `out_Run` (Dictionary(Of String, String)), `out_CallbackToken` (SecureString).
 - Body:
-  1. `out_Run = New Dictionary(Of String, String)`.
-  2. **For Each** `key` in `{"contract_version","run_id","case_ref","action","branch_code",
-     "license_number","cr_number","request_number","balady_account","callback_base_url"}`:
-     `out_Run(key) = If(in_TransactionItem.SpecificContent.ContainsKey(key) AndAlso
-     in_TransactionItem.SpecificContent(key) IsNot Nothing,
-     in_TransactionItem.SpecificContent(key).ToString.Trim, "")`.
+  1. **Deserialize JSON** `in_Json` → `jo` (JObject). Invalid JSON →
+     **Throw** `New BusinessRuleException("INVALID_INPUT: in_BW_Input")`.
+  2. `out_Run = New Dictionary(Of String, String)`; **For Each** `key` in
+     `{"contract_version","run_id","case_ref","action","branch_code","license_number",
+     "cr_number","request_number","portal_account","callback_base_url"}`:
+     `out_Run(key) = If(jo(key) Is Nothing, "", jo(key).ToString.Trim)`.
   3. `out_CallbackToken = New System.Net.NetworkCredential("",
-     in_TransactionItem.SpecificContent("callback_token").ToString).SecurePassword`
-     (only if the key exists; else an empty SecureString).
-  4. **Validation** (each failure → **Throw**
-     `New BusinessRuleException("INVALID_INPUT: <field>")`):
+     If(jo("callback_token") Is Nothing, "", jo("callback_token").ToString)).SecurePassword`.
+  4. **Validation** (each failure → `BusinessRuleException("INVALID_INPUT: <field>")`):
      - `out_Run("contract_version").Split("."c)(0) = in_Config("ContractMajorVersion").ToString`
-     - `out_Run("run_id")`, `action`, `license_number`, `balady_account` not empty
+     - `run_id`, `action`, `license_number`, `portal_account` not empty
      - `action` in `{"submit_renewal","check_status","verify_payment","download_license"}`
      - `request_number` not empty when `action` ≠ `submit_renewal`.
-  5. **Add Log Fields**: `bw_run_id`, `bw_case_ref`, `bw_action` (correlates Orchestrator
-     logs with the platform).
+  5. **Add Log Fields**: `bw_run_id`, `bw_case_ref`, `bw_action`.
+  6. Never log `in_Json` (it contains the token).
 
 **`BaladyWatch/BW_ReportStep.xaml`**
 - Arguments: `in_Run`, `in_CallbackToken` (SecureString), `in_Config`, `in_Seq` (Int32),
@@ -265,8 +301,7 @@ Create these workflows (Right-click project → *Add → Folder*, then *New → 
 
 **`BaladyWatch/BW_UploadFile.xaml`** — same pattern as `BW_ReportStep`, URL
 `.../files`, form field `kind`, file field `file`; output `out_FileId` (String) from the
-JSON response (**Deserialize JSON** → `("file_id").ToString`). On failure output `""`
-(the platform still gets the PDF path in the logs; the agent hands off to a human).
+JSON response (**Deserialize JSON** → `("file_id").ToString`). On failure output `""`.
 
 **`BaladyWatch/BW_ReportResult.xaml`** — arguments `in_Run`, `in_CallbackToken`,
 `in_Config`, `in_Status` (`done`|`failed`), `in_Output` (Dictionary(Of String, Object)),
@@ -274,12 +309,12 @@ JSON response (**Deserialize JSON** → `("file_id").ToString`). On failure outp
 
 **`BaladyWatch/BW_Login.xaml`** — move the existing login sequence here (out of
 `InitAllApplications.xaml`, because the Nafath number must be reported with the run's
-context, which only exists after the queue item is fetched):
-1. If already logged in (check an element only visible after login, e.g. the account
-   menu, with **Check App State**/**Element Exists**, 5 s) → report `login_done` and exit.
-2. **Get Credential** asset `"BW_Balady_" + in_Run("balady_account")`
+context):
+1. If already logged in (an element only visible after login, e.g. the account menu,
+   with **Check App State**/**Element Exists**, 5 s) → report `login_done` and exit.
+2. **Get Credential** asset `"BW_Portal_" + in_Run("portal_account")`
    (folder `in_Config("OrchestratorQueueFolder")`).
-3. Type the login ID (**Type Into** with *Secure text* for the password if any).
+3. Type the login ID (**Type Into**; *Secure text* for the password if any).
 4. Read the Nafath number shown on the page (**Get Text**) → BW_ReportStep seq 20
    `login_nafath_requested`, status `running`, `in_Data = {"nafath_number": <text>}`,
    **no screenshot**.
@@ -292,122 +327,128 @@ context, which only exists after the queue item is fetched):
 **`BaladyWatch/BW_OpenLicense.xaml`** — search the license by `in_Run("license_number")`
 (reuse the existing navigation). Not found → `LICENSE_NOT_FOUND`. Report seq 40.
 
-**`BaladyWatch/BW_Guard.xaml`** — called before every click that confirms something:
-if a terms dialog, a pledge not in `AllowedPledges`, or a payment button/page is visible →
-screenshot + `UNEXPECTED_TERMS`. When ticking pledges, tick only those whose label text
-exactly matches an `AllowedPledges` entry.
+**`BaladyWatch/BW_Guard.xaml`** — called before every click that confirms something: if
+a terms dialog, a pledge/consent checkbox, or a payment button/page is visible →
+screenshot + `UNEXPECTED_TERMS`. (The renewal form has no pledges, so the guard never
+ticks anything.)
 
 ### Step 6 — action workflows (wrap the existing Balady_License logic)
 Each takes `in_Run`, `in_CallbackToken`, `in_Config`, `io_Output`
 (Dictionary(Of String, Object)) and calls BW_ReportStep at the fixed `seq` (§5.1):
-`running` before, `success` after.
+`running` before, `success` after. Each starts with seq 10 `open_portal` (check the portal
+page is loaded, screenshot).
 
 - **`BaladyWatch/Action_SubmitRenewal.xaml`**
   1. BW_Login → BW_OpenLicense.
   2. seq 50 `check_existing_request`: if the portal shows an open renewal request for
      this license → read its number into `io_Output("request_number")`,
-     `io_Output("already_submitted") = "true"`, read `portal_status`, go to 5. (This makes
-     a re-run safe: it never submits twice.)
+     `io_Output("already_submitted") = "true"`, read `portal_status`, go to 5. (A re-run
+     never submits twice.)
   3. seq 60 `fill_renewal_form`: the existing form-filling sequence. Portal refusal
-     (eligibility message) → `NOT_ELIGIBLE: <portal text>`. Call BW_Guard before ticking
-     pledges.
+     (eligibility message) → `NOT_ELIGIBLE: <portal text>`.
   4. seq 70 `submit_request`: BW_Guard, then click submit; read the request number →
      `io_Output("request_number")`, `already_submitted = "false"`.
   5. seq 80 `read_bill`: read SADAD bill number and amount → `sadad_bill_number`,
-     `fee_amount` (digits and `.` only). **Do not click pay.** If no bill yet, leave both
-     empty.
+     `fee_amount` (digits and `.` only). **Do not click pay.** No bill yet → both empty.
 - **`Action_CheckStatus.xaml`** — BW_Login → open request `in_Run("request_number")`
   (not found → `REQUEST_NOT_FOUND`) → seq 90 `read_status`: `portal_status`,
-  `portal_notes`, and `status` mapped with a **Switch** on known portal texts (keep the
-  mapping table in Config sheet *StatusMap* so it can change without republishing logic).
+  `portal_notes`, and `status` from the `StatusMap` sheet (no match → empty).
 - **`Action_VerifyPayment.xaml`** — BW_Login → open the request/bill → seq 80
   `read_bill`: `sadad_bill_number`, `paid`, `paid_at`.
 - **`Action_DownloadLicense.xaml`** — BW_Login → BW_OpenLicense → seq 100
-  `download_license`: download the PDF (wait for the file with **Wait for Download** or a
-  loop on the download folder), BW_UploadFile `kind = license_pdf` → `file_id`; read
-  `license_number`, `new_expiry_date`; delete the local PDF.
-- All: seq 110 `logout` at the end only if the queue is empty (keep the session for the
-  next item otherwise — fewer Nafath approvals).
+  `download_license`: download the PDF (**Wait for Download**, or a loop on the download
+  folder), BW_UploadFile `kind = license_pdf` → `file_id`; read `license_number`,
+  `new_expiry_date`; delete the local PDF.
+- All: seq 110 `logout` at the end.
 
 ### Step 7 — `Process.xaml`
-1. Arguments: add `io_Run`, `in_CallbackToken`, `io_Output` (from Step 3).
-2. First activity: **Invoke** `BW_ParseQueueItem` → `io_Run`, `in_CallbackToken`
-   (or do it in Main before Process, if you prefer — then pass them in).
-3. `io_Output = New Dictionary(Of String, Object)`.
-4. **Switch** (TypeArgument String) on `io_Run("action")` → invoke the matching
-   `Action_*.xaml`. Default case → `INVALID_INPUT: action`.
-5. No Try/Catch here: exceptions must reach the REFramework (Business vs System).
+1. Arguments: `in_TransactionItem` (now Dictionary(Of String, String) = the run),
+   `in_CallbackToken`, `io_Output`.
+2. `io_Output = New Dictionary(Of String, Object)`.
+3. **Switch** (TypeArgument String) on `in_TransactionItem("action")` → invoke the
+   matching `Action_*.xaml`. Default case → `INVALID_INPUT: action`.
+4. No Try/Catch here: exceptions must reach the REFramework (Business vs System).
 
 ### Step 8 — `Framework/SetTransactionStatus.xaml`
-In each of the three branches, **before** the existing *Set Transaction Status*:
-- **Success:** BW_ReportResult `done`, `io_Output`; in *Set Transaction Status* set
-  **Output** = `io_Output` (so the Bridge can poll it).
+Replace the queue-specific *Set Transaction Status* activities with an **If**
+`in_BW_Input` is empty (unattended → keep *Set Transaction Status* with **Output** =
+`io_Output`). In every branch, before that:
+- **Success:** BW_ReportResult `done`, `io_Output`.
 - **Business exception:** `code = in_BusinessException.Message.Split(":"c)(0).Trim`,
   `msg` = the rest; BW_ReportStep for the current step `failed` with screenshot;
   BW_ReportResult `failed`, `code`, `msg`.
 - **System exception:** BW_ReportStep `failed` with screenshot; BW_ReportResult
   `failed`, `SYSTEM_ERROR`, `in_SystemException.GetType.Name + ": " + in_SystemException.Message`.
-  (With `MaxRetryNumber = 0` there is no in-robot retry.)
-- Then **Remove Log Fields** `bw_run_id`, `bw_case_ref`, `bw_action`.
+- Then `out_BW_Output = Newtonsoft.Json.JsonConvert.SerializeObject(io_Output)` (pass it
+  back to Main) and **Remove Log Fields** `bw_run_id`, `bw_case_ref`, `bw_action`.
 
 The token and credentials must never reach logs: check every *Log Message* you add.
 
 ### Step 9 — `Framework/InitAllApplications.xaml` / `CloseAllApplications.xaml`
 - Init: only open the browser on `in_Config("BaladyUrl")` (login moved to BW_Login).
-  For the 10 `open_portal` step there is no run context yet, so `Action_*` reports seq 10
-  right after parsing (check the page is loaded, screenshot).
 - Close: log out if logged in, close the browser.
-- Selectors: keep the existing ones; for every selector that fails, `PORTAL_CHANGED`
-  (wrap critical **Click**/**Get Text** in a Try Catch that rethrows
-  `New BusinessRuleException("PORTAL_CHANGED: " + <element name>)` only for
-  `SelectorNotFoundException`).
+- Selectors: keep the existing ones; wrap critical **Click**/**Get Text** in a Try Catch
+  that rethrows `New BusinessRuleException("PORTAL_CHANGED: " + <element name>)` only for
+  `SelectorNotFoundException`.
 
 ### Step 10 — Test, then publish
-1. **Offline test (no platform):** add `Tests/AddTestQueueItem.xaml` with **Add Queue
-   Item** (queue `BW_Balady_Renewal`, Reference `BW-RUN-TEST-<n>`, SpecificContent as §3,
-   `callback_base_url = ""`), then run Main in Debug. Check the Orchestrator transaction
-   Output and the logs. Test `check_status` first (read-only), then `submit_renewal` only
-   on a test branch license.
-2. **With the platform (after P2.2):** `uvicorn api.main:app`, `RPA_PROVIDER=uipath`; the
-   robot runs on the same PC, so `callback_base_url = http://127.0.0.1:8000`. A cloud
-   robot needs a public HTTPS URL (tunnel) — not in P2.
-3. Cases to run: valid `check_status`; Nafath not approved (→ `NAFATH_TIMEOUT` after
+1. **Offline test (no platform):** in Studio, *Debug File* on `Main.xaml` with
+   `in_BW_Input` set to a JSON as §3 with `"callback_base_url": ""`. Check the logs and
+   `out_BW_Output`. Test `check_status` first (read-only), then `submit_renewal` only on a
+   test branch license.
+2. **From the browser (Robot JS), before P2.2 merges:** open
+   `https://robotjs.uipath.com/test-page.html` (UiPath's demo page) on the same PC, accept
+   the consent, check that `Balady_License` is listed and starts with an `in_BW_Input`.
+   This proves the add-on, consent and the process list on that PC.
+3. **With the platform (after P2.2):** `uvicorn api.main:app`, `RPA_PROVIDER=uipath`; the
+   robot runs on the user's PC, so `RPA_CALLBACK_BASE_URL` must be reachable from it
+   (`http://127.0.0.1:8000` when the API runs on the same PC).
+4. Cases to run: valid `check_status`; Nafath not approved (→ `NAFATH_TIMEOUT` after
    300 s); wrong license number (→ `LICENSE_NOT_FOUND`); `submit_renewal` twice on the same
-   license (second → `already_submitted = "true"`); callback URL down (run still succeeds,
-   warnings in logs, Output set).
-4. Publish: bump the version in *Project → Settings*, **Publish** to Orchestrator
-   (tenant feed), update the process in folder `BaladyWatch` to the new version, create
-   the queue trigger (Step 2.4).
+   license (second → `already_submitted = "true"`); callback URL down (run still finishes,
+   warnings in logs, `out_BW_Output` set); a second user presses run while the first runs
+   (→ queued, shown in the queue).
+5. Publish: bump the version in *Project → Settings*, **Publish** to the tenant feed,
+   update the process in folder `BaladyWatch`, check it appears in the users' Assistant.
 
 ## 8. Mock robot (platform side, P2.2)
 
-`MockRobotClient` emits the same step names and `seq` (§5.1), the same Output keys (§4)
+`MockRobotClient` emits the same step names and `seq` (§5.1), the same output keys (§4)
 and the same error codes (§6), driven by a scenario (`ok`, `nafath_timeout`,
-`not_eligible`, `already_submitted`, …) so tests and the demo cover each path. A contract
-test checks the mock against the tables in this file.
+`not_eligible`, `already_submitted`, …) so tests and the demo cover each path without
+UiPath. It runs server-side when the robot definition's provider is `mock`, so the web
+"تشغيل الروبوت" button works in the demo without Robot JS. A contract test checks the mock
+against the tables in this file.
 
-## 9. Platform configuration (added to `.env.example` in P2.2)
+## 9. Platform data and configuration (P2.2)
+
+**`portal_accounts`** — `key` (`balady_main`), `display_name_ar`, `portal` (`balady`),
+`credential_asset` (`BW_Portal_balady_main`), `nafath_owner_user_id` (admin setting,
+audited). One Balady account for every commercial register.
+
+**`robot_definitions`** — `key` (`balady_submit_renewal`, …), `display_name_ar`,
+`uipath_process_name` (`Balady_License`), `action`, `mode` (`attended` | `unattended`),
+`provider` (`uipath` | `mock`), `allowed_roles` (JSON list of role keys), `step_key`
+(template step it serves), `account_key` (→ `portal_accounts.key`). Seeded for the four
+Balady steps; edited by admins later.
 
 | Variable | Meaning |
 |---|---|
-| `RPA_PROVIDER` | `mock` (default) or `uipath` |
-| `UIPATH_BASE_URL` | `https://cloud.uipath.com/<org>/<tenant>/orchestrator_` |
-| `UIPATH_IDENTITY_URL` | `https://cloud.uipath.com/identity_/connect/token` |
-| `UIPATH_CLIENT_ID` / `UIPATH_CLIENT_SECRET` | External Application (Step 2.5) — secret, `.env` only |
-| `UIPATH_FOLDER` | `BaladyWatch` (the Bridge sends its id as `X-UIPATH-OrganizationUnitId`) |
-| `UIPATH_QUEUE` | `BW_Balady_Renewal` |
+| `RPA_PROVIDER_DEFAULT` | `mock` (default) or `uipath` — provider for seeded robot definitions |
 | `RPA_CALLBACK_BASE_URL` | URL the robot calls back (`http://127.0.0.1:8000` locally) |
-| `RPA_CALLBACK_TTL_HOURS` | callback token lifetime cap (default `6`) |
-| `BALADY_ACCOUNT_DEFAULT` | default `balady_account` (e.g. `deraah-main`) |
+| `RPA_START_TIMEOUT_MINUTES` | a `ready` run not started in time expires (default `10`) |
+| `RPA_STALE_MINUTES` | a `running` run with no callback fails with `LOCK_TIMEOUT` (default `30`) |
+| `UIPATH_*` | unattended mode only, later: base URL, identity URL, client id/secret, folder, queue |
 
-## 10. Open questions for the owner
+## 10. Owner answers (2026-12-07)
 
-1. Does `Balady_License` read work from Excel or a queue today, and is login in
-   `InitAllApplications`? (Steps 3–4 and BW_Login assume the move.)
-2. How many Balady accounts (one per CR?) → one credential asset each, and which branches
-   map to which account (platform needs `branch → balady_account`).
-3. The exact pledge texts for `AllowedPledges`, and the portal status texts for *StatusMap*.
-4. Does the Automation Cloud trial give an unattended robot for the queue trigger, or do
-   we run attended from Studio/Assistant during P2?
-5. Daily `check_status` needs a Nafath approval whenever the portal session has expired —
-   acceptable for the pilot, or should status checks be batched once a day per account?
+1. Robots are **attended** (UiPath Assistant); there will be several robots for several
+   processes. Each `robot` step has a "تشغيل الروبوت" button tied to its own robot
+   definition, shown only to users allowed on the task. Unattended + queue stays in the
+   design for later.
+2. **One Balady account** (`balady_main`) for all commercial registers: one run at a time,
+   the rest wait in a queue shown in the UI. All Nafath approvals go to the account owner
+   (admin setting), who is notified before the robot starts.
+3. The renewal form has **no pledges**: no terms-acceptance step.
+
+Still open (needed for P5, not for P2): the exact portal status texts for `StatusMap`.

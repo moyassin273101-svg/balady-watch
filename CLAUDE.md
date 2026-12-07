@@ -29,11 +29,16 @@ app/
   migrations.py      upgrade_to_head / reset_schema / adopt pre-Alembic MVP SQLite DBs
   models/            tenancy (tenants, TenantScoped), org (companies, regions, branches),
                      assets (assets + License alias, alerts), legacy (legacy_renewal_jobs),
-                     auth (users, roles, user_roles with scope, append-only audit_log)
+                     auth (users, roles, user_roles with scope, append-only audit_log),
+                     cases (workflow_templates, template_steps, cases, tasks)
+  templates.py       renewal templates as data (steps = template_steps columns)
   rules.py           Pure rules: evaluate(), check_dependencies() — no DB writes
   extractor.py       vision-LLM extraction -> dict; providers selected by LLM_PROVIDER
   services/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
+    templates.py     ensure_templates(): code templates -> workflow_templates rows
+    cases.py         open_due_cases() (≤ 90 days), list_cases(), get_case() (timeline)
+    assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
     licenses.py      create_from_extraction(), uncertain_fields()
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
     importer.py      import_excel(): bulk branches + licenses from .xlsx
@@ -45,6 +50,7 @@ app/
 api/
   main.py            FastAPI app (me, regions, branches, licenses, upload, check, renewal-jobs)
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
+  cases.py           /assets, /dashboard/summary, /cases, /cases/{id} (X-Total-Count)
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
@@ -63,7 +69,7 @@ openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
-                     → 0005 users/roles/audit → 0006 user_roles unique)
+                     → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases)
 Planned (P2, DESIGN §11): `agents/renewal/` (Agent Core), `orchestrator/` (RPA Bridge:
 `RobotClient`, UiPath + mock), `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.

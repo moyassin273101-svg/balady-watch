@@ -144,6 +144,15 @@
       "lastName": "العليا",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "robot.operator@deraah.test",
+      "email": "robot.operator@deraah.test",
+      "emailVerified": true,
+      "firstName": "مشغّل",
+      "lastName": "الروبوت",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
     }
   ]
 }

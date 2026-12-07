@@ -55,7 +55,7 @@
 
 ## 6. حاجات معلّقة (افكره بيها لما تيجي)
 - [ ] **بعد 2026-12-22:** مراجعة Codex إلزامية على PRs الـ auth والصلاحيات والـ tokens (#6، #8، #10، #13، و PR الـ robot bridge، و PR الـ frontend اللي فيه تسجيل الدخول). الجدول في `AGENTS.md` ("Codex review owed").
-- [ ] **مستخدم `robot.operator@deraah.test`** في Keycloak realm في أول commit من الـ PR الجاي.
+- [x] **مستخدم `robot.operator@deraah.test`** اتضاف للـ Keycloak realm. الـ realm بيتعمله import مرة واحدة بس، فعلى جهاز شغال قبل كده: `.\scripts\infra.ps1 reset` (بيمسح بيانات الـ infra المحلية) أو ضيف المستخدم من Keycloak admin.
 - [ ] **تجربة Robot JS على جهاز محمد** بصفحة robot diagnostics (HTTPS، البورت، اتصال Assistant).
 - [ ] **الـ IT في درعة:** Robot JS add-on + attended license على جهاز الـ robot operator.
 - [x] **bug الـ MERGE_HEAD** في pre-commit جوه الـ worktree: اتصلّح في PR #16 (`98e356b`).

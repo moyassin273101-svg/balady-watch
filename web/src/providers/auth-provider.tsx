@@ -2,8 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { getMe, ApiError, SERVER_DOWN_MESSAGE } from "@/lib/api";
+import { getMe, SERVER_DOWN_MESSAGE } from "@/lib/api";
 import { getUserManager } from "@/lib/oidc";
+import { isAuthRoute } from "@/lib/oidc-routes";
 import type { MeOut } from "@/types";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -38,9 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null);
       setStatus("authenticated");
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) {
-        await userManager.removeUser();
-      }
+      // apiFetch already renewed, retried and cleared the session on a real 401.
       const message = cause instanceof Error ? cause.message : SERVER_DOWN_MESSAGE;
       setUser(null);
       setError(message);
@@ -51,6 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const userManager = getUserManager();
     if (!userManager) return;
+    // /auth/* pages (callback, silent-callback iframe) are driven by oidc-client-ts alone:
+    // running loadUser or the session events there could clear the shared session.
+    if (isAuthRoute(window.location.pathname)) return;
     // Load after the current tick so the effect body does not set state synchronously.
     const initial = window.setTimeout(() => {
       void loadUser();

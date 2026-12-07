@@ -59,28 +59,62 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
-/** Authenticated JSON request; throws ApiError with an Arabic message. */
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
-  const token = await getAccessToken();
+/** Clear the stored session and tell AuthProvider to show the sign-in screen. */
+async function dropSession(): Promise<void> {
+  const mgr = getUserManager();
+  if (mgr) {
+    try {
+      await mgr.removeUser();
+    } catch {
+      // Storage cleanup failures must not hide the 401 from the caller.
+    }
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("auth:unauthenticated"));
+  }
+}
+
+/** Renew the access token silently; null when Keycloak no longer has a session. */
+async function renewToken(): Promise<string | null> {
+  const mgr = getUserManager();
+  if (!mgr) return null;
+  try {
+    const user = await mgr.signinSilent();
+    return user?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function send(path: string, init: RequestInit | undefined, token: string | null): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-
-  let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    return await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(0, SERVER_DOWN_MESSAGE);
   }
+}
+
+/**
+ * Authenticated JSON request; throws ApiError with an Arabic message.
+ *
+ * On a 401 for a request that carried a token, the token is renewed silently and the
+ * request retried once. The session is cleared only when that retry also fails; a 401
+ * for a request sent without a token never touches the stored session.
+ */
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+  const token = await getAccessToken();
+  let response = await send(path, init, token);
+
+  if (response.status === 401 && token) {
+    const renewed = await renewToken();
+    if (renewed) response = await send(path, init, renewed);
+    if (response.status === 401) await dropSession();
+  }
 
   const body = await readBody(response);
-  if (response.status === 401) {
-    const mgr = getUserManager();
-    if (mgr) mgr.removeUser();
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("auth:unauthenticated"));
-    }
-  }
   if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, body));
 
   const rawTotal = response.headers.get("X-Total-Count");

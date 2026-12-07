@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useList, useTranslate, useUpdate } from "@refinedev/core";
 import { Clock, Paperclip, RotateCcw } from "lucide-react";
@@ -146,9 +146,9 @@ function TaskCard({ task, now }: { task: MyTask; now: Date }) {
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             <span className="font-mono" dir="ltr">{task.case_ref}</span>
-            <span aria-hidden>â€¢</span>
+            <span aria-hidden>•</span>
             <span>{task.branch_name} ({task.branch_code})</span>
-            <span aria-hidden>â€¢</span>
+            <span aria-hidden>•</span>
             <span>{t(`assetKinds.${task.asset_kind}`)}</span>
           </div>
           <h2 className="flex items-center gap-2 text-base font-semibold">

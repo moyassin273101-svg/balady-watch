@@ -75,7 +75,7 @@ export interface MyTask {
   case_ref: string;
   branch_code: string;
   branch_name: string;
-      asset_kind: string;
+  asset_kind: string;
   step_name: string;
   step_type: StepType;
   state: TaskState;

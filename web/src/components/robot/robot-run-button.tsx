@@ -1,51 +1,45 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslate } from "@refinedev/core";
-import { Play, AlertCircle, Info } from "lucide-react";
+import { Loader2, Play } from "lucide-react";
+
+import { useRobotAction } from "@/hooks/use-robot-action";
+import { startRobotRun } from "@/lib/robot";
+import type { TaskOut } from "@/types";
 
 interface RobotRunButtonProps {
-  canRunRobot: boolean;
-  disabled?: boolean;
+  task: TaskOut;
+  /** A run of this task is already queued/ready/running (the API would answer 409). */
+  busy: boolean;
+  onDone: () => void;
 }
 
 /**
- * "Run robot" button, enabled only when the server says the caller may run it
- * (`task.can_run_robot`). Demo only: `POST /tasks/{id}/robot-run` is not in
- * openapi.json yet, so a click shows a notice and calls no API.
+ * "تشغيل الروبوت": shown only when the server says the caller may run this task's robot
+ * (`task.can_run_robot`, the account's robot operator). Roles are never checked here.
  */
-export function RobotRunButton({ canRunRobot, disabled = false }: RobotRunButtonProps) {
+export function RobotRunButton({ task, busy, onDone }: RobotRunButtonProps) {
   const t = useTranslate();
-  const [demo, setDemo] = useState<string | null>(null);
-
-  const handleRun = (): void => {
-    if (!canRunRobot || disabled) return;
-    setDemo(t("robot.demoNotice"));
-  };
+  const { pending, error, run } = useRobotAction(onDone);
+  const taskId = task.id;
+  if (!task.can_run_robot || taskId === null) return null;
 
   return (
-    <>
+    <div className="space-y-2">
       <button
         type="button"
-        onClick={handleRun}
-        disabled={!canRunRobot || disabled}
-        title={!canRunRobot ? t("robot.notOperator") : t("robot.demoNotice")}
-        className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${
-          canRunRobot && !disabled
-            ? "bg-brand text-white hover:opacity-90"
-            : "bg-canvas border border-line text-muted opacity-60"
-        }`}
+        onClick={() => void run(() => startRobotRun(taskId))}
+        disabled={pending || busy}
+        className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <Play className="size-4" aria-hidden />
-        {!canRunRobot ? t("robot.notOperator") : t("robot.runButton")}
-        {!canRunRobot && <AlertCircle className="size-4 ms-1" aria-hidden />}
+        {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Play className="size-4" aria-hidden />}
+        {t("robot.runButton")}
       </button>
-      {demo && (
-        <p className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-ink">
-          <Info className="size-4 me-1" aria-hidden />
-          {demo}
+      {error && (
+        <p role="alert" className="text-sm text-danger-ink">
+          {error}
         </p>
       )}
-    </>
+    </div>
   );
 }

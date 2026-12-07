@@ -1,4 +1,4 @@
-import type { CaseEvent, CaseState, RobotRun, RobotStepStatus } from "@/types";
+import type { CaseEvent, CaseState } from "@/types";
 
 interface DemoCase {
   id: number;
@@ -86,35 +86,4 @@ export function buildAgentEvents(c: DemoCase): CaseEvent[] {
   }
 
   return events;
-}
-
-const ROBOT_STEP_NAMES = [
-  "تسجيل الدخول إلى بوابة بلدي",
-  "فتح طلب التجديد",
-  "رفع المستندات المطلوبة",
-  "تأكيد السداد",
-  "تنزيل الرخصة الجديدة",
-];
-
-export function buildRobotRuns(c: Pick<DemoCase, "id" | "state">): RobotRun[] {
-  const status = c.state === "closed" ? "done" : c.state === "cancelled" ? "failed" : "running";
-
-  const steps = ROBOT_STEP_NAMES.map((name, i) => {
-    let stepStatus: RobotStepStatus;
-    if (c.state === "closed") {
-      stepStatus = "success";
-    } else if (c.state === "cancelled") {
-      stepStatus = i < 2 ? "success" : i === 2 ? "failed" : "queued";
-    } else {
-      stepStatus = i < 2 ? "success" : i === 2 ? "running" : "queued";
-    }
-    return {
-      seq: i + 1,
-      name,
-      status: stepStatus,
-      screenshot: stepStatus === "success" ? `balady-step-${i + 1}.png` : null,
-    };
-  });
-
-  return [{ id: c.id, robot: "UiPath · Balady_License", status, steps }];
 }

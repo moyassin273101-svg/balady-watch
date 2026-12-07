@@ -1,20 +1,9 @@
 "use client";
 
 import { useTranslate } from "@refinedev/core";
-import {
-  Bot,
-  Check,
-  Circle,
-  CircleDashed,
-  Cpu,
-  ListChecks,
-  Loader2,
-  Monitor,
-  SkipForward,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Check, Circle, CircleDashed, Cpu, ListChecks, Loader2, SkipForward, type LucideIcon } from "lucide-react";
 
+import { CaseRobotPanel } from "@/components/robot/case-robot-panel";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useAgentEventStream } from "@/hooks/use-agent-event-stream";
@@ -22,13 +11,10 @@ import { formatDateTime } from "@/lib/format";
 import { confidenceTone } from "@/lib/kpi";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import { buildRobotRuns } from "@/mocks/case-detail";
 import type {
   AgentDecision,
   CaseDetail as CaseDetailData,
   CaseEvent,
-  RobotRun,
-  RobotStepStatus,
   StepType,
   TaskOut,
   TimelineStepView,
@@ -73,7 +59,6 @@ function buildSteps(c: CaseDetailData): TimelineStepView[] {
 export function CaseDetail({ c }: { c: CaseDetailData }) {
   const t = useTranslate();
   const steps = buildSteps(c);
-  const runs = buildRobotRuns(c);
   const { events, live } = useAgentEventStream(c);
 
   return (
@@ -100,9 +85,7 @@ export function CaseDetail({ c }: { c: CaseDetailData }) {
         <Timeline steps={steps} />
         <div className="space-y-6">
           <AgentPanel events={events} live={live} />
-          {runs.map((run) => (
-            <RobotPanel key={run.id} run={run} />
-          ))}
+          <CaseRobotPanel c={c} />
         </div>
       </div>
     </div>
@@ -243,85 +226,5 @@ function AgentEventRow({ event }: { event: CaseEvent }) {
         </div>
       </div>
     </li>
-  );
-}
-
-const ROBOT_STEP_ICON: Record<RobotStepStatus, LucideIcon> = {
-  success: Check,
-  running: Loader2,
-  failed: X,
-  queued: Circle,
-};
-
-const ROBOT_STEP_CLASS: Record<RobotStepStatus, string> = {
-  success: "text-ok",
-  running: "text-brand",
-  failed: "text-danger",
-  queued: "text-muted",
-};
-
-function RobotPanel({ run }: { run: RobotRun }) {
-  const t = useTranslate();
-  const screenshots = run.steps.filter((step) => step.screenshot);
-  return (
-    <section className="rounded-xl border border-line bg-surface">
-      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <Bot className="size-5 text-muted" aria-hidden />
-          {t("robot.title")}
-          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning-ink">
-            {t("caseDetail.demoBadge")}
-          </span>
-        </h2>
-        <span className="text-xs text-muted" dir="ltr">
-          {run.robot}
-        </span>
-      </header>
-      <div className="space-y-4 p-4">
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-muted">{t("robot.steps")}</h3>
-            <span className="text-xs text-muted">{t(`robot.runStatus.${run.status}`)}</span>
-          </div>
-          <ul className="space-y-1.5">
-            {run.steps.map((step) => {
-              const Icon = ROBOT_STEP_ICON[step.status];
-              return (
-                <li key={step.seq} className="flex items-center gap-2 text-sm">
-                  <Icon
-                    className={`size-4 shrink-0 ${ROBOT_STEP_CLASS[step.status]} ${
-                      step.status === "running" ? "animate-spin" : ""
-                    }`}
-                    aria-hidden
-                  />
-                  <span className="min-w-0 flex-1 truncate">{step.name}</span>
-                  <span className="text-xs text-muted">{t(`robot.stepStatus.${step.status}`)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="mb-2 text-xs font-semibold text-muted">{t("robot.screenshots")}</h3>
-          {screenshots.length === 0 ? (
-            <p className="text-sm text-muted">{t("robot.noScreenshots")}</p>
-          ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {screenshots.map((step) => (
-                <figure key={step.seq} className="overflow-hidden rounded-lg border border-line">
-                  <div className="flex aspect-video items-center justify-center bg-gradient-to-br from-line to-canvas">
-                    <Monitor className="size-5 text-muted" aria-hidden />
-                  </div>
-                  <figcaption className="truncate px-1.5 py-1 text-[10px] text-muted" dir="ltr" title={step.screenshot ?? ""}>
-                    {step.screenshot}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
   );
 }

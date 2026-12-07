@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const robot = vi.hoisted(() => ({ sendHeartbeat: vi.fn(), abandonRun: vi.fn(), cancelRobotRun: vi.fn() }));
+vi.mock("./robot", () => robot);
+
+import { launchStartedRun } from "./robot-launch";
+import { getRobotSession, startRobotSession, stopRobotSession, subscribeRobotSession } from "./robot-session";
+import type { RobotLaunch, RobotRunStarted } from "@/types";
+
+const listeners = new Map<string, () => void>();
+
+function launch(overrides: Partial<RobotLaunch> = {}): RobotLaunch {
+  return {
+    provider: "mock",
+    mode: "attended",
+    process_name: "Balady_License",
+    launch_token: "tok",
+    heartbeat_seconds: 15,
+    input_arguments: { in_BW_Input: "{}" },
+    ...overrides,
+  };
+}
+
+function started(overrides: Partial<RobotRunStarted> = {}): RobotRunStarted {
+  return { run_id: 7, status: "ready", queue_position: null, start_before: null, launch: launch(), ...overrides };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", {
+    addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
+    removeEventListener: (type: string) => listeners.delete(type),
+  });
+  robot.sendHeartbeat.mockResolvedValue("ok");
+  robot.cancelRobotRun.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  stopRobotSession();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+  listeners.clear();
+});
+
+describe("robot session", () => {
+  it("sends a heartbeat every heartbeat_seconds", async () => {
+    startRobotSession(7, launch({ heartbeat_seconds: 15 }));
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(robot.sendHeartbeat).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(robot.sendHeartbeat).toHaveBeenCalledWith(7);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to 15 s when the launch block gives no period", async () => {
+    startRobotSession(7, launch({ heartbeat_seconds: 0 }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(robot.sendHeartbeat).toHaveBeenCalledOnce();
+  });
+
+  it("stops when the server says the run is no longer active", async () => {
+    robot.sendHeartbeat.mockResolvedValue("stopped");
+    startRobotSession(7, launch());
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(getRobotSession()).toBeNull();
+    expect(listeners.has("pagehide")).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(robot.sendHeartbeat).toHaveBeenCalledOnce();
+  });
+
+  it("keeps beating through network errors", async () => {
+    robot.sendHeartbeat.mockResolvedValue("error");
+    startRobotSession(7, launch());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(getRobotSession()?.runId).toBe(7);
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(2);
+  });
+
+  it("beacons /abandon with the launch token on pagehide", () => {
+    startRobotSession(7, launch({ launch_token: "secret" }));
+    listeners.get("pagehide")?.();
+    expect(robot.abandonRun).toHaveBeenCalledWith(7, "secret");
+  });
+
+  it("notifies subscribers on start and stop", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeRobotSession(listener);
+    startRobotSession(7, launch());
+    stopRobotSession();
+    unsubscribe();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("launchStartedRun", () => {
+  it("does nothing for a queued run", async () => {
+    await expect(launchStartedRun(started({ status: "queued", launch: null }))).resolves.toBeNull();
+    expect(getRobotSession()).toBeNull();
+  });
+
+  it("starts heartbeats for a ready mock run without Robot JS", async () => {
+    await expect(launchStartedRun(started())).resolves.toBeNull();
+    expect(getRobotSession()).toMatchObject({ runId: 7, launchToken: "tok" });
+    expect(robot.cancelRobotRun).not.toHaveBeenCalled();
+  });
+
+  it("cancels a uipath run when Robot JS is missing", async () => {
+    await expect(launchStartedRun(started({ launch: launch({ provider: "uipath" }) }))).resolves.toBe(
+      "robot.launchError.missing",
+    );
+    expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
+    expect(getRobotSession()).toBeNull();
+  });
+
+  it("starts the uipath process through Robot JS, then heartbeats", async () => {
+    const startJob = vi.fn().mockResolvedValue({});
+    const createJob = vi.fn(() => "job");
+    vi.stubGlobal("UiPathRobot", {
+      init: vi.fn(),
+      getProcesses: vi.fn().mockResolvedValue([{ id: "p1", name: "Balady_License" }]),
+      createJob,
+      startJob,
+    });
+    await expect(launchStartedRun(started({ launch: launch({ provider: "uipath" }) }))).resolves.toBeNull();
+    expect(createJob).toHaveBeenCalledWith("p1", { in_BW_Input: "{}" });
+    expect(startJob).toHaveBeenCalledWith("job");
+    expect(getRobotSession()?.runId).toBe(7);
+  });
+
+  it("cancels when the process is not on this PC", async () => {
+    vi.stubGlobal("UiPathRobot", { getProcesses: vi.fn().mockResolvedValue([]), createJob: vi.fn(), startJob: vi.fn() });
+    await expect(launchStartedRun(started({ launch: launch({ provider: "uipath" }) }))).resolves.toBe(
+      "robot.launchError.processMissing",
+    );
+    expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
+  });
+});

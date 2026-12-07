@@ -154,5 +154,6 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `feat/backend-review-gate` | see `reviews/` | **yes** — last-admin check now counts grants (duplicate admin copy) | ☐ after 2026-12-22 |
 | `feat/backend-case-model` (#13) | claude, gemini | **yes**: `cases:read` permission, branch-scoped case/asset queries | ☐ after 2026-12-22 |
 | `feat/backend-rpa-bridge` (#16) | claude, owner approval | **yes**: robot callback and launch tokens, `robot_operator` role, `robots:*` permissions, token-only endpoints | ☐ after 2026-12-22 |
-| `feat/web-api-wiring` (web) | see `reviews/` | **yes**: Keycloak login in the browser (oidc-client-ts), access token handling | ☐ after 2026-12-22 |
+| `feat/web-robot-panel` (#17, web) | see `reviews/` | **yes**: Keycloak sign-in in the browser (oidc-client-ts), access token handling | ☐ after 2026-12-22 |
+| `feat/web-robot-wiring` (#18, web) | gemini | **yes**: robot launch token (the `/abandon` beacon), shared Keycloak silent renew | ☐ after 2026-12-22 |
 | `feat/backend-agent-read-api` (P2.3 A) | see `reviews/` | **yes**: `tasks:read` permission, `GET /me/tasks`, branch-scoped SSE stream | ☐ after 2026-12-22 |

@@ -1,6 +1,6 @@
 # Review: feat/backend-owner-round
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -32,3 +32,29 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...a54a8ba1
 - The approval lists `$from..HEAD` limited to non-`reviews/` paths, so a merge of `main` after the last round shows main's commits as "approved"; harmless for the gate (it excludes `base`) but noisy in the signed record.
 - Test coverage: the round-limit arithmetic (`$total - $codexRounds - $ownerRounds`), the interactive refusals and the gate-mode refusal are untested (PowerShell is not exercised in CI); `test_owner_round_format_matches_the_gate_tests` only asserts substrings of `review.ps1`.
 - Commit `72a5b96` uses `ci:`, which is not one of the prefixes enumerated in `CLAUDE.md:144` / checklist 7.5 (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`).
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...7c6f902ae93e on 2026-12-07 10:16._
+
+### Verdict
+approve with nits
+
+### Findings
+
+1. **[minor]** `.github/workflows/ci.yml:40-47` — rule 3 (security / least privilege): the job now grants `pull-requests: write`, while `actions/checkout` keeps the token in `.git/config` (its `persist-credentials` default is `true`) and the very next step runs the PR's own `scripts/review_gate.py`. That PR-controlled code can read the token from the checkout credentials and edit PR comments/labels/body with it. On fork PRs the token is read-only, so the exposure is same-repo PRs, but the gate exists precisely because a branch author is not fully trusted. Fix: add `persist-credentials: false` to the checkout step (the gate only reads local history and never pushes) and keep the token only in the fixed-shell "Label" step; alternatively split that step into its own job that does not execute PR code.
+
+2. **[minor]** `CLAUDE.md:106-108` (also `.githooks/pre-push:4`) — docs consistency: both still say the pre-push hook refuses any commit "not covered by an independent round", omitting the new owner-approval path that `AGENTS.md:46-50` and `docs/DECISIONS.md` now document. A reader who follows `CLAUDE.md` will not know an owner round is accepted. Fix: add "or a signed owner approval" to the hook description and the `CLAUDE.md` workflow bullet, as was done in `AGENTS.md`.
+
+3. **[nit]** `scripts/review_gate.py:292-293` — rule 3.2: the `::warning::` line interpolates `last.who`, which includes the owner's email, while `owner_notice()` deliberately drops it (and the test asserts the email is absent from the notice). The address is already committed in `reviews/`, so this is not a new leak, but the two outputs should not disagree. Fix: use `last.who.split(' <')[0]` in the warning too (and flatten newlines so a hand-written multi-line reason cannot split the workflow command).
+
+4. **[nit]** `scripts/review.ps1:147` — rule 1.1: `$signer` strips `(` and `)` but not `;`, which is the delimiter the gate's `detail` regex (`scripts/review_gate.py:117`) and the reviewer line use. A git `user.name` containing `;` produces a round the script says it saved but the gate then refuses as "an owner approval without a signer". Fix: also replace `;` (and collapse whitespace) in `$signer`, and add a test if you change the sanitization.
+
+5. **[nit]** `AGENTS.md:35-36` (commit `72a5b96`) — rule 7.5: the commit uses `ci:`, which is not one of the prefixes enumerated here and in `CLAUDE.md:144` (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`). Fix: use `chore:` (or add `ci:` to the allowed list in both files).
+
+### Notes
+- The gate accepts an owner round from committed text alone: anyone who can commit `reviews/<branch>.md` can write `_Reviewer: owner (Name <email>; …)` plus a `### Reason` and clear the gate, the 3-round cap and earlier `blocker`/`major` findings. This matches the "not a security boundary" wording in `docs/DECISIONS.md`, but the CI comment/label is therefore advisory, not proof the owner acted.
+- Renaming the `review-gate` job (`ci.yml:37`) changes the status-check name; if branch protection requires the old name, PRs will never go green — check the repository settings before merging.
+- The PowerShell owner path (round-limit arithmetic, the interactive/agent refusals, the `$from`/`$commits` selection) has no unit test; only the Python gate side is covered. `test_owner_round_format_matches_the_gate_tests` only checks substrings, so `owner_text()` and `review.ps1` can still drift.
+- The new `test_powershell_scripts_are_ascii_only` reads raw bytes, so a UTF-8 BOM in any `scripts/*.ps1` fails it even though PowerShell 5.1 would accept it — worth confirming all three scripts are BOM-less.
+- `parse_rounds` takes `who` from the first `(` on the reviewer line, so a signer name containing `;` is truncated (finding 4), and both the PR comment and the `::warning::` embed `last.reason` verbatim; a hand-written multi-line reason would split the workflow command.

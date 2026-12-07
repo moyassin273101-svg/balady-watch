@@ -3,6 +3,19 @@
 # Config: .pre-commit-config.yaml. Installed by scripts/setup-dev.ps1. Never use --no-verify.
 
 root=$(git rev-parse --show-toplevel)
+
+# pre-commit treats MERGE_MSG + MERGE_HEAD as "merge in progress" and diffs against
+# MERGE_HEAD; when that file no longer names a commit (an interrupted merge, e.g. an editor
+# killed mid-merge in a worktree) it dies with "fatal: bad revision 'MERGE_HEAD'". Stop
+# with the way out instead. --git-path resolves the per-worktree git dir.
+merge_head=$(git rev-parse --git-path MERGE_HEAD)
+if [ -f "$merge_head" ] && ! git rev-parse -q --verify "MERGE_HEAD^{commit}" >/dev/null; then
+    echo "pre-commit: a merge is in progress but MERGE_HEAD ($merge_head) does not name a commit," >&2
+    echo "pre-commit: so the merge state is broken (an interrupted merge?). Start the merge again:" >&2
+    echo "pre-commit:     git merge --abort        (or: git reset --merge)" >&2
+    echo "pre-commit:     git merge <branch>" >&2
+    exit 1
+fi
 # A worktree (e.g. balady-watch-web) has no venv of its own: use the main clone's.
 common=$(cd "$root" && cd "$(git rev-parse --git-common-dir)/.." && pwd)
 

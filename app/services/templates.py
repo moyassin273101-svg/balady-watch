@@ -1,8 +1,10 @@
-"""Write the code-defined templates (app.templates) into workflow_templates/template_steps."""
+"""Write the code-defined templates (one per Portal Adapter, app.portals) into
+workflow_templates/template_steps."""
 from sqlalchemy.orm import Session
 
 from app.models import TemplateStep, WorkflowTemplate
-from app.templates import TEMPLATES, TemplateDef
+from app.portals.registry import templates
+from app.templates import TemplateDef
 from app.tenancy import current_tenant
 
 
@@ -53,5 +55,5 @@ def ensure_template(session: Session, definition: TemplateDef,
 
 
 def ensure_templates(session: Session, tenant_id: str | None = None) -> list[WorkflowTemplate]:
-    """Every code-defined template, stored. Flushes."""
-    return [ensure_template(session, d, tenant_id) for d in TEMPLATES]
+    """Every registered adapter's template, stored. Flushes."""
+    return [ensure_template(session, d, tenant_id) for d in templates()]

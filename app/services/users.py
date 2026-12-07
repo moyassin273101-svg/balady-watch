@@ -154,6 +154,8 @@ def _has_grant(session: Session, tenant_id: str, user_id: int, role_id: int,
 def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
                scope_type: str, scope_code_: str | None, actor: Actor) -> UserRole:
     user = get_user(session, tenant_id, user_id)
+    if role_key in ROLES:
+        ensure_roles(session, tenant_id)    # a role added in code (e.g. robot_operator)
     role = session.query(Role).filter_by(tenant_id=tenant_id, key=role_key).one_or_none()
     if role is None:
         raise UserAdminError(f"الدور {role_key} غير موجود", "invalid")

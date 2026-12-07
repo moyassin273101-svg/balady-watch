@@ -83,6 +83,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 | `accountant` | مهام السداد |
 | `branch_officer` | مهام فرعه بس (مستندات، نفاذ) |
 | `procurement` | عقود الموردين وطلبات الشراء |
+| `robot_operator` | تشغيل الروبوتات attended من جهازه (واحد بس لكل حساب بوابة: `portal_accounts.robot_operator_user_id`) |
 | `viewer` | قراءة بس (للإدارة العليا) |
 
 **التعيين بيتحدد بالترتيب ده (أول قاعدة تنطبق هي اللي تمشي):**
@@ -164,7 +165,7 @@ human task ─► إيميل للمسؤول بالتفاصيل ─► الموظ
 **Agent Core + RPA Bridge (P2):**
 - **Temporal** هو اللي ماسك الـ Case: كل خطوة activity. خطوة `agent_check` بتنادي Agent Core، وخطوة `robot` بتنادي RPA Bridge، وخطوة `human`/`approval` بتستنى signal.
 - **Agent Core** (`agents/renewal/`): بيستخدم LLM Gateway الموجود (`LLM_PROVIDER`) مع tools محددة (قراءة الأصل والمستندات، وفحص الاعتماديات من `app/rules.py`، وطلب Robot Run، وإنشاء مهمة بشرية). كل قرار بيتسجل في `agent_steps`.
-- **RPA Bridge** (`orchestrator/`): الروبوتات **attended** (UiPath Assistant على جهاز الموظف). كل خطوة `robot` ليها زرار "تشغيل الروبوت" مربوط بـ `robot_definitions`، وبيظهر بس للي عنده صلاحية على المهمة ودوره في `allowed_roles`. الزرار بينادي `POST /tasks/{id}/robot-run`، والـ Bridge يعمل `robot_run` بـ callback token ويرجّع اسم الـ process والـ input arguments، والمتصفح يشغّله على الروبوت المحلي بـ **UiPath Robot JavaScript SDK** (البحث والقرار في `DECISIONS.md`). Orchestrator مايقدرش يشغّل روبوت attended، فوضع **unattended + queue** فاضل في التصميم (`mode`) لبعدين. `MockRobotClient` بيطبّق نفس العقد على السيرفر للتطوير والعرض. عقد الروبوت في `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
+- **RPA Bridge** (`orchestrator/`): الروبوتات **attended** (UiPath Assistant على جهاز الموظف). كل خطوة `robot` ليها زرار "تشغيل الروبوت" مربوط بـ `robot_definitions`، وبيظهر بس لـ **robot operator واحد** لكل حساب بوابة (`portal_accounts.robot_operator_user_id`، إعداد أدمن، ودور `robot_operator`)، وهو صاحب الجهاز اللي عليه UiPath Assistant. المنصة شغالة على **HTTPS**. التاب اللي شغّل الروبوت بيبعت heartbeat؛ لو اتقفل (beacon أو انقطاع الـ heartbeat) الـ run يتسجل `failed` بكود `TAB_CLOSED` والقفل على الحساب يتفك، والخطوة الجاية للوكيل `check_status` قبل أي تقديم جديد. وفيه صفحة **robot diagnostics** (حالة الحساب والقفل والطابور والتعريفات والإعدادات، وفحوصات Robot JS على جهاز الـ operator). الزرار بينادي `POST /tasks/{id}/robot-run`، والـ Bridge يعمل `robot_run` بـ callback token ويرجّع اسم الـ process والـ input arguments، والمتصفح يشغّله على الروبوت المحلي بـ **UiPath Robot JavaScript SDK** (البحث والقرار في `DECISIONS.md`). Orchestrator مايقدرش يشغّل روبوت attended، فوضع **unattended + queue** فاضل في التصميم (`mode`) لبعدين. `MockRobotClient` بيطبّق نفس العقد على السيرفر للتطوير والعرض. عقد الروبوت في `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 - **حساب البوابة والقفل:** حساب بلدي واحد (`balady_main`) لكل السجلات التجارية، في `portal_accounts`. تشغيلة واحدة بس `ready`/`running` على الحساب في نفس الوقت (unique index جزئي)، والباقي `queued` في طابور بيظهر في الواجهة. كل موافقات نفاذ بتروح لصاحب الحساب (إعداد في الأدمن)، وبيتبلّغ قبل ما الروبوت يبدأ. فورم التجديد مفيهوش تعهدات، فمفيش خطوة قبول شروط.
 - **اللايف:** كل Agent Step وكل خطوة روبوت وكل تغيير في مهمة بيتكتب في `case_events`، والـ API بيبعته للواجهة بـ SSE (`GET /cases/{id}/events/stream`).
 - **Langfuse** للـ traces بتاعة الـ LLM، شغال بـ compose profile (`infra.ps1 up -Observability`) على port 3001، ومش مطلوب للتشغيل العادي.
@@ -234,14 +235,17 @@ documents/files   (id, case_id, kind, s3_key, filename, content_type, size, uplo
                    uploaded_at, extracted_json)
 notifications     (id, task_id, channel, to, subject, sent_at, status)
 audit_log         (id, actor, action, entity, entity_id, before, after, at)
-portal_accounts   (id, key, display_name_ar, portal, credential_asset, nafath_owner_user_id)
-                   -- balady_main: حساب بلدي واحد لكل السجلات؛ صاحب نفاذ إعداد أدمن (audited)
+portal_accounts   (id, key, display_name_ar, portal, credential_asset, nafath_owner_user_id,
+                   robot_operator_user_id)
+                   -- balady_main: حساب بلدي واحد لكل السجلات؛ صاحب نفاذ والـ robot operator
+                   -- إعدادات أدمن (audited)
 robot_definitions (id, key, display_name_ar, uipath_process_name, action,
-                   mode(attended|unattended), provider(uipath|mock), allowed_roles,
-                   step_key, account_key)
+                   mode(attended|unattended), provider(uipath|mock), step_key, account_key)
 robot_runs        (id, case_id, task_id, robot_definition_id, portal_account_id, action,
-                   requested_by, status, callback_token_hash, ready_at, started_at,
-                   finished_at, last_callback_at, orchestrator_ref, result_json,
+                   requested_by, status, callback_token_hash, launch_token_hash,
+                   ready_at, started_at,
+                   finished_at, last_callback_at, last_heartbeat_at, orchestrator_ref,
+                   result_json,
                    error_code, error)
                    -- status: queued | ready | running | done | failed | expired | cancelled
                    -- قفل الحساب: unique جزئي على portal_account_id لما status in (ready, running)
@@ -288,7 +292,7 @@ case_events       (id, case_id, at, type, payload_json)
 |---|---|---|
 | P2.0 `feat/backend-p2-docs` | الوثائق دي + عقد الـ API + عقد روبوت بلدي | — |
 | P2.1 case-model | `workflow_templates`/`template_steps` + قائمة خطوات بلدي في الكود + `cases`/`tasks` + فتح Case عند ≤ 90 يوم | `GET /assets`، `GET /dashboard/summary`، `GET /cases`، `GET /cases/{id}` |
-| P2.2 rpa-bridge | `portal_accounts` + `robot_definitions` + `robot_runs`/`robot_run_steps` + قفل الحساب والطابور + Robot JS (attended) + mock + callbacks الروبوت + صور الشاشة في S3 | `POST /tasks/{id}/robot-run`، `POST /robot-runs/{id}/launch`، `GET /portal-accounts/{key}/queue`، `GET /cases/{id}/robot-runs`، `POST /rpa/runs/{id}/steps`، `/files`، `/result` |
+| P2.2 rpa-bridge | `portal_accounts` + `robot_definitions` + `robot_runs`/`robot_run_steps` + قفل الحساب والطابور + Robot JS (attended) + mock + callbacks الروبوت + صور الشاشة في S3 | `POST /tasks/{id}/robot-run`، `POST /robot-runs/{id}/launch`، `/cancel`، `/heartbeat`، `/abandon`، `GET /portal-accounts/{key}/queue`، `GET /robots/diagnostics`، `GET /cases/{id}/robot-runs`، `POST /rpa/runs/{id}/steps`، `/files`، `/result` |
 | P2.3 agent-core | `agents/renewal/` + tools + `agent_steps` + حد الثقة + test إن مفيش tool دفع/قبول شروط/مسح | `GET /cases/{id}/agent-steps` |
 | P2.4 temporal-engine | Case = Temporal workflow (`workflows/`) + `case_events` | `GET /cases/{id}/events/stream` (SSE) |
 | P2.5 human-tasks | مهام بشرية + إيميل (Mailpit) + "تم" + الإثبات + التذكير والتصعيد | `GET /me/tasks`، `POST /tasks/{id}/complete`، `POST /tasks/{id}/decide`، `POST /documents` |

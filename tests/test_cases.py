@@ -17,10 +17,11 @@ from app.models import (
     TemplateStep,
     WorkflowTemplate,
 )
+from app.portals.adapters.balady import BALADY_RENEWAL
 from app.services.assets import AssetFilters, list_assets, summary
 from app.services.cases import CaseFilters, get_case, list_cases, open_case, open_due_cases
 from app.services.templates import TemplateMismatchError, ensure_template, ensure_templates
-from app.templates import BALADY_RENEWAL, RENEWAL_WINDOW_DAYS
+from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY, auth
@@ -216,6 +217,28 @@ def test_list_cases_orders_overdue_first_then_days_left(session: Session,
     assert items[1]["current_step"] == {"name": "فحص المتطلبات (إيجار، دفاع مدني، سجل)",
                                         "type": "agent_check", "assignee": None,
                                         "due_at": None, "overdue": False}
+
+
+def test_overdue_and_assignee_filters_ignore_other_tenants_tasks(
+        session: Session, org: dict[str, int], grant) -> None:
+    """A task row of another tenant that points at our case never counts (P2.1 round 3)."""
+    from app.models import Tenant
+    officer = grant(OFFICER, "branch_officer", "branch", "RYD-001").user_id
+    _asset(session, org["RYD-001"], "balady", 10)
+    [our] = open_due_cases(session, today=TODAY)
+    session.add(Tenant(id="other", name="Other"))
+    session.flush()
+    step = our.template.steps[0]
+    session.add(Task(tenant_id="other", case_id=our.id, step_id=step.id, state="assigned",
+                     assignee_id=officer, assigned_at=NOW - timedelta(hours=5),
+                     due_at=NOW - timedelta(hours=1)))
+    session.commit()
+
+    def total(**kw) -> int:
+        return list_cases(session, None, CaseFilters(**kw), today=TODAY, now=NOW)[1]
+
+    assert total(overdue=True) == 0 and total(overdue=False) == 1
+    assert total(assignee_id=officer) == 0
 
 
 def test_list_cases_filters_and_pages(session: Session, org: dict[str, int], grant) -> None:

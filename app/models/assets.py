@@ -8,8 +8,8 @@ from app.db import Base
 from app.models.tenancy import TenantScoped
 
 # Asset kinds. Government licenses for now; contracts/documents arrive with P7.
-ASSET_KINDS: list[str] = ["balady", "civil_defense", "commercial_register", "signboard", "other"]
-LICENSE_TYPES = ASSET_KINDS  # pre-v2 name
+# Asset kinds are not fixed here: app.portals.asset_kinds() lists them (one per Portal
+# Adapter, plus the kinds tracked without a portal yet).
 
 ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired")
 
@@ -18,7 +18,7 @@ class Asset(TenantScoped, Base):
     __tablename__ = "assets"
     id = Column(Integer, primary_key=True)
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
-    kind = Column(String, nullable=False)           # one of ASSET_KINDS
+    kind = Column(String, nullable=False)           # one of app.portals.asset_kinds()
     number = Column(String)
     issue_date = Column(Date)
     expiry_date = Column(Date, nullable=False)

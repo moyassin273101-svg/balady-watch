@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from app import extractor
-from app.extractor import PROMPT, ExtractorError, extract, parse_json
+from app.extractor import ExtractorError, build_prompt, extract, parse_json
 
 RESULT = {"type": "balady", "number": "4401", "issue_date": "2025-01-01",
           "expiry_date": "2027-01-01", "confidence": 0.9, "uncertain_fields": []}
@@ -73,7 +73,7 @@ def test_gemini_is_default_provider(monkeypatch, fake_gemini, png):
     part, prompt = call["contents"]
     assert part.inline_data.mime_type == "image/png"
     assert part.inline_data.data == png.read_bytes()
-    assert prompt == PROMPT
+    assert prompt == build_prompt()
     assert call["config"].response_mime_type == "application/json"
 
 
@@ -139,7 +139,7 @@ def test_anthropic_provider(monkeypatch, pdf):
     block, text = seen["messages"][0]["content"]
     assert block["type"] == "document"
     assert block["source"]["media_type"] == "application/pdf"
-    assert text["text"] == PROMPT
+    assert text["text"] == build_prompt()
     assert seen["model"] == "claude-sonnet-5-5"
 
 
@@ -176,7 +176,7 @@ def test_ollama_image(fake_ollama, png):
     assert body["model"] == "qwen2.5vl"
     assert body["format"] == "json" and body["stream"] is False
     msg = body["messages"][0]
-    assert msg["content"] == PROMPT
+    assert msg["content"] == build_prompt()
     assert base64.b64decode(msg["images"][0]) == png.read_bytes()
 
 

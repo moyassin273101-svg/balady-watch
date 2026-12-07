@@ -97,7 +97,7 @@ class CaseFilters:
     overdue: bool | None = None
 
 
-def _person(user: User | None) -> dict[str, Any] | None:
+def person(user: User | None) -> dict[str, Any] | None:
     if user is None:
         return None
     return {"id": user.id, "name": user.display_name or user.email, "email": user.email}
@@ -115,9 +115,9 @@ def task_view(task: Task) -> dict[str, Any]:
         "id": task.id, "step_id": task.step_id, "seq": task.step.seq,
         "step_name": task.step.name, "step_type": task.step.type,
         "requires_evidence": bool(task.step.requires_evidence),
-        "assignee": _person(task.assignee), "state": task.state,
+        "assignee": person(task.assignee), "state": task.state,
         "assigned_at": task.assigned_at, "due_at": task.due_at,
-        "completed_by": _person(task.completer), "completed_at": task.completed_at,
+        "completed_by": person(task.completer), "completed_at": task.completed_at,
         "note": task.note, "evidence_file_id": task.evidence_file_id,
         "check_result": result,
         "return_reason": (result or {}).get("reason") if task.state == "rejected" else None,
@@ -154,14 +154,15 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
         "days_left": asset.days_left(today),
         "current_step": None if current is None else {
             "name": current.step.name, "type": current.step.type,
-            "assignee": _person(current.assignee), "due_at": current.due_at,
+            "assignee": person(current.assignee), "due_at": current.due_at,
             "overdue": is_overdue(current, now),
         },
     }
 
 
-def _overdue_clause(now: datetime) -> Any:
-    return exists().where(Task.case_id == Case.id, Task.state.in_(ACTIONABLE_TASK_STATES),
+def _overdue_clause(tid: str, now: datetime) -> Any:
+    return exists().where(Task.tenant_id == tid, Task.case_id == Case.id,
+                          Task.state.in_(ACTIONABLE_TASK_STATES),
                           Task.due_at.is_not(None), Task.due_at <= now)
 
 
@@ -208,9 +209,10 @@ def list_cases(session: Session, branch_ids: Collection[int] | None,
     if f.asset_kind:
         q = q.where(Asset.kind == f.asset_kind)
     if f.assignee_id is not None:
-        q = q.where(exists().where(Task.case_id == Case.id, Task.state.in_(OPEN_TASK_STATES),
+        q = q.where(exists().where(Task.tenant_id == tid, Task.case_id == Case.id,
+                                   Task.state.in_(OPEN_TASK_STATES),
                                    Task.assignee_id == f.assignee_id))
-    overdue = _overdue_clause(at)
+    overdue = _overdue_clause(tid, at)
     if f.overdue is True:
         q = q.where(overdue)
     elif f.overdue is False:
@@ -249,7 +251,8 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     timeline = [task_view(latest[step.id]) if step.id in latest else _upcoming_view(step)
                 for step in sorted(c.template.steps, key=lambda s: s.seq)]
     item = _case_item(c, [t for t in tasks if t.state in OPEN_TASK_STATES], day, at)
-    return {**item, "timeline": timeline, "documents": []}
+    from app.services.robots import case_documents  # robots imports this module
+    return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id)}
 
 
 # --- Dashboard counts ----------------------------------------------------------------

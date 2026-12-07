@@ -8,23 +8,44 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
+from app.portals import adapter_for_kind, asset_kinds, kind_labels
 from app.services.access import Principal
 from app.services.assets import AssetFilters, list_assets, summary
 from app.services.cases import CaseFilters, get_case, list_cases
+from app.services.robots import annotate_robot_tasks
 
 from .deps import get_db, require
-from .schemas import AssetItem, AssetKind, CaseDetail, CaseItem, CaseState, DashboardSummary
+from .schemas import AssetItem, AssetKindOut, CaseDetail, CaseItem, CaseState, DashboardSummary
 
 router = APIRouter()
 
 TOTAL_HEADER = "X-Total-Count"
 Limit = Annotated[int, Query(ge=1, le=200, description="Page size")]
 Offset = Annotated[int, Query(ge=0)]
+AssetKind = Annotated[str | None, Query(max_length=64, description="Asset kind key "
+                                                                   "(GET /asset-kinds)")]
+
+
+def _known_kind(kind: str | None) -> str | None:
+    if kind is not None and kind not in asset_kinds():
+        raise HTTPException(422, detail=f"نوع الأصل مش معروف: {kind}")
+    return kind
+
+
+@router.get("/asset-kinds", response_model=list[AssetKindOut], tags=["assets"])
+def get_asset_kinds(_principal: Principal = Depends(require("assets", "read"))) -> list[dict]:
+    """Every asset kind with its Arabic label and its portal (one Portal Adapter each)."""
+    out = []
+    for key, label in kind_labels().items():
+        adapter = adapter_for_kind(key)
+        out.append({"key": key, "label_ar": label, "portal": adapter.key if adapter else None,
+                    "template_kind": adapter.template.kind if adapter else None})
+    return out
 
 
 @router.get("/assets", response_model=list[AssetItem], tags=["assets"])
 def get_assets(response: Response,
-               kind: AssetKind | None = None,
+               kind: AssetKind = None,
                branch_code: Annotated[str | None, Query(max_length=64)] = None,
                region: Annotated[str | None, Query(max_length=32,
                                                    description="Region code")] = None,
@@ -40,7 +61,7 @@ def get_assets(response: Response,
     """Licenses and other assets, soonest expiry first. Header X-Total-Count."""
     items, total = list_assets(
         db, principal.branch_scope("assets", "read"),
-        AssetFilters(kind=kind, branch_code=branch_code, region=region, status=status,
+        AssetFilters(kind=_known_kind(kind), branch_code=branch_code, region=region, status=status,
                      expires_within=expires_within, expired=expired, q=q),
         limit=limit, offset=offset, tenant_id=principal.tenant_id)
     response.headers[TOTAL_HEADER] = str(total)
@@ -63,7 +84,7 @@ def get_cases(response: Response,
               branch_code: Annotated[str | None, Query(max_length=64)] = None,
               region: Annotated[str | None, Query(max_length=32,
                                                   description="Region code")] = None,
-              asset_kind: AssetKind | None = None,
+              asset_kind: AssetKind = None,
               assignee_id: int | None = Query(None, description="Assignee of an open step"),
               overdue: bool | None = None,
               limit: Limit = 50, offset: Offset = 0,
@@ -73,7 +94,7 @@ def get_cases(response: Response,
     items, total = list_cases(
         db, principal.branch_scope("cases", "read"),
         CaseFilters(states=tuple(state or ()), branch_code=branch_code, region=region,
-                    asset_kind=asset_kind, assignee_id=assignee_id, overdue=overdue),
+                    asset_kind=_known_kind(asset_kind), assignee_id=assignee_id, overdue=overdue),
         limit=limit, offset=offset, tenant_id=principal.tenant_id)
     response.headers[TOTAL_HEADER] = str(total)
     return items
@@ -89,4 +110,4 @@ def get_case_detail(case_id: int,
                       tenant_id=principal.tenant_id)
     if detail is None:
         raise HTTPException(404, detail="الحالة دي مش موجودة")
-    return detail
+    return annotate_robot_tasks(db, principal, detail)

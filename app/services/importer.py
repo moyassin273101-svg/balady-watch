@@ -14,7 +14,8 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from sqlalchemy.orm import Session
 
-from app.models import LICENSE_TYPES, Branch, Company, License
+from app.models import Branch, Company, License
+from app.portals.registry import import_aliases
 from app.services.tenants import ensure_tenant
 
 COL_CODE = "كود الفرع"
@@ -25,19 +26,6 @@ COL_NUMBER = "رقم الترخيص"
 COL_EXPIRY = "تاريخ الانتهاء"
 HEADERS: list[str] = [COL_CODE, COL_NAME, COL_CITY, COL_TYPE, COL_NUMBER, COL_EXPIRY]
 
-TYPE_ALIASES: dict[str, str] = {
-    "بلدي": "balady",
-    "رخصة بلدي": "balady",
-    "رخصة بلدية": "balady",
-    "دفاع مدني": "civil_defense",
-    "الدفاع المدني": "civil_defense",
-    "سجل تجاري": "commercial_register",
-    "السجل التجاري": "commercial_register",
-    "لوحة": "signboard",
-    "رخصة لوحة": "signboard",
-    "أخرى": "other",
-    **{t: t for t in LICENSE_TYPES},
-}
 
 
 class ImportFileError(ValueError):
@@ -106,6 +94,7 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
     idx = {h: header.index(h) for h in HEADERS}
 
     report = ImportReport()
+    aliases = import_aliases()          # Arabic names of each asset kind (Portal Adapters)
     tid = ensure_tenant(session, tenant_id).id
     company = _get_company(session, company_name, tid)
     branches = {b.code: b for b in session.query(Branch).filter_by(tenant_id=tid).all()}
@@ -125,7 +114,7 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
         if not code:
             report.errors.append(RowError(row_no, "كود الفرع فاضي"))
             continue
-        lic_type = TYPE_ALIASES.get(raw_type)
+        lic_type = aliases.get(raw_type)
         if not lic_type:
             report.errors.append(RowError(row_no, f"نوع ترخيص غير معروف: {raw_type or '(فاضي)'}"))
             continue

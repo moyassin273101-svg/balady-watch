@@ -7,6 +7,7 @@ from app.migrations import reset_schema
 from app.models import Branch, Company, License, Region, RenewalJob, User
 from app.services import audit
 from app.services.cases import open_due_cases
+from app.services.robots import ensure_robot_setup
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant
@@ -60,7 +61,11 @@ DEMO_USERS: list[tuple[str, str, str, str | None]] = [
     ("officer.ryd001@deraah.test", "branch_officer", "branch", "RYD-001"),
     ("procurement@deraah.test", "procurement", "global", None),
     ("viewer@deraah.test", "viewer", "global", None),
+    ("robot.operator@deraah.test", "robot_operator", "global", None),
 ]
+# balady_main: the operator runs the attended robots, the licensing manager gets Nafath.
+DEMO_ROBOT_OPERATOR = "robot.operator@deraah.test"
+DEMO_NAFATH_OWNER = "licensing.manager@deraah.test"
 
 
 class SeedError(RuntimeError):
@@ -113,6 +118,11 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
             if lic_type in renewing:
                 session.add(RenewalJob(tenant_id=tid, license_id=lic.id))
     _seed_users(session, tid)
+    account = next(a for a in ensure_robot_setup(session, tid) if a.key == "balady_main")
+    people = {u.email: u.id for u in session.query(User).filter(
+        User.tenant_id == tid, User.email.in_((DEMO_ROBOT_OPERATOR, DEMO_NAFATH_OWNER)))}
+    account.robot_operator_user_id = people[DEMO_ROBOT_OPERATOR]
+    account.nafath_owner_user_id = people[DEMO_NAFATH_OWNER]
     session.commit()
     open_due_cases(session, today=t, tenant_id=tid)   # renewal cases for the 90-day window
     return len(DEMO_BRANCHES)

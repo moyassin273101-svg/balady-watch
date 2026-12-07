@@ -3,7 +3,8 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.models import LICENSE_TYPES, Branch, License
+from app.models import Branch, License
+from app.portals import asset_kinds
 
 # Fields shown for review after extraction.
 REVIEW_FIELDS: tuple[str, ...] = ("type", "number", "issue_date", "expiry_date")
@@ -54,7 +55,7 @@ def create_from_extraction(session: Session, branch: Branch, data: dict,
     lic = License(
         tenant_id=branch.tenant_id,
         branch_id=branch.id,
-        type=lic_type if lic_type in LICENSE_TYPES else "other",
+        type=lic_type if lic_type in asset_kinds() else "other",
         number=data.get("number"),
         issue_date=issue,
         expiry_date=expiry,

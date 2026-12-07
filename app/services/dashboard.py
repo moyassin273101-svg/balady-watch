@@ -1,4 +1,5 @@
 """Read-only queries that feed the Streamlit dashboard."""
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -6,15 +7,11 @@ from sqlalchemy.orm import Query, Session
 
 from app import rules
 from app.models import Alert, Branch, License
+from app.portals.registry import KindLabels
 from app.tenancy import current_tenant
 
-LICENSE_TYPE_AR: dict[str, str] = {
-    "balady": "بلدي",
-    "civil_defense": "دفاع مدني",
-    "commercial_register": "سجل تجاري",
-    "signboard": "لوحة",
-    "other": "أخرى",
-}
+# {asset kind: Arabic label}, live from the Portal Adapters (app.portals).
+LICENSE_TYPE_AR: Mapping[str, str] = KindLabels()
 
 # Display state derived from days left (independent of the stored workflow status).
 STATE_AR: dict[str, str] = {

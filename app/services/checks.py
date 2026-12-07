@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app import rules
 from app.models import Alert, Case, License, RenewalJob
 from app.services.cases import open_due_cases
+from app.services.robots import ensure_robot_setup, sweep
 from app.tenancy import current_tenant
 
 
@@ -72,6 +73,8 @@ def run_daily(session: Session, today: date | None = None,
     try:
         alerts = run_checks(session, today, tenant_id, commit=False)
         opened = open_due_cases(session, today, tenant_id, commit=False)
+        ensure_robot_setup(session, tenant_id)      # balady_main + robot definitions
+        sweep(session, tenant_id, commit=False)     # time out runs that hold an account
     except Exception:
         session.rollback()
         raise

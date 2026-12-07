@@ -30,14 +30,14 @@ dependencies = [
     "python-multipart>=0.0.9",
     "streamlit>=1.40",
     "openpyxl>=3.1",
+    "boto3>=1.35",          # S3: robot screenshots and case documents (P2.2)
 ]
 
 [project.optional-dependencies]
-# boto3: S3 client for scripts/smoke_infra.py (moves to main deps when documents land in P2)
-dev = ["pytest>=8", "boto3>=1.35", "ruff==0.17.6", "pre-commit>=4"]
+dev = ["pytest>=8", "ruff==0.17.6", "pre-commit>=4"]
 
 [tool.setuptools.packages.find]
-include = ["app*", "api*"]
+include = ["app*", "api*", "orchestrator*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

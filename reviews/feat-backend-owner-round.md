@@ -1,7 +1,8 @@
 # Review: feat/backend-owner-round
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 3 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings')
 
 ## Round 1
 
@@ -58,3 +59,18 @@ approve with nits
 - The PowerShell owner path (round-limit arithmetic, the interactive/agent refusals, the `$from`/`$commits` selection) has no unit test; only the Python gate side is covered. `test_owner_round_format_matches_the_gate_tests` only checks substrings, so `owner_text()` and `review.ps1` can still drift.
 - The new `test_powershell_scripts_are_ascii_only` reads raw bytes, so a UTF-8 BOM in any `scripts/*.ps1` fails it even though PowerShell 5.1 would accept it — worth confirming all three scripts are BOM-less.
 - `parse_rounds` takes `who` from the first `(` on the reviewer line, so a signer name containing `;` is truncated (finding 4), and both the PR comment and the `::warning::` embed `last.reason` verbatim; a hand-written multi-line reason would split the workflow command.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings')) - origin/main...81389f8bbd24 on 2026-12-07 10:34._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Clean design: owner approvals provide an audited escape hatch without bypassing git hooks or resorting to `--no-verify`.
+- Privacy in CI is properly handled by displaying the signer's name while omitting their email address from PR comments and workflow warning logs.
+- The ASCII-only regression test for PowerShell scripts prevents silent UTF-8 encoding traps on Windows PowerShell 5.1.

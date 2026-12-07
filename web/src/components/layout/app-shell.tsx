@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 
 import { useAuth } from "@/providers/auth-provider";
 import { translate as t } from "@/i18n/provider";
-import { NAV_ITEMS } from "./nav";
+import { visibleNavItems } from "./nav";
 
 /**
  * App frame: sidebar on the start side (right in RTL) and a top header.
@@ -91,7 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <nav className="flex-1 overflow-y-auto p-3">
           <ul className="space-y-1">
-            {NAV_ITEMS.map(({ href, labelKey, icon: Icon }) => {
+            {visibleNavItems(user?.permissions ?? []).map(({ href, labelKey, icon: Icon }) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
               return (
                 <li key={href}>

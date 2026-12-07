@@ -49,7 +49,18 @@ export function AccountsTable({ accounts }: { accounts: DiagnosticsAccount[] }) 
   );
 }
 
-export function RobotsTable({ robots }: { robots: DiagnosticsRobot[] }) {
+/** "On this PC" cell: only uipath robots run locally; null = the local robot was not reached. */
+function localCell(robot: DiagnosticsRobot, localProcesses: string[] | null): string {
+  if (robot.provider !== "uipath" || localProcesses === null) return "—";
+  return localProcesses.includes(robot.process_name) ? "✓" : "✗";
+}
+
+interface RobotsTableProps {
+  robots: DiagnosticsRobot[];
+  localProcesses: string[] | null;
+}
+
+export function RobotsTable({ robots, localProcesses }: RobotsTableProps) {
   const t = useTranslate();
   return (
     <Card title={t("robot.diagnostics.robots")}>
@@ -60,6 +71,7 @@ export function RobotsTable({ robots }: { robots: DiagnosticsRobot[] }) {
               <th className={TH}>{t("robot.diagnostics.robot")}</th>
               <th className={TH}>{t("robot.diagnostics.process")}</th>
               <th className={TH}>{t("robot.diagnostics.provider")}</th>
+              <th className={TH}>{t("robot.diagnostics.onThisPc")}</th>
               <th className={TH}>{t("robot.diagnostics.lastStatus")}</th>
             </tr>
           </thead>
@@ -69,6 +81,7 @@ export function RobotsTable({ robots }: { robots: DiagnosticsRobot[] }) {
                 <td className={TD}>{robot.display_name_ar}</td>
                 <td className={TD} dir="ltr">{robot.process_name}</td>
                 <td className={TD} dir="ltr">{`${robot.provider} / ${robot.mode}`}</td>
+                <td className={TD}>{localCell(robot, localProcesses)}</td>
                 <td className={TD}>
                   {robot.last_status ? t(`robot.runStatus.${robot.last_status}`) : "—"}
                   {robot.last_error_code && <span className="ms-1 font-mono text-xs" dir="ltr">({robot.last_error_code})</span>}

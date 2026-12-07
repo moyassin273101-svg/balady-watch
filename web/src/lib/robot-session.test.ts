@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const robot = vi.hoisted(() => ({ sendHeartbeat: vi.fn(), abandonRun: vi.fn(), cancelRobotRun: vi.fn() }));
 vi.mock("./robot", () => robot);
+const robotJs = vi.hoisted(() => ({ launchWithRobotJs: vi.fn() }));
+vi.mock("./robot-js", () => robotJs);
 
 import { launchStartedRun } from "./robot-launch";
 import { getRobotSession, startRobotSession, stopRobotSession, subscribeRobotSession } from "./robot-session";
@@ -107,6 +109,7 @@ describe("launchStartedRun", () => {
   });
 
   it("cancels a uipath run when Robot JS is missing", async () => {
+    robotJs.launchWithRobotJs.mockResolvedValue("missing");
     await expect(launchStartedRun(started({ launch: launch({ provider: "uipath" }) }))).resolves.toBe(
       "robot.launchError.missing",
     );
@@ -114,26 +117,23 @@ describe("launchStartedRun", () => {
     expect(getRobotSession()).toBeNull();
   });
 
-  it("starts the uipath process through Robot JS, then heartbeats", async () => {
-    const startJob = vi.fn().mockResolvedValue({});
-    const createJob = vi.fn(() => "job");
-    vi.stubGlobal("UiPathRobot", {
-      init: vi.fn(),
-      getProcesses: vi.fn().mockResolvedValue([{ id: "p1", name: "Balady_License" }]),
-      createJob,
-      startJob,
-    });
+  it("starts heartbeats once Robot JS started the uipath process", async () => {
+    robotJs.launchWithRobotJs.mockResolvedValue("started");
     await expect(launchStartedRun(started({ launch: launch({ provider: "uipath" }) }))).resolves.toBeNull();
-    expect(createJob).toHaveBeenCalledWith("p1", { in_BW_Input: "{}" });
-    expect(startJob).toHaveBeenCalledWith("job");
+    expect(robot.cancelRobotRun).not.toHaveBeenCalled();
     expect(getRobotSession()?.runId).toBe(7);
   });
 
-  it("cancels when the process is not on this PC", async () => {
-    vi.stubGlobal("UiPathRobot", { getProcesses: vi.fn().mockResolvedValue([]), createJob: vi.fn(), startJob: vi.fn() });
+  it.each(["processMissing", "failed"] as const)("cancels the run when Robot JS answers %s", async (outcome) => {
+    robotJs.launchWithRobotJs.mockResolvedValue(outcome);
     await expect(launchStartedRun(started({ launch: launch({ provider: "uipath" }) }))).resolves.toBe(
-      "robot.launchError.processMissing",
+      `robot.launchError.${outcome}`,
     );
     expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
+  });
+
+  it("does not call Robot JS for a mock run", async () => {
+    await launchStartedRun(started());
+    expect(robotJs.launchWithRobotJs).not.toHaveBeenCalled();
   });
 });

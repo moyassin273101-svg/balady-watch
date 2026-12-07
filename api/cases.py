@@ -10,16 +10,26 @@ from sqlalchemy.orm import Session
 
 from app.portals import adapter_for_kind, asset_kinds, kind_labels
 from app.services.access import Principal
+from app.services.agent_steps import list_agent_steps
 from app.services.assets import AssetFilters, list_assets, summary
 from app.services.cases import CaseFilters, get_case, list_cases
 from app.services.robots import annotate_robot_tasks
 
 from .deps import get_db, require
-from .schemas import AssetItem, AssetKindOut, CaseDetail, CaseItem, CaseState, DashboardSummary
+from .schemas import (
+    AgentStepOut,
+    AssetItem,
+    AssetKindOut,
+    CaseDetail,
+    CaseItem,
+    CaseState,
+    DashboardSummary,
+)
 
 router = APIRouter()
 
 TOTAL_HEADER = "X-Total-Count"
+CASE_NOT_FOUND = "الحالة دي مش موجودة"
 Limit = Annotated[int, Query(ge=1, le=200, description="Page size")]
 Offset = Annotated[int, Query(ge=0)]
 AssetKind = Annotated[str | None, Query(max_length=64, description="Asset kind key "
@@ -109,5 +119,21 @@ def get_case_detail(case_id: int,
     detail = get_case(db, case_id, principal.branch_scope("cases", "read"),
                       tenant_id=principal.tenant_id)
     if detail is None:
-        raise HTTPException(404, detail="الحالة دي مش موجودة")
+        raise HTTPException(404, detail=CASE_NOT_FOUND)
     return annotate_robot_tasks(db, principal, detail)
+
+
+@router.get("/cases/{case_id}/agent-steps", response_model=list[AgentStepOut], tags=["cases"],
+            responses={404: {"description": "Not found or outside the caller's scope"}})
+def get_case_agent_steps(case_id: int, response: Response,
+                         limit: Limit = 50, offset: Offset = 0,
+                         principal: Principal = Depends(require("cases", "read")),
+                         db: Session = Depends(get_db)) -> list[dict]:
+    """The Renewal Agent's decisions on the case, newest first. Header X-Total-Count."""
+    found = list_agent_steps(db, case_id, principal.branch_scope("cases", "read"),
+                             limit=limit, offset=offset, tenant_id=principal.tenant_id)
+    if found is None:
+        raise HTTPException(404, detail=CASE_NOT_FOUND)
+    items, total = found
+    response.headers[TOTAL_HEADER] = str(total)
+    return items

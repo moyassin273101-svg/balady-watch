@@ -1,5 +1,6 @@
 """Database schema for Balady Watch (multi-tenant). Import models from here."""
 from app.db import DB_URL, Base, SessionLocal, engine, init_db
+from app.models.agent import AGENT_DECISIONS, EVENT_TYPES, AgentStep, CaseEvent
 from app.models.assets import ASSET_STATUSES, Alert, Asset, License
 from app.models.auth import SCOPE_TYPES, AuditLog, Role, User, UserRole
 from app.models.cases import (
@@ -40,4 +41,5 @@ __all__ = [
     "UserRole", "engine", "init_db",
     "ACTIVE_RUN_STATUSES", "LOCK_STATUSES", "ROBOT_ACTIONS", "RUN_STATUSES", "STEP_STATUSES",
     "Document", "PortalAccount", "RobotDefinition", "RobotRun", "RobotRunStep",
+    "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
 ]

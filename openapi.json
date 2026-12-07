@@ -50,6 +50,69 @@
         "title": "AccountRef",
         "type": "object"
       },
+      "AgentStepOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "decision": {
+            "description": "handoff_human: confidence was below AGENT_MIN_CONFIDENCE, a human task was made",
+            "enum": [
+              "approved",
+              "rejected",
+              "retry",
+              "info",
+              "handoff_human"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "summary": {
+            "description": "One or two Arabic lines, ready to display (a summary of the reason, not the model's raw reasoning)",
+            "title": "Summary",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "tool": {
+            "description": "Short display label of the tool the agent used",
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "task_id",
+          "tool",
+          "summary",
+          "decision",
+          "confidence"
+        ],
+        "title": "AgentStepOut",
+        "type": "object"
+      },
       "AlertOut": {
         "properties": {
           "created_at": {
@@ -3353,6 +3416,86 @@
           }
         ],
         "summary": "Get Case Detail",
+        "tags": [
+          "cases"
+        ]
+      }
+    },
+    "/cases/{case_id}/agent-steps": {
+      "get": {
+        "description": "The Renewal Agent's decisions on the case, newest first. Header X-Total-Count.",
+        "operationId": "get_case_agent_steps_cases__case_id__agent_steps_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentStepOut"
+                  },
+                  "title": "Response Get Case Agent Steps Cases  Case Id  Agent Steps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Case Agent Steps",
         "tags": [
           "cases"
         ]

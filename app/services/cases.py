@@ -175,6 +175,14 @@ def _scoped_cases(session: Session, tid: str, branch_ids: Collection[int] | None
     return q
 
 
+def scoped_case(session: Session, tid: str, branch_ids: Collection[int] | None,
+                case_id: int) -> Case | None:
+    """The case, or None when it is not in the tenant or outside branch_ids (None = every
+    branch). Callers answer None with a 404, so ids of other branches are not revealed."""
+    return session.scalars(_scoped_cases(session, tid, branch_ids)
+                           .where(Case.id == case_id)).first()
+
+
 def _open_tasks(session: Session, tid: str, case_ids: list[int]) -> dict[int, list[Task]]:
     by_case: dict[int, list[Task]] = {cid: [] for cid in case_ids}
     if not case_ids:
@@ -235,8 +243,7 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     tid = current_tenant(tenant_id)
     day = today or date.today()
     at = now or datetime.utcnow()
-    c = session.scalars(_scoped_cases(session, tid, branch_ids)
-                        .where(Case.id == case_id)).first()
+    c = scoped_case(session, tid, branch_ids, case_id)
     if c is None:
         return None
     tasks = (session.query(Task)

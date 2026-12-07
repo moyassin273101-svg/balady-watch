@@ -220,6 +220,21 @@ class TaskOut(BaseModel):
     can_run_robot: bool = Field(description="The caller may start the robot (P2.2)")
 
 
+AgentDecision = Literal["approved", "rejected", "retry", "info", "handoff_human"]
+
+
+class AgentStepOut(BaseModel):
+    id: int
+    at: datetime
+    task_id: int | None
+    tool: str = Field(description="Short display label of the tool the agent used")
+    summary: str = Field(description="One or two Arabic lines, ready to display (a summary "
+                                     "of the reason, not the model's raw reasoning)")
+    decision: AgentDecision = Field(description="handoff_human: confidence was below "
+                                                "AGENT_MIN_CONFIDENCE, a human task was made")
+    confidence: float = Field(ge=0, le=1)
+
+
 class CaseDocument(BaseModel):
     id: int
     kind: str | None

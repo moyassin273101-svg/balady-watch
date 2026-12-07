@@ -145,6 +145,22 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) 
     con.print(f"[green]✔ Saved license #{lic.id} ({lic.days_left()} days left)[/]")
 
 
+@cli.command("agent-check")
+def agent_check(task_id: int) -> None:
+    """Run the Renewal Agent on one task that waits for a check (calls the configured LLM)."""
+    from agents.renewal import run_check
+    from app.services.agent_checks import CheckError
+
+    _init_db_or_exit()
+    with SessionLocal() as s, con.status("الـ Agent بيتحقق من المهمة..."):
+        try:
+            out = run_check(s, task_id)
+        except CheckError as e:
+            con.print(f"[red]✘ {e.message}[/]")
+            raise typer.Exit(code=1) from e
+    con.print(f"[green]{out.decision}[/] ({out.confidence:.0%}) — {out.summary_ar}")
+
+
 @cli.command("test-llm")
 def test_llm() -> None:
     """Send a tiny request to the configured LLM provider and report the result."""

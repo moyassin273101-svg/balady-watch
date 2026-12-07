@@ -231,3 +231,75 @@ def test_ci_mode_checks_the_pr_head(repo: Path, monkeypatch: pytest.MonkeyPatch)
     assert review_gate.ci(BRANCH, code) == 1                # no review file
     sha = commit(repo, REVIEW, review_text(code), "review")
     assert review_gate.ci(BRANCH, sha) == 0
+
+
+# --- Owner approval (scripts/review.ps1 -OwnerApprove) ---------------------------------
+
+
+def owner_text(sha: str, reason: str = "tests only, no production code") -> str:
+    """The round review.ps1 -OwnerApprove writes (kept in step with the script)."""
+    return (f"# Review: {BRANCH}\n\n## Round 1\n\n_Reviewer: owner (Owner Name "
+            f"<owner@example.test>; owner approval, not an AI review) - main...{sha[:12]} "
+            f"on 2026-12-07 10:00._\n\n### Verdict\nowner approval\n\n### Reason\n{reason}\n\n"
+            f"### Approved commits\n- {sha[:7]} change\n\n### Findings\nNone.\n")
+
+
+def test_owner_approval_is_accepted_and_parsed(repo: Path) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, owner_text(code), "owner approval")
+    assert push(repo, sha) == 0
+    [r] = review_gate.parse_rounds(owner_text(code))
+    assert (r.reviewer, r.who, r.reason) == (
+        "owner", "Owner Name <owner@example.test>; owner approval, not an AI review",
+        "tests only, no production code")
+    assert r.blocking == [] and r.unparsed == []
+
+
+def test_code_after_owner_approval_is_refused_naming_the_commit(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    commit(repo, REVIEW, owner_text(code), "owner approval")
+    late = commit(repo, "app.py", "x = 3\n", "sneaky change")
+    assert push(repo, late) == 1
+    err = capsys.readouterr().err
+    assert f'commit {late[:7]} ("sneaky change") came after the last owner approval' in err
+    assert "-OwnerApprove" in err
+
+
+def test_refusal_names_each_commit_after_the_review_oldest_first(
+        repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    commit(repo, REVIEW, review_text(code), "review")
+    first = commit(repo, "app.py", "x = 3\n", "first late")
+    second = commit(repo, "app.py", "x = 4\n", "second late")
+    assert push(repo, second) == 1
+    err = capsys.readouterr().err
+    assert err.index(first[:7]) < err.index(second[:7])
+    assert f"came after the last review (round 1, at {code[:7]})" in err
+
+
+def test_ci_labels_an_owner_approval_on_the_pr(repo: Path, monkeypatch: pytest.MonkeyPatch,
+                                               tmp_path_factory: pytest.TempPathFactory,
+                                               capsys: pytest.CaptureFixture[str]) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, owner_text(code), "owner approval")
+    notice = tmp_path_factory.mktemp("ci") / "notice.md"
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("REVIEW_GATE_NOTICE", str(notice))
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert review_gate.ci(BRANCH, sha) == 0
+    assert "OWNER APPROVAL" in capsys.readouterr().out
+    body = notice.read_text(encoding="utf-8")
+    assert "<!-- review-gate-owner -->" in body and "not an AI review" in body
+    assert "tests only, no production code" in body and code[:12] in body
+
+
+def test_ci_writes_no_notice_for_an_ai_review(repo: Path, monkeypatch: pytest.MonkeyPatch,
+                                              tmp_path_factory: pytest.TempPathFactory) -> None:
+    code = commit(repo, "app.py", "x = 2\n", "change")
+    sha = commit(repo, REVIEW, review_text(code), "review")
+    notice = tmp_path_factory.mktemp("ci") / "notice.md"
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("REVIEW_GATE_NOTICE", str(notice))
+    assert review_gate.ci(BRANCH, sha) == 0
+    assert not notice.exists()

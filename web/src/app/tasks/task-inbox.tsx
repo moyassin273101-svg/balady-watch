@@ -1,6 +1,6 @@
 "use client";
 
-import { useList, useTranslate, useUpdate } from "@refinedev/core";
+import { useList, useTranslate } from "@refinedev/core";
 import { Clock, Info, Paperclip, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
@@ -11,6 +11,9 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { slaProgress, TONE_SEVERITY, toneFromDaysLeft, toneFromSla, worstTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
 import type { MyTask, TaskState } from "@/types";
+
+/** False until the backend publishes the task endpoints (GET /me/tasks, task completion). */
+const TASKS_API_READY = false;
 
 type Filter = "active" | "submitted" | "all";
 
@@ -120,11 +123,8 @@ function TaskList({ tasks }: { tasks: MyTask[] }) {
 
 function TaskCard({ task, now }: { task: MyTask; now: Date }) {
   const t = useTranslate();
-  const { mutate, mutation } = useUpdate<MyTask>();
-  const isPending = mutation.isPending;
   const [evidence, setEvidence] = useState<File | null>(null);
   const [evidenceError, setEvidenceError] = useState<EvidenceError | null>(null);
-  const [failed, setFailed] = useState(false);
   const tone = taskTone(task, now);
   const actionable = task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
   const canSubmit = canSubmitTask(task, evidence !== null);
@@ -134,17 +134,6 @@ function TaskCard({ task, now }: { task: MyTask; now: Date }) {
     const error = file ? validateEvidence(file) : null;
     setEvidenceError(error);
     setEvidence(error ? null : file);
-  };
-
-  const markDone = (): void => {
-    if (!canSubmit) return;
-    setFailed(false);
-    // Mock only: the evidence file name stands in for the upload until the backend
-    // publishes the task-completion endpoint (evidence_file_id).
-    mutate(
-      { resource: "tasks", id: task.id, values: { state: "submitted", evidence_name: evidence?.name ?? null } },
-      { onError: () => setFailed(true) },
-    );
   };
 
   return (
@@ -211,11 +200,6 @@ function TaskCard({ task, now }: { task: MyTask; now: Date }) {
               : t("tasks.evidenceSize", { mb: MAX_EVIDENCE_BYTES / (1024 * 1024) })}
           </span>
         )}
-        {failed && (
-          <span role="alert" className="text-sm text-danger-ink">
-            {t("tasks.submitError")}
-          </span>
-        )}
         {actionable && task.requires_evidence && (
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-1.5 text-sm text-muted hover:bg-canvas">
             <Paperclip className="size-4" aria-hidden />
@@ -229,15 +213,19 @@ function TaskCard({ task, now }: { task: MyTask; now: Date }) {
           </label>
         )}
         {actionable && (
+          // Disabled until GET/POST /me/tasks exist: the mock list must not look like a
+          // real submission (TASKS_API_READY flips this when the endpoint ships).
           <button
             type="button"
-            onClick={markDone}
-            disabled={isPending || missingEvidence}
-            title={missingEvidence ? t("tasks.evidenceFirst") : undefined}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            disabled={!TASKS_API_READY || missingEvidence}
+            title={!TASKS_API_READY ? t("tasks.markDoneDisabled") : missingEvidence ? t("tasks.evidenceFirst") : undefined}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isPending ? t("tasks.submitting") : t("tasks.markDone")}
+            {t("tasks.markDone")}
           </button>
+        )}
+        {actionable && !TASKS_API_READY && (
+          <p className="w-full text-end text-xs text-warning-ink">{t("tasks.markDoneDisabled")}</p>
         )}
       </div>
     </li>

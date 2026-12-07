@@ -4,10 +4,13 @@ import { API_URL, apiFetch, buildQuery } from "@/lib/api";
 import { buildMockTasks } from "@/mocks/data";
 import type { AssetItem, BranchOut, CaseDetail, CaseItem, MyTask } from "@/types";
 
-/** How many rows the API returns for screens that draw a full board (kanban). */
+/**
+ * Rows fetched for screens that draw a full board (kanban): the API maximum `limit`.
+ * Boards show "showing N of total" when the real total is larger.
+ */
 const BOARD_LIMIT = 200;
 
-/** One in-memory "my tasks" table so mock updates survive re-renders until reload. */
+/** One in-memory "my tasks" table (read-only mock until GET /me/tasks exists). */
 let mockTasks: MyTask[] | null = null;
 function tasksDb(): MyTask[] {
   mockTasks ??= buildMockTasks();
@@ -123,14 +126,9 @@ export const dataProvider: DataProvider = {
     throw new Error("create is not supported");
   },
 
-  update: async ({ resource, id, variables }) => {
-    if (resource === "tasks") {
-      const row = tasksDb().find((task) => String(task.id) === String(id));
-      if (!row) throw new Error(`Not found: ${resource}/${id}`);
-      Object.assign(row, variables as object);
-      return { data: row as never };
-    }
-    throw new Error(`update is not supported for ${resource}`);
+  update: async () => {
+    // Task completion stays disabled until the backend publishes it: never fake server state.
+    throw new Error("update is not supported");
   },
 
   deleteOne: async () => {

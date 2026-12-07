@@ -101,6 +101,7 @@
     "attempts": "أُعيدت للتعديل: {{value}}",
     "returnReason": "سبب الإرجاع",
     "markDone": "تم التنفيذ",
+    "markDoneDisabled": "غير متاح بعد: سيُفعَّل عند ربط المهام بالخادم.",
     "submitting": "جارِ الإرسال…",
     "submittedNote": "أُرسلت للتحقق الآلي",
     "filterActive": "المفتوحة",

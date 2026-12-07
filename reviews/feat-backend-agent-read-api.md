@@ -1,0 +1,32 @@
+# Review: feat/backend-agent-read-api
+
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+
+## Round 1
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...9b8d93d03d8d on 2026-12-08 00:48._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/services/stream.py:`read_events` / app/services/events.py:`emit` — rule 1.1 (edge cases): the outbox cursor is `case_events.id`, and `last_id` jumps to the highest id read. On Postgres, ids are allocated at INSERT but become visible at COMMIT. Two writers on the same case, for example a robot callback and a sweep or the seed, can commit out of order. The event with the lower id then commits after the reader has passed it, and a client resuming with `Last-Event-ID` never gets it. Fix: say in the contract and `docs/DECISIONS.md` that clients must re-fetch the REST state on reconnect, or read with a small overlap window (resend ids after `last_id - N`, which is safe because the events are idempotent upserts). Alternatively, take a per-case advisory lock in `emit`.
+
+2. **[minor]** api/stream.py:`_seconds` — rule 1.2 (errors not swallowed): `float(os.getenv(...))` on a malformed `SSE_*` value raises `ValueError` after the DB read and returns a bare 500 on every stream request. Fix: validate or clamp the values, falling back to the defaults, and log a warning.
+
+3. **[minor]** app/services/seed.py:`_seed_case_progress` — rule 1.1: `first = case.tasks[0]` assumes the relationship is ordered. If `Case.tasks` has no `order_by`, the "first step" task is arbitrary on Postgres, and the seed would mark the wrong task done. Fix: pick the task whose step has the lowest `seq`, or give the relationship `order_by=Task.id`.
+
+4. **[nit]** tests/test_file_size_hook.py:16 — rule 2.5 (tests): `"scripts\review_gate.py"` is a non-raw string, so `\r` is a carriage return. The case passes, but it does not test the backslash-path normalisation it was written for. Fix: use `r"scripts\review_gate.py"`.
+
+5. **[nit]** app/services/robots.py:`run_mock` — rule 1.2: `_token_run` can return `None`, and the next line dereferences `run.action`. Before this change `session.get` had the same weakness, but this diff touched the line. Fix: return early with a log line when `run is None`.
+
+6. **[nit]** app/services/robot_views.py:`diagnostics` — rule 2.5 (60-line function limit): the function is moved code that this diff also edited, and it is about 60 lines, right at the limit. Fix: pull the per-account and per-robot loops into small helpers (`_account_row`, `_robot_row`). This is cheap now that the code sits in a new file.
+
+### Notes
+- Each open stream does one threadpool DB read per second (`SSE_POLL_SECONDS`). That is fine for the demo, but P2.4 should replace the polling with LISTEN/NOTIFY or a broadcaster before many panels stay open.
+- The role-revocation-during-stream limit is documented in `docs/DECISIONS.md`. That is acceptable because the stream's lifetime is capped at the token's expiry.
+- Nothing emits a `case` event when a case's state changes after it is opened (closing, cancelling, `waiting_human`), so the "stream ends when the case closes" behaviour is only exercised in tests until P2.4/P2.5 add those writers. The API contract says so.
+- The tenant filters added to the robot queries (`_acquire`, `_promote_next`, `queue_position`, `record_step`) are a real isolation fix, and the diff shows no remaining unfiltered query on tenant-owned tables.
+- `docs/HANDOFF.md` commits the owner's full name, employer and working preferences to the repo. That is fine while the repo is private, but trim it before any outside collaborator or a public repo.

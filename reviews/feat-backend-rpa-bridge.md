@@ -1,0 +1,38 @@
+# Review: feat/backend-rpa-bridge
+
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+
+## Round 1
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...d535ee375ac1 on 2026-12-07 15:04._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** app/services/robots.py (`heartbeat`, `launch`, `request_run`, `list_case_runs`) — rule 1.3: `sweep()` only flushes. When the same request then raises a `RobotError` (e.g. `heartbeat` on a run that `sweep` just failed with `TAB_CLOSED`, or `launch` on a run that just expired), the exception skips the commit. The `TAB_CLOSED`/`LOCK_TIMEOUT` finish and the next queued run's promotion are lost when the session closes, if `get_db` does not commit. The web then keeps seeing a `ready` or `running` run. Fix: commit the sweep before raising, or commit in a `finally`. Alternatively make `sweep` take `commit=True` as `account_queue` and `diagnostics` do. Add a test: heartbeat after the timeout returns 409 and the run is `failed` in a fresh session.
+
+2. **[major]** app/services/robots.py (`record_step`, `record_file`) / api/robots.py (`robot_step`) — rule 3.7: the screenshot is checked only by the client-supplied `Content-Type`. `record_file` also checks the `%PDF` magic bytes, but PNG/JPEG content is never checked, and the bytes go to S3 with the claimed type. The pre-signed URL then serves that content to browsers. A holder of a callback token (which passes through the operator's browser, per the DECISIONS trade-off) can store arbitrary bytes labelled `image/png`. Fix: check the PNG (`\x89PNG\r\n\x1a\n`) and JPEG (`\xff\xd8\xff`) signatures. Add a test with GIF or HTML bytes sent as `image/png`. The existing test sends `b"\x89PNG fake"` and would need real headers.
+
+3. **[minor]** app/services/robots.py (`abandon`, `callback_run`) — rule 3.1: `session.get(RobotRun, run_id)` is not filtered by `tenant_id`. The token hash compare limits the exposure, but the project rule is to filter every query on a tenant-owned table. Fix: use the tenant-less lookup only to read the run's `tenant_id`, then re-select with an explicit tenant filter. Or document the exception where token auth replaces tenant context.
+
+4. **[minor]** app/services/robots.py (`diagnostics`, `account_queue`) / api/robots.py (`get_robot_diagnostics`) — rule 3.4: `GET /robots/diagnostics` needs only `robots:read`, which every role holds. That includes `viewer` and a branch-scoped `branch_officer`. The response lists every account's Nafath owner and robot operator (name and email) and the config, regardless of branch scope. Fix: restrict diagnostics to admin, licensing_manager and robot_operator (a new `robots:diagnose` action). Or drop the people fields for callers who lack a global scope.
+
+5. **[minor]** app/services/robots.py (`_finish`, `record_result`) — rule 1.1: a `done` result with missing output keys only logs a warning, and the task still moves to `checking`. Nothing runs `agent_check` until P2.3, so the task can stay in `checking` with no `request_number`, and `launch_body` later reads an empty `request_number` for the next run. Fix: fail the run with `SYSTEM_ERROR` when required keys are missing, or leave it explicit and tested.
+
+6. **[minor]** app/models/robots.py:`RobotRun`, alembic/versions/0008_robot_runs.py — rule 4.3: `robot_runs.mode` and `robot_runs.provider` have no CHECK constraint, although `robot_definitions` does. `RobotRunStep.status` has one. Fix: add the two constraints to the model and the migration, and keep the migration test green.
+
+7. **[minor]** app/services/robots.py:`_acquire`/`sweep` — rule 3.3: the callback token has no expiry of its own. It lives until the run finishes, and a `ready` run can sit for up to `RPA_START_TIMEOUT_MINUTES`. Because the run states and the sweep bound it, this is acceptable. Please state the bound in the docs, or store a `callback_token_expires_at`.
+
+8. **[nit]** api/cases.py — `get_asset_kinds` is defined between `Limit` and `Offset`, which splits the module's constants. `app/services/robots.py` also imports the private `_person` from `app.services.cases`. Fix: move the route below the constants, and export `_person` without the underscore.
+
+9. **[nit]** app/services/robots.py:`run_item` — `queue_position` runs one COUNT query per item, so `/portal-accounts/{key}/queue` and diagnostics make N+1 queries. Fix: compute positions once from the ordered list.
+
+### Notes
+- The branch includes earlier commits that look like other PRs: `98e356b` (pre-commit and `tests/test_hooks.py`) and `061632e` (tenant filter, "#13 round 3"). If they are not merged yet, say in the PR description that this is stacked on them.
+- `grant_role` needs the `robot_operator` row in `roles`. Only `ensure_roles` creates it, from `seed`, `create-admin` and similar paths, and migration 0008 does not. On an existing database an admin cannot grant the new role until one of those has run. Call `ensure_roles` from the grant/startup path, or seed the role in the migration.
+- `ASSET_KINDS`, `LICENSE_TYPES`, `TYPE_ALIASES` and `PROMPT` are removed. A grep of `*.py` found no remaining users. The checklist asks the PR description to call out the API change: `kind` and `asset_kind` filters go from a fixed enum to a string, and unknown kinds now return 422 from the handler.
+- The attended flow depends on `heartbeat`/`abandon` from the web (Robot JS tab), so the first spike should confirm that `sendBeacon` with `text/plain` works across origins against the CORS config.
+- A `done` run moves the task to `checking`, but nothing consumes that state until P2.3/P2.4, so robot steps stay in `checking` for now.

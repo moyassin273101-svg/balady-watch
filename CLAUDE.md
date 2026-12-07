@@ -44,7 +44,9 @@ app/
     templates.py     ensure_templates(): code templates -> workflow_templates rows
     cases.py         open_due_cases() (≤ 90 days), list_cases(), get_case() (timeline)
     robots.py        RPA Bridge: run button (robot operator), account lock + queue, heartbeat
-                     (TAB_CLOSED), timeouts, robot callbacks, diagnostics, mock runs
+                     (TAB_CLOSED), timeouts, robot callbacks, mock runs
+    robot_views.py   robot read models: run item, case runs, account queue, diagnostics,
+                     case documents, a task's robot / can_run_robot
     storage.py       S3 (screenshots, documents); MemoryStorage in tests
     events.py        emit(): queue a case event (ids only) in the transaction of the change
     stream.py        read_events(): render the outbox for a reader (REST shapes, scope)
@@ -74,7 +76,8 @@ docs/
 reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
-                     review_gemini.py, hooks/eslint_web.py, setup-dev.ps1 (git hooks),
+                     review_gemini.py, hooks/eslint_web.py, hooks/file_size.py,
+                     setup-dev.ps1 (git hooks),
                      infra.ps1 (up/down/reset/status/logs/smoke), smoke_infra.py
 samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
@@ -124,7 +127,8 @@ pytest tests/test_rules.py -q        # one file
 ## Workflow (see AGENTS.md)
 - Work on `feat/backend-<topic>` branches. Never push to `main`, **never `--no-verify`**,
   never merge a PR yourself.
-- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/); pre-push
+- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/) + the
+  file size rule; pre-push
   refuses any code commit not covered by an independent round (or a signed owner approval:
   `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
@@ -139,6 +143,12 @@ pytest tests/test_rules.py -q        # one file
 
 ## Code rules
 - Type hints on every function signature (params and return).
+- **File size (AGENTS.md "File size"):** code files (`.py`, `.ts`, `.tsx`) ≤ 300 lines, test
+  files ≤ 500, a function or component ≤ 60 lines. Exempt: `openapi.json`,
+  `web/src/types/api.d.ts`, `alembic/versions/`. Files already over the limit
+  (`app/services/robots.py`, `api/schemas.py`, `app/extractor.py`, `scripts/review_gate.py`,
+  `app/services/users.py`) must not grow: move the part you change to a new file. The
+  pre-commit hook `file-size` refuses new or growing oversized files.
 - User-facing messages (alerts, API error `detail`, CLI output meant for end users, emails)
   are in **Arabic**.
 - Code, identifiers, comments, docstrings, and commit messages are in **English**.

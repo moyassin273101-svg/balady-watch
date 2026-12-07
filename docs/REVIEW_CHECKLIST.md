@@ -18,6 +18,13 @@ Do not report style preferences that are not on this list as blockers.
 2. `cli.py`, `api/`, `dashboard/` and workflow activities are thin; no duplicated logic.
 3. `dashboard/` (frozen) changes are bug fixes only.
 4. Files changed are inside the author's ownership area (`AGENTS.md`).
+5. File size (`AGENTS.md` "File size"; a violation is at least **major**): a code file
+   (`.py`, `.ts`, `.tsx`) has at most 300 lines and a test file at most 500; a function or
+   React component has at most 60 lines. Exempt: `openapi.json`, `web/src/types/api.d.ts`,
+   `alembic/versions/`. A file that was already over the limit before the PR
+   (`app/services/robots.py`, `api/schemas.py`, `app/extractor.py`,
+   `scripts/review_gate.py`, `app/services/users.py`, `case-detail.tsx`) must not be longer
+   after it: the changed part moves to a new file.
 
 ## 3. Multi-tenancy and security
 1. Every tenant-owned table has `tenant_id`; every query on it filters by tenant.

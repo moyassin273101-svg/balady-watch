@@ -36,13 +36,30 @@ Ignore `docs/archive/` (superseded design).
   `refactor:`, `docs:`, `chore:`, `ci:`), in English.
 - Every PR uses `.github/pull_request_template.md` and must pass CI.
 
+## File size
+
+Small files keep reviews and agent edits reliable. Reviewers reject a violation.
+
+- A code file (`.py`, `.ts`, `.tsx`): **at most 300 lines**. A test file: **at most 500**.
+- A function or a React component: **at most 60 lines**.
+- Exempt: `openapi.json`, `web/src/types/api.d.ts`, `alembic/versions/`.
+- Files over the limit today **must not grow**: `app/services/robots.py`, `api/schemas.py`,
+  `app/extractor.py`, `scripts/review_gate.py`, `app/services/users.py`,
+  `web/.../case-detail.tsx`. To change one, move the part you change to a new file (the
+  file only shrinks). Splitting them fully is separate work
+  (`refactor/backend-split-robots` is the first).
+- The pre-commit hook `file-size` (`scripts/hooks/file_size.py`) refuses a new file over its
+  limit and any file over its limit that the commit makes longer. Function length is checked
+  in review.
+
 ## Review gate
 
 Every commit that reaches GitHub has been reviewed by a model **other than the one that wrote
 it**, or explicitly approved by the owner (owner approval, labelled as such on the PR). Enforced by git hooks (enable once per clone: `powershell -File scripts/setup-dev.ps1`):
 
 - **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), ruff (`[tool.ruff]` in
-  `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config.
+  `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config, and the file
+  size rule ("File size" above).
 - **pre-push** (`scripts/review_gate.py`): refused unless `reviews/<branch>.md` is committed,
   its last round is by an independent reviewer (opencode, gemini, claude, codex; never an
   author "self-check") or is a signed owner approval, every code commit after the reviewed one is reviewed, and the last

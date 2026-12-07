@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import AgentStep, Case, CaseEvent, RobotRun, RobotRunStep, Task
-from app.services import robots
+from app.services import robot_views as robots
 from app.services.access import Principal
 from app.services.agent_steps import step_item
 from app.services.cases import case_brief, scoped_case, task_view

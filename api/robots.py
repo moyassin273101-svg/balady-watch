@@ -22,6 +22,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.services import robot_views as views
 from app.services import robots as svc
 from app.services.access import Principal
 from app.services.audit import Actor
@@ -64,7 +65,7 @@ def _started(db: Session, run: Any, body: dict[str, Any] | None,
     start_before = (run.ready_at + svc.rpa_settings().start_timeout
                     if run.status == "ready" else None)
     return {"run_id": run.id, "status": run.status,
-            "queue_position": svc.queue_position(db, run), "start_before": start_before,
+            "queue_position": views.queue_position(db, run), "start_before": start_before,
             "launch": body}
 
 
@@ -153,7 +154,7 @@ def get_account_queue(key: str, principal: Principal = Depends(require("robots",
     """The account's current run and the waiting ones, in order. Runs outside the caller's
     scope show without case, task, branch or requester."""
     try:
-        return svc.account_queue(db, principal, key)
+        return views.account_queue(db, principal, key)
     except svc.RobotError as e:
         raise _fail(e) from e
 
@@ -163,7 +164,7 @@ def get_account_queue(key: str, principal: Principal = Depends(require("robots",
 def get_case_robot_runs(case_id: int, principal: Principal = Depends(require("cases", "read")),
                         db: Session = Depends(get_db)) -> list[dict]:
     """The case's robot runs, newest first, with steps and screenshot URLs (15 minutes)."""
-    runs = svc.list_case_runs(db, principal, case_id)
+    runs = views.list_case_runs(db, principal, case_id)
     if runs is None:
         raise HTTPException(404, detail="الحالة دي مش موجودة")
     return runs
@@ -174,7 +175,7 @@ def get_robot_diagnostics(principal: Principal = Depends(require("robots", "diag
                           db: Session = Depends(get_db)) -> dict:
     """Server side of the robot diagnostics page (accounts, lock, queue, robots, config,
     recent failures). The page adds Robot JS checks from the operator's browser."""
-    return svc.diagnostics(db, principal, web_origins())
+    return views.diagnostics(db, principal, web_origins())
 
 
 @router.put("/admin/portal-accounts/{key}", response_model=PortalAccountOut,

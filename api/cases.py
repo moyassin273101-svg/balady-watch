@@ -13,11 +13,10 @@ from app.services.access import Principal
 from app.services.agent_steps import list_agent_steps
 from app.services.assets import AssetFilters, list_assets, summary
 from app.services.cases import CaseFilters, get_case, list_cases
-from app.services.robots import annotate_robot_tasks
+from app.services.robot_views import annotate_robot_tasks
 
 from .deps import get_db, require
 from .schemas import (
-    AgentStepOut,
     AssetItem,
     AssetKindOut,
     CaseDetail,
@@ -25,6 +24,7 @@ from .schemas import (
     CaseState,
     DashboardSummary,
 )
+from .schemas_live import AgentStepOut
 
 router = APIRouter()
 

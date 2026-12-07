@@ -260,7 +260,7 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     timeline = [task_view(latest[step.id]) if step.id in latest else _upcoming_view(step)
                 for step in sorted(c.template.steps, key=lambda s: s.seq)]
     item = _case_item(c, [t for t in tasks if t.state in OPEN_TASK_STATES], day, at)
-    from app.services.robots import case_documents  # robots imports this module
+    from app.services.robot_views import case_documents  # it imports this module
     return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id)}
 
 

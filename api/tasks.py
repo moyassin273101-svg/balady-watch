@@ -8,7 +8,7 @@ from app.services.tasks import my_tasks
 
 from .cases import TOTAL_HEADER, Limit, Offset
 from .deps import get_db, require
-from .schemas import MyTaskOut
+from .schemas_live import MyTaskOut
 
 router = APIRouter(tags=["tasks"])
 

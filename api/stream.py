@@ -23,7 +23,8 @@ from app.services.stream import Batch, StreamEvent, read_events
 
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
-from .schemas import AgentStepOut, CaseStateEvent, RobotRunItem, RobotStepEvent, TaskOut
+from .schemas import RobotRunItem, TaskOut
+from .schemas_live import AgentStepOut, CaseStateEvent, RobotStepEvent
 
 router = APIRouter(tags=["cases"])
 

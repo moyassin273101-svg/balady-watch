@@ -195,7 +195,7 @@ class RobotRef(BaseModel):
 
 
 class TaskOut(BaseModel):
-    id: int | None = Field(description="null for timeline steps not reached or skipped")
+    id: int | None = Field(description="null for upcoming timeline steps not reached yet")
     step_id: int
     seq: int
     step_name: str

@@ -1186,7 +1186,7 @@
                 "type": "null"
               }
             ],
-            "description": "null for timeline steps not reached or skipped",
+            "description": "null for upcoming timeline steps not reached yet",
             "title": "Id"
           },
           "note": {

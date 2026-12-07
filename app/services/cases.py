@@ -160,8 +160,9 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
     }
 
 
-def _overdue_clause(now: datetime) -> Any:
-    return exists().where(Task.case_id == Case.id, Task.state.in_(ACTIONABLE_TASK_STATES),
+def _overdue_clause(tid: str, now: datetime) -> Any:
+    return exists().where(Task.tenant_id == tid, Task.case_id == Case.id,
+                          Task.state.in_(ACTIONABLE_TASK_STATES),
                           Task.due_at.is_not(None), Task.due_at <= now)
 
 
@@ -208,9 +209,10 @@ def list_cases(session: Session, branch_ids: Collection[int] | None,
     if f.asset_kind:
         q = q.where(Asset.kind == f.asset_kind)
     if f.assignee_id is not None:
-        q = q.where(exists().where(Task.case_id == Case.id, Task.state.in_(OPEN_TASK_STATES),
+        q = q.where(exists().where(Task.tenant_id == tid, Task.case_id == Case.id,
+                                   Task.state.in_(OPEN_TASK_STATES),
                                    Task.assignee_id == f.assignee_id))
-    overdue = _overdue_clause(at)
+    overdue = _overdue_clause(tid, at)
     if f.overdue is True:
         q = q.where(overdue)
     elif f.overdue is False:

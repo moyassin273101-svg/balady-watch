@@ -24,6 +24,7 @@ from app.models import (
     Task,
     User,
 )
+from app.portals.adapters.balady import ADAPTER as BALADY
 from app.services import robots as svc
 from app.services.access import Principal, load_principal
 from app.services.cases import open_due_cases
@@ -70,7 +71,7 @@ def world(session: Session, grant) -> dict:
     cases = {c.asset.branch.code: c for c in open_due_cases(session, today=TODAY)}
     operator = grant(OPERATOR, "robot_operator").user_id
     manager = grant(MANAGER, "licensing_manager").user_id
-    account = svc.ensure_robot_setup(session, T)
+    [account] = svc.ensure_robot_setup(session, T)
     account.robot_operator_user_id, account.nafath_owner_user_id = operator, manager
     session.commit()
     return {"branches": branches, "cases": cases, "operator": operator, "manager": manager}
@@ -401,7 +402,7 @@ def test_diagnostics(api_client: TestClient, session: Session, world: dict) -> N
     [account] = d["accounts"]
     assert account["key"] == "balady_main" and account["robot_operator"]["email"] == OPERATOR
     assert account["nafath_owner"]["email"] == MANAGER and account["active"] is None
-    assert {x["key"] for x in d["robots"]} == {x.key for x in svc.BALADY_ROBOTS}
+    assert {x["key"] for x in d["robots"]} == {x.key for x in BALADY.robots}
     assert d["config"]["https"] is False and d["config"]["heartbeat_timeout_seconds"] == 60
 
 

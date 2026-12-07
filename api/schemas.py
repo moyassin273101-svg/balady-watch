@@ -131,7 +131,11 @@ class AuditEntryOut(BaseModel):
 
 # --- P2 renewal cases (docs/API_CONTRACT_P2.md) ---------------------------------------
 
-AssetKind = Literal["balady", "civil_defense", "commercial_register", "signboard", "other"]
+class AssetKindOut(BaseModel):
+    key: str
+    label_ar: str
+    portal: str | None = Field(description="Portal Adapter key; null = tracked, no portal yet")
+    template_kind: str | None = Field(description="Renewal template (cases open at 90 days)")
 CaseState = Literal["open", "in_progress", "waiting_human", "escalated", "closed", "cancelled"]
 TaskState = Literal["pending", "assigned", "submitted", "checking", "done", "rejected",
                     "escalated", "cancelled", "skipped"]
@@ -148,7 +152,7 @@ class Person(BaseModel):
 
 class AssetItem(BaseModel):
     id: int
-    kind: str = Field(description="AssetKind; free text for kinds added later")
+    kind: str = Field(description="Asset kind key (GET /asset-kinds)")
     number: str | None
     branch_id: int
     branch_code: str

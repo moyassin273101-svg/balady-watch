@@ -46,6 +46,7 @@ from app.models import (
     UserRole,
     case_ref,
 )
+from app.portals.registry import adapters as portal_adapters
 from app.services import audit
 from app.services.access import Principal
 from app.services.audit import Actor
@@ -62,33 +63,11 @@ from orchestrator.contract import (
 
 log = logging.getLogger("balady_watch.robots")
 
-BALADY_ACCOUNT = "balady_main"
 MANAGER_ROLES = ("admin", "licensing_manager")     # may cancel any queued/ready run
 MAX_SCREENSHOT = 5 * 1024 * 1024
 MAX_FILE = 10 * 1024 * 1024
 SCREENSHOT_TYPES = {"image/png": "png", "image/jpeg": "jpg"}
 FILE_KINDS = ("license_pdf",)
-
-
-@dataclass(frozen=True)
-class RobotDef:
-    key: str
-    name: str
-    action: str
-    step_key: str
-
-
-# Seeded for the Balady template (app/templates.py). verify_payment serves an agent_check
-# step: the agent starts it (P2.3); the others back the "تشغيل الروبوت" button.
-BALADY_ROBOTS: tuple[RobotDef, ...] = (
-    RobotDef("balady_submit_renewal", "روبوت تقديم طلب التجديد", "submit_renewal",
-             "submit_renewal"),
-    RobotDef("balady_verify_payment", "روبوت التحقق من السداد", "verify_payment",
-             "verify_payment"),
-    RobotDef("balady_check_status", "روبوت متابعة الطلب", "check_status", "track_request"),
-    RobotDef("balady_download_license", "روبوت تنزيل الرخصة", "download_license",
-             "download_license"),
-)
 
 
 class RobotError(Exception):
@@ -144,29 +123,32 @@ def _matches(token: str | None, stored: str | None) -> bool:
 # --- Setup ------------------------------------------------------------------------------
 
 
-def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> PortalAccount:
-    """The balady_main account and the Balady robot definitions (idempotent; never touches
-    admin settings or an existing definition's provider). Flushes."""
+def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[PortalAccount]:
+    """Each Portal Adapter's account and robot definitions (idempotent; never touches admin
+    settings or an existing definition's provider). Flushes."""
     tid = current_tenant(tenant_id)
-    account = session.scalars(select(PortalAccount).where(
-        PortalAccount.tenant_id == tid, PortalAccount.key == BALADY_ACCOUNT)).first()
-    if account is None:
-        account = PortalAccount(tenant_id=tid, key=BALADY_ACCOUNT,
-                                display_name_ar="حساب بلدي الرئيسي", portal="balady",
-                                credential_asset="BW_Portal_balady_main")
-        session.add(account)
+    accounts = _accounts_by_key(session, tid)
     existing = set(session.scalars(select(RobotDefinition.key).where(
         RobotDefinition.tenant_id == tid)))
     provider = rpa_settings().provider_default
-    for d in BALADY_ROBOTS:
-        if d.key not in existing:
-            session.add(RobotDefinition(
-                tenant_id=tid, key=d.key, display_name_ar=d.name,
-                uipath_process_name="Balady_License", action=d.action, mode="attended",
-                provider=provider if provider in ("mock", "uipath") else "mock",
-                step_key=d.step_key, account_key=BALADY_ACCOUNT, is_active=True))
+    out = []
+    for adapter in portal_adapters():
+        spec = adapter.account
+        account = accounts.get(spec.key)
+        if account is None:
+            account = PortalAccount(tenant_id=tid, key=spec.key, display_name_ar=spec.name_ar,
+                                    portal=adapter.key, credential_asset=spec.credential_asset)
+            session.add(account)
+        out.append(account)
+        for r in adapter.robots:
+            if r.key not in existing:
+                session.add(RobotDefinition(
+                    tenant_id=tid, key=r.key, display_name_ar=r.name_ar,
+                    uipath_process_name=r.process_name, action=r.action, mode="attended",
+                    provider=provider if provider in ("mock", "uipath") else "mock",
+                    step_key=r.step_key, account_key=spec.key, is_active=True))
     session.flush()
-    return account
+    return out
 
 
 def set_account_people(session: Session, tenant_id: str, key: str, actor: Actor, *,
@@ -206,9 +188,17 @@ def _account(session: Session, tid: str, key: str) -> PortalAccount:
     return account
 
 
-def _definitions_by_step(session: Session, tid: str) -> dict[str, RobotDefinition]:
+def _definitions_by_step(session: Session, tid: str,
+                         template_kind: str) -> dict[str, RobotDefinition]:
+    """{step key: active robot definition} for one template: its Portal Adapter's robots
+    (two portals may both have a "submit_renewal" step)."""
+    adapter = next((a for a in portal_adapters() if a.template.kind == template_kind), None)
+    keys = [r.key for r in adapter.robots] if adapter else []
+    if not keys:
+        return {}
     return {d.step_key: d for d in session.scalars(select(RobotDefinition).where(
-        RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True)))}
+        RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
+        RobotDefinition.key.in_(keys)))}
 
 
 def _accounts_by_key(session: Session, tid: str) -> dict[str, PortalAccount]:
@@ -228,11 +218,11 @@ def annotate_robot_tasks(session: Session, principal: Principal,
                          detail: dict[str, Any]) -> dict[str, Any]:
     """Fill `robot` / `can_run_robot` on a case detail's robot steps (API contract Task)."""
     tid = principal.tenant_id
-    defs = _definitions_by_step(session, tid)
+    template = session.scalars(
+        select(Case).where(Case.tenant_id == tid, Case.id == detail["id"])).one().template
+    defs = _definitions_by_step(session, tid, template.kind)
     accounts = _accounts_by_key(session, tid)
-    steps = {s.id: s.key for s in session.scalars(
-        select(Case).where(Case.tenant_id == tid, Case.id == detail["id"])).one()
-        .template.steps}
+    steps = {s.id: s.key for s in template.steps}
     for t in detail["timeline"]:
         d = defs.get(steps.get(t["step_id"], ""))
         if t["step_type"] != "robot" or d is None:
@@ -324,7 +314,7 @@ def request_run(session: Session, principal: Principal, task_id: int,
     task = _scoped_task(session, principal, task_id)
     if task.step.type != "robot" or task.state not in OPEN_TASK_STATES:
         raise RobotError("الخطوة دي مش خطوة روبوت مفتوحة", 409)
-    definition = _definitions_by_step(session, tid).get(task.step.key)
+    definition = _definitions_by_step(session, tid, task.case.template.kind).get(task.step.key)
     if definition is None:
         raise RobotError("مفيش روبوت متعرّف للخطوة دي", 409)
     account = _accounts_by_key(session, tid).get(definition.account_key)

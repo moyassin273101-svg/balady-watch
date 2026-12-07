@@ -26,10 +26,10 @@ import httpx
 
 log = logging.getLogger("balady_watch.extractor")
 
-PROMPT = """أنت خبير في التراخيص الحكومية السعودية.
+_PROMPT_TEMPLATE = """أنت خبير في التراخيص الحكومية السعودية.
 استخرج بيانات الشهادة المرفقة وأرجع JSON فقط بهذا الشكل:
-{
-  "type": "balady | civil_defense | commercial_register | signboard | other",
+{{
+  "type": "{types}",
   "number": "رقم الرخصة",
   "issue_date": "YYYY-MM-DD",
   "expiry_date": "YYYY-MM-DD",
@@ -38,11 +38,20 @@ PROMPT = """أنت خبير في التراخيص الحكومية السعود�
   "municipality": "الأمانة/البلدية",
   "confidence": 0.0,
   "uncertain_fields": ["أسماء الحقول التي لست متأكدًا من قراءتها"]
-}
-- حوّل التواريخ الهجرية إلى ميلادية.
+}}
+{portals}- حوّل التواريخ الهجرية إلى ميلادية.
 - لو حقل غير موجود ضع null.
 - ضع في uncertain_fields أي حقل النص فيه غير واضح أو التاريخ تحويله غير مؤكد.
 """
+
+
+def build_prompt() -> str:
+    """The extraction prompt: asset kinds and each portal's certificate hints come from the
+    Portal Adapters (app.portals), so a new portal needs no change here."""
+    from app.portals.registry import asset_kinds, extraction_prompt_lines
+    lines = extraction_prompt_lines()
+    portals = ("أنواع الشهادات:\n" + "\n".join(lines) + "\n") if lines else ""
+    return _PROMPT_TEMPLATE.format(types=" | ".join(asset_kinds()), portals=portals)
 
 PROBE_PROMPT = 'This is a connectivity test. Reply with exactly this JSON and nothing else: {"ok": true}'
 
@@ -325,7 +334,7 @@ def extract(file_path: str) -> dict:
         if mime not in SUPPORTED_MIME:
             raise ExtractorError("نوع الملف غير مدعوم — ارفع PDF أو صورة (PNG/JPG/WEBP)",
                                  kind="unsupported_file", detail=f"mime={mime} file={path.name}")
-        return parse_json(_run(provider, path.read_bytes(), mime, PROMPT))
+        return parse_json(_run(provider, path.read_bytes(), mime, build_prompt()))
     except ExtractorError as e:
         _log_failure(f"extract({path.name})", provider, e)
         raise

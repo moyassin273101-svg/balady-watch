@@ -17,10 +17,11 @@ from app.models import (
     TemplateStep,
     WorkflowTemplate,
 )
+from app.portals.adapters.balady import BALADY_RENEWAL
 from app.services.assets import AssetFilters, list_assets, summary
 from app.services.cases import CaseFilters, get_case, list_cases, open_case, open_due_cases
 from app.services.templates import TemplateMismatchError, ensure_template, ensure_templates
-from app.templates import BALADY_RENEWAL, RENEWAL_WINDOW_DAYS
+from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY, auth

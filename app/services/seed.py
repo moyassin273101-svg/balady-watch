@@ -118,7 +118,7 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
             if lic_type in renewing:
                 session.add(RenewalJob(tenant_id=tid, license_id=lic.id))
     _seed_users(session, tid)
-    account = ensure_robot_setup(session, tid)
+    account = next(a for a in ensure_robot_setup(session, tid) if a.key == "balady_main")
     people = {u.email: u.id for u in session.query(User).filter(
         User.tenant_id == tid, User.email.in_((DEMO_ROBOT_OPERATOR, DEMO_NAFATH_OWNER)))}
     account.robot_operator_user_id = people[DEMO_ROBOT_OPERATOR]

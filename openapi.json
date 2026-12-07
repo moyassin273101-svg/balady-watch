@@ -125,7 +125,7 @@
             "title": "Issue Date"
           },
           "kind": {
-            "description": "AssetKind; free text for kinds added later",
+            "description": "Asset kind key (GET /asset-kinds)",
             "title": "Kind",
             "type": "string"
           },
@@ -183,6 +183,50 @@
           "open_case_id"
         ],
         "title": "AssetItem",
+        "type": "object"
+      },
+      "AssetKindOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "portal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Portal Adapter key; null = tracked, no portal yet",
+            "title": "Portal"
+          },
+          "template_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Renewal template (cases open at 90 days)",
+            "title": "Template Kind"
+          }
+        },
+        "required": [
+          "key",
+          "label_ar",
+          "portal",
+          "template_kind"
+        ],
+        "title": "AssetKindOut",
         "type": "object"
       },
       "AuditEntryOut": {
@@ -2825,31 +2869,58 @@
         ]
       }
     },
+    "/asset-kinds": {
+      "get": {
+        "description": "Every asset kind with its Arabic label and its portal (one Portal Adapter each).",
+        "operationId": "get_asset_kinds_asset_kinds_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetKindOut"
+                  },
+                  "title": "Response Get Asset Kinds Asset Kinds Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Asset Kinds",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/assets": {
       "get": {
         "description": "Licenses and other assets, soonest expiry first. Header X-Total-Count.",
         "operationId": "get_assets_assets_get",
         "parameters": [
           {
+            "description": "Asset kind key (GET /asset-kinds)",
             "in": "query",
             "name": "kind",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "balady",
-                    "civil_defense",
-                    "commercial_register",
-                    "signboard",
-                    "other"
-                  ],
+                  "maxLength": 64,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Asset kind key (GET /asset-kinds)",
               "title": "Kind"
             }
           },
@@ -3120,25 +3191,21 @@
             }
           },
           {
+            "description": "Asset kind key (GET /asset-kinds)",
             "in": "query",
             "name": "asset_kind",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "balady",
-                    "civil_defense",
-                    "commercial_register",
-                    "signboard",
-                    "other"
-                  ],
+                  "maxLength": 64,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Asset kind key (GET /asset-kinds)",
               "title": "Asset Kind"
             }
           },

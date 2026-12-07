@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { DEFAULT_LOCALE, LOCALES, translate as t } from "@/i18n/provider";
+import { AuthProvider } from "@/providers/auth-provider";
 import { RefineProvider } from "@/providers/refine-provider";
 import "./globals.css";
 
@@ -32,11 +33,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="min-h-full bg-canvas font-sans text-ink">
-        <AppShell>
-          <Suspense fallback={<p className="text-muted">{t("app.loading")}</p>}>
-            <RefineProvider>{children}</RefineProvider>
-          </Suspense>
-        </AppShell>
+        <AuthProvider>
+          <AppShell>
+            <Suspense fallback={<p className="text-muted">{t("app.loading")}</p>}>
+              <RefineProvider>{children}</RefineProvider>
+            </Suspense>
+          </AppShell>
+        </AuthProvider>
       </body>
     </html>
   );

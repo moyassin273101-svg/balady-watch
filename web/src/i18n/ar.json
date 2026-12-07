@@ -11,6 +11,13 @@
     "openMenu": "فتح القائمة",
     "closeMenu": "إغلاق القائمة"
   },
+  "auth": {
+    "subtitle": "سجّل الدخول بحساب Keycloak للمتابعة.",
+    "login": "تسجيل الدخول",
+    "logout": "تسجيل الخروج",
+    "provider": "تتم المصادقة عبر Keycloak",
+    "noRoles": "بدون أدوار"
+  },
   "nav": {
     "dashboard": "لوحة التحكم",
     "tasks": "مهامي",
@@ -117,7 +124,8 @@
     "assignee": "المسؤول",
     "expiry": "انتهاء الأصل",
     "unassigned": "غير معيّن",
-    "emptyColumn": "لا توجد حالات"
+    "emptyColumn": "لا توجد حالات",
+    "total": "إجمالي الحالات: {{count}}"
   },
   "dashboard": {
     "title": "لوحة التحكم",
@@ -143,7 +151,16 @@
     "status": "الحالة",
     "searchPlaceholder": "ابحث برقم الأصل…",
     "allBranches": "كل الفروع",
+    "allKinds": "كل الأنواع",
     "allTones": "الكل",
+    "expiryFilter": "تاريخ الانتهاء",
+    "anyExpiry": "أي تاريخ",
+    "expiredOnly": "منتهية",
+    "withinDays": "خلال {{days}} يومًا",
+    "total": "إجمالي الأصول: {{count}}",
+    "pageOf": "صفحة {{page}} من {{pages}}",
+    "prev": "السابق",
+    "next": "التالي",
     "none": "لا توجد أصول مطابقة.",
     "assetStatus": {
       "active": "نشط",
@@ -173,7 +190,8 @@
     "approved": "معتمد",
     "rejected": "مرفوض",
     "retry": "إعادة محاولة",
-    "info": "معلومة"
+    "info": "معلومة",
+    "handoff_human": "تحويل لموظف"
   },
   "robot": {
     "title": "الروبوت",

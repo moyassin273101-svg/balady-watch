@@ -1,17 +1,10 @@
 "use client";
 
-import { useList, useTranslate } from "@refinedev/core";
+import { useCustom, useTranslate } from "@refinedev/core";
 import { AlarmClock, Files, SquareKanban, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
-import {
-  countActiveCases,
-  countInRenewalWindow,
-  countOverdueTasks,
-  countWaitingOnHumans,
-} from "@/lib/kpi";
-import type { CaseOut, LicenseOut, TaskOut } from "@/types";
+import type { DashboardSummary } from "@/types";
 
 interface Kpi {
   href: string;
@@ -24,48 +17,45 @@ interface Kpi {
 
 export default function DashboardPage() {
   const t = useTranslate();
-  const [now] = useState(() => new Date());
-  const assets = useList<LicenseOut>({ resource: "assets", pagination: { mode: "off" } });
-  const cases = useList<CaseOut>({ resource: "cases", pagination: { mode: "off" } });
-  const tasks = useList<TaskOut>({ resource: "tasks", pagination: { mode: "off" } });
+  const { result, query } = useCustom<DashboardSummary>({ url: "/dashboard/summary", method: "get" });
+  const summary = result.data;
 
-  const isLoading = assets.query.isLoading || cases.query.isLoading || tasks.query.isLoading;
-  const isError = assets.query.isError || cases.query.isError || tasks.query.isError;
-
-  const cards: Kpi[] = [
-    {
-      href: "/assets",
-      labelKey: "dashboard.assetsInWindow",
-      hintKey: "dashboard.assetsInWindowHint",
-      icon: Files,
-      value: countInRenewalWindow(assets.result.data),
-      iconClass: "bg-warning-soft text-warning-ink",
-    },
-    {
-      href: "/cases",
-      labelKey: "dashboard.activeCases",
-      hintKey: "dashboard.activeCasesHint",
-      icon: SquareKanban,
-      value: countActiveCases(cases.result.data),
-      iconClass: "bg-brand-soft text-brand",
-    },
-    {
-      href: "/tasks",
-      labelKey: "dashboard.overdue",
-      hintKey: "dashboard.overdueHint",
-      icon: AlarmClock,
-      value: countOverdueTasks(tasks.result.data, now),
-      iconClass: "bg-danger-soft text-danger-ink",
-    },
-    {
-      href: "/tasks",
-      labelKey: "dashboard.waitingHumans",
-      hintKey: "dashboard.waitingHumansHint",
-      icon: UserCheck,
-      value: countWaitingOnHumans(tasks.result.data),
-      iconClass: "bg-escalated-soft text-escalated-ink",
-    },
-  ];
+  const cards: Kpi[] = summary
+    ? [
+        {
+          href: "/assets",
+          labelKey: "dashboard.assetsInWindow",
+          hintKey: "dashboard.assetsInWindowHint",
+          icon: Files,
+          value: summary.in_renewal_window,
+          iconClass: "bg-warning-soft text-warning-ink",
+        },
+        {
+          href: "/cases",
+          labelKey: "dashboard.activeCases",
+          hintKey: "dashboard.activeCasesHint",
+          icon: SquareKanban,
+          value: summary.cases_active,
+          iconClass: "bg-brand-soft text-brand",
+        },
+        {
+          href: "/tasks",
+          labelKey: "dashboard.overdue",
+          hintKey: "dashboard.overdueHint",
+          icon: AlarmClock,
+          value: summary.tasks_overdue,
+          iconClass: "bg-danger-soft text-danger-ink",
+        },
+        {
+          href: "/tasks",
+          labelKey: "dashboard.waitingHumans",
+          hintKey: "dashboard.waitingHumansHint",
+          icon: UserCheck,
+          value: summary.tasks_waiting_human,
+          iconClass: "bg-escalated-soft text-escalated-ink",
+        },
+      ]
+    : [];
 
   return (
     <section>
@@ -74,10 +64,14 @@ export default function DashboardPage() {
         <p className="mt-1 text-sm text-muted">{t("dashboard.subtitle")}</p>
       </header>
 
-      {isLoading && <p className="text-muted">{t("app.loading")}</p>}
-      {isError && <p className="text-danger-ink">{t("app.error")}</p>}
+      {query.isLoading && <p className="text-muted">{t("app.loading")}</p>}
+      {query.isError && (
+        <p role="alert" className="text-danger-ink">
+          {query.error?.message ?? t("app.error")}
+        </p>
+      )}
 
-      {!isLoading && !isError && (
+      {query.isSuccess && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(({ href, labelKey, hintKey, icon: Icon, value, iconClass }) => (
             <Link

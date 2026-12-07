@@ -22,12 +22,57 @@ import { formatDateTime } from "@/lib/format";
 import { confidenceTone } from "@/lib/kpi";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import { buildCaseSteps, buildRobotRuns } from "@/mocks/case-detail";
-import type { AgentDecision, CaseEvent, CaseOut, RobotRun, RobotStepStatus, TimelineStepView } from "@/types";
+import { buildRobotRuns } from "@/mocks/case-detail";
+import type {
+  AgentDecision,
+  CaseDetail as CaseDetailData,
+  CaseEvent,
+  RobotRun,
+  RobotStepStatus,
+  StepType,
+  TaskOut,
+  TimelineStepView,
+  TimelineUiState,
+} from "@/types";
 
-export function CaseDetail({ c }: { c: CaseOut }) {
+/** Map a contract task state to the timeline presentation state. */
+function timelineState(state: TaskOut["state"]): TimelineUiState {
+  switch (state) {
+    case "done":
+      return "done";
+    case "skipped":
+    case "cancelled":
+      return "skipped";
+    case "upcoming":
+      return "upcoming";
+    case "pending":
+      return "not_started";
+    default:
+      return "active";
+  }
+}
+
+function buildSteps(c: CaseDetailData): TimelineStepView[] {
+  return c.timeline.map((task) => {
+    const isCurrent =
+      c.current_step?.name === task.step_name &&
+      task.state !== "done" &&
+      task.state !== "skipped" &&
+      task.state !== "upcoming";
+    return {
+      seq: task.seq,
+      name: task.step_name,
+      type: task.step_type as StepType,
+      state: isCurrent ? "active" : timelineState(task.state),
+      assignee: task.assignee?.name ?? null,
+      at: task.completed_at,
+    };
+  });
+}
+
+export function CaseDetail({ c }: { c: CaseDetailData }) {
   const t = useTranslate();
-  const steps = buildCaseSteps(c);
+  const steps = buildSteps(c);
   const runs = buildRobotRuns(c);
   const { events, live } = useAgentEventStream(c);
 
@@ -36,14 +81,14 @@ export function CaseDetail({ c }: { c: CaseOut }) {
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold">{t(`assetKinds.${c.asset_kind}`)}</h1>
+            <h1 className="text-2xl font-bold">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)}</h1>
             <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs font-medium text-muted">
-              {t(`caseStates.${c.state}`)}
+              {t(`caseStates.${c.state}`, c.state)}
             </span>
           </div>
           <p className="mt-1 text-sm text-muted">
             <span className="font-mono" dir="ltr">
-              {c.number}
+              {c.ref}
             </span>{" "}
             • {c.branch_name} ({c.branch_code})
           </p>
@@ -169,6 +214,7 @@ const DECISION_CLASSES: Record<AgentDecision, string> = {
   rejected: "bg-danger-soft text-danger-ink",
   retry: "bg-warning-soft text-warning-ink",
   info: "bg-brand-soft text-brand",
+  handoff_human: "bg-escalated-soft text-escalated-ink",
 };
 
 function AgentEventRow({ event }: { event: CaseEvent }) {
@@ -182,7 +228,7 @@ function AgentEventRow({ event }: { event: CaseEvent }) {
           {formatDateTime(event.at)}
         </span>
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DECISION_CLASSES[event.decision]}`}>
-          {t(`decisions.${event.decision}`)}
+          {t(`decisions.${event.decision}`, event.decision)}
         </span>
       </div>
       <p className="mt-1.5 text-sm text-ink">{event.summary}</p>

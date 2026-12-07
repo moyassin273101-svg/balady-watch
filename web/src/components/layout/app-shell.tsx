@@ -1,12 +1,12 @@
 "use client";
 
-import { Menu, User, X } from "lucide-react";
+import { LogOut, Menu, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { useAuth } from "@/providers/auth-provider";
 import { translate as t } from "@/i18n/provider";
-import { CURRENT_USER } from "@/mocks/data";
 import { NAV_ITEMS } from "./nav";
 
 /**
@@ -16,6 +16,48 @@ import { NAV_ITEMS } from "./nav";
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const { status, user, error, login, logout } = useAuth();
+
+  // The OIDC callback pages must render without the sidebar and without the sign-in gate.
+  if (pathname.startsWith("/auth")) return <>{children}</>;
+
+  if (status === "loading") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center p-8">
+        <p className="text-muted">{t("app.loading")}</p>
+      </div>
+    );
+  }
+
+  if (status === "unauthenticated" || !user) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+        <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
+          <p className="text-sm font-medium text-muted">{t("app.tagline")}</p>
+          <h1 className="mt-1 text-2xl font-bold text-brand">{t("app.name")}</h1>
+          <p className="mt-4 text-sm text-ink">{t("auth.subtitle")}</p>
+          {error && (
+            <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+              {error}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void login()}
+            className="mt-6 w-full rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+          >
+            {t("auth.login")}
+          </button>
+          <p className="mt-4 text-xs text-muted">{t("auth.provider")}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const displayName = user.display_name ?? user.email;
+  const roleNames = [...new Set(user.roles.map((grant) => grant.role))]
+    .map((role) => t(`roles.${role}`, role))
+    .join(" · ");
 
   return (
     <div className="flex min-h-dvh">
@@ -81,19 +123,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Menu className="size-5" />
           </button>
-          <span className="rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-ink">
-            {t("app.mockNotice")}
-          </span>
           <div className="ms-auto flex items-center gap-3">
             <div className="text-end leading-tight">
-              <div className="text-sm font-semibold">{CURRENT_USER.name}</div>
-              <div className="text-xs text-muted">
-                {CURRENT_USER.roles.map((r) => t(`roles.${r}`)).join(" · ")}
-              </div>
+              <div className="text-sm font-semibold">{displayName}</div>
+              <div className="text-xs text-muted">{roleNames || t("auth.noRoles")}</div>
             </div>
             <span className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-brand">
               <User className="size-5" aria-hidden />
             </span>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title={t("auth.logout")}
+              className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink"
+            >
+              <LogOut className="size-5" aria-hidden />
+              <span className="sr-only">{t("auth.logout")}</span>
+            </button>
           </div>
         </header>
         <main className="flex-1 p-4 lg:p-8">{children}</main>

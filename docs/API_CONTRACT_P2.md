@@ -30,7 +30,7 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 
 | Enum | Values |
 |---|---|
-| `AssetKind` | `balady`, `civil_defense`, `commercial_register`, `signboard`, `other` (`maintenance_contract`, `cleaning_contract` arrive with P7) |
+| `AssetKind` | a string, **not a fixed enum** (P2.2): one Portal Adapter per portal adds its kind (`docs/ADDING_A_PORTAL.md`). Today `balady`, `civil_defense`, `commercial_register`, `signboard`, `other`. Read the list from `GET /asset-kinds`; an unknown kind in a filter → **422** |
 | `CaseState` | `open`, `in_progress`, `waiting_human`, `escalated`, `closed`, `cancelled` |
 | `TaskState` | `pending`, `assigned`, `submitted`, `checking`, `done`, `rejected`, `escalated`, `cancelled`, `skipped` |
 | `TimelineState` | `TaskState` + `upcoming` (timeline only: a template step not reached yet) |
@@ -80,6 +80,12 @@ expiry_date, days_left, current_step: CurrentStep|null
 ```
 
 ## Endpoints — read (for the dashboard and case screens)
+
+### `GET /asset-kinds` — P2.2 · `assets:read`
+Every asset kind, adapters first and `other` last:
+`[{ key, label_ar, portal: str|null, template_kind: str|null }]`. `portal` is the Portal
+Adapter; `null` means the kind is tracked (expiry alerts, imports) without a portal or
+renewal cases yet. Use it for kind filters and labels instead of a hard-coded list.
 
 ### `GET /assets` — P2.1 · `assets:read`
 The `assets` resource confirmed for the web (`/licenses` stays for Streamlit until it is
@@ -202,7 +208,8 @@ with the UiPath Robot JavaScript SDK; see `docs/rpa/BALADY_ROBOT_CONTRACT.md` §
 ### `POST /tasks/{id}/robot-run` · `robots:run`
 No body. Allowed when the task is a `robot` step, open, and `can_run_robot` is true for the
 caller (otherwise **403**; task outside scope → **404**). One active run per task: if the
-task already has a `queued`/`ready`/`running` run → **409** with that run's id.
+task already has a `queued`/`ready`/`running` run → **409** with that run's id in the
+`X-Run-Id` response header.
 - Portal account free → run `ready` (holds the account lock, start before `start_before`).
 - Portal account busy → run `queued` with `queue_position`; the launch fields are `null`.
   When its turn comes it becomes `ready` and the requester is notified.
@@ -243,7 +250,8 @@ stops sending and shows the run's status). No heartbeat for `RPA_HEARTBEAT_TIMEO
 `navigator.sendBeacon` from the launching tab on `pagehide`: the run is `failed` with
 `TAB_CLOSED` at once (same effect as a missed heartbeat). **204**, idempotent. A beacon cannot
 set an `Authorization` header, so this endpoint also accepts the run's launch token in the
-body (`{ "token": "<launch token>" }`, from the launch body, stored as SHA-256).
+body (`{ "token": "<launch token>" }`, from the launch body, stored as SHA-256). Send the
+body as `text/plain` (a JSON string): a beacon with that type needs no CORS preflight.
 
 ### `GET /robots/diagnostics` · `robots:read`
 For the robot diagnostics page:

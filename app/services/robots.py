@@ -59,6 +59,7 @@ from orchestrator.contract import (
     PLATFORM_ERROR_CODES,
     STEP_BY_SEQ,
     build_input,
+    steps_for,
 )
 
 log = logging.getLogger("balady_watch.robots")
@@ -69,6 +70,8 @@ SCREENSHOT_TYPES = {"image/png": "png", "image/jpeg": "jpg"}
 # The content must match the claimed type: the screenshot is served back via a URL.
 SCREENSHOT_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
 FILE_KINDS = ("license_pdf",)
+# The actions whose robot uploads files (§5.2): only the download hands back a PDF.
+FILE_ACTIONS = ("download_license",)
 
 
 class RobotError(Exception):
@@ -154,6 +157,11 @@ def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[P
             # From the adapter, every time. provider / mode / is_active are left as set.
             d.display_name_ar, d.uipath_process_name = r.name_ar, r.process_name
             d.action, d.step_key, d.account_key = r.action, r.step_key, spec.key
+    # A robot no adapter declares any more cannot be run (its rows and runs stay).
+    declared = {r.key for a in portal_adapters() for r in a.robots}
+    for key, d in existing.items():
+        if key not in declared:
+            d.is_active = False
     session.flush()
     return out
 
@@ -539,7 +547,8 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
         name = str(meta.get("name") or STEP_BY_SEQ[seq].name)
     except (KeyError, TypeError, ValueError) as e:
         raise RobotError("بيانات الخطوة ناقصة أو غلط", 422) from e
-    if status not in STEP_STATUSES or seq not in STEP_BY_SEQ or len(name) > 64:
+    if (status not in STEP_STATUSES or len(name) > 64
+            or seq not in {s.seq for s in steps_for(run.action)}):   # this action's steps only
         raise RobotError("بيانات الخطوة ناقصة أو غلط", 422)
     if screenshot is not None and (screenshot[1] not in SCREENSHOT_TYPES
                                    or not screenshot[0].startswith(SCREENSHOT_MAGIC[screenshot[1]])
@@ -579,6 +588,8 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
     """§5.2: a PDF from the robot becomes a document of the run's case. Commits."""
     if kind not in FILE_KINDS:
         raise RobotError("نوع الملف مش معروف", 422)
+    if run.action not in FILE_ACTIONS:
+        raise RobotError("التشغيلة دي مش بترفع ملفات", 422)
     if content_type != "application/pdf" or not data.startswith(b"%PDF") or len(data) > MAX_FILE:
         raise RobotError("الملف لازم يكون PDF وأقل من 10 ميجا", 422)
     at = now or datetime.utcnow()

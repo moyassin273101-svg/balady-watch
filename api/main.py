@@ -24,6 +24,7 @@ from .admin import router as admin_router
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
+from .limits import BodyCapMiddleware
 from .robots import callbacks as robot_callbacks
 from .robots import router as robots_router
 from .robots import web_origins
@@ -67,6 +68,9 @@ def check_https() -> None:
 
 
 app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
+# Endpoints without a Keycloak token (robot callbacks, the tab beacon): cap the body before
+# it is parsed, so an anonymous caller cannot send an unbounded upload.
+app.add_middleware(BodyCapMiddleware)
 app.include_router(admin_router)
 app.include_router(cases_router)
 app.include_router(robots_router)

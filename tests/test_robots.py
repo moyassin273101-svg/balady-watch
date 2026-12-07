@@ -490,3 +490,16 @@ def test_a_role_added_in_code_can_be_granted_on_an_existing_database(session: Se
     user = create_user(session, T, "late.op@deraah.test", None, audit.CLI)
     grant = grant_role(session, T, user.id, "robot_operator", "global", None, audit.CLI)
     assert grant.role_id is not None
+
+
+def test_steps_and_files_must_belong_to_the_run_action(session: Session, world: dict) -> None:
+    use_provider(session, "uipath")
+    task = robot_task(session, world["cases"]["RYD-001"])
+    run, _ = svc.request_run(session, principal(session, OPERATOR), task.id, T0)
+    assert run.action == "submit_renewal"
+    with pytest.raises(svc.RobotError) as e:            # 100 = download_license only
+        svc.record_step(session, run, {"seq": 100, "status": "success"}, None, T0)
+    assert e.value.status == 422
+    svc.record_step(session, run, {"seq": 70, "status": "success"}, None, T0)
+    with pytest.raises(svc.RobotError, match="مش بترفع ملفات"):
+        svc.record_file(session, run, "license_pdf", "l.pdf", "application/pdf", b"%PDF-1.7", T0)

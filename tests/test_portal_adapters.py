@@ -244,3 +244,16 @@ def test_robot_setup_follows_the_adapter_and_keeps_admin_settings(session: Sessi
     assert account.display_name_ar == "سلامة - الحساب الجديد"
     assert account.robot_operator_user_id == operator
     assert (d.uipath_process_name, d.provider, d.is_active) == ("Salama_v2", "uipath", False)
+
+
+def test_a_robot_no_adapter_declares_is_deactivated(session: Session,
+                                                    salama: PortalAdapter) -> None:
+    ensure_robot_setup(session, T)
+    session.commit()
+    unregister(SALAMA.key)
+    register(replace(SALAMA, robots=SALAMA.robots[:1],
+                     template=replace(SALAMA.template, steps=SALAMA.template.steps[:3])))
+    ensure_robot_setup(session, T)
+    session.commit()
+    active = {d.key: d.is_active for d in session.query(RobotDefinition).filter_by(tenant_id=T)}
+    assert active["salama_submit"] is True and active["salama_download"] is False

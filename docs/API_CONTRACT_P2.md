@@ -247,7 +247,7 @@ the run is `ready` (after launch) or `running`. **204**; run not active → **40
 stops sending and shows the run's status). No heartbeat for `RPA_HEARTBEAT_TIMEOUT_SECONDS`
 → the run is `failed` with `error_code = "TAB_CLOSED"` and the account lock is released.
 
-### `POST /robot-runs/{id}/abandon` · `robots:run`
+### `POST /robot-runs/{id}/abandon` · no Keycloak token: the launch token in the body
 `navigator.sendBeacon` from the launching tab on `pagehide`: the run is `failed` with
 `TAB_CLOSED` at once (same effect as a missed heartbeat). **204**, idempotent. A beacon cannot
 set an `Authorization` header, so this endpoint also accepts the run's launch token in the

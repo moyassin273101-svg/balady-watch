@@ -8,7 +8,8 @@ from functools import lru_cache
 
 import casbin
 
-# key -> Arabic label (DESIGN.md §4). Migration 0005 seeds the same list.
+# key -> Arabic label (DESIGN.md §4). Migration 0005 seeds the P1 roles; roles added later
+# (robot_operator, P2.2) are created by ensure_roles(), which grant_role() calls.
 ROLES: dict[str, str] = {
     "admin": "مدير النظام",
     "licensing_manager": "مدير التراخيص",

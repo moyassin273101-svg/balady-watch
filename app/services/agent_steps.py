@@ -20,6 +20,7 @@ TOOL_LABELS: dict[str, str] = {
     "check_dependencies": "فحص الاعتماديات",
     "request_robot_run": "طلب تشغيل روبوت",
     "create_human_task": "إنشاء مهمة بشرية",
+    "verdict": "قرار التحقق",
 }
 
 

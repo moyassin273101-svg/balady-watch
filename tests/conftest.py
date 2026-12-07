@@ -155,3 +155,13 @@ def api_client(session_factory: sessionmaker, monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setattr(api_main, "UPLOAD_DIR", tmp_path / "uploads")
     yield TestClient(api_main.app)
     api_main.app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_model_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may reach a real LLM through Pydantic AI (agents/): only TestModel and
+    FunctionModel run. Langfuse stays off too."""
+    import pydantic_ai.models
+    monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", False)
+    for var in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "AGENT_MIN_CONFIDENCE"):
+        monkeypatch.delenv(var, raising=False)

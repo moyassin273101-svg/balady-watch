@@ -15,7 +15,7 @@ dependencies = [
     "pyjwt[crypto]>=2.10,<3",
     "pycasbin>=2.8,<3",
     "anthropic>=0.40",
-    "google-genai>=1.0",
+    "google-genai>=3.7",
     "httpx>=0.27",
     "pypdfium2>=4.30",
     "pillow>=10",
@@ -31,13 +31,18 @@ dependencies = [
     "streamlit>=1.40",
     "openpyxl>=3.1",
     "boto3>=1.35",          # S3: robot screenshots and case documents (P2.2)
+    # Agent Core (P2.3, agents/renewal/). google-genai>=3.7 keeps the resolver on a current
+    # pydantic-ai instead of an old one that accepts google-genai 2.x.
+    "pydantic-ai-slim[google,anthropic,openai]>=2.66,<3",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.6", "pre-commit>=4"]
+# Optional agent traces (agents/renewal/tracing.py); the agent runs without it.
+observability = ["langfuse>=5,<6"]
 
 [tool.setuptools.packages.find]
-include = ["app*", "api*", "orchestrator*"]
+include = ["app*", "api*", "orchestrator*", "agents*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

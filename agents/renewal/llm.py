@@ -1,0 +1,33 @@
+"""The agent's model, from the LLM gateway settings the extractor already uses
+(LLM_PROVIDER = gemini | anthropic | ollama, and each provider's key and model variables)."""
+from pydantic_ai.models import Model
+
+from app.extractor import PROVIDER_INFO, _env, _ollama_host, current_model, current_provider
+
+
+class LLMConfigError(RuntimeError):
+    """The provider is unknown or its key is missing. The message is technical (no secrets)."""
+
+
+def build_model() -> Model:
+    """A Pydantic AI model for the configured provider. Provider SDKs are imported here so
+    that importing the agent never needs a key or a network."""
+    provider = current_provider()
+    info = PROVIDER_INFO.get(provider)
+    if info is None:
+        raise LLMConfigError(f"unknown LLM_PROVIDER: {provider}")
+    key = _env(info.key_var) if info.key_var else ""
+    if info.key_var and not key:
+        raise LLMConfigError(f"environment variable {info.key_var} is empty or missing")
+    name = current_model(provider)
+    if provider == "gemini":
+        from pydantic_ai.models.google import GoogleModel
+        from pydantic_ai.providers.google import GoogleProvider
+        return GoogleModel(name, provider=GoogleProvider(api_key=key))
+    if provider == "anthropic":
+        from pydantic_ai.models.anthropic import AnthropicModel
+        from pydantic_ai.providers.anthropic import AnthropicProvider
+        return AnthropicModel(name, provider=AnthropicProvider(api_key=key))
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.ollama import OllamaProvider
+    return OpenAIChatModel(name, provider=OllamaProvider(base_url=f"{_ollama_host()}/v1"))

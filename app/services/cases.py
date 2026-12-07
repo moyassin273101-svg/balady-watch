@@ -264,10 +264,11 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id)}
 
 
-def case_brief(session: Session, c: Case, now: datetime | None = None) -> dict[str, Any]:
+def case_brief(session: Session, c: Case, now: datetime | None = None,
+               today: date | None = None) -> dict[str, Any]:
     """The `case` event of the live stream: { id, state, current_step }."""
     tasks = _open_tasks(session, c.tenant_id, [c.id])[c.id]
-    item = _case_item(c, tasks, date.today(), now or datetime.utcnow())
+    item = _case_item(c, tasks, today or date.today(), now or datetime.utcnow())
     return {"id": c.id, "state": c.state, "current_step": item["current_step"]}
 
 

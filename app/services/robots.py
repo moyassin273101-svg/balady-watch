@@ -260,7 +260,7 @@ def launch_body(session: Session, run: RobotRun, callback_token: str,
             "input_arguments": {"in_BW_Input": inputs}}
 
 
-def _acquire(session: Session, run: RobotRun, now: datetime) -> bool:
+def acquire(session: Session, run: RobotRun, now: datetime) -> bool:
     """queued → ready if the account is free. The partial unique index decides a race."""
     holder = session.scalar(select(func.count()).select_from(RobotRun).where(
         RobotRun.tenant_id == run.tenant_id,
@@ -332,13 +332,13 @@ def request_run(session: Session, principal: Principal, task_id: int,
     except IntegrityError as e:        # a parallel request for the same task won
         session.rollback()
         raise RobotError("فيه تشغيلة شغالة بالفعل للمهمة دي", 409) from e
-    body = _launch(session, run, at) if _acquire(session, run, at) else None
-    _emit_run(session, run)
+    body = _launch(session, run, at) if acquire(session, run, at) else None
+    emit_run(session, run)
     session.commit()
     return run, body
 
 
-def _emit_run(session: Session, run: RobotRun) -> None:
+def emit_run(session: Session, run: RobotRun) -> None:
     """Queue the run's new status for the case's live stream."""
     emit(session, run.tenant_id, run.case_id, "robot_run", {"run_id": run.id})
 
@@ -428,7 +428,7 @@ def _finish(session: Session, run: RobotRun, status: str, error_code: str | None
     # Token hashes stay: a repeated result or beacon is answered idempotently, and nothing
     # else is accepted on a finished run.
     session.flush()
-    _emit_run(session, run)
+    emit_run(session, run)
     if status == "done" and run.task.state in OPEN_TASK_STATES:
         run.task.state = "checking"      # agent_check verifies the robot's work (P2.3)
         emit(session, run.tenant_id, run.case_id, "task", {"task_id": run.task_id})
@@ -442,8 +442,8 @@ def _promote_next(session: Session, tid: str, account_id: int, at: datetime) -> 
         RobotRun.tenant_id == tid, RobotRun.portal_account_id == account_id,
         RobotRun.status == "queued")
         .order_by(RobotRun.id)).first()
-    if nxt is not None and _acquire(session, nxt, at):
-        _emit_run(session, nxt)
+    if nxt is not None and acquire(session, nxt, at):
+        emit_run(session, nxt)
 
 
 def sweep(session: Session, tenant_id: str | None = None,
@@ -514,7 +514,7 @@ def callback_run(session: Session, run_id: int, token: str | None,
 def _touch(session: Session, run: RobotRun, at: datetime) -> None:
     if run.status == "ready":                 # the first callback starts the run
         run.status, run.started_at = "running", at
-        _emit_run(session, run)
+        emit_run(session, run)
     run.last_callback_at = at
 
 

@@ -121,7 +121,8 @@ extra rounds). If the PR is open, before merge; if merged, on its merged diff
 
 ## Environment
 
-Windows + PowerShell, Python 3.11 (`py -3.11 -m venv .venv`), Docker Desktop.
+Windows + PowerShell, Python 3.11 installed with `uv` (`uv venv --python 3.11 --seed .venv`),
+Docker Desktop.
 Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
 
 ### Codex review owed

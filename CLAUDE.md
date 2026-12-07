@@ -87,8 +87,8 @@ duplicate logic there.
 
 ## Commands (Windows PowerShell, Python 3.11)
 ```powershell
-py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+uv venv --python 3.11 --seed .venv; .\.venv\Scripts\Activate.ps1   # Python comes from uv, not `py`
+pip install -e ".[dev]"              # only with (.venv) showing in the prompt
 Copy-Item .env.example .env          # then set GEMINI_API_KEY (or another provider)
 powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push hook
 
@@ -123,7 +123,8 @@ pytest tests/test_rules.py -q        # one file
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
   opencode deepseek → another OpenCode Zen free model → Gemini → `claude -p`; never the
-  author's model), fix, re-run — **at most two fix rounds**. Commit the review file,
+  author's model), fix, re-run — **at most 3 AI rounds** (the review + two fix rounds; a fix
+  after the third needs the owner's approval round). Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
 - If a reviewer CLI asks for an interactive login, stop and tell the owner.
 - PRs touching auth/permissions/tokens owe a Codex round after 2026-12-22 (AGENTS.md table).

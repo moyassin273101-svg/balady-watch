@@ -1,7 +1,7 @@
 "use client";
 
 import { useList, useTranslate, useUpdate } from "@refinedev/core";
-import { Clock, Paperclip, RotateCcw } from "lucide-react";
+import { Clock, Info, Paperclip, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
@@ -67,6 +67,13 @@ export function TaskInbox() {
           <span className="text-sm font-medium text-muted">{countText("plural.openTasks", activeCount, t)}</span>
         )}
       </header>
+
+      <div className="mb-4 rounded-lg bg-warning-soft border border-line p-3">
+        <p className="text-sm text-warning-ink flex items-center gap-2">
+          <Info className="size-4" aria-hidden />
+          {t("tasks.demoNotice")}
+        </p>
+      </div>
 
       <div role="tablist" className="mb-4 inline-flex rounded-lg border border-line bg-surface p-1">
         {(Object.keys(FILTER_STATES) as Filter[]).map((key) => (
@@ -236,4 +243,3 @@ function TaskCard({ task, now }: { task: MyTask; now: Date }) {
     </li>
   );
 }
-

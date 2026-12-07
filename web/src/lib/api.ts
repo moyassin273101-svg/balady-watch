@@ -1,6 +1,6 @@
 "use client";
 
-import { getAccessToken } from "./oidc";
+import { getAccessToken, getUserManager } from "./oidc";
 import type { MeOut } from "@/types";
 
 /** The FastAPI base URL; the API contract is ../openapi.json. */
@@ -74,6 +74,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
   }
 
   const body = await readBody(response);
+  if (response.status === 401) {
+    const mgr = getUserManager();
+    if (mgr) mgr.removeUser();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth:unauthenticated"));
+    }
+  }
   if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, body));
 
   const rawTotal = response.headers.get("X-Total-Count");

@@ -33,7 +33,7 @@ export default function RobotsPage() {
           {t("robot.noScreenshots")}
         </p>
         <div className="mt-4 inline-flex items-center gap-3">
-          <RobotRunButton taskId={0} canRunRobot={false} />
+          <RobotRunButton canRunRobot={false} />
           <span className="text-xs text-muted">
             {t("robot.notOperator")}
           </span>

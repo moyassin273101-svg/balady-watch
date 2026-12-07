@@ -73,11 +73,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const removeUnloaded = userManager.events.addUserUnloaded(onUserUnloaded);
     const removeSilentError = userManager.events.addSilentRenewError(onSilentRenewError);
 
+    const onAuthUnauthenticated = () => {
+      setUser(null);
+      setError("انتهت جلستك أو انتهت صلاحيتها. سجّل الدخول من جديد.");
+      setStatus("unauthenticated");
+    };
+    window.addEventListener("auth:unauthenticated", onAuthUnauthenticated);
+
     return () => {
       window.clearTimeout(initial);
       removeLoaded();
       removeUnloaded();
       removeSilentError();
+      window.removeEventListener("auth:unauthenticated", onAuthUnauthenticated);
     };
   }, [loadUser]);
 

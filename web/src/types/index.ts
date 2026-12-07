@@ -19,6 +19,17 @@ export type CaseDetail = Schemas["CaseDetail"];
 export type CaseDocument = Schemas["CaseDocument"];
 export type CurrentStep = Schemas["CurrentStep"];
 export type TaskOut = Schemas["TaskOut"];
+export type RobotRef = Schemas["RobotRef"];
+export type RobotLaunch = Schemas["RobotLaunch"];
+export type RobotRunStarted = Schemas["RobotRunStarted"];
+export type RobotRunItem = Schemas["RobotRunItem"];
+export type RobotRunDetail = Schemas["RobotRunDetail"];
+export type RobotRunStepOut = Schemas["RobotRunStepOut"];
+export type RobotRunStatus = RobotRunItem["status"];
+export type RobotDiagnostics = Schemas["RobotDiagnostics"];
+export type DiagnosticsAccount = Schemas["DiagnosticsAccount"];
+export type DiagnosticsRobot = Schemas["DiagnosticsRobot"];
+export type DiagnosticsConfig = Schemas["DiagnosticsConfig"];
 /** Legacy queue (DESIGN.md §11, replaced by cases in P2). */
 export type RenewalJobOut = Schemas["RenewalJobOut"];
 

@@ -48,23 +48,6 @@ export interface CaseEvent {
   confidence: number;
 }
 
-export type RobotStepStatus = "success" | "running" | "failed" | "queued";
-
-export interface RobotStep {
-  seq: number;
-  name: string;
-  status: RobotStepStatus;
-  /** Mock screenshot caption/thumbnail label; null when no screenshot exists yet. */
-  screenshot: string | null;
-}
-
-export interface RobotRun {
-  id: number;
-  robot: string;
-  status: "running" | "done" | "failed";
-  steps: RobotStep[];
-}
-
 /**
  * A row in the mock "my tasks" inbox. Until `GET /me/tasks` exists these come from
  * `src/mocks/data.ts`; the contract shape adds `case_ref`, `sla_ratio` and `overdue`.

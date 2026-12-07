@@ -2,6 +2,8 @@
 
 import { UserManager, WebStorageStateStore } from "oidc-client-ts";
 
+import { singleFlight } from "./single-flight";
+
 /**
  * Keycloak OIDC client for the browser (Authorization Code + PKCE, handled by
  * oidc-client-ts). Tokens live in sessionStorage so they are gone when the tab closes,
@@ -31,19 +33,30 @@ export function getUserManager(): UserManager | null {
   return manager;
 }
 
+/**
+ * Renew the session silently (hidden iframe) and return the new access token, or null
+ * when Keycloak no longer has a session. Concurrent callers (several requests that got a
+ * 401 or found an expired token at once) share a single renew.
+ */
+export const renewSilently: () => Promise<string | null> = singleFlight(async () => {
+  const userManager = getUserManager();
+  if (!userManager) return null;
+  try {
+    const user = await userManager.signinSilent();
+    return user?.access_token ?? null;
+  } catch {
+    return null;
+  }
+});
+
 /** A fresh access token, renewing silently when the current one has expired. */
 export async function getAccessToken(): Promise<string | null> {
   const userManager = getUserManager();
   if (!userManager) return null;
-  let user = await userManager.getUser();
+  const user = await userManager.getUser();
   if (!user) return null;
-  if (user.expired) {
-    try {
-      user = await userManager.signinSilent();
-    } catch {
-      await userManager.removeUser();
-      return null;
-    }
-  }
-  return user?.access_token ?? null;
+  if (!user.expired) return user.access_token;
+  const renewed = await renewSilently();
+  if (!renewed) await userManager.removeUser();
+  return renewed;
 }

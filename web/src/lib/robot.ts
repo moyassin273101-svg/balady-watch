@@ -1,0 +1,76 @@
+"use client";
+
+import { API_URL, ApiError, apiFetch } from "./api";
+import type { CaseDetail, RobotDiagnostics, RobotRunDetail, RobotRunStarted, RobotRunStatus, TaskOut } from "@/types";
+
+/** Run states that hold or wait for the portal account (the panel keeps polling them). */
+const ACTIVE_STATES: readonly RobotRunStatus[] = ["queued", "ready", "running"];
+
+/** Task states in which a robot step can still be started. */
+const OPEN_TASK_STATES: readonly TaskOut["state"][] = ["pending", "assigned", "rejected", "escalated"];
+
+export function isActiveRun(status: RobotRunStatus): boolean {
+  return ACTIVE_STATES.includes(status);
+}
+
+/** The case's open robot step (the one "تشغيل الروبوت" applies to), if any. */
+export function openRobotTask(c: Pick<CaseDetail, "timeline">): TaskOut | null {
+  return (
+    c.timeline.find(
+      (task) => task.step_type === "robot" && task.id !== null && OPEN_TASK_STATES.includes(task.state),
+    ) ?? null
+  );
+}
+
+/** POST /tasks/{id}/robot-run: a run `ready` (with the launch block) or `queued`. */
+export async function startRobotRun(taskId: number): Promise<RobotRunStarted> {
+  const { data } = await apiFetch<RobotRunStarted>(`/tasks/${taskId}/robot-run`, { method: "POST" });
+  return data;
+}
+
+/** POST /robot-runs/{id}/launch: a fresh launch block for a `ready` run (old tokens stop working). */
+export async function relaunchRobotRun(runId: number): Promise<RobotRunStarted> {
+  const { data } = await apiFetch<RobotRunStarted>(`/robot-runs/${runId}/launch`, { method: "POST" });
+  return data;
+}
+
+/** POST /robot-runs/{id}/cancel: cancel a queued/ready run and release the account. */
+export async function cancelRobotRun(runId: number): Promise<void> {
+  await apiFetch<null>(`/robot-runs/${runId}/cancel`, { method: "POST" });
+}
+
+/**
+ * POST /robot-runs/{id}/heartbeat. "stopped" when the run is no longer active (409) or
+ * gone (404): the caller stops sending. Network and other errors keep the heartbeat going.
+ */
+export async function sendHeartbeat(runId: number): Promise<"ok" | "stopped" | "error"> {
+  try {
+    await apiFetch<null>(`/robot-runs/${runId}/heartbeat`, { method: "POST" });
+    return "ok";
+  } catch (cause) {
+    if (cause instanceof ApiError && (cause.status === 409 || cause.status === 404)) return "stopped";
+    return "error";
+  }
+}
+
+/**
+ * Beacon to POST /robot-runs/{id}/abandon on pagehide. A beacon has no Authorization
+ * header: the launch token in the body proves the tab. text/plain avoids a CORS preflight.
+ */
+export function abandonRun(runId: number, launchToken: string): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false;
+  const body = new Blob([JSON.stringify({ token: launchToken })], { type: "text/plain" });
+  return navigator.sendBeacon(`${API_URL}/robot-runs/${runId}/abandon`, body);
+}
+
+/** GET /cases/{id}/robot-runs: newest first, with steps and screenshot URLs. */
+export async function getCaseRobotRuns(caseId: number): Promise<RobotRunDetail[]> {
+  const { data } = await apiFetch<RobotRunDetail[]>(`/cases/${caseId}/robot-runs`);
+  return data;
+}
+
+/** GET /robots/diagnostics: accounts, lock, queue, robots, config and recent failures. */
+export async function getRobotDiagnostics(): Promise<RobotDiagnostics> {
+  const { data } = await apiFetch<RobotDiagnostics>("/robots/diagnostics");
+  return data;
+}

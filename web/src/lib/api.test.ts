@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const oidc = vi.hoisted(() => ({
   getAccessToken: vi.fn<() => Promise<string | null>>(),
-  signinSilent: vi.fn<() => Promise<{ access_token: string } | null>>(),
+  renewSilently: vi.fn<() => Promise<string | null>>(),
   removeUser: vi.fn<() => Promise<void>>(),
 }));
 
 vi.mock("./oidc", () => ({
   getAccessToken: oidc.getAccessToken,
-  getUserManager: () => ({ signinSilent: oidc.signinSilent, removeUser: oidc.removeUser }),
+  renewSilently: oidc.renewSilently,
+  getUserManager: () => ({ removeUser: oidc.removeUser }),
 }));
 
 import { ApiError, apiFetch, buildQuery } from "./api";
@@ -40,7 +41,7 @@ const authHeader = (call: number): string | null =>
 describe("apiFetch 401 handling", () => {
   it("renews silently and retries once with the new token", async () => {
     oidc.getAccessToken.mockResolvedValue("old");
-    oidc.signinSilent.mockResolvedValue({ access_token: "new" });
+    oidc.renewSilently.mockResolvedValue("new");
     fetchMock.mockResolvedValueOnce(reply(401)).mockResolvedValueOnce(reply(200, { ok: 1 }, { "X-Total-Count": "7" }));
 
     await expect(apiFetch("/me")).resolves.toEqual({ data: { ok: 1 }, total: 7 });
@@ -53,7 +54,7 @@ describe("apiFetch 401 handling", () => {
 
   it("clears the session when the retry is still 401", async () => {
     oidc.getAccessToken.mockResolvedValue("old");
-    oidc.signinSilent.mockResolvedValue({ access_token: "new" });
+    oidc.renewSilently.mockResolvedValue("new");
     fetchMock.mockResolvedValueOnce(reply(401)).mockResolvedValueOnce(reply(401));
 
     await expect(apiFetch("/me")).rejects.toMatchObject({ status: 401 });
@@ -64,7 +65,7 @@ describe("apiFetch 401 handling", () => {
 
   it("clears the session without retrying when silent renew fails", async () => {
     oidc.getAccessToken.mockResolvedValue("old");
-    oidc.signinSilent.mockRejectedValue(new Error("login_required"));
+    oidc.renewSilently.mockResolvedValue(null);
     fetchMock.mockResolvedValueOnce(reply(401));
 
     await expect(apiFetch("/me")).rejects.toBeInstanceOf(ApiError);
@@ -79,7 +80,7 @@ describe("apiFetch 401 handling", () => {
 
     await expect(apiFetch("/me")).rejects.toMatchObject({ status: 401 });
     expect(authHeader(0)).toBeNull();
-    expect(oidc.signinSilent).not.toHaveBeenCalled();
+    expect(oidc.renewSilently).not.toHaveBeenCalled();
     expect(oidc.removeUser).not.toHaveBeenCalled();
     expect(dispatched).toEqual([]);
   });

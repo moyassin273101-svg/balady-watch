@@ -1,8 +1,8 @@
 # Review: feat/backend-demo-e2e
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -48,3 +48,30 @@ None.
 - Clean factorization of `cli_demo.py` and `app/services/demo_driver.py` keeps `cli.py` and `engine.py` well within the 300-line limit.
 - Guarding `demo-seed` and `demo-run` with both `is_production()` and the foreign-data check (`_foreign_data`) ensures local demo resets cannot inadvertently destroy real tenant data.
 - Exposing `sla_stage` (0–3) in `MyTaskOut` (`api/schemas_live.py`) cleanly satisfies frontend issue #33 without leaking SLA threshold calculation logic to the client.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...8ff5460fd42b on 2026-12-08 19:31._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/services/demo.py:63 — CLAUDE.md "Tenant" rule / safety: `_foreign_data` reads `Company`, `User` and `Tenant` with no tenant filter. That is intentional, since it is the wipe guard, but the guard only blocks the wipe when a foreign row exists. `is_production()` defaults to `development` when `APP_ENV` is unset. A production database with no `APP_ENV` and only demo-domain users would be wiped by `demo-seed`. Fix: also refuse when the database holds assets or cases that the demo does not own, or require an explicit `--yes-wipe` flag or confirmation prompt in `cli_demo.py`. Print the target DB host before dropping tables.
+
+2. **[minor]** agents/renewal/llm.py:19 — CLAUDE.md "Secrets/config" and the agent settings convention: `AGENT_MODEL` is read with `os.getenv` inside `build_model()`. The agent's other knobs (`AGENT_MIN_CONFIDENCE`, `AGENT_MAX_REQUESTS`, …) live in `agents/renewal/settings.py`. Fix: read it through `settings.py` so every agent env var is in one place and gets the same validation.
+
+3. **[minor]** app/services/renewal.py:42 — the asset is renewed and its status set to `active`, but the asset's open alerts and any legacy renewal jobs are not touched. The renewed asset keeps stale expiry alerts until the next `run_checks`. Fix: confirm the next check clears or supersedes them. Otherwise resolve the open alerts in `apply_new_expiry`, with a test.
+
+4. **[nit]** app/services/demo_driver.py:25 and app/services/demo.py:29 — `PRODUCTION_AR` is defined in both `demo_driver.py` and `cli_demo.py`, so the Arabic string is duplicated. `refuse_production()` is also implemented twice, in `cli_demo` and in `demo_driver`. Fix: import the single `refuse_production` and message from `demo_driver`.
+
+5. **[nit]** app/services/demo_driver.py:49 — `principal()` is a one-line wrapper over `load_principal`. Fix: call `load_principal` directly.
+
+6. **[nit]** tests/test_demo_e2e.py:41 — in the unit-test path, `db` creates the schema with `create_all` while the project rule is that models equal `upgrade head`. Only integration tests use this fixture, and `test_migrations.py` covers equality, so this is acceptable. Optionally use the migration helper.
+
+### Notes
+- I checked the moved `sla_ratio` and the new `tasks` → `sla` import for cycles. `sla.py` no longer imports `tasks`, so there is no cycle. I did not grep for other callers of `app.services.tasks.sla_ratio`; the tests are updated.
+- In `start_task`, the fallback to `REVIEW_ROLES` works as intended: `default_assignee` tries each role in order, so the branch's own role holder always wins over the licensing manager.
+- `openapi.json`, `docs/API_CONTRACT_P2.md` and `CLAUDE.md` are updated together with the `sla_stage` change.
+- The scripted model is refused in production, and the demo entry points refuse it too. All of them have tests.
+- I did not run the tests or the Arabic-copy scan.

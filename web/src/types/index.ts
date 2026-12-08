@@ -20,6 +20,8 @@ export type CaseDocument = Schemas["CaseDocument"];
 export type CurrentStep = Schemas["CurrentStep"];
 export type TaskOut = Schemas["TaskOut"];
 export type MyTaskOut = Schemas["MyTaskOut"];
+export type TaskLinkOut = Schemas["TaskLinkOut"];
+export type DocumentOut = Schemas["DocumentOut"];
 export type AgentStepOut = Schemas["AgentStepOut"];
 export type AgentDecision = AgentStepOut["decision"];
 /** DESIGN.md §2: the four step types. */

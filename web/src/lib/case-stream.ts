@@ -28,10 +28,17 @@ export function defaultBackoff(attempt: number): number {
   return Math.min(1000 * 2 ** (attempt - 1), MAX_BACKOFF_MS);
 }
 
-/** Open the stream; returns a function that closes it. */
+/**
+ * Open the stream; returns a function that closes it. After close() nothing more happens:
+ * the pending request and reader are cancelled, no reconnect timer fires, no fetch is
+ * started and no callback is called.
+ */
 export function openCaseStream(caseId: number, options: CaseStreamOptions): () => void {
   const controller = new AbortController();
-  void runStream(caseId, options, controller.signal);
+  const { signal } = controller;
+  runStream(caseId, options, signal).catch(() => {
+    if (!signal.aborted) options.onStatus("failed", SERVER_DOWN_MESSAGE);
+  });
   return () => controller.abort();
 }
 
@@ -59,7 +66,9 @@ async function runStream(caseId: number, options: CaseStreamOptions, signal: Abo
     if (typeof outcome === "object") return options.onStatus("failed", outcome.fatal);
     if (outcome === "unauthorized") {
       // One silent renew per failure streak; a second 401 means the session is gone.
-      if (renewed || !(await renewSilently())) return options.onStatus("failed", errorMessage(401, null));
+      const token = renewed ? null : await renewSilently();
+      if (signal.aborted) return;
+      if (!token) return options.onStatus("failed", errorMessage(401, null));
       renewed = true;
       continue;
     }
@@ -76,6 +85,7 @@ async function connectOnce(
   signal: AbortSignal,
 ): Promise<Outcome> {
   const token = await getAccessToken();
+  if (signal.aborted) return "closed";
   const headers = new Headers({ Accept: "text/event-stream" });
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (cursor.lastId !== null) headers.set("Last-Event-ID", cursor.lastId);
@@ -85,6 +95,7 @@ async function connectOnce(
   } catch {
     return "retry";
   }
+  if (signal.aborted) return "closed";
   if (response.status === 401) return "unauthorized";
   if (response.status >= 500) return "retry";
   if (!response.ok || !response.body) {
@@ -93,22 +104,28 @@ async function connectOnce(
   }
   cursor.opened = true;
   options.onStatus("live");
-  return readEvents(response.body, cursor, options);
+  return readEvents(response.body, cursor, options, signal);
 }
 
 async function readEvents(
   body: ReadableStream<Uint8Array>,
   cursor: { lastId: string | null },
   options: CaseStreamOptions,
+  signal: AbortSignal,
 ): Promise<Outcome> {
-  const reader = body.getReader();
   const decoder = new TextDecoder();
   const parser = new SseParser();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  // close() cancels the read even when the body does not follow the fetch signal.
+  const cancel = (): void => void reader?.cancel().catch(() => undefined);
+  signal.addEventListener("abort", cancel, { once: true });
   try {
+    reader = body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return "closed";
+      if (done || signal.aborted) return "closed";
       for (const event of parser.feed(decoder.decode(value, { stream: true }))) {
+        if (signal.aborted) return "closed";
         // Last-Event-ID must be an integer >= 0 (else 422).
         if (event.id !== null && /^\d+$/.test(event.id)) cursor.lastId = event.id;
         options.onEvent(event);
@@ -120,13 +137,24 @@ async function readEvents(
     }
   } catch {
     return "retry";
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
 }
 
+/** Wait before a reconnect. Always a real timer (also for 0 ms) so a tight retry loop
+ * still yields to other tasks such as close(); abort clears the timer at once. */
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    if (ms <= 0 || signal.aborted) return resolve();
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+    if (signal.aborted) return resolve();
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, Math.max(0, ms));
+    signal.addEventListener("abort", onAbort, { once: true });
   });
 }

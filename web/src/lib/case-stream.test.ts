@@ -113,13 +113,69 @@ describe("openCaseStream failures", () => {
   });
 
   it("stops reconnecting once closed by the caller", async () => {
-    fetchMock.mockResolvedValue(sse(": ping\n\n"));
+    // A fresh Response per call: a body can be read only once.
+    fetchMock.mockImplementation(async () => sse(": ping\n\n"));
     const { statuses, close } = open();
     await vi.waitFor(() => expect(statuses).toContain("live"));
     close();
     const calls = fetchMock.mock.calls.length;
+    const seen = statuses.length;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fetchMock.mock.calls.length).toBe(calls);
+    expect(statuses.length).toBe(seen);
+  });
+
+  it("starts no fetch after close() during the reconnect wait", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    const statuses: string[] = [];
+    const close = openCaseStream(1, {
+      onEvent: () => undefined,
+      onStatus: (status) => statuses.push(status),
+      backoffMs: () => 200,
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    close();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(statuses).toEqual(["connecting"]);
+  });
+
+  it("starts no fetch when closed while the token is still loading", async () => {
+    let giveToken: (token: string) => void = () => undefined;
+    oidc.getAccessToken.mockReturnValue(new Promise((resolve) => (giveToken = resolve)));
+    const { statuses, close } = open();
+    close();
+    giveToken("tok-1");
     await new Promise((r) => setTimeout(r, 20));
-    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(calls + 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(statuses).toEqual(["connecting"]);
+  });
+
+  it("cancels an open stream on close() and delivers no more events", async () => {
+    let push: (chunk: string) => void = () => undefined;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (chunk) => controller.enqueue(new TextEncoder().encode(chunk));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(body, { status: 200 }));
+    const { events, statuses, close } = open();
+    await vi.waitFor(() => expect(statuses).toContain("live"));
+    close();
+    await vi.waitFor(() => expect(cancelled).toBe(true));
+    try {
+      push("id: 1\nevent: task\ndata: {}\n\n");
+    } catch {
+      // The cancelled stream may refuse the chunk; either way nothing is delivered.
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(events).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(statuses).toEqual(["connecting", "live"]);
   });
 });
 

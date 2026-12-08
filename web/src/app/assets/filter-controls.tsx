@@ -28,20 +28,18 @@ export function AssetFilters({
   actions: AssetFilterActions;
   branches: BranchOut[];
 }) {
-  const { setPage } = actions;
+  // Every select narrows the result set, so it starts again from page 1 (search resets
+  // the page itself after its debounce).
+  const resetPage = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    actions.setPage(1);
+  };
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <AssetSearch value={filters.searchInput} onChange={actions.setSearchInput} />
-      <AssetBranchSelect
-        value={filters.branch}
-        onChange={(v) => {
-          actions.setBranch(v);
-          setPage(1);
-        }}
-        branches={branches}
-      />
-      <AssetKindSelect value={filters.kind} onChange={actions.setKind} />
-      <AssetExpirySelect value={filters.expiry} onChange={actions.setExpiry} />
+      <AssetBranchSelect value={filters.branch} onChange={resetPage(actions.setBranch)} branches={branches} />
+      <AssetKindSelect value={filters.kind} onChange={resetPage(actions.setKind)} />
+      <AssetExpirySelect value={filters.expiry} onChange={resetPage(actions.setExpiry)} />
     </div>
   );
 }

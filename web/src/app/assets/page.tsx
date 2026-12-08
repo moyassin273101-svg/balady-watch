@@ -1,14 +1,17 @@
 "use client";
+
+import { useList, useTranslate } from "@refinedev/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useList, useTranslate } from "@refinedev/core";
-import { PAGE_SIZE, buildFilters } from "./filters";
-import { AssetFilters } from "./filter-controls";
+
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/format";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
 import type { AssetItem, BranchOut } from "@/types";
+
+import { AssetFilters } from "./filter-controls";
+import { PAGE_SIZE, buildFilters } from "./filters";
 
 export default function AssetsPage() {
   const [page, setPage] = useState(1);
@@ -40,19 +43,8 @@ export default function AssetsPage() {
     <section>
       <AssetHeader total={total} showTotal={query.isSuccess} />
       <AssetFilters
-        filters={{
-          branch,
-          kind,
-          expiry,
-          searchInput,
-        }}
-        actions={{
-          setBranch,
-          setKind,
-          setExpiry,
-          setSearchInput,
-          setPage,
-        }}
+        filters={{ branch, kind, expiry, searchInput }}
+        actions={{ setBranch, setKind, setExpiry, setSearchInput, setPage }}
         branches={branches.result.data}
       />
       {query.isLoading && <AssetLoading />}
@@ -67,6 +59,7 @@ export default function AssetsPage() {
     </section>
   );
 }
+
 function AssetHeader({ total, showTotal }: { total: number; showTotal: boolean }) {
   const t = useTranslate();
   return (
@@ -79,6 +72,7 @@ function AssetHeader({ total, showTotal }: { total: number; showTotal: boolean }
     </header>
   );
 }
+
 function AssetTable({ rows }: { rows: AssetItem[] }) {
   const t = useTranslate();
   return (
@@ -123,6 +117,7 @@ function AssetTable({ rows }: { rows: AssetItem[] }) {
     </div>
   );
 }
+
 function AssetPagination({ page, pages, setPage }: { page: number; pages: number; setPage: (p: number) => void }) {
   const t = useTranslate();
   return (
@@ -151,10 +146,12 @@ function AssetPagination({ page, pages, setPage }: { page: number; pages: number
     </nav>
   );
 }
+
 function AssetLoading() {
   const t = useTranslate();
   return <p className="text-muted">{t("app.loading")}</p>;
 }
+
 function AssetError({ error }: { error: { message?: string } | null | undefined }) {
   const t = useTranslate();
   return (
@@ -163,6 +160,7 @@ function AssetError({ error }: { error: { message?: string } | null | undefined 
     </p>
   );
 }
+
 function AssetEmpty() {
   const t = useTranslate();
   return (

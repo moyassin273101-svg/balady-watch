@@ -1,9 +1,8 @@
 "use client";
 
+import { useCustom, useTranslate } from "@refinedev/core";
 import { AlarmClock, Files, SquareKanban, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-
-import { useCustom, useTranslate } from "@refinedev/core";
 
 import type { DashboardSummary } from "@/types";
 

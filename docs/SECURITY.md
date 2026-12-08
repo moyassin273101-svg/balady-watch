@@ -18,7 +18,7 @@ tools only download vulnerability databases.
 | checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
 | schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
 | ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |
-| Dependabot | weekly grouped update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images | | | |
+| Dependabot | weekly grouped update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
 
 Notes:
 

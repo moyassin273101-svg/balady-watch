@@ -1,6 +1,11 @@
 # Weekly dependency updates (docs/SECURITY.md), one grouped PR per ecosystem. Security updates
 # (Dependabot alerts) are separate and come as soon as an advisory is published. Every
 # Dependabot PR goes through CI, the Security workflow and the review gate like any other PR.
+#
+# cooldown: a version update waits until the release is 7 days old, so a hijacked package that
+# is pulled within days never reaches a PR. GitHub applies cooldown to version updates only,
+# never to security updates (Dependabot options reference, "cooldown"), so a fix for a
+# published advisory is not delayed.
 version: 2
 updates:
   - package-ecosystem: pip               # pyproject.toml
@@ -8,6 +13,8 @@ updates:
     schedule:
       interval: weekly
       day: sunday
+    cooldown:
+      default-days: 7
     groups:
       python:
         patterns: ["*"]
@@ -18,6 +25,8 @@ updates:
     schedule:
       interval: weekly
       day: sunday
+    cooldown:
+      default-days: 7
     groups:
       web:
         patterns: ["*"]
@@ -28,6 +37,8 @@ updates:
     schedule:
       interval: weekly
       day: sunday
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -37,6 +48,8 @@ updates:
     schedule:
       interval: weekly
       day: sunday
+    cooldown:
+      default-days: 7
     groups:
       images:
         patterns: ["*"]

@@ -1,6 +1,6 @@
 # Review: feat/web-cleanup
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -24,3 +24,22 @@ approve with nits
 - I did not run eslint, tsc or a build, so the line and function limits are checked by reading the diff only. Run the `file-size` hook before pushing.
 - The extraction of `filters.ts` and the `KpiCard` split look behaviour-preserving.
 - This branch is OpenCode's (`feat/web-*`), so the review chain is `claude -p` and then mimo. The record belongs in `reviews/feat-web-cleanup.md`.
+
+## Round 2
+
+_Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...8c0ae87b841c on 2026-12-08 10:23._
+
+### Verdict
+`changes requested`
+
+### Findings
+1. **[major]** web/src/app/assets/filter-controls.tsx:35-43 — rule: no behavior change in a refactor. The old page reset to page 1 in the `onChange` of the branch, kind and expiry selects. The new `AssetFilters` calls `setPage(1)` only for the branch select. `AssetKindSelect` and `AssetExpirySelect` now pass `actions.setKind` and `actions.setExpiry` straight through. A user on page 3 who changes the kind or expiry filter keeps `page=3` against a smaller result set. That shows an empty table or "no assets" with no way back except Prev. Fix: wrap `setKind` and `setExpiry` the way `setBranch` is wrapped, or reset the page in one place, for example `setFilter(setter)` or an effect on `[branch, kind, expiry]`.
+2. **[minor]** web/src/app/page.tsx:5 — rule: scope and unverified API. `export const instant = false;` is an unrelated change in a PR whose subject is splitting components. I could not confirm that `instant` is a valid Next route-segment export. My Grep of `web/` for `"next":` and `instant` returned no matches, so I have not seen the Next version. A bare `instant` export is not a documented segment config that I know of. At best it does nothing, and at worst it fails the build or validation in the Next version in use. Fix: say which Next version and which validation requires this, or drop the change from this PR.
+3. **[nit]** web/src/app/dashboard/page.tsx:3-8 — the import reorder moves `@refinedev/core` below `next/link` with no functional reason. It is churn and may conflict with the project's import-order convention. Fix: revert the reorder.
+4. **[nit]** web/src/app/assets/page.tsx — the `AssetsPage` JSX builds `filters={{ branch, kind, expiry, searchInput }}` and `actions={{...}}` as inline literals spread over many lines. This gives the child new object identities on every render and adds nothing. Fix: pass the values in compact form or keep the prop shapes flat.
+
+### Notes
+- The file-size and function-length limits are met. `assets/page.tsx` is about 173 lines, `app-shell.tsx` about 181, and the new components are all under 60 lines.
+- The `AppShell` change from `user?.permissions ?? []` to `user.permissions` is safe because the early return already narrows `user`.
+- I did not open `docs/REVIEW_CHECKLIST.md`. The rule references above come from the diff and CLAUDE.md, not from the checklist's own numbering.
+- No tests cover the page-reset behavior. A small test for finding 1 would stop it regressing.

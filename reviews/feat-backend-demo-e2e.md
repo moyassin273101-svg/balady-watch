@@ -1,8 +1,8 @@
 # Review: feat/backend-demo-e2e
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -33,3 +33,18 @@ approve with nits
 - `sla_ratio` moved from `tasks.py` to `sla.py`. A grep found no remaining importers of the old location. The `openapi.json` change and `docs/API_CONTRACT_P2.md` are updated together.
 - The mock robot's `ok` scenario now returns paid, issued and a Gregorian expiry. Check that no existing tests or the contract test still expect `paid=false` or `1449-01-01`. The contract doc was updated.
 - I did not verify the Langfuse, ClickHouse and Redis image tags or the headless-init variable names against upstream. A first `infra.ps1 up -Observability` run on a clean machine should confirm them.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...391570f49282 on 2026-12-08 19:23._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Clean factorization of `cli_demo.py` and `app/services/demo_driver.py` keeps `cli.py` and `engine.py` well within the 300-line limit.
+- Guarding `demo-seed` and `demo-run` with both `is_production()` and the foreign-data check (`_foreign_data`) ensures local demo resets cannot inadvertently destroy real tenant data.
+- Exposing `sla_stage` (0–3) in `MyTaskOut` (`api/schemas_live.py`) cleanly satisfies frontend issue #33 without leaking SLA threshold calculation logic to the client.

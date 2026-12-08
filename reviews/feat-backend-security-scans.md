@@ -1,8 +1,8 @@
 # Review: feat/backend-security-scans
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -98,6 +98,22 @@ Round-3 findings fixed in 113bbb1 (exit-code parity CI/local, no || true on band
 ### Approved commits
 - 9e66434 ci: Dependabot cooldown of 7 days on version updates for every ecosystem (security updates are never delayed)
 - 113bbb1 fix: review round 3 ÔÇö CI and security.ps1 agree a crashed tool fails (exit code > 1), stderr shown, semgrep needs a clean tree locally, weekly scan judges schemathesis's exit and reads only existing files
+
+### Findings
+None.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...e18c4c7f6222 on 2026-12-09 01:45._
+
+### Verdict
+owner approval
+
+### Reason
+e18c4c7: upload-artifact include-hidden-files for .security/ reports + verdict printed to job log (found on the PR's first Security run); reviewed by owner
+
+### Approved commits
+- e18c4c7 fix: upload the .security/ reports (upload-artifact skips dot folders by default) and print each verdict to the job log too
 
 ### Findings
 None.

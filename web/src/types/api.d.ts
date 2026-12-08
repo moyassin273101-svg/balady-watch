@@ -1485,6 +1485,11 @@ export interface components {
              */
             sla_ratio: number | null;
             /**
+             * Sla Stage
+             * @description SLA stage of sla_ratio (app/services/sla.py STAGES): 0 none yet, 1 reminder (>= 0.5), 2 overdue (>= 1), 3 escalated (>= 1.5); null without an SLA
+             */
+            sla_stage: number | null;
+            /**
              * State
              * @enum {string}
              */

@@ -154,3 +154,22 @@ def test_a_semgrep_warning_level_error_is_not_a_failure(tmp_path: Path,
     data = {"results": [], "errors": [{"level": "warn", "message": "partial parse"}]}
     code, _ = _run(tmp_path, monkeypatch, "semgrep", data, "--gate")
     assert code == 0
+
+
+@pytest.mark.parametrize("severity", ["HIGH", "CRITICAL"])
+def test_a_high_or_critical_dependency_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                              severity: str) -> None:
+    data = {"SchemaVersion": 2, "Results": [{"Target": "web/package-lock.json",
+                                             "Vulnerabilities": [
+        {"VulnerabilityID": "CVE-2", "PkgName": "next", "InstalledVersion": "16.0.0",
+         "FixedVersion": "16.0.1", "Severity": severity}]}]}
+    code, text = _run(tmp_path, monkeypatch, "trivy", data, "--gate")
+    assert code == 1 and "1 blocking" in text and "CVE-2" in text
+
+
+def test_a_high_misconfiguration_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = {"SchemaVersion": 2, "Results": [{"Target": "infra/Dockerfile", "Misconfigurations": [
+        {"ID": "DS-0002", "Title": "Image user should not be root", "Severity": "HIGH"},
+        {"ID": "DS-0026", "Title": "No HEALTHCHECK", "Severity": "LOW"}]}]}
+    code, text = _run(tmp_path, monkeypatch, "trivy", data, "--gate")
+    assert code == 1 and "1 blocking" in text and "DS-0002" in text and "DS-0026" in text

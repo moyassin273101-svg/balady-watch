@@ -68,6 +68,9 @@ jobs:
             -d username=admin@deraah.test --data-urlencode "password=$SCAN_USER_PASSWORD"
           token=$(jq -r .access_token "$RUNNER_TEMP/token.json")
           rm "$RUNNER_TEMP/token.json"
+          if [ -z "$token" ] || [ "$token" = null ]; then
+            echo "::error::Keycloak returned no access token"; exit 1
+          fi
           echo "::add-mask::$token"
           echo "SCAN_TOKEN=$token" >> "$GITHUB_ENV"
       - name: schemathesis (the token lives 15 minutes; examples are capped to fit)
@@ -81,6 +84,10 @@ jobs:
             | tee .security/schemathesis/output.txt || true
       - name: Redact the token from the reports (schemathesis already masks Authorization)
         run: |
+          # An empty token would match every file (grep -F ""): refuse instead.
+          if [ -z "$SCAN_TOKEN" ] || [ "$SCAN_TOKEN" = null ]; then
+            echo "::error::no access token"; exit 1
+          fi
           files=$(grep -rlF "$SCAN_TOKEN" .security/schemathesis api.log || true)
           for f in $files; do
             python3 -c "import os, sys; p = sys.argv[1]; t = open(p, encoding='utf-8', errors='replace').read(); open(p, 'w', encoding='utf-8').write(t.replace(os.environ['SCAN_TOKEN'], '[REDACTED]'))" "$f"

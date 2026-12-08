@@ -11,8 +11,10 @@
     infra    trivy config (HIGH/CRITICAL block), checkov (report)
   Tools that are not Python run from official Docker images pinned by digest (nothing to install
   on Windows); pip-audit and bandit get their own venv in .security\tools (never .venv).
-  No code leaves the machine. Reports land in .security\ (git-ignored). Like CI, "this
-  branch" means committed work: commit first, or the pre-commit hooks see the staged files.
+  No code leaves the machine. Reports land in .security\ (git-ignored); each run deletes
+  the previous reports first. Like CI, "this branch" means committed work: run it on a clean
+  tree (commit or stash first). semgrep's baseline pass checks out the baseline commit inside
+  the mounted working tree.
 
 .EXAMPLE
   powershell -File scripts/security.ps1
@@ -76,6 +78,12 @@ function Get-Tool([string]$Exe, [string]$Package) {
     return $path
 }
 
+function Test-Ran([string]$Tool, [int]$Highest = 0) {
+    # A tool that crashed is never a pass: exit codes above $Highest mean it did not finish
+    # (bandit, pip-audit and checkov exit 1 when they find something).
+    if ($LASTEXITCODE -gt $Highest) { $script:failed += "$Tool did not run (exit $LASTEXITCODE)" }
+}
+
 function Invoke-Semgrep {
     Write-Host "`n== semgrep ($SemgrepImage)" -ForegroundColor Cyan
     $base = Get-Base
@@ -94,6 +102,7 @@ function Invoke-Bandit {
     Write-Host "`n== bandit $BanditVersion" -ForegroundColor Cyan
     $bandit = Get-Tool bandit "bandit==$BanditVersion"
     & $bandit -q -r app api agents workflows -f json -o "$out\bandit.json" 2>$null
+    Test-Ran bandit 1
     $base = Get-Base
     $changed = ""
     if ($base) {
@@ -115,6 +124,7 @@ function Invoke-Deps {
     $pipAudit = Get-Tool pip-audit "pip-audit==$PipAuditVersion"
     & $pipAudit -r "$deps\python\requirements.txt" --no-deps --disable-pip `
         --progress-spinner off -f json -o "$out\pip-audit.json" 2>$null
+    Test-Ran pip-audit 1
     Invoke-Report pip-audit "$out\pip-audit.json" "pip-audit (report)"
 
     Push-Location web
@@ -124,6 +134,7 @@ function Invoke-Deps {
 
     docker run --rm -v "${out}:/scan" -v "${out}\trivy-cache:/root/.cache/trivy" $TrivyImage `
         fs --quiet --scanners vuln --format json --output /scan/trivy-deps.json /scan/deps
+    Test-Ran "trivy fs"
     Invoke-Report trivy "$out\trivy-deps.json" "trivy fs (dependencies)" -Gate
 }
 
@@ -131,12 +142,16 @@ function Invoke-Infra {
     Write-Host "`n== infra" -ForegroundColor Cyan
     docker run --rm -v "${root}:/src" -v "${out}\trivy-cache:/root/.cache/trivy" $TrivyImage `
         config --quiet --format json --output /src/.security/trivy-config.json /src/infra
+    Test-Ran "trivy config"
     Invoke-Report trivy "$out\trivy-config.json" "trivy config (infra/)" -Gate
     docker run --rm -v "${root}:/src" -w /src $CheckovImage -d infra --skip-download `
         --compact --quiet -o json | Out-File -Encoding utf8 "$out\checkov.json"
+    Test-Ran checkov 1
     Invoke-Report checkov "$out\checkov.json" "checkov (report)"
 }
 
+# Reports of an earlier run must never stand in for a tool that fails now.
+Remove-Item "$out\*.json", "$out\changed.txt" -ErrorAction SilentlyContinue
 $started = Get-Date
 if ($steps -contains "semgrep") { Invoke-Semgrep }
 if ($steps -contains "bandit") { Invoke-Bandit }

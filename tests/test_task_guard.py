@@ -1,0 +1,95 @@
+"""At most one open task per step of a case (uq_tasks_open_step, migration 0012): the DB
+refuses a duplicate, step_case recovers when an overlapping attempt started the step first,
+and the migration resolves duplicates that already exist."""
+from datetime import datetime
+
+import pytest
+from alembic import command
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import fix_sqlite_transactions
+from app.migrations import alembic_config
+from app.models import Case, Task
+from app.services import engine
+from app.services.cases import open_due_cases
+from app.tenancy import DEFAULT_TENANT_ID as T
+
+from .conftest import TODAY
+from .test_cases import _asset
+
+NOW = datetime(2026, 1, 1, 9, 0)
+
+
+@pytest.fixture
+def case(session: Session, branch) -> Case:
+    _asset(session, branch.id, "balady", 30, number="LIC-1")
+    [c] = open_due_cases(session, today=TODAY)
+    return c
+
+
+def _open(session: Session, case: Case) -> list[Task]:
+    return [t for t in session.query(Task).filter_by(case_id=case.id)
+            if t.state not in ("done", "cancelled", "skipped")]
+
+
+def test_the_db_refuses_a_second_open_task_for_a_step(session: Session, case: Case) -> None:
+    [first] = _open(session, case)
+    session.add(Task(tenant_id=T, case_id=case.id, step_id=first.step_id, state="assigned"))
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+@pytest.mark.parametrize("closed", ["done", "cancelled", "skipped"])
+def test_a_closed_task_does_not_block_a_new_one(session: Session, case: Case,
+                                                closed: str) -> None:
+    [first] = _open(session, case)
+    first.state = closed
+    session.add(Task(tenant_id=T, case_id=case.id, step_id=first.step_id, state="pending"))
+    session.flush()                                  # no error: only open tasks are unique
+
+
+def test_step_case_goes_on_from_the_task_another_attempt_started(
+        session: Session, case: Case, monkeypatch) -> None:
+    [first] = _open(session, case)
+    stale = {"current": True, "next": True}
+    real_current, real_next = engine.current_task, engine.next_step
+
+    def current(s: Session, c: Case) -> Task | None:   # this attempt read before the other
+        if stale["current"]:
+            stale["current"] = False
+            return None
+        return real_current(s, c)
+
+    def next_(c: Case):                               # ...so it sees the step as not started
+        if stale["next"]:
+            stale["next"] = False
+            return first.step
+        return real_next(c)
+
+    monkeypatch.setattr(engine, "current_task", current)
+    monkeypatch.setattr(engine, "next_step", next_)
+    result = engine.step_case(session, T, case.id, now=NOW)
+    session.expire_all()
+    assert [t.id for t in _open(session, case)] == [first.id]
+    assert result.task_id == first.id
+
+
+def test_migration_0012_cancels_duplicates_and_downgrades(tmp_path) -> None:
+    eng = fix_sqlite_transactions(create_engine(f"sqlite:///{tmp_path / 'mig.db'}"))
+    insert = text("INSERT INTO tasks (id, tenant_id, case_id, step_id, state, attempts, "
+                  "created_at) VALUES (:id, 'deraah', 1, 1, :state, 0, CURRENT_TIMESTAMP)")
+    try:
+        with eng.begin() as c:
+            command.upgrade(alembic_config(c), "0011_robot_registry")
+            for id_, state in [(1, "done"), (2, "assigned"), (3, "rejected"), (4, "pending")]:
+                c.execute(insert, {"id": id_, "state": state})
+            command.upgrade(alembic_config(c), "0012_task_open_step_guard")
+            states = dict(c.execute(text("SELECT id, state FROM tasks")).all())
+            assert states == {1: "done", 2: "assigned", 3: "cancelled", 4: "cancelled"}
+            command.downgrade(alembic_config(c), "0011_robot_registry")
+            c.execute(insert, {"id": 5, "state": "assigned"})    # no guard after downgrade
+    finally:
+        eng.dispose()

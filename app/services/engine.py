@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -149,7 +150,17 @@ def _waits_or_checks(session: Session, task: Task, at: datetime) -> Next:
 def step_case(session: Session, tenant_id: str, case_id: int,
               now: datetime | None = None) -> Next:
     """Advance the case as far as the database allows and say what it waits for.
-    Idempotent: a second call with nothing changed changes nothing. Commits."""
+    Idempotent: a second call with nothing changed changes nothing. Commits. When another
+    attempt started the same step first (uq_tasks_open_step), it re-reads and goes on from
+    that task instead of failing."""
+    try:
+        return _step(session, tenant_id, case_id, now)
+    except IntegrityError:
+        session.rollback()
+        return _step(session, tenant_id, case_id, now)
+
+
+def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) -> Next:
     at = now or datetime.utcnow()
     case = _case(session, tenant_id, case_id)
     if case is None or case.state not in ACTIVE_CASE_STATES:

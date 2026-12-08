@@ -228,7 +228,7 @@ def test_overdue_and_assignee_filters_ignore_other_tenants_tasks(
     [our] = open_due_cases(session, today=TODAY)
     session.add(Tenant(id="other", name="Other"))
     session.flush()
-    step = our.template.steps[0]
+    step = our.template.steps[1]               # steps[0] has our open task (uq_tasks_open_step)
     session.add(Task(tenant_id="other", case_id=our.id, step_id=step.id, state="assigned",
                      assignee_id=officer, assigned_at=NOW - timedelta(hours=5),
                      due_at=NOW - timedelta(hours=1)))

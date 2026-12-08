@@ -1,8 +1,8 @@
 # Review: fix/backend-demo-hardening
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -24,3 +24,21 @@ approve with nits
 - Moving `DemoError` out of `demo_driver` and into `demo.py` is clean. A grep found no leftover importers. The single `refuse_production()` removes the duplication flagged in the earlier review.
 - The new tests cover the fail-closed S3 paths, the remote-database refusal without `APP_ENV`, password hiding and the `--yes` flow. File sizes should be rechecked: `storage.py` grows to about 110 lines, which is under the limit.
 - `.env.example` documents `S3_ALLOW_AWS`. `scripts/smoke_infra.py` builds its own boto3 client from `S3_*` explicitly and is unaffected.
+
+## Round 2
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...56c18f2ecaa7 on 2026-12-08 19:59._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** api/main.py:91 — checklist (user-facing copy must be accurate). `STORAGE_UNAVAILABLE` says "أُبلغ مسؤول النظام" (the system administrator has been notified). The handler only calls `log.error`, and nothing notifies anyone. Fix: reword to "يُرجى إبلاغ مسؤول النظام" ("please notify the administrator"), or actually raise an alert.
+2. **[minor]** app/services/storage.py:45 (`s3_config`), api/main.py:93 — the 503 handler covers only the API process. Storage is also used from the worker (mock robot screenshots and documents in `robot_mock`/activities). There a `StorageConfigError` surfaces as an ordinary activity failure and is retried. Nothing tells the case's live panel or a person why the case is stuck. Fix: have the worker path record an agent step or hand-off on this error, or check `s3_config()` once at `python cli.py worker` start-up and refuse to start.
+3. **[minor]** app/services/renewal.py:52 — `before.alerts` copies every alert's full message into `audit_log`, which is append-only. The size is unbounded for assets with long alert histories. Fix: cap the list, or keep only id, level and created_at, with the count in `after`.
+4. **[nit]** app/services/storage.py:62 — the import `BOTOCORE_DEFAUT_SESSION_VARIABLES` relies on a private, misspelt botocore name. Your test would catch a rename, but an upgrade would still break file storage at runtime. Fix: pin the botocore upper bound in `pyproject.toml` next to the comment.
+5. **[nit]** tests/test_storage.py — there is no test that `S3_ALLOW_AWS` accepts only the exact string `true`, for example `1` or `yes` must not enable AWS. The code is correct; add a one-line parametrized case to pin it.
+
+### Notes
+- `_is_local` treats an SSH or kubectl tunnel to `localhost` as local. The docstring and the `--yes` prompt already say so, which I accept.
+- I did not confirm that CI or the integration setup exports `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. Check that integration tests that use S3 still pass now that the store fails closed.

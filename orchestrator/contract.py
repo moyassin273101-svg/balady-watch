@@ -5,7 +5,11 @@ document: tests/test_robots.py checks the tables against it.
 import json
 from dataclasses import dataclass
 
-CONTRACT_VERSION = "2"
+# The contract's version. Any change to the robot's arguments (input keys, output keys, the
+# out_* arguments) bumps it (docs/rpa/BALADY_ROBOT_CONTRACT.md §0). The robot echoes the
+# version it implements as out_ContractVersion; a different one fails the run with
+# ROBOT_CONTRACT_MISMATCH and the result is not used.
+ROBOT_CONTRACT_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -45,9 +49,9 @@ OUTPUT_KEYS: dict[str, tuple[str, ...]] = {
 ERROR_CODES: tuple[str, ...] = (
     "INVALID_INPUT", "LOGIN_FAILED", "NAFATH_TIMEOUT", "LICENSE_NOT_FOUND", "NOT_ELIGIBLE",
     "REQUEST_NOT_FOUND", "UNEXPECTED_TERMS", "PORTAL_CHANGED", "PORTAL_UNAVAILABLE",
-    "SYSTEM_ERROR", "LOCK_TIMEOUT", "TAB_CLOSED",
+    "SYSTEM_ERROR", "LOCK_TIMEOUT", "TAB_CLOSED", "ROBOT_CONTRACT_MISMATCH",
 )
-PLATFORM_ERROR_CODES: tuple[str, ...] = ("LOCK_TIMEOUT", "TAB_CLOSED")
+PLATFORM_ERROR_CODES: tuple[str, ...] = ("LOCK_TIMEOUT", "TAB_CLOSED", "ROBOT_CONTRACT_MISMATCH")
 
 
 def steps_for(action: str) -> list[RobotStep]:
@@ -59,7 +63,7 @@ def build_input(*, run_id: int, case_ref: str, action: str, branch_code: str,
                 portal_account: str, callback_base_url: str, callback_token: str) -> str:
     """§3: the `in_BW_Input` JSON string (no credentials or personal data)."""
     return json.dumps({
-        "contract_version": CONTRACT_VERSION, "run_id": str(run_id), "case_ref": case_ref,
+        "contract_version": str(ROBOT_CONTRACT_VERSION), "run_id": str(run_id), "case_ref": case_ref,
         "action": action, "branch_code": branch_code, "license_number": license_number,
         "cr_number": cr_number, "request_number": request_number,
         "portal_account": portal_account, "callback_base_url": callback_base_url,

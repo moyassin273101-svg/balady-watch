@@ -3,8 +3,8 @@
 `SALAMA` below is defined only in this file. Registering it is enough for the platform to
 know the asset kind, open its renewal cases, set up its portal account and robots, show
 the run button, run its robots (mock), file the robot's PDF, read its certificates and
-import it from Excel. The step engine is Temporal (P2.4); until then `finish_step` below
-stands in for it on the non-robot steps.
+import it from Excel. The step engine (app.services.engine, the Temporal activity) walks
+its case from step to step; `finish_step` stands in for the agent and the people.
 """
 from collections.abc import Iterator
 from dataclasses import replace
@@ -30,7 +30,8 @@ from app.portals.adapters.balady import ADAPTER as BALADY
 from app.portals.registry import import_aliases
 from app.services.cases import open_due_cases
 from app.services.dashboard import LICENSE_TYPE_AR
-from app.services.robots import ensure_robot_setup
+from app.services.engine import step_case
+from app.services.robot_registry import ensure_robot_setup
 from app.services.storage import MemoryStorage, set_storage
 from app.templates import DAY, StepDef, TemplateDef
 from app.tenancy import DEFAULT_TENANT_ID as T
@@ -134,7 +135,7 @@ def test_an_adapter_cannot_take_another_ones_keys() -> None:
 
 
 def finish_step(session: Session, task: Task) -> None:
-    """Stand-in for the step engine (Temporal, P2.4): the step is done."""
+    """Stand-in for the agent's check or a person's answer: the step is done."""
     task.state = "done"
     session.commit()
 
@@ -175,11 +176,11 @@ def test_a_whole_case_runs_on_a_new_portal(api_client: TestClient, session: Sess
     assert api_client.put("/admin/portal-accounts/salama_main", json=body,
                           headers=auth(ADMIN)).status_code == 200
 
-    # 3. Walk every step. Robot steps: the operator's button runs the adapter's robot.
+    # 3. The engine walks every step. Robot steps: the operator's button runs the robot.
     for step in sorted(case.template.steps, key=lambda s: s.seq):
-        task = Task(tenant_id=T, case_id=case.id, step_id=step.id, state="pending")
-        session.add(task)
-        session.commit()
+        assert step_case(session, T, case.id).action in ("check", "wait")
+        session.refresh(case)
+        [task] = [t for t in case.tasks if t.step_id == step.id]
         if step.type != "robot":
             finish_step(session, task)
             continue
@@ -194,8 +195,8 @@ def test_a_whole_case_runs_on_a_new_portal(api_client: TestClient, session: Sess
         assert task.state == "checking"            # the (mock) robot is done; agent_check next
         finish_step(session, task)
 
-    case.state = "closed"                           # the close step's agent_check (P2.3/P2.4)
-    session.commit()
+    assert step_case(session, T, case.id).action == "closed"
+    session.refresh(case)
 
     # 4. Everything the case produced is visible on the case.
     detail = api_client.get(f"/cases/{case.id}", headers=auth(ADMIN)).json()
@@ -222,19 +223,22 @@ def test_open_due_cases_ignores_kinds_without_an_adapter(session: Session, grant
     assert ensure_robot_setup(session, T)[0].key == "balady_main"
 
 
-def test_robot_setup_follows_the_adapter_and_keeps_admin_settings(session: Session,
-                                                                  salama: PortalAdapter,
-                                                                  grant) -> None:
+def test_robot_setup_seeds_missing_robots_and_keeps_admin_edits(session: Session,
+                                                                salama: PortalAdapter,
+                                                                grant) -> None:
+    """Definitions are admin-managed: the adapter seeds a robot only when it is missing and
+    never overwrites an admin's edit (owner, 2026-12-08). The account's names still follow
+    the adapter; its people do not."""
     operator = grant(OPERATOR, "robot_operator").user_id
     ensure_robot_setup(session, T)
     account = session.query(PortalAccount).filter_by(tenant_id=T, key="salama_main").one()
     account.robot_operator_user_id = operator
     d = session.query(RobotDefinition).filter_by(tenant_id=T, key="salama_submit").one()
-    d.provider, d.is_active = "uipath", False                # admin settings
+    d.display_name_ar, d.provider, d.is_active = "اسم الأدمن", "uipath", False
     session.commit()
     changed = replace(SALAMA, account=replace(SALAMA.account, name_ar="سلامة - الحساب الجديد"),
-                      robots=(replace(SALAMA.robots[0], process_name="Salama_v2"),
-                              SALAMA.robots[1]))
+                      robots=(replace(SALAMA.robots[0], process_name="Salama_v2",
+                                      name_ar="اسم الكود"), SALAMA.robots[1]))
     unregister(SALAMA.key)
     register(changed)
     ensure_robot_setup(session, T)
@@ -243,11 +247,12 @@ def test_robot_setup_follows_the_adapter_and_keeps_admin_settings(session: Sessi
     session.refresh(d)
     assert account.display_name_ar == "سلامة - الحساب الجديد"
     assert account.robot_operator_user_id == operator
-    assert (d.uipath_process_name, d.provider, d.is_active) == ("Salama_v2", "uipath", False)
+    assert (d.display_name_ar, d.uipath_process_name, d.provider, d.is_active) == (
+        "اسم الأدمن", "Salama_Certificate", "uipath", False)
 
 
-def test_a_robot_no_adapter_declares_is_deactivated(session: Session,
-                                                    salama: PortalAdapter) -> None:
+def test_a_robot_no_adapter_declares_stays_as_the_admin_left_it(session: Session,
+                                                                 salama: PortalAdapter) -> None:
     ensure_robot_setup(session, T)
     session.commit()
     unregister(SALAMA.key)
@@ -256,4 +261,4 @@ def test_a_robot_no_adapter_declares_is_deactivated(session: Session,
     ensure_robot_setup(session, T)
     session.commit()
     active = {d.key: d.is_active for d in session.query(RobotDefinition).filter_by(tenant_id=T)}
-    assert active["salama_submit"] is True and active["salama_download"] is False
+    assert active["salama_submit"] is True and active["salama_download"] is True

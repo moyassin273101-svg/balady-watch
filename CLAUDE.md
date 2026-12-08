@@ -43,8 +43,16 @@ app/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
     templates.py     ensure_templates(): code templates -> workflow_templates rows
     cases.py         open_due_cases() (≤ 90 days), list_cases(), get_case() (timeline)
+    engine.py        step_case(): the step engine (next task, assignment + SLA, rejected →
+                     a person, close), idempotent; what the case workflow waits for
+    case_feed.py     the relay's reads: case_events → changed cases, running cases
     robots.py        RPA Bridge: run button (robot operator), account lock + queue, heartbeat
-                     (TAB_CLOSED), timeouts, robot callbacks, mock runs
+                     (TAB_CLOSED), timeouts, step/file callbacks, mock runs
+    robot_results.py the robot's result callback + contract version check
+                     (ROBOT_CONTRACT_MISMATCH)
+    robot_definitions.py  which robot serves a step, robot steps of the templates, versions
+    robot_registry.py     admin-managed robot definitions (seed only missing, audited),
+                     set_robot_operator() for the CLI
     robot_views.py   robot read models: run item, case runs, account queue, diagnostics,
                      case documents, a task's robot / can_run_robot
     storage.py       S3 (screenshots, documents); MemoryStorage in tests
@@ -71,10 +79,12 @@ app/
 api/
   main.py            FastAPI app (me, regions, branches, licenses, upload, check, renewal-jobs)
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
+  admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
-  schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py
+  schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py,
+                     schemas_registry.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
@@ -91,20 +101,25 @@ samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
 web/                 Next.js + Refine frontend — owned by OpenCode, do not edit
 openapi.json         generated API contract consumed by web/
-cli.py               Typer CLI (init, seed, import, status, check, add-license, export-openapi)
+cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
+                     set-robot-operator, agent-check, worker, export-openapi)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
                      → 0008 robot runs → 0009 agent steps + case events
-                     → 0010 tasks.check_claimed_at)
-orchestrator/        robot contract in code (contract.py) and the mock robot (mock.py)
+                     → 0010 tasks.check_claimed_at → 0011 robot registry + run versions)
+orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
+                     robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
                      tools.py (the whole registry), agent.py (instructions, Verdict), llm.py
                      (model from LLM_PROVIDER), tracing.py (optional Langfuse), settings.py
-Planned (P2, DESIGN §11): `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
+workflows/           the case engine on Temporal (P2.4): CaseWorkflow (case.py), activities over
+                     app.services.engine and run_check, relay.py (case_events → signals),
+                     worker.py (`python cli.py worker`)
+API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
-`cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
+`cli.py`, `api/`, `dashboard/` and Temporal activities (`workflows/`) are thin layers over services — do not
 duplicate logic there.
 
 ## Commands (Windows PowerShell, Python 3.11)
@@ -125,9 +140,11 @@ python cli.py status
 python cli.py check
 python cli.py add-license cert.pdf --branch RYD-001
 python cli.py create-admin admin@deraah.test   # first admin (roles live in the platform DB)
+python cli.py set-robot-operator you@deraah.test   # robot_operator role + balady_main operator/Nafath owner
 python cli.py test-llm               # check the configured LLM provider
 python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change
+python cli.py worker                 # case engine (Temporal workflows + relay); needs infra up
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
 streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501

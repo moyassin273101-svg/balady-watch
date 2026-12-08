@@ -34,6 +34,7 @@ dependencies = [
     # Agent Core (P2.3, agents/renewal/). google-genai>=3.7 keeps the resolver on a current
     # pydantic-ai instead of an old one that accepts google-genai 2.x.
     "pydantic-ai-slim[google,anthropic,openai]>=2.66,<3",
+    "temporalio>=1.37,<2",  # the case engine (P2.4, workflows/)
 ]
 
 [project.optional-dependencies]
@@ -42,7 +43,7 @@ dev = ["pytest>=8", "ruff==0.17.6", "pre-commit>=4"]
 observability = ["langfuse>=5,<6"]
 
 [tool.setuptools.packages.find]
-include = ["app*", "api*", "orchestrator*", "agents*"]
+include = ["app*", "api*", "orchestrator*", "agents*", "workflows*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

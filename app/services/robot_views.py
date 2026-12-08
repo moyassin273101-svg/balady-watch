@@ -25,6 +25,7 @@ from app.models import (
 )
 from app.services.access import Principal
 from app.services.cases import person
+from app.services.robot_definitions import version_info
 from app.services.robot_guards import button
 from app.services.robots import (
     account_by_key,
@@ -36,6 +37,7 @@ from app.services.robots import (
     sweep,
 )
 from app.services.storage import get_storage
+from orchestrator.contract import ROBOT_CONTRACT_VERSION
 
 
 def annotate_robot_tasks(session: Session, principal: Principal,
@@ -193,7 +195,8 @@ def _robot_row(session: Session, tid: str, d: RobotDefinition) -> dict[str, Any]
             "process_name": d.uipath_process_name, "action": d.action, "mode": d.mode,
             "provider": d.provider, "step_key": d.step_key, "account_key": d.account_key,
             "is_active": d.is_active, "last_status": last.status if last else None,
-            "last_error_code": last.error_code if last else None}
+            "last_error_code": last.error_code if last else None,
+            **version_info(session, tid, d)}
 
 
 def diagnostics(session: Session, principal: Principal, web_origins: list[str],
@@ -219,6 +222,7 @@ def diagnostics(session: Session, principal: Principal, web_origins: list[str],
             "stale_minutes": int(s.stale.total_seconds() // 60),
             "heartbeat_seconds": s.heartbeat_seconds,
             "heartbeat_timeout_seconds": int(s.heartbeat_timeout.total_seconds()),
+            "contract_version": ROBOT_CONTRACT_VERSION,
         },
         "recent_failures": [run_item(session, principal, r) for r in failures],
     }

@@ -116,7 +116,7 @@ switch ($Command) {
         & docker @compose ps
         Write-Host ""
         Write-Host "Keycloak   http://localhost:8180  (realm deraah; users *@deraah.test / KC_DEMO_PASSWORD)"
-        Write-Host "Temporal   localhost:7233, UI http://localhost:8088"
+        Write-Host "Temporal   127.0.0.1:7233, UI http://localhost:8088"
         Write-Host "S3         http://localhost:8333  (bucket from S3_BUCKET), filer UI http://localhost:8888"
         Write-Host "Mailpit    http://localhost:8025  (SMTP localhost:1025)"
         Write-Host "Postgres   localhost:5432"

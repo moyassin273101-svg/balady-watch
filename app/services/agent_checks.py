@@ -19,7 +19,7 @@ MAX_REJECTIONS = 2
 _CHECK_STATES: dict[str, tuple[str, ...]] = {
     "agent_check": ("pending", "checking"),
     "human": ("submitted", "checking"),     # a person's step that has a check strategy
-    "robot": ("checking",),                 # a robot's finished work (robots._finish)
+    "robot": ("checking",),                 # a robot's finished work (robots.finish_run)
 }
 
 

@@ -4,6 +4,8 @@
   python cli.py seed [--reset]       # demo data (20 branches)
   python cli.py import FILE.xlsx     # bulk import branches + licenses
   python cli.py create-admin EMAIL   # first admin (roles live in the platform DB)
+  python cli.py set-robot-operator EMAIL [--account balady_main] [--no-nafath-owner]
+  python cli.py worker               # case engine: Temporal workflows + the event relay
   python cli.py add-license FILE --branch CODE
   python cli.py status
   python cli.py check
@@ -120,6 +122,50 @@ def create_admin_cmd(email: str,
         con.print(f"[green]✔ {email} بقى مدير النظام[/]")
     else:
         con.print(f"[yellow]{email} مدير النظام بالفعل — مفيش تغيير[/]")
+
+
+@cli.command("set-robot-operator")
+def set_robot_operator_cmd(
+        email: str,
+        account: str = typer.Option("balady_main", "--account", help="Portal account key"),
+        nafath_owner: bool = typer.Option(True, "--nafath-owner/--no-nafath-owner",
+                                          help="Also make EMAIL the account's Nafath owner"),
+) -> None:
+    """Give EMAIL the robot_operator role and make them the account's robot operator
+    (and Nafath owner by default). Audited as the CLI; creates the user if needed."""
+    from app.services.robot_errors import RobotError
+    from app.services.robot_registry import set_robot_operator
+    _init_db_or_exit()
+    s = SessionLocal()
+    try:
+        set_robot_operator(s, email, account, nafath_owner=nafath_owner)
+    except (UnknownTenantError, UserAdminError, RobotError) as e:
+        s.rollback()
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1) from None
+    finally:
+        s.close()
+    owner = " وصاحب نفاذ" if nafath_owner else ""
+    con.print(f"[green]✔ {email} بقى مشغّل الروبوت{owner} لحساب {account}[/]")
+
+
+@cli.command("worker")
+def worker_cmd() -> None:
+    """Run the case engine: one Temporal workflow per running case, its activities, and
+    the relay that wakes them from case_events. Needs Temporal (infra.ps1 up)."""
+    import asyncio
+
+    from workflows.worker import TemporalUnavailable, run
+    _init_db_or_exit()
+    logging.basicConfig(level=logging.INFO)
+    con.print("[green]محرك الحالات شغال (Ctrl+C للإيقاف)[/]")
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        con.print("[yellow]وقف محرك الحالات[/]")
+    except (TemporalUnavailable, OSError) as e:
+        con.print(f"[red]✘ مش قادر يوصل لـ Temporal: {e}[/]")
+        raise typer.Exit(code=1) from None
 
 
 @cli.command("add-license")

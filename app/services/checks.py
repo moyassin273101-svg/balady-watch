@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app import rules
 from app.models import Alert, Case, License, RenewalJob
 from app.services.cases import open_due_cases
-from app.services.robots import ensure_robot_setup, sweep
+from app.services.robot_registry import ensure_robot_setup
+from app.services.robots import sweep
 from app.tenancy import current_tenant
 
 

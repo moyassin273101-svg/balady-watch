@@ -106,6 +106,12 @@ class DiagnosticsRobot(BaseModel):
     is_active: bool
     last_status: RobotRunStatus | None
     last_error_code: str | None
+    last_robot_version: str | None = Field(description="out_RobotVersion of the last run "
+                                                       "that reported one")
+    last_contract_version: str | None = Field(description="out_ContractVersion of the last "
+                                                          "robot result (null = not sent)")
+    contract_warning: str | None = Field(description="Arabic warning: the last result had no "
+                                                     "or another contract version")
 
 
 class DiagnosticsConfig(BaseModel):
@@ -115,6 +121,8 @@ class DiagnosticsConfig(BaseModel):
     stale_minutes: int
     heartbeat_seconds: int
     heartbeat_timeout_seconds: int
+    contract_version: int = Field(description="The robot contract version the platform "
+                                              "speaks (ROBOT_CONTRACT_VERSION)")
 
 
 class RobotDiagnostics(BaseModel):
@@ -150,3 +158,10 @@ class CallbackResult(BaseModel):
     output: dict[str, str] = Field(default_factory=dict)
     error_code: str | None = None
     error_message: str | None = None
+    contract_version: str | None = Field(
+        None, max_length=16,
+        description="out_ContractVersion: the contract version the robot implements. A "
+                    "different one fails the run with ROBOT_CONTRACT_MISMATCH; missing is "
+                    "accepted for now (diagnostics warning)")
+    robot_version: str | None = Field(None, max_length=64,
+                                      description="out_RobotVersion: the robot's own version")

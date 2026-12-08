@@ -201,8 +201,9 @@ missing case) when the case is outside the caller's branch scope.
   `TaskOut`, `CaseStateEvent`. They describe the SSE message's three fields together;
   generate the web types from these components.
 - Written today by: case opening, robot runs and steps, the task change after a robot
-  result, agent steps, agent checks (task and case state). Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
-  not change.
+  result, agent steps, agent checks (task and case state), and the step engine (P2.4: a
+  step's new task, a rejected step handed to a person, the case closed). Human tasks (P2.5)
+  add writers; the endpoint does not change.
 
 ## Endpoints — human tasks (P2.5; `GET /me/tasks` since P2.3)
 
@@ -327,9 +328,12 @@ For the robot diagnostics page:
 accounts[]: { key, display_name_ar, nafath_owner: Assignee|null, robot_operator: Assignee|null,
               active: RobotRunItem|null, queued_count, last_run: RobotRunItem|null }
 robots[]:   { key, display_name_ar, process_name, action, mode, provider, step_key,
-              account_key, last_status: RobotRunStatus|null, last_error_code: str|null }
+              account_key, last_status: RobotRunStatus|null, last_error_code: str|null,
+              last_robot_version: str|null, last_contract_version: str|null,
+              contract_warning: str|null (Arabic: last result without / with another
+              contract version) }
 config:     { https: bool, callback_base_url, start_timeout_minutes, stale_minutes,
-              heartbeat_seconds, heartbeat_timeout_seconds }
+              heartbeat_seconds, heartbeat_timeout_seconds, contract_version: int }
 recent_failures[]: RobotRunItem (last 10 failed/expired, with error_code and error)
 ```
 The page also runs checks in the operator's browser and shows them next to the server
@@ -357,7 +361,30 @@ run (input argument); robot results are still verified by `agent_check`.
 - `POST /rpa/runs/{run_id}/files` — multipart: `kind` (`license_pdf`) + `file` (PDF ≤ 10 MB);
   returns `{file_id}` (a `documents` row of the run's case).
 - `POST /rpa/runs/{run_id}/result` — JSON `{status: "done"|"failed", output: {...},
-  error_code, error_message}`. Idempotent; a second different result → 409.
+  error_code, error_message, contract_version, robot_version}`. Idempotent; a second
+  different result → 409. `contract_version` (the robot's `out_ContractVersion`) other
+  than `ROBOT_CONTRACT_VERSION` fails the run with `ROBOT_CONTRACT_MISMATCH` (output not
+  stored, task to the licensing manager); missing is accepted for now (diagnostics warning).
+
+## Endpoints — robot registry (admin, `robots:manage`, global grant only)
+
+Admins add the UiPath Assistant robots from the screen; the Portal Adapters only seed the
+defaults when missing. Every add or edit is in `audit_log` (`robot_definition.create` /
+`robot_definition.update`). No delete. Refusals carry an Arabic `detail`.
+
+- `GET /admin/robot-steps` → `[{template_kind, template_name_ar, step_key, step_name_ar,
+  step_type: "robot"|"agent_check", account_key, action|null}]`: the steps a robot can
+  serve (the dropdown).
+- `GET /admin/robot-definitions` → `[RobotDefinitionOut]`: `{key, display_name_ar,
+  process_name, action, step_key, account_key, mode, provider, is_active,
+  last_robot_version, last_contract_version, contract_warning}`.
+- `POST /admin/robot-definitions` `{key, display_name_ar, process_name, step_key,
+  account_key, action?, mode: "attended", provider: "uipath"|"mock", is_active?}` → 201.
+  422: unknown account, not a robot step of the account's portal template, invalid key;
+  409: key taken, the same process already serves that action, another active robot on
+  the step (deactivate it first).
+- `PATCH /admin/robot-definitions/{key}` `{display_name_ar?, process_name?, is_active?}`
+  → 200 (only the fields sent change; others → 422). 404 unknown key; 409 as above.
 
 ## Permissions added to `app/authz.py` (with tests)
 
@@ -372,6 +399,7 @@ run (input argument); robot results are still verified by `agent_check`.
 | `robots:read` | every role with `cases:read` |
 | `robots:cancel_any` | `licensing_manager` (and `admin`): cancel any queued/ready run |
 | `robots:diagnose` | `robot_operator`, `licensing_manager` (and `admin`): the diagnostics page shows people and setup |
+| `robots:manage` | `admin` only, global grant: the robot registry (`/admin/robot-definitions`, `/admin/robot-steps`) |
 
 `assets:read` (used by `GET /assets` and `GET /dashboard/summary`) already exists for every
 role since P1. `admin` keeps `*:*`. Assignment still decides *which* task a user may complete.

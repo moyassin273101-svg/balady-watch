@@ -6,7 +6,8 @@
   request. The next run of that step is therefore `check_status`. Only `REQUEST_NOT_FOUND`
   (nothing was submitted) allows `submit_renewal` again; a status check that finds the
   request hands the step to a person, with the request number, and never re-submits.
-- After MAX_FAILED_RUNS failed runs of one task the task is escalated to a person."""
+- After MAX_FAILED_RUNS failed runs of one task the task is escalated to a person.
+- A result in another contract version (ROBOT_CONTRACT_MISMATCH) goes to a person at once."""
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 
@@ -22,6 +23,7 @@ MAX_FAILED_RUNS = 3
 FAILED_STATUSES: tuple[str, ...] = ("failed", "expired")
 SUBMIT, STATUS = "submit_renewal", "check_status"
 GUARD_TOOL = "robot_guard"
+CONTRACT_MISMATCH = "ROBOT_CONTRACT_MISMATCH"
 
 
 def _nothing_submitted(run: RobotRun) -> bool:
@@ -72,8 +74,10 @@ def next_definition(session: Session, task: Task,
 
 
 def after_finish(session: Session, run: RobotRun, at: datetime) -> None:
-    """The guards' part of finishing a run (called by robots._finish). Flushes."""
-    if run.status in FAILED_STATUSES:
+    """The guards' part of finishing a run (called by robots.finish_run). Flushes."""
+    if run.error_code == CONTRACT_MISMATCH:
+        contract_mismatch(session, run, at)
+    elif run.status in FAILED_STATUSES:
         escalate_failed(session, run, at)
     elif run.status == "done" and run.action == STATUS and is_gate_run(run):
         request_found(session, run, at)
@@ -121,6 +125,19 @@ def button(session: Session, task: Task, definitions: Mapping[str, RobotDefiniti
         return next_definition(session, task, definitions), True
     except RobotError:
         return definitions.get(task.step.key), False
+
+
+def contract_mismatch(session: Session, run: RobotRun, at: datetime) -> None:
+    """The robot speaks another contract version: its result was not used, and no retry
+    helps until the robot (or the platform) is updated. A person takes the step. Flushes."""
+    task = run.task
+    if task.state not in OPEN_TASK_STATES or is_handoff(task):
+        return
+    reason = (f"الروبوت بعت نتيجة بإصدار عقد {run.contract_version} مختلف عن المنصة؛ النتيجة "
+              "متسجلتش ومحتاجة تحديث الروبوت. راجع الخطوة على البوابة يدويًا")
+    _escalate(session, run, reason, {"run_id": run.id, "error_code": CONTRACT_MISMATCH,
+                                     "contract_version": run.contract_version,
+                                     "robot_version": run.robot_version}, at)
 
 
 def escalate_failed(session: Session, run: RobotRun, at: datetime) -> bool:

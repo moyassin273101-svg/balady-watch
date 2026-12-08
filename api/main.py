@@ -21,6 +21,7 @@ from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.templates import TemplateMismatchError
 
 from .admin import router as admin_router
+from .admin_robots import router as admin_robots_router
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
@@ -86,6 +87,7 @@ app.openapi = _openapi  # type: ignore[method-assign]
 # it is parsed, so an anonymous caller cannot send an unbounded upload.
 app.add_middleware(BodyCapMiddleware)
 app.include_router(admin_router)
+app.include_router(admin_robots_router)
 app.include_router(cases_router)
 app.include_router(robots_router)
 app.include_router(tasks_router)

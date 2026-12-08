@@ -24,10 +24,12 @@ from app.models import (
     Task,
     User,
 )
+from app.services import robot_results
 from app.services import robot_views as views
 from app.services import robots as svc
 from app.services.access import Principal, load_principal
 from app.services.cases import open_due_cases
+from app.services.robot_registry import ensure_robot_setup
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
 from orchestrator.contract import ERROR_CODES, OUTPUT_KEYS, STEPS, steps_for
@@ -71,7 +73,7 @@ def world(session: Session, grant) -> dict:
     cases = {c.asset.branch.code: c for c in open_due_cases(session, today=TODAY)}
     operator = grant(OPERATOR, "robot_operator").user_id
     manager = grant(MANAGER, "licensing_manager").user_id
-    [account] = svc.ensure_robot_setup(session, T)
+    [account] = ensure_robot_setup(session, T)
     account.robot_operator_user_id, account.nafath_owner_user_id = operator, manager
     session.commit()
     return {"branches": branches, "cases": cases, "operator": operator, "manager": manager}
@@ -356,8 +358,8 @@ def test_done_without_the_output_keys_fails_the_run(session: Session, world: dic
     task = robot_task(session, world["cases"]["RYD-001"])
     run, body = svc.request_run(session, principal(session, OPERATOR), task.id, T0)
     token = json.loads(body["input_arguments"]["in_BW_Input"])["callback_token"]
-    svc.record_result(session, svc.callback_run(session, run.id, token, True),
-                      {"status": "done", "output": {"request_number": "R-1"}}, T0)
+    robot_results.record_result(session, svc.callback_run(session, run.id, token, True),
+                                {"status": "done", "output": {"request_number": "R-1"}}, T0)
     assert (run.status, run.error_code) == ("failed", "SYSTEM_ERROR")
     assert "sadad_bill_number" in run.error and task.state == "pending"
 
@@ -389,8 +391,8 @@ def test_robot_cannot_report_a_platform_error_code(session: Session, world: dict
                                 robot_task(session, world["cases"]["RYD-001"]).id, T0)
     token = json.loads(body["input_arguments"]["in_BW_Input"])["callback_token"]
     with pytest.raises(svc.RobotError) as e:
-        svc.record_result(session, svc.callback_run(session, run.id, token, True),
-                          {"status": "failed", "error_code": "TAB_CLOSED"}, T0)
+        robot_results.record_result(session, svc.callback_run(session, run.id, token, True),
+                                    {"status": "failed", "error_code": "TAB_CLOSED"}, T0)
     assert e.value.status == 422
 
 

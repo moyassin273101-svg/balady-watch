@@ -11,6 +11,30 @@
 - **Design:** `docs/DESIGN.md` §3 (Balady template steps 3, 4, 7, 8, 9), §7 (RPA Bridge), §10.
   Decision and Robot JS research: `docs/DECISIONS.md` (2026-12-07).
 - **API side:** `docs/API_CONTRACT_P2.md` → "Robot runs" and "Robot callbacks".
+- **Contract version: 3** (`ROBOT_CONTRACT_VERSION` in `orchestrator/contract.py`). See §0.
+
+## 0. Versions
+
+- The contract has one integer version, `ROBOT_CONTRACT_VERSION` in
+  `orchestrator/contract.py` (now **3**). **Any change to the robot's arguments** (an input
+  key of §3, an output key of §4, an `out_*` argument, an error code the robot sends)
+  **bumps it**, in the same PR as this document, the mock robot and
+  `tests/test_robots.py`. Version history: 2 = attended robots (2026-12-07); 3 =
+  `out_ContractVersion` / `out_RobotVersion` (2026-12-08).
+- The platform sends its version in the input (`contract_version`, §3). The robot checks it
+  (`INVALID_INPUT` on another major) and **echoes the version it implements** as
+  `out_ContractVersion`, with its own version as `out_RobotVersion` (the version of the
+  published package, *Project → Settings*), in every result (§4, §5.3).
+- **Mismatch:** a result whose `contract_version` differs from the platform's fails the run
+  with `ROBOT_CONTRACT_MISMATCH` and a clear Arabic message. The output is **not stored**, so
+  neither the Renewal Agent nor a guard acts on it, and the task goes to the licensing
+  manager at once (no retry: only updating the robot or the platform helps).
+- **Not sent** (robots built before version 3): the result is accepted as before, and the
+  robot diagnostics page and `GET /admin/robot-definitions` show a warning on that robot.
+  Once every robot sends it, the platform will refuse results without it (owner decision,
+  2026-12-08).
+- `robot_runs.robot_version` / `contract_version` keep what each run reported; the
+  diagnostics page and the admin robot list show the robot version that ran last.
 
 ## 1. How a Robot Run flows (attended, P2)
 
@@ -102,7 +126,7 @@ are the queue item's `SpecificContent`.
 
 | Key | Example | Notes |
 |---|---|---|
-| `contract_version` | `"2"` | robot rejects an unknown major version (`INVALID_INPUT`) |
+| `contract_version` | `"3"` | `ROBOT_CONTRACT_VERSION` (§0); robot rejects an unknown major version (`INVALID_INPUT`) |
 | `run_id` | `"481"` | `robot_runs.id` |
 | `case_ref` | `"BW-CASE-000123"` | for logs only |
 | `action` | `"submit_renewal"` | one of §2 |
@@ -132,6 +156,12 @@ All values are strings:
 | `check_status` | `request_number`, `portal_status` (text as shown), `status` (mapped: `submitted` \| `under_review` \| `returned` \| `approved` \| `rejected` \| `issued`), `portal_notes` |
 | `verify_payment` | `sadad_bill_number`, `paid` (`"true"`/`"false"`), `paid_at` (as shown) |
 | `download_license` | `license_number`, `new_expiry_date` (as shown, Hijri or Gregorian), `file_id` (from the files callback) |
+
+**Versions (every result, `done` or `failed`, §0):** the process output arguments
+**`out_ContractVersion`** (String, the contract version the robot implements, `"3"`) and
+**`out_RobotVersion`** (String, the robot package version, e.g. `"1.4.0"`). They are sent as
+the top-level `contract_version` and `robot_version` of the result callback (§5.3), not
+inside `output`.
 
 The platform converts dates (Hijri → Gregorian with the existing extractor rules) and, for
 `download_license`, runs the vision extractor on the PDF and cross-checks `new_expiry_date`
@@ -179,9 +209,12 @@ Nafath number. The owner was already told before the run started (§1).
 ### 5.3 `POST {callback_base_url}/rpa/runs/{run_id}/result` — JSON
 ```json
 {"status": "done", "output": {"request_number": "...", "...": "..."},
- "error_code": null, "error_message": null}
+ "error_code": null, "error_message": null,
+ "contract_version": "3", "robot_version": "1.4.0"}
 ```
-or `{"status": "failed", "output": {}, "error_code": "NAFATH_TIMEOUT", "error_message": "..."}`.
+or `{"status": "failed", "output": {}, "error_code": "NAFATH_TIMEOUT", "error_message": "...",
+"contract_version": "3", "robot_version": "1.4.0"}`. A `contract_version` other than the
+platform's fails the run with `ROBOT_CONTRACT_MISMATCH` (§0).
 
 ## 6. Error codes
 
@@ -204,6 +237,7 @@ and message.
 | `SYSTEM_ERROR` | any other exception | agent `retry` once, then human |
 | `LOCK_TIMEOUT` | set by the platform, not the robot: run not started / no callback in time | release the account, agent decides |
 | `TAB_CLOSED` | set by the platform: the launching tab closed (beacon) or stopped sending heartbeats | release the account; agent runs `check_status` before any new submission |
+| `ROBOT_CONTRACT_MISMATCH` | set by the platform: the result's `contract_version` (`out_ContractVersion`) is not the platform's (§0) | output not stored, the agent does not act; task to the licensing manager; update the robot |
 
 ## 7. REFramework edits, step by step (UiPath Studio)
 
@@ -229,7 +263,8 @@ if your Studio shows a different name, use the equivalent activity.
 | `OrchestratorQueueFolder` | `BaladyWatch` |
 | `BaladyUrl` | portal start URL used today |
 | `NafathTimeoutSeconds` | `300` |
-| `ContractMajorVersion` | `2` |
+| `ContractMajorVersion` | `3` |
+| `RobotVersion` | the package version you publish, e.g. `1.4.0` (keep it equal to *Project → Settings → Version*) |
 
 **Constants** sheet: `MaxRetryNumber` = `0` (no in-robot retry; §1). Add
 `CallbackTimeoutMs` = `30000`, `CallbackAttempts` = `3`.
@@ -262,6 +297,8 @@ read at runtime from the asset named after the portal account (Step 5, BW_Login)
 1. **Arguments** (Main.xaml → Arguments panel):
    - `in_BW_Input` — In — String — default `""`.
    - `out_BW_Output` — Out — String.
+   - `out_ContractVersion` — Out — String (contract 3, §0).
+   - `out_RobotVersion` — Out — String.
 2. Change the type of `TransactionItem` to `Dictionary(Of String, String)` (variables
    panel → Variable type → Browse → `System.Collections.Generic.Dictionary<String,String>`).
    Update the matching argument type in `GetTransactionData.xaml`, `Process.xaml`,
@@ -339,7 +376,9 @@ JSON response (**Deserialize JSON** → `("file_id").ToString`). On failure outp
 
 **`BaladyWatch/BW_ReportResult.xaml`** — arguments `in_Run`, `in_CallbackToken`,
 `in_Config`, `in_Status` (`done`|`failed`), `in_Output` (Dictionary(Of String, Object)),
-`in_ErrorCode`, `in_ErrorMessage`; JSON body as §5.3; same Retry Scope / Try Catch rules.
+`in_ErrorCode`, `in_ErrorMessage`; JSON body as §5.3 including `contract_version` =
+`in_Config("ContractMajorVersion").ToString` and `robot_version` =
+`in_Config("RobotVersion").ToString`; same Retry Scope / Try Catch rules.
 
 **`BaladyWatch/BW_Login.xaml`** — move the existing login sequence here (out of
 `InitAllApplications.xaml`, because the Nafath number must be reported with the run's
@@ -413,8 +452,9 @@ Replace the queue-specific *Set Transaction Status* activities with an **If**
   BW_ReportResult `failed`, `code`, `msg`.
 - **System exception:** BW_ReportStep `failed` with screenshot; BW_ReportResult
   `failed`, `SYSTEM_ERROR`, `in_SystemException.GetType.Name + ": " + in_SystemException.Message`.
-- Then `out_BW_Output = Newtonsoft.Json.JsonConvert.SerializeObject(io_Output)` (pass it
-  back to Main) and **Remove Log Fields** `bw_run_id`, `bw_case_ref`, `bw_action`.
+- Then `out_BW_Output = Newtonsoft.Json.JsonConvert.SerializeObject(io_Output)`,
+  `out_ContractVersion = in_Config("ContractMajorVersion").ToString`, `out_RobotVersion =
+  in_Config("RobotVersion").ToString` (pass them back to Main) and **Remove Log Fields** `bw_run_id`, `bw_case_ref`, `bw_action`.
 
 The token and credentials must never reach logs: check every *Log Message* you add.
 
@@ -441,7 +481,9 @@ The token and credentials must never reach logs: check every *Log Message* you a
    300 s); wrong license number (→ `LICENSE_NOT_FOUND`); `submit_renewal` twice on the same
    license (second → `already_submitted = "true"`); callback URL down (run still finishes,
    warnings in logs, `out_BW_Output` set); a second user presses run while the first runs
-   (→ queued, shown in the queue).
+   (→ queued, shown in the queue); `ContractMajorVersion` set to `2` in Config (→ the run
+   fails with `ROBOT_CONTRACT_MISMATCH`, the task goes to the licensing manager; set it
+   back to `3`); the diagnostics page shows your `RobotVersion` as the last robot version.
 5. Publish: bump the version in *Project → Settings*, **Publish** to the tenant feed,
    update the process in folder `BaladyWatch`, check it appears in the users' Assistant.
 
@@ -464,7 +506,11 @@ commercial register; one robot operator per account.
 **`robot_definitions`** — `key` (`balady_submit_renewal`, …), `display_name_ar`,
 `uipath_process_name` (`Balady_License`), `action`, `mode` (`attended` | `unattended`),
 `provider` (`uipath` | `mock`), `step_key` (template step it serves), `account_key`
-(→ `portal_accounts.key`). Seeded for the four Balady steps; edited by admins later. Who may
+(→ `portal_accounts.key`), `is_active`. **Managed by admins from the screen**
+(`/admin/robot-definitions`, robots:manage, audited, no delete — deactivate instead). The
+Portal Adapter seeds the four Balady defaults only when missing and never overwrites an
+admin's edit. A process may serve several actions (`Balady_License` serves all four), but
+one process + action at most once per tenant, and one active robot per step. Who may
 press the button comes from the account's robot operator, not from the definition (owner
 decision 2026-12-07, replaces `allowed_roles`).
 

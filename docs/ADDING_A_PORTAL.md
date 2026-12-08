@@ -5,6 +5,11 @@ Python file in `app/portals/adapters/`. The core (cases, robot runs, the extract
 Excel import, the API, the dashboards) reads the adapters through `app.portals` and never
 names a portal. Balady (`app/portals/adapters/balady.py`) is the first adapter; copy it.
 
+**Robots vs portals.** Adding a robot (a UiPath Assistant process for a step that already
+exists) needs **no code**: an admin adds it from the screen (`/admin/robot-definitions`,
+see "Robots from the screen" below). A **new portal** still needs an adapter: its template,
+its account and its certificate are code.
+
 `tests/test_portal_adapters.py` defines a fake Salama adapter in the test file only and
 runs a whole case on it. That test is the proof that the steps below are enough.
 
@@ -16,7 +21,7 @@ runs a whole case on it. That test is the proof that the steps below are enough.
 | `asset_kind`, `asset_label_ar` | the `assets.kind` it renews and its Arabic label | `GET /asset-kinds`, asset filters, dashboards, alerts |
 | `template` | the renewal workflow (`TemplateDef` with `StepDef`s), `template.asset_kind == asset_kind` | cases open at ≤ 90 days on this template |
 | `account` | `AccountSpec(key, name_ar, credential_asset)`: the portal login the robots use | `portal_accounts` row (one lock and one queue per account) |
-| `robots` | `RobotSpec(key, name_ar, action, step_key, process_name)` per robot | `robot_definitions`, the "تشغيل الروبوت" button |
+| `robots` | `RobotSpec(key, name_ar, action, step_key, process_name)` per robot: the **defaults**, seeded only when missing | `robot_definitions` (then admin-managed), the "تشغيل الروبوت" button |
 | `extraction` | `ExtractionSpec(document_name_ar, hints_ar, import_aliases)` | the certificate extraction prompt and the Excel import's type column |
 
 The registry validates every adapter when it loads (`PortalAdapter.problems()`):
@@ -45,6 +50,9 @@ An invalid adapter stops the platform at the first use with a clear `AdapterErro
    - Name the Orchestrator credential asset as in `AccountSpec.credential_asset`.
    - Until the process exists, the robot definitions run the mock robot
      (`RPA_PROVIDER_DEFAULT=mock`).
+   - The adapter's `robots` are only the defaults. Once seeded, the rows belong to the
+     admins: a changed `RobotSpec` does not overwrite them, and a removed one is not
+     deactivated. Change a deployed robot from the screen.
    - Write a short `docs/rpa/<PORTAL>_ROBOT.md` for anything that differs: screens, portal
      status texts for `StatusMap`, error messages.
 4. **Extraction.**
@@ -60,13 +68,30 @@ An invalid adapter stops the platform at the first use with a clear `AdapterErro
 6. **Deploy.** No migration is needed. On the next daily check (`POST /check` /
    `python cli.py check`) or seed, the platform does the rest:
    - writes the template;
-   - creates the portal account and robot definitions;
+   - creates the portal account and the default robot definitions (missing ones only);
    - opens cases for the kind's assets within 90 days.
 
    An admin then sets the account's robot operator and Nafath owner
    (`PUT /admin/portal-accounts/<key>`). The operator must hold the `robot_operator` role.
+   From the command line, `python cli.py set-robot-operator <email> --account <key>` grants
+   the role and sets both people (audited; `--no-nafath-owner` keeps the Nafath owner).
 7. **Web.** Nothing is hard-coded. `GET /asset-kinds` lists the kinds, labels and portals
    for filters and forms, and robot steps carry their robot (`robot`, `can_run_robot`).
+
+## Robots from the screen
+
+Admins (permission `robots:manage`) manage the robots without a deploy:
+
+| Endpoint | What |
+|---|---|
+| `GET /admin/robot-steps` | steps a robot can serve, per adapter template (template, `step_key`, Arabic name, the account, default action): the dropdown |
+| `GET /admin/robot-definitions` | every robot, with the last robot version that ran and a contract-version warning |
+| `POST /admin/robot-definitions` | add one: `key`, `display_name_ar`, `process_name` (as shown in Assistant / Robot JS), `step_key`, `account_key`, optional `action`; `mode=attended`, `provider=uipath` |
+| `PATCH /admin/robot-definitions/{key}` | rename, change the process, activate or deactivate. No delete |
+
+Checks: the step is a robot step of the account's portal template; the account exists;
+one process serves one action at most once per tenant; one active robot per step
+(deactivate the old one first). Every add and edit is written to `audit_log`.
 
 ## Limits: what is still a core change
 

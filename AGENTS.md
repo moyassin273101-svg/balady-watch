@@ -159,4 +159,5 @@ Secrets come from env only (`.env` is git-ignored; document new vars in `.env.ex
 | `feat/backend-agent-read-api` (P2.3 A) | see `reviews/` | **yes**: `tasks:read` permission, `GET /me/tasks`, branch-scoped SSE stream | ☐ after 2026-12-22 |
 | `feat/web-robot-js` (#20, web) | see `reviews/` | **yes**: the run's callback token passes through the browser (Robot JS input arguments); SDK telemetry must stay off | ☐ after 2026-12-22 |
 | `fix/backend-agent-followups` | see `reviews/` | **yes**: who may close a hand-off (`close_handoff`: assignee / manager of an escalated task), human decision in `audit_log`, robot guards in `request_run` | ☐ after 2026-12-22 |
+| `feat/backend-robot-registry` | see `reviews/` | **yes**: new `robots:manage` permission (admin, global grant), admin robot-definition endpoints, CLI role grant `set-robot-operator`, robot result callback (contract version check) | ☐ after 2026-12-22 |
 | `feat/backend-agent-core` (P2.3 B) | see `reviews/` | **yes**: the agent's tool limits (no payment / terms / delete), robot runs requested without a user, default assignee from `user_roles` | ☐ after 2026-12-22 |

@@ -47,9 +47,9 @@ def _task(session: Session, principal: Principal, task_id: int) -> Task:
         .where(Task.tenant_id == tid, Case.tenant_id == tid, Asset.tenant_id == tid,
                Task.id == task_id)).first()
     if task is None or not principal.can("cases", "read", task.case.asset.branch_id):
-        raise HandoffError("المهمة دي مش موجودة", 404)
+        raise HandoffError("هذه المهمة غير موجودة", 404)
     if task.case.state not in ACTIVE_CASE_STATES:
-        raise HandoffError("الحالة دي مقفولة")
+        raise HandoffError("هذه الحالة مغلقة")
     return task
 
 
@@ -59,7 +59,7 @@ def _allowed(principal: Principal, task: Task, resource: str, action: str) -> No
     manager = (task.state == "escalated" and principal.can(resource, action, branch_id)
                and principal.can("tasks", "complete_escalated", branch_id))
     if not mine and not manager:
-        raise HandoffError("المهمة دي مش متعيّنة ليك", 403)
+        raise HandoffError("هذه المهمة غير مسندة إليك", 403)
 
 
 def _note(note: str | None, required: bool) -> str | None:
@@ -67,7 +67,7 @@ def _note(note: str | None, required: bool) -> str | None:
     if required and text is None:
         raise HandoffError("اكتب السبب أو ملاحظة", 422)
     if text is not None and len(text) > MAX_NOTE:
-        raise HandoffError("الملاحظة أطول من المسموح", 422)
+        raise HandoffError("الملاحظة أطول من الحد المسموح", 422)
     return text
 
 
@@ -83,9 +83,9 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
     if is_handoff(task):
         return close_handoff(session, principal, task_id, note or "", evidence_file_id, at)
     if task.step.type != "human":
-        raise HandoffError("الخطوة دي مش مهمة بشرية — الاعتمادات بتتاخد من زرار القرار")
+        raise HandoffError("هذه الخطوة ليست مهمة بشرية — يُتخذ قرار الاعتماد من زر القرار")
     if task.state not in WORK_STATES:
-        raise HandoffError("المهمة دي مش مستنية تنفيذ")
+        raise HandoffError("هذه المهمة لا تنتظر التنفيذ")
     _allowed(principal, task, "tasks", "complete")
     text = _note(note, required=False)
     file_id = check_evidence(session, task, evidence_file_id)
@@ -109,11 +109,11 @@ def decide(session: Session, principal: Principal, task_id: int, decision: str,
     at = now or datetime.utcnow()
     task = _task(session, principal, task_id)
     if task.step.type != "approval":
-        raise HandoffError("الخطوة دي مش اعتماد")
+        raise HandoffError("هذه الخطوة ليست اعتمادًا")
     if is_handoff(task):
-        raise HandoffError("الاعتماد ده اتحوّل لمدير التراخيص — بيتقفل بزرار تم مع السبب")
+        raise HandoffError("حُوِّل هذا الاعتماد إلى مدير التراخيص — يُغلق بزر «تم التنفيذ» مع ذكر السبب")
     if task.state not in DECIDE_STATES:
-        raise HandoffError("الاعتماد ده مش مستني قرار")
+        raise HandoffError("هذا الاعتماد لا ينتظر قرارًا")
     _allowed(principal, task, "approvals", "decide")
     text = _note(note, required=decision == "reject")
     actor = audit.Actor(principal.email, principal.user_id)
@@ -122,14 +122,14 @@ def decide(session: Session, principal: Principal, task_id: int, decision: str,
     if decision == "approve":
         task.state, task.note = "done", text
         task.completed_by, task.completed_at = principal.user_id, at
-        task.check_result = {"ok": True, "reason": text or "اتعتمد", "decided_by": "human",
+        task.check_result = {"ok": True, "reason": text or "تم الاعتماد", "decided_by": "human",
                              "decided_by_user_id": principal.user_id, "decided_by_name": name}
         set_case_state(session, task.case, "in_progress")
         touch(session, task)
     else:
         if default_assignee(session, task.tenant_id, REJECT_ROLES,
                             task.case.asset.branch) is None:
-            raise HandoffError("مفيش مدير تراخيص يستلم الاعتماد المرفوض — كلّم الأدمن")
+            raise HandoffError("لا يوجد مدير تراخيص يستلم الاعتماد المرفوض — تواصل مع مدير النظام")
         task.note = text
         summary = f"رفض الاعتماد — {name}: {text}"
         hand_to_human(session, task, summary, 1.0, at, roles=REJECT_ROLES)

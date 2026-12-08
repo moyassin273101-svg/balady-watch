@@ -23,7 +23,7 @@ from app.services.tasks import sla_ratio
 STAGES: tuple[tuple[float, int], ...] = ((0.5, 1), (1.0, 2), (1.5, 3))
 PERSON_STEPS = ("human", "approval")
 SLA_TOOL = "sla"
-ESCALATED_AR = "المهمة \"{step}\" عدّت 150% من وقتها — اتصعّدت لمدير التراخيص"
+ESCALATED_AR = "المهمة \"{step}\" تجاوزت 150% من وقتها — صُعِّدت إلى مدير التراخيص"
 
 
 def in_sla(task: Task) -> bool:

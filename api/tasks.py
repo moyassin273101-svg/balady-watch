@@ -91,7 +91,7 @@ def upload_document(request: Request, case_id: int = Form(...),
     """PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415. At most 10 MB
     (plus the multipart envelope) is read into memory per request."""
     if int(request.headers.get("content-length") or 0) > documents.MAX_BYTES + ENVELOPE:
-        raise HTTPException(413, detail="الملف أكبر من 10 ميجا")
+        raise HTTPException(413, detail="حجم الملف أكبر من 10 ميجابايت")
     data = file.file.read(documents.MAX_BYTES + 1)
     try:
         doc = documents.upload(db, principal, case_id, file.filename or "", data, kind)

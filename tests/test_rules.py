@@ -42,7 +42,7 @@ def test_evaluate_expired_message(add_license):
     lic = add_license("balady", -3)
     level, msg = rules.evaluate(lic, TODAY)
     assert level == "critical"
-    assert "منتهي منذ 3 يوم" in msg
+    assert "منتهٍ منذ 3 يوم" in msg
 
 
 def test_dependencies_ignored_for_non_balady(add_license):

@@ -190,6 +190,13 @@ pytest tests/test_rules.py -q        # one file
   pre-commit hook `file-size` refuses new or growing oversized files.
 - User-facing messages (alerts, API error `detail`, CLI output meant for end users, emails)
   are in **Arabic**.
+- **User text is in Modern Standard Arabic (فصحى), never colloquial** — the users are Saudi:
+  API `detail`, emails (subject, body, buttons), `agent_steps` summaries, escalation and
+  hand-off reasons, end-user CLI output. "هذه المهمة غير مسندة إليك", not "المهمة دي مش
+  متعيّنة ليك"; "الرابط غير صالح", not "اللينك ده مش صحيح". `tests/test_arabic_copy.py`
+  fails on common colloquial words (ده، دي، مش، عشان، اتـ، بتاع، لسه، إزاي، هيـ ...) in
+  any Arabic string literal under `app/`, `api/`, `workflows/`, `agents/`, `orchestrator/`
+  and `cli.py`.
 - Code, identifiers, comments, docstrings, and commit messages are in **English**.
 - Keep `app/rules.py` free of DB writes; persistence belongs in `app/services/`.
 - Functions that depend on "today" take an optional `today: date | None` so tests can pin dates.

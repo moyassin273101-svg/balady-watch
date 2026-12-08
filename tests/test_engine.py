@@ -188,7 +188,7 @@ def test_the_check_activity_returns_the_decision_or_none(monkeypatch: pytest.Mon
     def fake(session: Session, task_id: int, *, tenant_id: str) -> Outcome:
         calls.append((task_id, tenant_id))
         if task_id == 2:
-            raise CheckError("المهمة دي مش مستنية تحقق")
+            raise CheckError("هذه المهمة لا تنتظر تحققًا")
         return Outcome()
 
     monkeypatch.setattr(activities, "run_check", fake)

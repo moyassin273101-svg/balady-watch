@@ -115,6 +115,6 @@ def test_import_into_unknown_tenant_fails(session, tmp_path) -> None:
 
 def test_seed_reset_with_unknown_tenant_deletes_nothing(session, add_license) -> None:
     add_license("balady", 20)
-    with pytest.raises(UnknownTenantError, match="مفيش حاجة اتمسحت"):
+    with pytest.raises(UnknownTenantError, match="لم يُحذف شيء"):
         seed_demo(session, today=TODAY, reset=True, tenant_id="typo-tenant")
     assert session.query(License).count() == 1

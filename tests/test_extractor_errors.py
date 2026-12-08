@@ -101,7 +101,7 @@ def test_file_too_large_is_caught_before_calling(monkeypatch, tmp_path):
     with pytest.raises(ExtractorError) as exc:
         extract(str(big))
     assert exc.value.kind == "too_large"
-    assert "الحد لـ gemini" in str(exc.value)
+    assert "الحد لدى gemini" in str(exc.value)
     assert called == []
 
 
@@ -179,7 +179,7 @@ def test_cli_test_llm_ok(monkeypatch):
     monkeypatch.setitem(extractor._PROVIDER_FUNCS, "gemini", lambda *_: '{"ok": true}')
     result = CliRunner().invoke(cli.cli, ["test-llm"])
     assert result.exit_code == 0, result.output
-    assert "شغال" in result.output
+    assert "يعمل بالنموذج" in result.output
 
 
 def test_cli_test_llm_failure_shows_reason_and_detail(monkeypatch):
@@ -189,7 +189,7 @@ def test_cli_test_llm_failure_shows_reason_and_detail(monkeypatch):
     monkeypatch.setitem(extractor._PROVIDER_FUNCS, "gemini", fake)
     result = CliRunner().invoke(cli.cli, ["test-llm"])
     assert result.exit_code == 1
-    assert "مش شغال" in result.output
+    assert "لا يعمل" in result.output
     assert "GEMINI_API_KEY" in result.output
     assert "API key not valid" in result.output  # technical detail
 

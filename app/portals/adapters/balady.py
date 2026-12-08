@@ -10,7 +10,7 @@ BALADY_RENEWAL = TemplateDef(
     kind="balady_renewal",
     asset_kind="balady",
     name="تجديد رخصة بلدي",
-    version=1,
+    version=2,  # v2: step 8 name in standard Arabic
     steps=(
         StepDef(1, "check_requirements", "فحص المتطلبات (إيجار، دفاع مدني، سجل)",
                 "agent_check", check_strategy="dependencies"),
@@ -27,7 +27,7 @@ BALADY_RENEWAL = TemplateDef(
                 sla_minutes=2 * DAY, requires_evidence=True),
         StepDef(7, "verify_payment", "التحقق من السداد على البوابة", "agent_check",
                 sla_minutes=DAY, check_strategy="robot_verify_payment"),
-        StepDef(8, "track_request", "متابعة الطلب يوميًا لحد الإصدار", "robot"),
+        StepDef(8, "track_request", "متابعة الطلب يوميًا حتى الإصدار", "robot"),
         StepDef(9, "download_license", "تنزيل الرخصة الجديدة وتحديث تاريخ الانتهاء", "robot",
                 check_strategy="license_llm"),
         StepDef(10, "close_case", "إغلاق الحالة وأرشفة المستندات", "agent_check",

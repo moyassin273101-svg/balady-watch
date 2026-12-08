@@ -36,20 +36,20 @@ def resolve(session: Session, principal: Principal, token: str,
         Notification.tenant_id == principal.tenant_id,
         Notification.token_hash == token_hash(token or ""))).first() if token else None
     if row is None:
-        raise TaskLinkError("اللينك ده مش صحيح", 404)
+        raise TaskLinkError("الرابط غير صالح", 404)
     if row.user_id != principal.user_id:
-        raise TaskLinkError("اللينك ده متبعت لشخص تاني — افتح مهامك من صندوق مهامي", 403)
+        raise TaskLinkError("هذا الرابط مُرسَل إلى شخص آخر — افتح مهامك من صندوق «مهامي»", 403)
     if row.token_expires_at is None or row.token_expires_at <= at:
-        raise TaskLinkError("صلاحية اللينك انتهت — افتح المهمة من صندوق مهامي", 410)
+        raise TaskLinkError("انتهت صلاحية الرابط — افتح المهمة من صندوق «مهامي»", 410)
     used = session.execute(update(Notification).where(
         Notification.id == row.id, Notification.token_used_at.is_(None))
         .values(token_used_at=at)).rowcount
     if not used:
         session.rollback()
-        raise TaskLinkError("اللينك ده اتستخدم قبل كده — افتح المهمة من صندوق مهامي", 410)
+        raise TaskLinkError("استُخدم هذا الرابط من قبل — افتح المهمة من صندوق «مهامي»", 410)
     task = row.task
     if not principal.can("cases", "read", task.case.asset.branch_id):
         session.rollback()
-        raise TaskLinkError("اللينك ده مش صحيح", 404)
+        raise TaskLinkError("الرابط غير صالح", 404)
     session.commit()
     return Resolved(task.id, task.case_id)

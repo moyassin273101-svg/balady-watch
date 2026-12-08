@@ -34,14 +34,14 @@ def _version(body: dict[str, Any], key: str, limit: int) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str | int):
-        raise RobotError("رقم الإصدار لازم يكون نص", 422)
+        raise RobotError("يجب أن يكون رقم الإصدار نصًا", 422)
     text = str(value).strip()
     return text[:limit] or None
 
 
 def mismatch_message(sent: str) -> str:
-    return (f"الروبوت شغّال بإصدار عقد {sent} والمنصة فاهمة الإصدار {ROBOT_CONTRACT_VERSION}؛ "
-            "نتيجته متسجلتش. حدّث الروبوت (أو المنصة) قبل أي تشغيل تاني")
+    return (f"الروبوت يعمل بإصدار عقد {sent} والمنصة تعمل بالإصدار {ROBOT_CONTRACT_VERSION}؛ "
+            "لم تُسجَّل نتيجته. حدّث الروبوت (أو المنصة) قبل أي تشغيل آخر")
 
 
 def _repeat(run: RobotRun, status: str, output: dict[str, str], code: str | None,
@@ -62,16 +62,16 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
     code = body.get("error_code") or None
     if status not in ("done", "failed") or not isinstance(output, dict) or not all(
             isinstance(k, str) and isinstance(v, str) for k, v in output.items()):
-        raise RobotError("نتيجة الروبوت ناقصة أو غلط", 422)
+        raise RobotError("نتيجة الروبوت ناقصة أو غير صحيحة", 422)
     if status == "failed" and (code not in ERROR_CODES or code in PLATFORM_ERROR_CODES):
-        raise RobotError("كود الخطأ مش معروف", 422)
+        raise RobotError("رمز الخطأ غير معروف", 422)
     contract = _version(body, "contract_version", 16)
     robot = _version(body, "robot_version", 64)
     if run.status not in LOCK_STATUSES:
         if _repeat(run, status, output, code, contract):
             return run
         log.warning("robot run %s: result %s after %s refused", run.id, status, run.status)
-        raise RobotError("التشغيلة دي خلصت بنتيجة تانية", 409, run.id)
+        raise RobotError("انتهى هذا التشغيل بنتيجة أخرى", 409, run.id)
     touch_run(session, run, at)
     run.robot_version, run.contract_version = robot, contract
     message = (str(body.get("error_message"))[:2000] if body.get("error_message") else None)

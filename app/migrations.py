@@ -36,7 +36,7 @@ def _adopt_unversioned(connection: Connection) -> None:
         command.stamp(alembic_config(connection), BASELINE_REVISION)
         return
     raise SchemaStateError(
-        "قاعدة البيانات فيها جداول من غير سجل migrations — امسحها أو استخدم seed --reset"
+        "قاعدة البيانات تحتوي جداول بلا سجل migrations — احذفها أو استخدم seed --reset"
     )
 
 

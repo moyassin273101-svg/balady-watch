@@ -42,7 +42,7 @@ def get_definition(session: Session, tid: str, key: str) -> RobotDefinition:
     d = session.scalars(select(RobotDefinition).where(
         RobotDefinition.tenant_id == tid, RobotDefinition.key == key)).first()
     if d is None:
-        raise RobotError("الروبوت ده مش موجود", 404)
+        raise RobotError("هذا الروبوت غير موجود", 404)
     return d
 
 
@@ -57,16 +57,16 @@ def _check_step(session: Session, tid: str, account_key: str, step_key: str,
     the action (given, or the step's default)."""
     account = accounts_by_key(session, tid).get(account_key)
     if account is None:
-        raise RobotError("حساب البوابة ده مش موجود", 422)
+        raise RobotError("حساب البوابة هذا غير موجود", 422)
     adapter = adapter_for_account(account.portal)
     step = next((s for s in adapter.template.steps if s.key == step_key), None) \
         if adapter else None
     if step is None or not is_robot_step(step):
-        raise RobotError("الخطوة دي مش خطوة روبوت في قالب بوابة الحساب ده", 422)
+        raise RobotError("هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب", 422)
     spec = next((r for r in adapter.robots if r.step_key == step_key), None)
     action = action or (spec.action if spec else None)
     if action is None:
-        raise RobotError("لازم تحدد الإجراء (action) للخطوة دي", 422)
+        raise RobotError("يجب تحديد الإجراء (action) لهذه الخطوة", 422)
     return action
 
 
@@ -84,14 +84,14 @@ def _check_unique_now(session: Session, d: RobotDefinition) -> None:
         RobotDefinition.uipath_process_name == d.uipath_process_name,
         RobotDefinition.action == d.action)).first()
     if same_process is not None:
-        raise RobotError(f"الـ process ده متسجّل بالفعل لنفس الإجراء في الروبوت "
+        raise RobotError(f"هذا الـ process مسجّل بالفعل للإجراء نفسه في الروبوت "
                          f"{same_process.key}", 409)
     if d.is_active:
         busy = session.scalars(others.where(
             RobotDefinition.is_active.is_(True), RobotDefinition.account_key == d.account_key,
             RobotDefinition.step_key == d.step_key)).first()
         if busy is not None:
-            raise RobotError(f"فيه روبوت شغّال بالفعل على الخطوة دي ({busy.key})؛ وقّفه الأول",
+            raise RobotError(f"يوجد روبوت مفعّل بالفعل على هذه الخطوة ({busy.key})؛ أوقفه أولًا",
                              409)
 
 
@@ -100,7 +100,7 @@ def _flush(session: Session) -> None:
         with session.begin_nested():      # a parallel identical process/action loses here
             session.flush()
     except IntegrityError:
-        raise RobotError("الروبوت ده (أو الـ process لنفس الإجراء) متسجّل بالفعل", 409) from None
+        raise RobotError("هذا الروبوت (أو الـ process للإجراء نفسه) مسجّل بالفعل", 409) from None
 
 
 def create_definition(session: Session, tid: str, actor: Actor, *, key: str,
@@ -109,11 +109,11 @@ def create_definition(session: Session, tid: str, actor: Actor, *, key: str,
                       provider: str = "uipath", is_active: bool = True) -> RobotDefinition:
     """Admin: add a robot (audited). Flushes; the caller commits."""
     if not KEY.match(key):
-        raise RobotError("مفتاح الروبوت لازم يبدأ بحرف إنجليزي صغير وفيه حروف صغيرة وأرقام و _ "
-                         "بس", 422)
+        raise RobotError("يجب أن يبدأ مفتاح الروبوت بحرف إنجليزي صغير ولا يحتوي إلا حروفًا "
+                         "صغيرة وأرقامًا و _", 422)
     if session.scalars(select(RobotDefinition.id).where(
             RobotDefinition.tenant_id == tid, RobotDefinition.key == key)).first():
-        raise RobotError("فيه روبوت بنفس المفتاح ده", 409)
+        raise RobotError("يوجد روبوت بالمفتاح نفسه", 409)
     d = RobotDefinition(tenant_id=tid, key=key, display_name_ar=display_name_ar.strip(),
                         uipath_process_name=process_name.strip(), step_key=step_key,
                         account_key=account_key, mode=mode, provider=provider,
@@ -134,7 +134,7 @@ def update_definition(session: Session, tid: str, key: str, actor: Actor,
     before = _view(d)
     for name, value in changes.items():
         if name not in EDITABLE or value is None:
-            raise RobotError(f"الحقل {name} مينفعش يتعدّل أو يبقى فاضي", 422)
+            raise RobotError(f"لا يمكن تعديل الحقل {name} أو تركه فارغًا", 422)
         if name == "process_name":
             d.uipath_process_name = value.strip()
         elif name == "display_name_ar":
@@ -194,7 +194,7 @@ def set_robot_operator(session: Session, email: str, account_key: str, *,
     tid = ensure_tenant(session, tenant_id).id
     ensure_robot_setup(session, tid)
     if accounts_by_key(session, tid).get(account_key) is None:     # before any user change
-        raise RobotError("حساب البوابة ده مش موجود", 404)
+        raise RobotError("حساب البوابة هذا غير موجود", 404)
     ensure_roles(session, tid)
     email = normalize_email(email)
     user = session.scalars(select(User).where(User.tenant_id == tid, User.email == email)).first()

@@ -203,7 +203,7 @@ def check(principal: Principal = Depends(require_global("checks", "run")),
     except TemplateMismatchError:
         log.exception("stored workflow template differs from app/templates.py")
         raise HTTPException(500, detail="قالب التجديد في قاعدة البيانات مختلف عن الكود — "
-                                        "بلّغ فريق التطوير") from None
+                                        "أبلغ فريق التطوير") from None
     queued = db.query(RenewalJob).filter_by(tenant_id=principal.tenant_id,
                                             status="queued").count()
     return CheckResult(alerts=[AlertOut.model_validate(a) for a in alerts],

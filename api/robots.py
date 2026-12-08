@@ -168,7 +168,7 @@ def get_case_robot_runs(case_id: int, principal: Principal = Depends(require("ca
     """The case's robot runs, newest first, with steps and screenshot URLs (15 minutes)."""
     runs = views.list_case_runs(db, principal, case_id)
     if runs is None:
-        raise HTTPException(404, detail="الحالة دي مش موجودة")
+        raise HTTPException(404, detail="هذه الحالة غير موجودة")
     return runs
 
 
@@ -225,7 +225,7 @@ async def robot_step(run_id: int,
         try:
             data = json.loads(meta)
         except ValueError as e:
-            raise svc.RobotError("بيانات الخطوة ناقصة أو غلط", 422) from e
+            raise svc.RobotError("بيانات الخطوة ناقصة أو غير صحيحة", 422) from e
         shot = None
         if screenshot is not None:
             shot = (await screenshot.read(svc.MAX_SCREENSHOT + 1),

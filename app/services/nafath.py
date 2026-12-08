@@ -31,7 +31,7 @@ from app.services.assignment import default_assignee
 from app.services.handoff import touch
 
 NAFATH_STEP = "login_nafath_requested"
-DONE_NOTE_AR = "الروبوت أكّد إن موافقة نفاذ تمت"
+DONE_NOTE_AR = "أكّد الروبوت إتمام موافقة نفاذ"
 
 
 def nafath_step(session: Session, case: Case) -> TemplateStep | None:

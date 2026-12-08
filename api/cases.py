@@ -29,7 +29,7 @@ from .schemas_live import AgentStepOut
 router = APIRouter()
 
 TOTAL_HEADER = "X-Total-Count"
-CASE_NOT_FOUND = "الحالة دي مش موجودة"
+CASE_NOT_FOUND = "هذه الحالة غير موجودة"
 Limit = Annotated[int, Query(ge=1, le=200, description="Page size")]
 Offset = Annotated[int, Query(ge=0)]
 AssetKind = Annotated[str | None, Query(max_length=64, description="Asset kind key "
@@ -38,7 +38,7 @@ AssetKind = Annotated[str | None, Query(max_length=64, description="Asset kind k
 
 def _known_kind(kind: str | None) -> str | None:
     if kind is not None and kind not in asset_kinds():
-        raise HTTPException(422, detail=f"نوع الأصل مش معروف: {kind}")
+        raise HTTPException(422, detail=f"نوع الأصل غير معروف: {kind}")
     return kind
 
 

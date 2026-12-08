@@ -1,8 +1,8 @@
 # Review: fix/backend-demo-hardening
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: usage/rate limit reached
 
 ## Round 1
 
@@ -42,3 +42,23 @@ approve with nits
 ### Notes
 - `_is_local` treats an SSH or kubectl tunnel to `localhost` as local. The docstring and the `--yes` prompt already say so, which I accept.
 - I did not confirm that CI or the integration setup exports `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. Check that integration tests that use S3 still pass now that the store fails closed.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: usage/rate limit reached) - origin/main...0c6a629d66f5 on 2026-12-08 20:04._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** app/services/robot_views.py:125 — rule 1.2 / 3.2: this line wasn't changed, but the diff now affects it. `get_storage().url(...)` runs on a read path, the case runs/timeline listing. With S3 misconfigured, `StorageConfigError` becomes a 503 for the whole `GET`, not just the screenshot link. Before the diff, those reads worked with the machine's credentials. The message "تخزين الملفات غير متاح" is accurate, but a read endpoint that goes down entirely is a regression in blast radius. Fix: either accept it and say so in the PR, or catch `StorageConfigError` there, return `screenshot_url=None` and log once.
+2. **[minor]** app/services/robots.py:495 and :519 — rule 1.3: on a storage failure the robot callbacks now raise `StorageConfigError`, which the handler turns into 503, so a step result or file is lost until the robot retries. The CLAUDE.md note says "a robot callback may retry", but nothing tests it. Fix: add a test that a screenshot callback without S3 settings returns 503 and leaves no `RobotRunStep` or `Document` row.
+3. **[nit]** app/services/demo.py `_is_local` — rule 1.1: `::1` (IPv6 loopback) is refused. That is safe, and CLAUDE.md says to use `127.0.0.1` anyway. Fix: none needed. Optionally mention it in the error message.
+4. **[nit]** tests/test_storage.py — rule 8: it reads botocore's private `_request_signer._credentials`, and `storage._storage` is also private. The comment in `storage.py` already says an upgrade that renames the botocore constant fails these tests loudly. Fix: none needed.
+
+### Notes
+- Checked and fine: the `Alert.asset_id` filter is correct (`license_id` is only a synonym). Alerts are deleted with the tenant filter. The deleted alerts are audited. Nothing has a foreign key to `alerts`, so the delete is safe.
+- Layering and file sizes are fine: `demo.py` 180, `demo_driver.py` 188 and `storage.py` 120 lines. `DemoError` moved to `demo.py` and all importers (`cli_demo.py`, tests) were updated.
+- `.env.example` documents `S3_ALLOW_AWS`. The 503 `detail` is MSA Arabic and names no variables, and the new tests check this.
+- `demo_seed` calls `refuse_production()`, `demo_target()` and `get_storage()` before the wipe, and the CLI requires `--yes`. A tunnel on `localhost` to a remote database still passes, and the code comment and docs say so.
+- I could not run `pytest` or count lines with the shell tools available here, so the test results are unverified.

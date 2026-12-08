@@ -6,47 +6,47 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ApiError } from "@/lib/api";
-import { linkErrorKey, resolveTaskLink, taskHref } from "@/lib/human-tasks";
+import { LINK_PAGE, openTaskLink } from "@/lib/task-links";
+
+type Failure = { errorKey: string; detail: string | null };
 
 /**
- * Resolves an email link's one-time token (POST /task-links/resolve) and replaces the URL
- * with the task on its case page, so the token does not stay in the history. A refused link
- * (403 someone else's, 404 unknown, 410 used or expired) shows why, with a link to "مهامي".
+ * Resolves an email link's one-time token and replaces the URL, so the token does not stay
+ * in the address bar or the history: with the task on its case page, or, when the link is
+ * refused (403 someone else's, 404 unknown, 410 used or expired), with /tasks/open alone
+ * while the message stays on screen with a link to "مهامي". AppShell signs the user in
+ * first and the sign-in returns to this same URL (lib/oidc-routes.ts returnPath).
  */
 export function TaskLinkOpener({ token }: { token: string }) {
   const t = useTranslate();
   const router = useRouter();
-  const [failure, setFailure] = useState<{ key: string; detail: string | null } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
-    if (token === "") return;
     let active = true;
-    resolveTaskLink(token).then(
-      (link) => {
-        if (active) router.replace(taskHref(link));
-      },
-      (cause: unknown) => {
-        if (!active) return;
-        const status = cause instanceof ApiError ? cause.status : 0;
-        const detail = cause instanceof Error ? cause.message : null;
-        setFailure({ key: linkErrorKey(status), detail: status === 0 ? detail : null });
-      },
-    );
+    void openTaskLink(token).then((outcome) => {
+      if (!active) return;
+      if ("href" in outcome) {
+        router.replace(outcome.href);
+        return;
+      }
+      setFailure(outcome);
+      // Drop the token from the URL without a navigation, so the message state is kept.
+      if (window.location.search !== "") window.history.replaceState(null, "", LINK_PAGE);
+    });
     return () => {
       active = false;
     };
   }, [token, router]);
 
-  const error = token === "" ? { key: "taskLink.missing", detail: null } : failure;
-  if (!error) return <p className="text-muted">{t("taskLink.opening")}</p>;
+  if (!failure) return <p className="text-muted">{t("taskLink.opening")}</p>;
   return (
     <section className="mx-auto max-w-lg rounded-xl border border-line bg-surface p-6 text-center">
       <h1 className="text-lg font-bold">{t("taskLink.title")}</h1>
       <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">
-        {t(error.key)}
+        {t(failure.errorKey)}
       </p>
-      {error.detail && <p className="mt-2 text-xs text-muted">{error.detail}</p>}
+      {failure.detail && <p className="mt-2 text-xs text-muted">{failure.detail}</p>}
       <Link href="/tasks" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
         <ListTodo className="size-4" aria-hidden />
         {t("taskLink.toMyTasks")}

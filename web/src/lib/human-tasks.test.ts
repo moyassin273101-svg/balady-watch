@@ -6,12 +6,9 @@ import {
   completeTask,
   decideTask,
   isMyTask,
-  linkErrorKey,
   myOpenTask,
-  resolveTaskLink,
   slaStage,
   taskActionKind,
-  taskHref,
   uploadEvidence,
 } from "./human-tasks";
 import type { TaskOut } from "@/types";
@@ -110,31 +107,10 @@ describe("slaStage", () => {
   });
 });
 
-describe("task links", () => {
-  beforeEach(() => fetchMock.mockReset());
-
-  it("maps refused links to clear messages", () => {
-    expect(linkErrorKey(403)).toBe("taskLink.forbidden");
-    expect(linkErrorKey(404)).toBe("taskLink.notFound");
-    expect(linkErrorKey(410)).toBe("taskLink.expired");
-    expect(linkErrorKey(500)).toBe("taskLink.failed");
-  });
-
-  it("resolves a token once even when called twice", async () => {
-    fetchMock.mockResolvedValue({ data: { task_id: 5, case_id: 2 }, total: null });
-    const [a, b] = await Promise.all([resolveTaskLink("tok-1"), resolveTaskLink("tok-1")]);
-    expect(a).toEqual({ task_id: 5, case_id: 2 });
-    expect(b).toBe(a);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [path, init] = fetchMock.mock.calls[0];
-    expect(path).toBe("/task-links/resolve");
-    expect(JSON.parse(String(init?.body))).toEqual({ token: "tok-1" });
-    expect(taskHref(a)).toBe("/cases/2#task-5");
-  });
-});
-
 describe("task API calls", () => {
-  beforeEach(() => fetchMock.mockReset());
+  beforeEach(() => {
+    fetchMock.mockReset();
+  });
 
   it("completes with a trimmed note and the evidence id", async () => {
     fetchMock.mockResolvedValue({ data: task({ state: "submitted" }), total: null });

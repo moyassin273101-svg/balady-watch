@@ -1,7 +1,7 @@
 "use client";
 
 import { apiFetch } from "./api";
-import type { DocumentOut, MeOut, TaskLinkOut, TaskOut } from "@/types";
+import type { DocumentOut, MeOut, TaskOut } from "@/types";
 
 /**
  * What a person can do with a task (docs/API_CONTRACT_P2.md, human tasks):
@@ -61,7 +61,12 @@ export function blockReason(input: SubmitInput, decision?: "approve" | "reject")
   return null;
 }
 
-/** DESIGN §5 SLA stages from the server's `sla_ratio` (same limits as app/services/sla.py). */
+/**
+ * DESIGN §5 SLA stage from the server's `sla_ratio`. TEMPORARY: a copy of the limits in
+ * app/services/sla.py (STAGES: 0.5 / 1.0 / 1.5), because MyTaskOut has no `sla_stage` yet.
+ * Remove this and read `task.sla_stage` as soon as the backend adds the field (requested in
+ * PR #33, "Requests to other owners"); the copy can drift from the server until then.
+ */
 export type SlaStage = 0 | 1 | 2 | 3;
 
 export function slaStage(ratio: number | null): SlaStage {
@@ -72,41 +77,7 @@ export function slaStage(ratio: number | null): SlaStage {
   return 0;
 }
 
-/** Error key for a failed POST /task-links/resolve (403 someone else's, 404 unknown, 410 used/expired). */
-export function linkErrorKey(status: number): string {
-  switch (status) {
-    case 403:
-      return "taskLink.forbidden";
-    case 404:
-      return "taskLink.notFound";
-    case 410:
-      return "taskLink.expired";
-    default:
-      return "taskLink.failed";
-  }
-}
-
-const pendingLinks = new Map<string, Promise<TaskLinkOut>>();
-
-/**
- * POST /task-links/resolve. The link works once, so concurrent calls for the same token
- * (React's dev double effect) share one request instead of the second getting 410.
- */
-export function resolveTaskLink(token: string): Promise<TaskLinkOut> {
-  let pending = pendingLinks.get(token);
-  if (!pending) {
-    pending = apiFetch<TaskLinkOut>("/task-links/resolve", jsonBody({ token })).then(({ data }) => data);
-    pendingLinks.set(token, pending);
-  }
-  return pending;
-}
-
-/** Where a resolved link leads: the task on its case page. */
-export function taskHref(link: TaskLinkOut): string {
-  return `/cases/${link.case_id}#task-${link.task_id}`;
-}
-
-function jsonBody(body: unknown): RequestInit {
+export function jsonBody(body: unknown): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 

@@ -1,6 +1,6 @@
 # Review: feat/web-robot-registry
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -77,3 +77,27 @@ _Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...ebe3665bb8e1 on 202
 - The nav `exact` flag fix for `/admin` vs `/admin/robots` looks correct.
 - Finding 4 was written while drafting and is a minor type-safety point, not a size violation.
 - Findings 1 to 3 are the ones that block approval. The rest can follow in a fix round.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...433693a3cae6 on 2026-12-08 11:35._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** web/src/app/admin/robots/page.tsx:73 (with use-robots-manage-page.ts) — rule: UI behaviour/correctness. The table's `onEdit={setEditingKey}` only sets the key. The form renders only when `showForm` is true, and nothing sets it on edit. The "تعديل" button therefore does nothing, and the whole edit flow (PATCH, is_active toggle) is unreachable. Fix: pass an `onEdit` handler that calls `setEditingKey(key)` and `setShowForm(true)`, ideally exposed as `startEdit` from the hook.
+2. **[major]** web/src/app/admin/robots/page.tsx:25, use-robot-form.ts:51 — rule: code rules (function ≤ 60 lines). `RobotsManagePage` is about 85 lines and `useRobotForm` about 125 lines, both well over the 60-line limit that the pre-commit hook enforces. Fix: split `useRobotForm` into state, validation and submit helpers (build the create body and patch as pure functions). Move the header and the not-authorized block out of the page component.
+3. **[minor]** web/src/components/robot/robot-definitions-table.tsx:44 / web/src/i18n/ar.json — i18n. The table uses `robot.manage.columns.contractWarning`, but ar.json defines `robot.manage.contractWarning` and has no `columns.contractWarning`. The column header will render as the raw key. `robot.manage.subtitle` is unused. Fix: add the key under `columns` and render or remove the subtitle.
+4. **[minor]** web/src/app/admin/robots/use-robot-form.ts:28-35, 58, use-robot-definitions.ts:27 — i18n. Validation labels and messages, and the load-error fallback, are hardcoded Arabic strings, although `t` is available and the keys belong in ar.json. Fix: move them to i18n keys.
+5. **[minor]** web/src/app/admin/robots/use-robot-form.ts:112 — error mapping. Any 409 is attached to the `key` field. On PATCH the key is disabled, and the 409 is about the process or step conflict, so the message is shown under the wrong field. Fix: show it as `_form` only when `isEdit`, or when the server message is not a duplicate key.
+6. **[minor]** web/src/app/admin/robots/use-robots-manage-page.ts:11 — hooks fetch `/admin/robot-definitions` and `/admin/robot-steps` before the `canManage` check. A user without `robots:manage` triggers 403 calls and a Robot JS check. Fix: skip fetching until `canManage` is true.
+7. **[minor]** web/src/app/admin/robots/use-robot-definitions.ts:40 — the `useEffect` calls `load` without listing it in its dependencies, which `react-hooks/exhaustive-deps` flags. `reload` drops the cancel function, so overlapping reloads can race. Fix: make `load` a `useCallback` and keep a request counter or ref.
+8. **[nit]** robot-definition-form-fields.tsx ProcessField — when Robot JS is available and the saved `process_name` is not in `processNames`, the select shows blank while the state still holds the value. Fix: include the current value as an option.
+9. **[nit]** robot-definitions-table.tsx:84 — the inactive status dot (`size-2 text-muted`) has no background, so it is invisible. The active dot pulses in every row. Fix: use `bg-muted`, and drop `animate-pulse`.
+10. **[nit]** web/src/app/admin/robots/page.tsx:30,38 — the loading and not-authorized states use `min-h-dvh` inside the app shell, which makes the page overflow. Fix: use plain padding.
+
+### Notes
+- I could not confirm that `robots:manage` is in `app/authz.py` POLICY or that `openapi.json` matches the regenerated `api.d.ts`. Both are outside this diff, so the author should verify them.
+- The `api.d.ts` changes include unrelated stream-event and contract-version schemas, which is fine if they come from the regenerated contract.
+- No tests were added for the new form and hook logic, such as validation, the no-op patch, and 409 handling.

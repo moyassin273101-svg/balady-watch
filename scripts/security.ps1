@@ -5,12 +5,14 @@
 .DESCRIPTION
   Same tools, versions and verdicts as .github/workflows/security.yml:
     semgrep  whole repo (report) + what this branch adds over -Baseline (ERROR blocks)
-    bandit   app/ api/ agents/ workflows/ through the pre-commit hooks (-ll -ii blocks)
+    bandit   app/ api/ agents/ workflows/ (report) + Medium+/Medium+ in the files this branch
+             changes over -Baseline (the hook's -ll -ii)
     deps     pip-audit (report), npm audit (high blocks), trivy fs (HIGH/CRITICAL block)
     infra    trivy config (HIGH/CRITICAL block), checkov (report)
   Tools that are not Python run from official Docker images pinned by digest (nothing to install
-  on Windows); pip-audit gets its own venv in .security\tools (never .venv). No code leaves the
-  machine. Reports land in .security\ (git-ignored).
+  on Windows); pip-audit and bandit get their own venv in .security\tools (never .venv).
+  No code leaves the machine. Reports land in .security\ (git-ignored). Like CI, "this
+  branch" means committed work: commit first, or the pre-commit hooks see the staged files.
 
 .EXAMPLE
   powershell -File scripts/security.ps1
@@ -33,6 +35,7 @@ $SemgrepImage = "semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa
 $TrivyImage = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 $CheckovImage = "bridgecrew/checkov:3.4.14@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511"
 $PipAuditVersion = "2.10.1"
+$BanditVersion = "1.9.4"
 $SemgrepRules = "--config p/python --config p/typescript --config p/owasp-top-ten " +
                 "--config p/docker-compose --config p/github-actions"
 
@@ -44,18 +47,38 @@ $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) { throw "No .venv: see CLAUDE.md 'Commands'" }
 $script:failed = @()
 
-function Invoke-Report([string]$Tool, [string]$File, [string]$Title, [switch]$Gate) {
+function Invoke-Report([string]$Tool, [string]$File, [string]$Title, [switch]$Gate,
+                       [string]$OnlyPaths = "") {
     $reportArgs = @("scripts\security_report.py", $Tool, $File, "--title", $Title)
     if ($Gate) { $reportArgs += "--gate" }
+    if ($OnlyPaths) { $reportArgs += @("--only-paths", $OnlyPaths) }
     $env:PYTHONIOENCODING = "utf-8"
     & $python @reportArgs
     if ($LASTEXITCODE -ne 0) { $script:failed += $Title }
 }
 
+function Get-Base {
+    # The merge base with -Baseline (like CI's PR baseline), or "" when it does not exist.
+    git rev-parse --verify --quiet "$Baseline^{commit}" | Out-Null
+    if ($LASTEXITCODE -eq 0) { return (git merge-base $Baseline HEAD).Trim() }
+    return ""
+}
+
+function Get-Tool([string]$Exe, [string]$Package) {
+    # pip-audit and bandit in .security\tools, pinned; never in the platform's .venv.
+    $tools = Join-Path $out "tools"
+    $path = Join-Path $tools "Scripts\$Exe.exe"
+    if (-not (Test-Path $path)) {
+        if (-not (Test-Path $tools)) { uv venv --quiet --python 3.11 $tools }
+        $env:VIRTUAL_ENV = $tools; uv pip install --quiet $Package
+        Remove-Item Env:VIRTUAL_ENV
+    }
+    return $path
+}
+
 function Invoke-Semgrep {
     Write-Host "`n== semgrep ($SemgrepImage)" -ForegroundColor Cyan
-    git rev-parse --verify --quiet "$Baseline^{commit}" | Out-Null
-    $base = if ($LASTEXITCODE -eq 0) { (git merge-base $Baseline HEAD).Trim() } else { "" }
+    $base = Get-Base
     $scan = "semgrep scan --metrics=off --disable-version-check --quiet $SemgrepRules --json"
     $cmd = "git config --global --add safe.directory /src && " +
            "$scan --output .security/semgrep-all.json && " +
@@ -68,9 +91,16 @@ function Invoke-Semgrep {
 }
 
 function Invoke-Bandit {
-    Write-Host "`n== bandit (pre-commit hooks, pinned)" -ForegroundColor Cyan
-    & $python -m pre_commit run bandit --all-files
-    if ($LASTEXITCODE -ne 0) { $script:failed += "bandit (-ll -ii)" }
+    Write-Host "`n== bandit $BanditVersion" -ForegroundColor Cyan
+    $bandit = Get-Tool bandit "bandit==$BanditVersion"
+    & $bandit -q -r app api agents workflows -f json -o "$out\bandit.json" 2>$null
+    $base = Get-Base
+    $changed = ""
+    if ($base) {
+        $changed = "$out\changed.txt"
+        [IO.File]::WriteAllLines($changed, [string[]](git diff --name-only $base HEAD))
+    }
+    Invoke-Report bandit "$out\bandit.json" "bandit" -Gate -OnlyPaths $changed
 }
 
 function Invoke-Deps {
@@ -82,13 +112,7 @@ function Invoke-Deps {
     [IO.File]::WriteAllLines("$deps\python\requirements.txt", $req)
     Copy-Item web\package.json, web\package-lock.json "$deps\web\"
 
-    $tools = Join-Path $out "tools"
-    $pipAudit = Join-Path $tools "Scripts\pip-audit.exe"
-    if (-not (Test-Path $pipAudit)) {
-        uv venv --quiet --python 3.11 $tools
-        $env:VIRTUAL_ENV = $tools; uv pip install --quiet "pip-audit==$PipAuditVersion"
-        Remove-Item Env:VIRTUAL_ENV
-    }
+    $pipAudit = Get-Tool pip-audit "pip-audit==$PipAuditVersion"
     & $pipAudit -r "$deps\python\requirements.txt" --no-deps --disable-pip `
         --progress-spinner off -f json -o "$out\pip-audit.json" 2>$null
     Invoke-Report pip-audit "$out\pip-audit.json" "pip-audit (report)"

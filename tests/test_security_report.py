@@ -14,7 +14,7 @@ SEMGREP = {"results": [
      "extra": {"severity": "ERROR", "message": "eval | of input"}},
     {"check_id": "yaml.github-actions.mutable-tag", "path": "ci.yml", "start": {"line": 9},
      "extra": {"severity": "WARNING", "message": "pin it"}}]}
-TRIVY = {"Results": [{"Target": "requirements.txt", "Vulnerabilities": [
+TRIVY = {"SchemaVersion": 2, "Results": [{"Target": "requirements.txt", "Vulnerabilities": [
     {"VulnerabilityID": "CVE-1", "PkgName": "lib", "InstalledVersion": "1.0",
      "FixedVersion": "1.1", "Severity": "MEDIUM"}]}]}
 NPM = {"vulnerabilities": {"uuid": {"severity": "critical", "via": [{"title": "overflow"}]}}}
@@ -70,7 +70,7 @@ def test_a_missing_report_is_a_failure(tmp_path: Path, monkeypatch: pytest.Monke
 
 def test_checkov_accepts_one_report_or_a_list(tmp_path: Path,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
-    failed = {"results": {"failed_checks": [
+    failed = {"check_type": "github_actions", "results": {"failed_checks": [
         {"check_id": "CKV_GHA_7", "check_name": "inputs", "file_path": "/w.yml",
          "file_line_range": [4, 9], "severity": None}]}}
     for data in (failed, [failed]):
@@ -104,3 +104,53 @@ def test_a_bom_from_windows_powershell_is_read(tmp_path: Path,
     report.write_bytes(b"\xef\xbb\xbf" + json.dumps(NPM).encode())
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
     assert security_report.main(["npm", str(report), "--gate"]) == 1      # read, and it blocks
+
+
+BANDIT = {"errors": [], "results": [
+    {"filename": "./app/services/email_render.py", "line_number": 42, "test_id": "B701",
+     "issue_severity": "HIGH", "issue_confidence": "HIGH", "issue_text": "autoescape"},
+    {"filename": "app/extractor.py", "line_number": 220, "test_id": "B110",
+     "issue_severity": "LOW", "issue_confidence": "HIGH", "issue_text": "try/except/pass"},
+    {"filename": "api/deps.py", "line_number": 25, "test_id": "B105",
+     "issue_severity": "MEDIUM", "issue_confidence": "LOW", "issue_text": "password?"}]}
+
+
+def test_bandit_blocks_like_the_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """-ll -ii: Medium+ severity AND Medium+ confidence; Low, or Low confidence, is printed."""
+    code, text = _run(tmp_path, monkeypatch, "bandit", BANDIT, "--gate")
+    assert code == 1 and "1 blocking" in text
+    assert "`app/services/email_render.py:42`" in text and "B110" in text and "B105" in text
+
+
+def test_only_paths_limits_what_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    changed = tmp_path / "changed.txt"
+    changed.write_text("app/extractor.py\napi/deps.py\n", encoding="utf-8")
+    code, text = _run(tmp_path, monkeypatch, "bandit", BANDIT, "--gate",
+                      "--only-paths", str(changed))
+    assert code == 0 and "B701" in text                 # reported, not blocking: not changed
+    changed.write_text("app\\services\\email_render.py\n", encoding="utf-8")  # Windows path
+    code, _ = _run(tmp_path, monkeypatch, "bandit", BANDIT, "--gate", "--only-paths", str(changed))
+    assert code == 1
+
+
+@pytest.mark.parametrize(("tool", "data"), [
+    ("npm", {"error": {"code": "ENOTFOUND", "summary": "registry unreachable"}}),
+    ("npm", {"message": "lockfile missing"}),
+    ("semgrep", {"results": [], "errors": [{"level": "error", "message": "rule failed"}]}),
+    ("bandit", {"results": [], "errors": [{"filename": "x.py", "reason": "syntax error"}]}),
+    ("trivy", {"error": "db download failed"}),
+    ("pip-audit", {"error": "resolution failed"}),
+    ("checkov", {"message": "unexpected"}),
+])
+def test_a_tool_that_failed_is_not_a_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                          tool: str, data: dict) -> None:
+    code, text = _run(tmp_path, monkeypatch, tool, data, "--gate")
+    assert code == 2 and "failing" in text
+
+
+def test_a_semgrep_warning_level_error_is_not_a_failure(tmp_path: Path,
+                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A file semgrep could not parse (level warn) does not void the whole scan."""
+    data = {"results": [], "errors": [{"level": "warn", "message": "partial parse"}]}
+    code, _ = _run(tmp_path, monkeypatch, "semgrep", data, "--gate")
+    assert code == 0

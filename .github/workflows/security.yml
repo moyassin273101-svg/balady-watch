@@ -22,13 +22,14 @@ env:
   TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
   CHECKOV_IMAGE: bridgecrew/checkov:3.4.14@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511
   PIP_AUDIT_VERSION: "2.10.1"
+  BANDIT_VERSION: "1.9.4"           # == the pre-commit hook's
   SEMGREP_RULES: >-
     --config p/python --config p/typescript --config p/owasp-top-ten
     --config p/docker-compose --config p/github-actions
 
 jobs:
-  semgrep:
-    name: "Security - semgrep (code, compose, workflows)"
+  code:
+    name: "Security - code (semgrep, bandit)"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -51,9 +52,10 @@ jobs:
           fi
           echo "BASELINE=$base" >> "$GITHUB_ENV"
           echo "Baseline: ${base:-none (whole repo blocks)}"
+          mkdir -p .security
+          if [ -n "$base" ]; then git diff --name-only "$base" HEAD > .security/changed.txt; fi
       - name: Scan (whole repo, then only what this change adds)
         run: |
-          mkdir -p .security
           docker run --rm -v "$PWD:/src" -w /src -e BASELINE -e SEMGREP_RULES "$SEMGREP_IMAGE" sh -c '
             git config --global --add safe.directory /src &&
             semgrep scan --metrics=off --disable-version-check --quiet $SEMGREP_RULES \
@@ -68,11 +70,23 @@ jobs:
         run: python3 scripts/security_report.py semgrep .security/semgrep-all.json --title "semgrep - whole repo (report)"
       - name: Gate (ERROR findings this change adds)
         run: python3 scripts/security_report.py semgrep .security/semgrep-new.json --gate --title "semgrep - new findings (blocking)"
+      - name: bandit (own venv; Medium+ severity with Medium+ confidence blocks in changed files)
+        # Same threshold as the hook (-ll -ii) and, like it, only in the files the change
+        # touches; every finding in app/ api/ agents/ workflows/ is reported.
+        run: |
+          python3 -m venv .security/tools
+          .security/tools/bin/pip install --quiet "bandit==$BANDIT_VERSION"
+          .security/tools/bin/bandit -q -r app api agents workflows -f json \
+            -o .security/bandit.json || true
+          if [ -f .security/changed.txt ]; then only="--only-paths .security/changed.txt"; fi
+          python3 scripts/security_report.py bandit .security/bandit.json --gate $only --title "bandit"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
-          name: semgrep
-          path: .security/semgrep-*.json
+          name: code
+          path: |
+            .security/semgrep-*.json
+            .security/bandit.json
           if-no-files-found: ignore
 
   dependencies:

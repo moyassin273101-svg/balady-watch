@@ -11,7 +11,7 @@ tools only download vulnerability databases.
 | Tool (version, licence) | Checks | pre-commit | CI on every PR and `main` | Blocks |
 |---|---|---|---|---|
 | semgrep CE 1.188.0 (LGPL-2.1; rules: Semgrep Rules License v1.0) | code patterns: `p/python`, `p/typescript`, `p/owasp-top-ten`; in CI also `p/docker-compose` (infra/docker-compose.yml) and `p/github-actions` | staged files | whole repo (report) + what the change adds | ERROR (= High) |
-| bandit 1.9.4 (Apache-2.0) | Python security smells in `app/ api/ agents/ workflows/` | staged files | (pre-commit, and `security.ps1`) | Medium+ severity **and** Medium+ confidence (`-ll -ii`); the rest is printed |
+| bandit 1.9.4 (Apache-2.0) | Python security smells in `app/ api/ agents/ workflows/` | staged files | all four folders (report) + the files the change touches | Medium+ severity **and** Medium+ confidence (`-ll -ii`), in staged / changed files; the rest is printed |
 | pip-audit 2.10.1 (Apache-2.0) | the platform's Python packages, as installed, against the PyPI advisory DB | | yes | never: PyPI advisories carry no severity (trivy fs gates the same packages) |
 | npm audit (npm, with Node 22) | `web/package-lock.json` against the GitHub advisory DB | | yes | high, critical |
 | trivy 0.77.0 (Apache-2.0) | `fs`: Python + npm packages; `config`: Dockerfile/Kubernetes/Helm/Terraform in `infra/` | | yes | HIGH, CRITICAL |
@@ -29,8 +29,12 @@ Notes:
   advisories (for example `mcp`); pip-audit and trivy must see only what the platform installs.
   So pre-commit runs semgrep and bandit in its own environments, CI runs pip-audit in its own
   venv, and `security.ps1` uses `.security\tools`. None of them is in `pyproject.toml`.
-- **Everything is pinned:** pre-commit hooks by version, GitHub Actions by commit SHA, Docker
-  images by digest (a tag can be moved: Trivy's own GitHub Actions were hijacked this way in
+- **`tests/` is not scanned by semgrep** (`.semgrepignore`, and `exclude:` in the hook):
+  fixtures hold fake JWT secrets and unsigned tokens on purpose. gitleaks still scans tests
+  for real secrets. A custom `.semgrepignore` replaces semgrep's defaults, so they are listed
+  in it.
+- **Everything new is pinned:** the semgrep and bandit hooks by commit SHA (`rev: <sha>  #
+  frozen: <version>`), GitHub Actions by commit SHA, Docker images by digest (a tag can be moved: Trivy's own GitHub Actions were hijacked this way in
   March 2026). Dependabot bumps the actions and the compose images; the scanner images in
   `security.yml`, `security-weekly.yml` and `security.ps1` are bumped by hand, together.
 
@@ -62,6 +66,10 @@ pre-commit run --all-files                                # the hooks on every f
 blocks. A full run takes a few minutes the first time (images and the trivy database), then
 less (`.security\trivy-cache`). The pre-commit hooks need network on the first commit (to
 install) and semgrep needs it on every commit (rules from the registry).
+
+**Offline:** a commit without network fails at the semgrep hook. Commit when you are back
+online; never `--no-verify` (AGENTS.md). If the registry itself is down for long, tell the
+owner, who decides.
 
 ## Reading the results
 
@@ -112,5 +120,8 @@ el.innerHTML = trusted; // nosemgrep: insecure-document-method - static string f
 3. schemathesis sends generated requests to every operation of `openapi.json` (20 examples
    each, within the token's 15 minutes);
 4. builds and starts `web/` and runs ZAP's baseline (passive) scan against it.
+
+schemathesis masks the `Authorization` header in its output (`--output-sanitize true`); a step
+then redacts any remaining copy of the token, and refuses to upload if one is left.
 
 It never runs on PRs and never blocks one.

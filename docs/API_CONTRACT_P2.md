@@ -201,8 +201,9 @@ missing case) when the case is outside the caller's branch scope.
   `TaskOut`, `CaseStateEvent`. They describe the SSE message's three fields together;
   generate the web types from these components.
 - Written today by: case opening, robot runs and steps, the task change after a robot
-  result, agent steps, agent checks (task and case state). Temporal (P2.4) and human tasks (P2.5) add writers; the endpoint does
-  not change.
+  result, agent steps, agent checks (task and case state), and the step engine (P2.4: a
+  step's new task, a rejected step handed to a person, the case closed). Human tasks (P2.5)
+  add writers; the endpoint does not change.
 
 ## Endpoints — human tasks (P2.5; `GET /me/tasks` since P2.3)
 

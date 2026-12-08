@@ -43,6 +43,9 @@ app/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
     templates.py     ensure_templates(): code templates -> workflow_templates rows
     cases.py         open_due_cases() (≤ 90 days), list_cases(), get_case() (timeline)
+    engine.py        step_case(): the step engine (next task, assignment + SLA, rejected →
+                     a person, close), idempotent; what the case workflow waits for
+    case_feed.py     the relay's reads: case_events → changed cases, running cases
     robots.py        RPA Bridge: run button (robot operator), account lock + queue, heartbeat
                      (TAB_CLOSED), timeouts, step/file callbacks, mock runs
     robot_results.py the robot's result callback + contract version check
@@ -99,7 +102,7 @@ tests/               pytest (unit: in-memory SQLite, no network; `integration` m
 web/                 Next.js + Refine frontend — owned by OpenCode, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
-                     set-robot-operator, agent-check, export-openapi)
+                     set-robot-operator, agent-check, worker, export-openapi)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
@@ -110,10 +113,13 @@ orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
                      tools.py (the whole registry), agent.py (instructions, Verdict), llm.py
                      (model from LLM_PROVIDER), tracing.py (optional Langfuse), settings.py
-Planned (P2, DESIGN §11): `workflows/` (Temporal). API contract: `docs/API_CONTRACT_P2.md`;
+workflows/           the case engine on Temporal (P2.4): CaseWorkflow (case.py), activities over
+                     app.services.engine and run_check, relay.py (case_events → signals),
+                     worker.py (`python cli.py worker`)
+API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
-`cli.py`, `api/`, `dashboard/` and Temporal activities are thin layers over services — do not
+`cli.py`, `api/`, `dashboard/` and Temporal activities (`workflows/`) are thin layers over services — do not
 duplicate logic there.
 
 ## Commands (Windows PowerShell, Python 3.11)
@@ -138,6 +144,7 @@ python cli.py set-robot-operator you@deraah.test   # robot_operator role + balad
 python cli.py test-llm               # check the configured LLM provider
 python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change
+python cli.py worker                 # case engine (Temporal workflows + relay); needs infra up
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
 streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501

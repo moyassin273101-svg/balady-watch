@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 
 import { checkRobotJs } from "@/lib/robot-js";
 
-export function useRobotJsProcesses() {
+/** Process names from Robot JS; skipped until `enabled` (only admins open the form). */
+export function useRobotJsProcesses(enabled: boolean) {
   const [processNames, setProcessNames] = useState<string[]>([]);
   const [robotJsAvailable, setRobotJsAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     checkRobotJs()
       .then((check) => {
@@ -21,7 +23,7 @@ export function useRobotJsProcesses() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [enabled]);
 
   return { processNames, robotJsAvailable };
 }

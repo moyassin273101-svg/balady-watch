@@ -28,7 +28,7 @@ export function RobotDefinitionForm({
 }: RobotDefinitionFormProps) {
   const t = useTranslate();
   const isEdit = !!definition;
-  const { form, errors, submitting, handleChange, handleSubmit, setForm } =
+  const { form, errors, submitting, handleChange, handleSubmit, toggleIsActive } =
     useRobotForm(definition, onSave, t);
 
   return (
@@ -55,7 +55,7 @@ export function RobotDefinitionForm({
           steps={steps}
           errors={errors}
           onChange={handleChange}
-          onToggleIsActive={() => setForm((prev) => ({ ...prev, is_active: !prev.is_active }))}
+          onToggleIsActive={toggleIsActive}
         />
         {errors._form && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">

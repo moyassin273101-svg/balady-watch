@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, RefreshCw } from "lucide-react";
+import { AlertTriangle, Pencil, RefreshCw } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
 import type { RobotDefinitionOut } from "@/types";
@@ -92,9 +92,9 @@ function RobotDefinitionRow({
           }`}
         >
           {d.is_active ? (
-            <span className="size-2 animate-pulse rounded-full bg-ok" aria-hidden />
+            <span className="size-2 rounded-full bg-ok" aria-hidden />
           ) : (
-            <span className="size-2 text-muted" aria-hidden />
+            <span className="size-2 rounded-full bg-muted" aria-hidden />
           )}
           {d.is_active ? t("robot.manage.active") : t("robot.manage.inactive")}
         </span>
@@ -115,8 +115,8 @@ function RobotDefinitionRow({
           onClick={() => onEdit(d.key)}
           className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink hover:bg-canvas"
         >
+          <Pencil className="size-3.5" aria-hidden />
           {t("robot.manage.edit")}
-          <ArrowRight className="size-3.5 ms-1" aria-hidden />
         </button>
       </td>
     </tr>

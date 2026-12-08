@@ -6,45 +6,57 @@ import { useRobotDefinitions } from "./use-robot-definitions";
 import { useRobotJsProcesses } from "./use-robot-js-processes";
 import type { RobotDefinitionOut } from "@/types";
 
+/** Replace the saved definition in place (edit) or append it (create). */
+function mergeSaved(current: RobotDefinitionOut[], saved: RobotDefinitionOut): RobotDefinitionOut[] {
+  const idx = current.findIndex((d) => d.key === saved.key);
+  if (idx < 0) return [...current, saved];
+  const next = [...current];
+  next[idx] = saved;
+  return next;
+}
+
 export function useRobotsManagePage() {
   const t = useTranslate();
   const { status, user } = useAuth();
-  const { definitions, steps, loading, error, reload, setDefinitions } = useRobotDefinitions();
-  const { processNames, robotJsAvailable } = useRobotJsProcesses();
+  const canManage = user?.permissions.includes("robots:manage") ?? false;
+  const { definitions, steps, loading, error, reload, setDefinitions } = useRobotDefinitions(
+    canManage,
+    t("robot.manage.error.loadFailed"),
+  );
+  const { processNames, robotJsAvailable } = useRobotJsProcesses(canManage);
   const [showForm, setShowForm] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
 
-  const canManage = user?.permissions.includes("robots:manage") ?? false;
+  const startCreate = useCallback((): void => {
+    setEditingKey(null);
+    setShowForm(true);
+  }, []);
 
-  const onSave = useCallback(
-    (saved: RobotDefinitionOut) => {
-      setDefinitions((current) => {
-        const idx = current.findIndex((d) => d.key === saved.key);
-        if (idx >= 0) {
-          const next = [...current];
-          next[idx] = saved;
-          return next;
-        }
-        return [...current, saved];
-      });
-      void reload();
-      setShowForm(false);
-      setEditingKey(null);
-    },
-    [setDefinitions, reload],
-  );
+  const startEdit = useCallback((key: string): void => {
+    setEditingKey(key);
+    setShowForm(true);
+  }, []);
 
-  const onCancel = useCallback(() => {
+  const closeForm = useCallback((): void => {
     setShowForm(false);
     setEditingKey(null);
   }, []);
 
-  const editing = definitions.find((d) => d.key === editingKey);
+  const onSave = useCallback(
+    (saved: RobotDefinitionOut): void => {
+      setDefinitions((current) => mergeSaved(current, saved));
+      reload();
+      closeForm();
+    },
+    [setDefinitions, reload, closeForm],
+  );
+
+  const editing = editingKey === null ? undefined : definitions.find((d) => d.key === editingKey);
 
   return {
     t,
     status,
-    user,
+    canManage,
     definitions,
     steps,
     loading,
@@ -52,13 +64,12 @@ export function useRobotsManagePage() {
     processNames,
     robotJsAvailable,
     showForm,
-    setShowForm,
     editingKey,
-    setEditingKey,
-    canManage,
-    onSave,
-    onCancel,
     editing,
+    startCreate,
+    startEdit,
+    onSave,
+    onCancel: closeForm,
     reload,
   };
 }

@@ -3,24 +3,16 @@
 import { useTranslate } from "@refinedev/core";
 
 import type { RobotStepOut } from "@/types";
-import type { FormErrors } from "@/app/admin/robots/use-robot-form";
+import type { FormErrors, RobotFormState, RobotTextField } from "@/lib/robot-form";
 
 interface RobotDefinitionFormFieldsProps {
-  form: {
-    key: string;
-    display_name_ar: string;
-    process_name: string;
-    step_key: string;
-    action: string;
-    account_key: string;
-    is_active: boolean;
-  };
+  form: RobotFormState;
   isEdit: boolean;
   processNames: string[];
   robotJsAvailable: boolean | null;
   steps: RobotStepOut[];
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
   onToggleIsActive: () => void;
 }
 
@@ -61,7 +53,7 @@ function KeyField({
 }: {
   form: { key: string };
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
   isEdit: boolean;
 }) {
   const t = useTranslate();
@@ -88,7 +80,7 @@ function DisplayNameField({
 }: {
   form: { display_name_ar: string };
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
 }) {
   const t = useTranslate();
   return (
@@ -117,7 +109,7 @@ function ProcessField({
 }: {
   form: { process_name: string };
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
   processNames: string[];
   robotJsAvailable: boolean | null;
 }) {
@@ -148,6 +140,9 @@ function ProcessField({
         className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
       >
         <option value="">{t("robot.manage.form.processFromRobotJs")}</option>
+        {form.process_name && !processNames.includes(form.process_name) && (
+          <option value={form.process_name}>{form.process_name}</option>
+        )}
         {processNames.map((name) => (
           <option key={name} value={name}>{name}</option>
         ))}
@@ -166,7 +161,7 @@ function StepField({
 }: {
   form: { step_key: string };
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
   steps: RobotStepOut[];
   isEdit: boolean;
 }) {
@@ -200,7 +195,7 @@ function ActionField({
 }: {
   form: { action: string };
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
   isEdit: boolean;
 }) {
   const t = useTranslate();
@@ -232,7 +227,7 @@ function AccountField({
 }: {
   form: { account_key: string };
   errors: FormErrors;
-  onChange: (field: string, value: string) => void;
+  onChange: (field: RobotTextField, value: string) => void;
   isEdit: boolean;
 }) {
   const t = useTranslate();

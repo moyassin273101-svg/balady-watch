@@ -1,7 +1,7 @@
 """Tasks for the signed-in user (docs/API_CONTRACT_P2.md, "My Tasks"; P2.5 human tasks):
 the task list, "تم", approval decisions, email links and evidence uploads. Thin layer over
 app.services.human_tasks, task_links and documents."""
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.models import Task
@@ -19,6 +19,7 @@ from .schemas_live import MyTaskOut
 from .schemas_tasks import DocumentOut, TaskComplete, TaskDecide, TaskLinkOut, TaskLinkResolve
 
 router = APIRouter(tags=["tasks"])
+ENVELOPE = 64 * 1024              # multipart boundaries and form fields around the file
 
 
 @router.get("/me/tasks", response_model=list[MyTaskOut])
@@ -83,11 +84,14 @@ def resolve_task_link(body: TaskLinkResolve, principal: Principal = Depends(get_
 
 
 @router.post("/documents", response_model=DocumentOut, status_code=201, tags=["documents"])
-def upload_document(case_id: int = Form(...), kind: str | None = Form(None),
-                    file: UploadFile = File(...),
+def upload_document(request: Request, case_id: int = Form(...),
+                    kind: str | None = Form(None), file: UploadFile = File(...),
                     principal: Principal = Depends(require("documents", "create")),
                     db: Session = Depends(get_db)) -> DocumentOut:
-    """PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415."""
+    """PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415. At most 10 MB
+    (plus the multipart envelope) is read into memory per request."""
+    if int(request.headers.get("content-length") or 0) > documents.MAX_BYTES + ENVELOPE:
+        raise HTTPException(413, detail="الملف أكبر من 10 ميجا")
     data = file.file.read(documents.MAX_BYTES + 1)
     try:
         doc = documents.upload(db, principal, case_id, file.filename or "", data, kind)

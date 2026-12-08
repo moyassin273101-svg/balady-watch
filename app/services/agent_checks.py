@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, ACTIVE_RUN_STATUSES, Case, RobotRun, Task
 from app.services import notify, robots
+from app.services.handoff import escalate_to_manager, set_case_state, touch
 from app.services.handoff import hand_to_human as hand_to_human  # the agent's hand-off
-from app.services.handoff import set_case_state, touch
 from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
 
 # A person's submission is returned to them this many times, then it is escalated.
@@ -165,9 +165,13 @@ def fail_check(session: Session, task: Task, reason: str, now: datetime | None =
     if task.step.type != "human":          # agent_check, or a robot's work
         task.state = "rejected"
     else:
-        task.state = "escalated" if task.attempts >= MAX_REJECTIONS else "rejected"
+        previous = task.assignee
         restart_sla(task, now or datetime.utcnow())
-        set_case_state(session, task.case, "waiting_human")
+        if task.attempts >= MAX_REJECTIONS:
+            escalate_to_manager(session, task)
+            notify.queue(session, task, "escalated", [task.assignee, previous])
+        else:
+            task.state = "rejected"
+            set_case_state(session, task.case, "waiting_human")
+            notify.queue(session, task, "returned", [task.assignee])
     touch(session, task)
-    if task.step.type == "human":
-        notify.returned(session, task)        # returned to the person, or escalated

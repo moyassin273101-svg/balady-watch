@@ -5,10 +5,12 @@
 The link token is made here, right before sending: only its SHA-256 is stored, the raw
 token lives in the email only (CLAUDE.md "Tokens"). A failed send is retried up to
 MAIL_MAX_ATTEMPTS times, then the row is `failed` (its error is the exception type only).
-A task that is no longer open is not emailed about. Each row is claimed with one atomic
-UPDATE (`sending`) before the SMTP call, so two workers never send the same email; a pass
-that dies after its claim leaves the row to be taken again after CLAIM_MINUTES (at least
-once: that email may then be sent twice).
+A task that is no longer open is not emailed about (`cancelled`). Each row is claimed with
+one atomic UPDATE (`sending`) before the SMTP call, so two workers never send the same
+email. The link's hash is committed before the SMTP call, so a delivered email always has a
+working link; a pass that dies after its claim leaves the row to be taken again after
+CLAIM_MINUTES: sent then if it had no link yet, else marked `sent` (UNCONFIRMED) and never
+sent twice.
 """
 import hashlib
 import os
@@ -18,6 +20,7 @@ import ssl
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
+from urllib.parse import urlencode
 
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
@@ -93,20 +96,38 @@ def _claimable(at: datetime):  # noqa: ANN202 - a SQL condition
 def _send_one(session: Session, row: Notification, at: datetime, send: Sender,
               today: date) -> int:
     if row.task.state not in OPEN_TASK_STATES:
-        row.status, row.error = "failed", "TASK_CLOSED"
+        row.status = "cancelled"                 # the task closed before the email went out
+        return 0
+    if row.token_hash is not None:
+        # A pass stored this link and died during or right after the SMTP call: the email
+        # probably went out with that link. Not sent again, so its link stays valid.
+        row.status, row.error = "sent", "UNCONFIRMED"
         return 0
     token = secrets.token_urlsafe(32)
     expires = at + timedelta(days=link_days())
-    link = f"{web_base_url()}/tasks/open?token={token}"
     try:
-        email = render(row, link, expires, today)
+        email = render(row, task_url(token), task_url(token, "complete"), expires, today)
+    except Exception as e:  # noqa: BLE001 - a template bug must not stop the queue
+        return _failed(row, e)
+    row.token_hash, row.token_expires_at = token_hash(token), expires
+    session.commit()                             # any delivered email has a working link
+    try:
         send(row.user.email, email)
-    except Exception as e:  # noqa: BLE001 - any SMTP/render failure is retried
-        row.attempts = (row.attempts or 0) + 1
-        row.error = type(e).__name__[:500]
-        row.status = "failed" if row.attempts >= MAX_ATTEMPTS else "queued"
-        return 0
-    row.status, row.sent_at, row.subject = "sent", at, email.subject
-    row.token_hash, row.token_expires_at, row.error = token_hash(token), expires, None
+    except Exception as e:  # noqa: BLE001 - any SMTP failure is retried
+        row.token_hash = row.token_expires_at = None
+        return _failed(row, e)
+    row.status, row.sent_at, row.subject, row.error = "sent", at, email.subject, None
     row.attempts = (row.attempts or 0) + 1
     return 1
+
+
+def _failed(row: Notification, error: Exception) -> int:
+    row.attempts = (row.attempts or 0) + 1
+    row.error = type(error).__name__[:500]
+    row.status = "failed" if row.attempts >= MAX_ATTEMPTS else "queued"
+    return 0
+
+
+def task_url(token: str, action: str | None = None) -> str:
+    query = {"token": token, **({"action": action} if action else {})}
+    return f"{web_base_url()}/tasks/open?{urlencode(query)}"

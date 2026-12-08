@@ -58,7 +58,8 @@ def local(at: datetime | None) -> str:
     return (at + RIYADH).strftime("%Y-%m-%d %H:%M") + " (توقيت الرياض)" if at else "—"
 
 
-def render(note: Notification, link: str, expires: datetime, today: date) -> Email:
+def render(note: Notification, open_url: str, done_url: str, expires: datetime,
+           today: date) -> Email:
     task, user = note.task, note.user
     case, asset = task.case, task.case.asset
     branch = asset.branch
@@ -78,6 +79,6 @@ def render(note: Notification, link: str, expires: datetime, today: date) -> Ema
     if task.note and note.kind == "nafath":
         rows.append(("نفاذ", task.note))
     values = {"name": user.display_name or user.email, "lead": LEAD[note.kind], "rows": rows,
-              "open_url": link, "done_url": f"{link}&action=complete",
+              "open_url": open_url, "done_url": done_url,
               "expires": local(expires)}
     return Email(subject[:300], _TEXT.render(**values), _HTML.render(**values))

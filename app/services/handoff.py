@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ACTIVE_CASE_STATES, Asset, Case, Document, Task
+from app.models import ACTIVE_CASE_STATES, Asset, Case, Document, Task, User
 from app.services import audit, notify
 from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
@@ -67,6 +67,19 @@ def hand_to_human(session: Session, task: Task, reason: str, confidence: float,
     touch(session, task)
     notify.assigned(session, task, at)
     return task
+
+
+def escalate_to_manager(session: Session, task: Task) -> User | None:
+    """The task turns red and moves to the licensing manager (DESIGN §5: 150% of the SLA,
+    or returned twice); it stays with its assignee when there is none. Flushes."""
+    manager = default_assignee(session, task.tenant_id, REVIEW_ROLES, task.case.asset.branch)
+    task.state = "escalated"
+    if manager is not None:
+        task.assignee_id = manager.id
+        task.assignee = manager
+    set_case_state(session, task.case, "escalated")
+    session.flush()
+    return manager
 
 
 def is_handoff(task: Task) -> bool:

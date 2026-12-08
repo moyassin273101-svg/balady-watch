@@ -5,7 +5,7 @@ which calls apply_sla() for every open person task of the case.
 | sla_ratio | stage | action |
 | ≥ 0.5     | 1     | reminder to the assignee |
 | ≥ 1.0     | 2     | reminder to the assignee + a copy to their direct manager |
-| ≥ 1.5     | 3     | escalated to the licensing manager, the task turns red (`escalated`) |
+| ≥ 1.5     | 3     | the task turns red (`escalated`) and moves to the licensing manager |
 
 `tasks.sla_stage` remembers the stage reached, so a reminder is never sent twice. When the
 worker was down past several stages, only the highest one is acted on.
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.models import ACTIONABLE_TASK_STATES, Task
 from app.services import notify
 from app.services.agent_steps import record_agent_step
-from app.services.handoff import set_case_state, touch
+from app.services.handoff import escalate_to_manager, touch
 from app.services.tasks import sla_ratio
 
 STAGES: tuple[tuple[float, int], ...] = ((0.5, 1), (1.0, 2), (1.5, 3))
@@ -53,10 +53,9 @@ def _act(session: Session, task: Task, stage: int, now: datetime) -> None:
         notify.queue(session, task, "overdue",
                      [task.assignee, notify.manager_of(session, task)], now)
     else:
-        task.state = "escalated"
-        set_case_state(session, task.case, "escalated")
-        notify.queue(session, task, "escalated", [notify.escalation_target(session, task)],
-                     now)
+        previous = task.assignee
+        manager = escalate_to_manager(session, task)
+        notify.queue(session, task, "escalated", [manager, previous], now)
         record_agent_step(session, task.tenant_id, task.case_id, tool=SLA_TOOL,
                           summary_ar=ESCALATED_AR.format(step=task.step.name),
                           decision="handoff_human", confidence=1.0, task_id=task.id, at=now,

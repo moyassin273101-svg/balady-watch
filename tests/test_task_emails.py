@@ -70,7 +70,8 @@ def test_sla_stages_remind_then_copy_the_manager_then_escalate(session: Session,
     nxt = engine.step_case(session, T, case.id, now=NOW + timedelta(days=7.5))
     session.refresh(case)
     assert (task.state, task.sla_stage, case.state) == ("escalated", 3, "escalated")
-    assert _mails(session, "escalated") == [("escalated", MANAGER)]
+    assert _mails(session, "escalated") == [("escalated", MANAGER), ("escalated", OFFICER)]
+    assert task.assignee.email == MANAGER                  # moved to the licensing manager
     step = session.query(AgentStep).filter_by(task_id=task.id, tool="sla").one()
     assert step.decision == "handoff_human" and "150%" in step.summary_ar
     assert nxt.wait_seconds is None
@@ -81,7 +82,8 @@ def test_a_worker_back_after_a_long_outage_acts_on_the_highest_stage_only(
     task = _docs_task(session, case)
     engine.step_case(session, T, case.id, now=NOW + timedelta(days=9))
     assert task.sla_stage == 3
-    assert [k for k, _ in _mails(session)] == ["assigned", "escalated"]
+    assert _mails(session) == [("assigned", OFFICER), ("escalated", MANAGER),
+                               ("escalated", OFFICER)]
 
 
 def test_returned_work_is_emailed_and_the_second_return_escalates(session: Session,
@@ -92,7 +94,7 @@ def test_returned_work_is_emailed_and_the_second_return_escalates(session: Sessi
     assert task.state == "rejected" and _mails(session, "returned") == [("returned", OFFICER)]
     task.state = "submitted"
     fail_check(session, task, "لسه منتهي")
-    assert task.state == "escalated"
+    assert task.state == "escalated" and task.assignee.email == MANAGER
     assert _mails(session, "escalated") == [("escalated", MANAGER), ("escalated", OFFICER)]
 
 
@@ -146,7 +148,7 @@ def test_no_email_about_a_task_that_is_no_longer_open(session: Session, case: Ca
     session.commit()
     outbox = Outbox()
     assert mailer.send_pending(session, now=NOW, send=outbox) == 0
-    assert outbox.sent == [] and session.query(Notification).one().error == "TASK_CLOSED"
+    assert outbox.sent == [] and session.query(Notification).one().status == "cancelled"
 
 
 # --- Nafath -----------------------------------------------------------------------------
@@ -285,3 +287,34 @@ def test_smtp_starttls_verifies_the_server(monkeypatch) -> None:
     mailer.smtp_send("a@deraah.test", Email("s", "t", "<p>h</p>"))
     assert calls == [("connect", "127.0.0.1", 1025), ("starttls", True), ("login", "mailer"),
                      ("send", "a@deraah.test")]
+
+
+def test_a_link_stored_by_a_pass_that_died_is_not_sent_again(session: Session,
+                                                            case: Case) -> None:
+    _docs_task(session, case)
+    row = session.query(Notification).one()
+    row.status, row.claimed_at, row.token_hash = "sending", NOW, "a" * 64
+    session.commit()
+    outbox = Outbox()
+    later = NOW + timedelta(minutes=mailer.CLAIM_MINUTES + 1)
+    assert mailer.send_pending(session, now=later, send=outbox) == 0
+    row = session.query(Notification).one()
+    assert outbox.sent == [] and (row.status, row.error, row.token_hash) == (
+        "sent", "UNCONFIRMED", "a" * 64)
+
+
+def test_the_robot_closes_only_the_nafath_task_of_its_own_run(
+        session: Session, case: Case, submit_run: RobotRun) -> None:
+    _report(session, submit_run, "running")
+    submit_run.status = "failed"                           # one active run per task
+    session.flush()
+    other = RobotRun(tenant_id=T, case_id=case.id, task_id=submit_run.task_id,
+                     robot_definition_id=submit_run.robot_definition_id,
+                     portal_account_id=submit_run.portal_account_id, action="submit_renewal",
+                     mode="attended", provider="mock", status="running", created_at=NOW)
+    session.add(other)
+    session.commit()
+    _report(session, other, "success")
+    task = session.query(Task).filter(Task.case_id == case.id,
+                                      Task.state == "assigned").one()
+    assert task.step.key == "nafath_approval"              # still open

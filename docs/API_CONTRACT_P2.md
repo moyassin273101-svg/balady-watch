@@ -258,7 +258,8 @@ otherwise 409/403 as above. Always answered by a human (the agent has no approve
 Returns the updated Task.
 - `approve` → `done`, `check_result = {ok: true, reason, decided_by: "human", …}`;
   `audit_log` `task.approve`.
-- `reject` (owner, 2026-12-08) → an **escalated hand-off to the licensing manager** with the
+- `reject` (owner, 2026-12-08) → an **escalated hand-off to the licensing manager** (else a
+  tenant admin; with neither → **409**, nothing changes) with the
   reason (`check_result.handoff = true`, reason `"رفض الاعتماد — <name>: <note>"`), an
   agent-steps item (`tool` = `approval`, `decision` = `rejected`) and `audit_log`
   `task.reject`. The manager closes it with `POST /tasks/{id}/complete` (note mandatory, a
@@ -280,10 +281,10 @@ return reason, the two buttons. Who gets what:
 | When | To |
 |---|---|
 | a person's task starts / a hand-off | the assignee (`assigned`, or `escalated`) |
-| the agent returns the work | the assignee (`returned`); the 2nd time the licensing manager too (`escalated`) |
+| the agent returns the work | the assignee (`returned`), with a fresh SLA; the 2nd time the task moves to the licensing manager (`escalated`, both told) |
 | 50% of the SLA | the assignee (`reminder`) |
 | 100% | the assignee + their direct manager (the branch's regional manager, else the licensing manager) (`overdue`) |
-| 150% | the licensing manager (`escalated`); the task and the case become `escalated`, agent-steps item `tool` = `sla` |
+| 150% | the task and the case become `escalated` and the task moves to the licensing manager (both told, `escalated`); agent-steps item `tool` = `sla` |
 | the robot asks for Nafath (`login_nafath_requested`) | the account's Nafath owner (`nafath`): the task "موافقة نفاذ" (5 min SLA) opens at once; the robot's `success` on that step closes it |
 The case workflow sleeps on a Temporal timer until the next SLA stage (`tasks.sla_stage`).
 

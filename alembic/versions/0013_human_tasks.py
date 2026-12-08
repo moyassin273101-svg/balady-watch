@@ -20,7 +20,7 @@ depends_on: str | Sequence[str] | None = None
 
 # Frozen copies of app.models.notify at this revision.
 NOTIFY_KINDS = ("assigned", "reminder", "overdue", "escalated", "returned", "nafath")
-NOTIFY_STATUSES = ("queued", "sending", "sent", "failed")
+NOTIFY_STATUSES = ("queued", "sending", "sent", "failed", "cancelled")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:

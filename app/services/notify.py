@@ -60,11 +60,3 @@ def assigned(session: Session, task: Task, now: datetime | None = None) -> None:
     elif task.state == "escalated":
         queue(session, task, "escalated", [escalation_target(session, task)], now)
 
-
-def returned(session: Session, task: Task, now: datetime | None = None) -> None:
-    """The agent sent a person's work back; on the second time it is escalated."""
-    if task.state == "escalated":
-        queue(session, task, "escalated", [escalation_target(session, task), task.assignee],
-              now)
-    else:
-        queue(session, task, "returned", [task.assignee], now)

@@ -20,6 +20,7 @@ from app.models import ACTIVE_CASE_STATES, Asset, Case, Task
 from app.services import audit
 from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
+from app.services.assignment import default_assignee
 from app.services.handoff import (
     MAX_NOTE,
     REVIEW_ROLES,
@@ -35,6 +36,8 @@ from app.services.handoff import (
 WORK_STATES = ("assigned", "rejected", "escalated")
 DECIDE_STATES = ("assigned", "escalated")
 APPROVAL_TOOL = "approval"
+# A rejected approval needs an owner: the licensing manager, else a tenant admin.
+REJECT_ROLES = (*REVIEW_ROLES, "admin")
 
 
 def _task(session: Session, principal: Principal, task_id: int) -> Task:
@@ -124,9 +127,12 @@ def decide(session: Session, principal: Principal, task_id: int, decision: str,
         set_case_state(session, task.case, "in_progress")
         touch(session, task)
     else:
+        if default_assignee(session, task.tenant_id, REJECT_ROLES,
+                            task.case.asset.branch) is None:
+            raise HandoffError("مفيش مدير تراخيص يستلم الاعتماد المرفوض — كلّم الأدمن")
         task.note = text
         summary = f"رفض الاعتماد — {name}: {text}"
-        hand_to_human(session, task, summary, 1.0, at, roles=REVIEW_ROLES)
+        hand_to_human(session, task, summary, 1.0, at, roles=REJECT_ROLES)
         record_agent_step(session, task.tenant_id, task.case_id, tool=APPROVAL_TOOL,
                           summary_ar=summary[:500], decision="rejected", confidence=1.0,
                           task_id=task.id, at=at, commit=False)

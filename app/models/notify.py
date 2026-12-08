@@ -21,7 +21,8 @@ NOTIFY_KINDS: tuple[str, ...] = ("assigned", "reminder", "overdue", "escalated",
                                  "nafath")
 # sending: claimed by one mailer pass (claimed_at); a claim older than a few minutes
 # belongs to a pass that died and is taken again.
-NOTIFY_STATUSES: tuple[str, ...] = ("queued", "sending", "sent", "failed")
+# cancelled: not sent because the task closed first.
+NOTIFY_STATUSES: tuple[str, ...] = ("queued", "sending", "sent", "failed", "cancelled")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:

@@ -67,10 +67,11 @@ def on_robot_step(session: Session, run: RobotRun, step: RobotRunStep, at: datet
     if step.status == "running" and task is None:
         try:
             with session.begin_nested():      # the engine may open the step at the same time
-                _open(session, case, template_step, step, at)
+                _open(session, run, template_step, step, at)
         except IntegrityError:
             pass                              # uq_tasks_open_step: it is open already
-    elif step.status == "success" and task is not None:
+    elif (step.status == "success" and task is not None
+          and (task.check_result or {}).get("nafath_run_id") == run.id):   # this run's task
         task.state, task.completed_at = "done", at
         task.note = f"{task.note}\n{DONE_NOTE_AR}" if task.note else DONE_NOTE_AR
         touch(session, task)
@@ -78,8 +79,9 @@ def on_robot_step(session: Session, run: RobotRun, step: RobotRunStep, at: datet
                      task.id, after={"state": "done", "robot_run_id": run.id})
 
 
-def _open(session: Session, case: Case, template_step: TemplateStep, step: RobotRunStep,
+def _open(session: Session, run: RobotRun, template_step: TemplateStep, step: RobotRunStep,
           at: datetime) -> Task:
+    case = run.case
     person = owner_for(session, case, template_step) or (
         default_assignee(session, case.tenant_id, [template_step.default_role],
                          case.asset.branch) if template_step.default_role else None)
@@ -87,7 +89,8 @@ def _open(session: Session, case: Case, template_step: TemplateStep, step: Robot
     task = Task(tenant_id=case.tenant_id, case_id=case.id, step_id=template_step.id,
                 state="assigned" if person is not None else "escalated",
                 assignee_id=person.id if person is not None else None, assigned_at=at,
-                note=f"رقم نفاذ: {number}" if number else None)
+                note=f"رقم نفاذ: {number}" if number else None,
+                check_result={"nafath_run_id": run.id})
     if template_step.sla_minutes:
         task.due_at = at + timedelta(minutes=template_step.sla_minutes)
     session.add(task)

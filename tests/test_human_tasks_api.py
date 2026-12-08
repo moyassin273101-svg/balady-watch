@@ -258,3 +258,24 @@ def test_the_worker_mail_pass_sends_the_queue(session_factory, session: Session,
     outbox = Outbox()
     monkeypatch.setattr(mailer, "smtp_send", outbox)
     assert mail.send_once(session_factory) == 1 and outbox.sent[0][0] == OFFICER
+
+
+def test_a_rejection_needs_someone_to_own_it(api_client: TestClient, session: Session,
+                                             case: Case) -> None:
+    from app.models import Role, UserRole
+    session.query(UserRole).filter(UserRole.role_id.in_(
+        session.query(Role.id).filter(Role.key.in_(("licensing_manager", "admin"))))).delete(
+        synchronize_session=False)
+    session.commit()
+    tid = _task(session, case, "approve_fees", FINANCE)
+    r = api_client.post(f"/tasks/{tid}/decide", headers=auth(FINANCE),
+                        json={"decision": "reject", "note": "غلط"})
+    assert r.status_code == 409 and session.get(Task, tid).state == "assigned"
+
+
+def test_an_oversized_upload_is_refused_before_it_is_read(api_client: TestClient,
+                                                          case: Case) -> None:
+    r = api_client.post("/documents", headers={**auth(OFFICER), "Content-Length": "99999999"},
+                        data={"case_id": str(case.id)},
+                        files={"file": ("x.png", PNG, "image/png")})
+    assert r.status_code == 413

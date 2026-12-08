@@ -4833,7 +4833,7 @@
     },
     "/documents": {
       "post": {
-        "description": "PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415.",
+        "description": "PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415. At most 10 MB\n(plus the multipart envelope) is read into memory per request.",
         "operationId": "upload_document_documents_post",
         "requestBody": {
           "content": {

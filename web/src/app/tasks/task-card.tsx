@@ -8,8 +8,7 @@ import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { TaskActionForm } from "@/components/tasks/task-action-form";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { slaStage, type SlaStage } from "@/lib/human-tasks";
-import { taskTone, type StatusTone } from "@/lib/status";
+import { slaStageBadge, taskTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
 import type { MyTaskOut } from "@/types";
 
@@ -52,7 +51,7 @@ function TaskSummary({ task, tone }: { task: MyTaskOut; tone: StatusTone }) {
       </h2>
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <StatusBadge tone={tone}>{t(`status.${tone}`)}</StatusBadge>
-        <SlaStageBadge ratio={task.sla_ratio} />
+        <SlaStageBadge stage={task.sla_stage} />
         <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`)}</span>
         {task.requires_evidence && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
@@ -98,12 +97,10 @@ function TaskActions({ task }: { task: MyTaskOut }) {
   return <TaskActionForm task={task} caseId={task.case_id} onDone={refresh} />;
 }
 
-const SLA_STAGE_TONE: Record<Exclude<SlaStage, 0>, StatusTone> = { 1: "warning", 2: "escalated", 3: "danger" };
-
 /** DESIGN §5: 50% reminder (yellow), 100% overdue (orange), 150% escalated (red). */
-function SlaStageBadge({ ratio }: { ratio: number | null }) {
+function SlaStageBadge({ stage }: { stage: number | null }) {
   const t = useTranslate();
-  const stage = slaStage(ratio);
-  if (stage === 0) return null;
-  return <StatusBadge tone={SLA_STAGE_TONE[stage]}>{t(`tasks.slaStage${stage}`)}</StatusBadge>;
+  const badge = slaStageBadge(stage);
+  if (!badge) return null;
+  return <StatusBadge tone={badge.tone}>{t(badge.key)}</StatusBadge>;
 }

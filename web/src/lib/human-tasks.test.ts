@@ -7,7 +7,6 @@ import {
   decideTask,
   isMyTask,
   myOpenTask,
-  slaStage,
   taskActionKind,
   uploadEvidence,
 } from "./human-tasks";
@@ -96,14 +95,6 @@ describe("blockReason", () => {
 
   it("refuses a note longer than the API limit", () => {
     expect(blockReason({ ...base, note: "x".repeat(2001) })).toBe("tasks.noteTooLong");
-  });
-});
-
-describe("slaStage", () => {
-  it.each([
-    [null, 0], [0, 0], [0.49, 0], [0.5, 1], [0.99, 1], [1, 2], [1.49, 2], [1.5, 3], [4, 3],
-  ] as const)("ratio %s -> stage %s", (ratio, stage) => {
-    expect(slaStage(ratio)).toBe(stage);
   });
 });
 

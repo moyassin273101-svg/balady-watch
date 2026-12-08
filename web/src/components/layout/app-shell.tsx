@@ -10,11 +10,16 @@ import { translate as t } from "@/i18n/provider";
 import { visibleNavItems } from "./nav";
 import type { MeOut } from "@/types";
 
+/**
+ * App frame: sidebar on the start side (right in RTL) and a top header.
+ * Uses the i18n `translate` directly so it renders outside the Refine context.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { status, user, error, login, logout } = useAuth();
 
+  // The OIDC callback pages must render without the sidebar and without the sign-in gate.
   if (pathname.startsWith("/auth")) return <>{children}</>;
   if (status === "loading") return <LoadingScreen />;
   if (status === "unauthenticated" || !user) return <SignInScreen error={error} onLogin={login} />;
@@ -56,7 +61,7 @@ function LoadingScreen() {
   );
 }
 
-function SignInScreen({ error, onLogin }: { error: string | null; onLogin: () => void }) {
+function SignInScreen({ error, onLogin }: { error: string | null; onLogin: () => void | Promise<void> }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
       <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
@@ -139,7 +144,7 @@ interface AppHeaderProps {
   openMenu: () => void;
   displayName: string;
   roleNames: string;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
 }
 
 function AppHeader({ openMenu, displayName, roleNames, onLogout }: AppHeaderProps) {

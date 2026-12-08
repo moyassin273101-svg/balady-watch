@@ -1,0 +1,132 @@
+import { Search } from "lucide-react";
+import { useTranslate } from "@refinedev/core";
+
+import { KINDS, EXPIRY_OPTIONS } from "./filters";
+import type { BranchOut } from "@/types";
+
+type AssetFilterState = {
+  branch: string;
+  kind: string;
+  expiry: string;
+  searchInput: string;
+};
+
+type AssetFilterActions = {
+  setBranch: (v: string) => void;
+  setKind: (v: string) => void;
+  setExpiry: (v: string) => void;
+  setSearchInput: (v: string) => void;
+  setPage: (p: number) => void;
+};
+
+export function AssetFilters({
+  filters,
+  actions,
+  branches,
+}: {
+  filters: AssetFilterState;
+  actions: AssetFilterActions;
+  branches: BranchOut[];
+}) {
+  const { setPage } = actions;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <AssetSearch value={filters.searchInput} onChange={actions.setSearchInput} />
+      <AssetBranchSelect
+        value={filters.branch}
+        onChange={(v) => {
+          actions.setBranch(v);
+          setPage(1);
+        }}
+        branches={branches}
+      />
+      <AssetKindSelect value={filters.kind} onChange={actions.setKind} />
+      <AssetExpirySelect value={filters.expiry} onChange={actions.setExpiry} />
+    </div>
+  );
+}
+
+function AssetSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useTranslate();
+  return (
+    <label className="relative">
+      <span className="sr-only">{t("assets.searchPlaceholder")}</span>
+      <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t("assets.searchPlaceholder")}
+        className="w-56 rounded-lg border border-line bg-surface py-2 pe-3 ps-9 text-sm outline-none focus:border-brand"
+      />
+    </label>
+  );
+}
+
+function AssetBranchSelect({
+  value,
+  onChange,
+  branches,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  branches: BranchOut[];
+}) {
+  const t = useTranslate();
+  return (
+    <label className="flex items-center gap-2 text-sm text-muted">
+      <span className="sr-only">{t("assets.branch")}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
+      >
+        <option value="all">{t("assets.allBranches")}</option>
+        {branches.map((b) => (
+          <option key={b.code} value={b.code}>
+            {b.name} ({b.code})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AssetKindSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useTranslate();
+  return (
+    <label className="flex items-center gap-2 text-sm text-muted">
+      <span className="sr-only">{t("assets.kind")}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
+      >
+        <option value="all">{t("assets.allKinds")}</option>
+        {KINDS.map((value) => (
+          <option key={value} value={value}>{t(`assetKinds.${value}`, value)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AssetExpirySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useTranslate();
+  return (
+    <label className="flex items-center gap-2 text-sm text-muted">
+      <span className="sr-only">{t("assets.expiryFilter")}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
+      >
+        {EXPIRY_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {t(option.key, "days" in option ? { days: option.days } : undefined)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

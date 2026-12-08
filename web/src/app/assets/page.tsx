@@ -1,12 +1,13 @@
 "use client";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useList, useTranslate } from "@refinedev/core";
+import { PAGE_SIZE, buildFilters } from "./filters";
+import { AssetFilters } from "./filter-controls";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/format";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import { PAGE_SIZE, KINDS, EXPIRY_OPTIONS, buildFilters } from "./filters";
 import type { AssetItem, BranchOut } from "@/types";
 
 export default function AssetsPage() {
@@ -24,7 +25,7 @@ export default function AssetsPage() {
     return () => window.clearTimeout(handle);
   }, [searchInput]);
 
-  const filters = buildFilters(branch, kind, search, expiry);
+  const filters = useMemo(() => buildFilters(branch, kind, search, expiry), [branch, kind, search, expiry]);
   const { result, query } = useList<AssetItem>({
     resource: "assets",
     filters,
@@ -37,21 +38,25 @@ export default function AssetsPage() {
 
   return (
     <section>
-      <AssetHeader total={total} />
+      <AssetHeader total={total} showTotal={query.isSuccess} />
       <AssetFilters
-        branch={branch}
-        setBranch={setBranch}
-        kind={kind}
-        setKind={setKind}
-        expiry={expiry}
-        setExpiry={setExpiry}
-        searchInput={searchInput}
-        setSearchInput={setSearchInput}
+        filters={{
+          branch,
+          kind,
+          expiry,
+          searchInput,
+        }}
+        actions={{
+          setBranch,
+          setKind,
+          setExpiry,
+          setSearchInput,
+          setPage,
+        }}
         branches={branches.result.data}
-        setPage={setPage}
       />
       {query.isLoading && <AssetLoading />}
-      {query.isError && <AssetError query={query} />}
+      {query.isError && <AssetError error={query.error} />}
       {query.isSuccess && rows.length === 0 && <AssetEmpty />}
       {query.isSuccess && rows.length > 0 && (
         <>
@@ -62,7 +67,7 @@ export default function AssetsPage() {
     </section>
   );
 }
-function AssetHeader({ total }: { total: number }) {
+function AssetHeader({ total, showTotal }: { total: number; showTotal: boolean }) {
   const t = useTranslate();
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -70,140 +75,8 @@ function AssetHeader({ total }: { total: number }) {
         <h1 className="text-2xl font-bold">{t("assets.title")}</h1>
         <p className="mt-1 text-sm text-muted">{t("assets.subtitle")}</p>
       </div>
-      <span className="text-sm font-medium text-muted">{t("assets.total", { count: total })}</span>
+      {showTotal && <span className="text-sm font-medium text-muted">{t("assets.total", { count: total })}</span>}
     </header>
-  );
-}
-function AssetFilters({
-  branch,
-  setBranch,
-  kind,
-  setKind,
-  expiry,
-  setExpiry,
-  searchInput,
-  setSearchInput,
-  branches,
-  setPage,
-}: {
-  branch: string;
-  setBranch: (v: string) => void;
-  kind: string;
-  setKind: (v: string) => void;
-  expiry: string;
-  setExpiry: (v: string) => void;
-  searchInput: string;
-  setSearchInput: (v: string) => void;
-  branches: BranchOut[];
-  setPage: (p: number) => void;
-}) {
-  return (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      <AssetSearch value={searchInput} onChange={setSearchInput} />
-      <AssetBranchSelect
-        value={branch}
-        onChange={(v) => {
-          setBranch(v);
-          setPage(1);
-        }}
-        branches={branches}
-      />
-      <AssetKindSelect
-        value={kind}
-        onChange={(v) => {
-          setKind(v);
-          setPage(1);
-        }}
-      />
-      <AssetExpirySelect
-        value={expiry}
-        onChange={(v) => {
-          setExpiry(v);
-          setPage(1);
-        }}
-      />
-    </div>
-  );
-}
-function AssetSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslate();
-  return (
-    <label className="relative">
-      <span className="sr-only">{t("assets.searchPlaceholder")}</span>
-      <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-      <input
-        type="search"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={t("assets.searchPlaceholder")}
-        className="w-56 rounded-lg border border-line bg-surface py-2 pe-3 ps-9 text-sm outline-none focus:border-brand"
-      />
-    </label>
-  );
-}
-function AssetBranchSelect({
-  value,
-  onChange,
-  branches,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  branches: BranchOut[];
-}) {
-  const t = useTranslate();
-  return (
-    <label className="flex items-center gap-2 text-sm text-muted">
-      <span className="sr-only">{t("assets.branch")}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
-      >
-        <option value="all">{t("assets.allBranches")}</option>
-        {branches.map((b) => (
-          <option key={b.code} value={b.code}>
-            {b.name} ({b.code})
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-function AssetKindSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslate();
-  return (
-    <label className="flex items-center gap-2 text-sm text-muted">
-      <span className="sr-only">{t("assets.kind")}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
-      >
-        <option value="all">{t("assets.allKinds")}</option>
-        {KINDS.map((value) => (
-          <option key={value} value={value}>{t(`assetKinds.${value}`, value)}</option>
-        ))}
-      </select>
-    </label>
-  );
-}
-function AssetExpirySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslate();
-  return (
-    <label className="flex items-center gap-2 text-sm text-muted">
-      <span className="sr-only">{t("assets.expiryFilter")}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
-      >
-        {EXPIRY_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {t(option.key, "days" in option ? { days: option.days } : undefined)}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 function AssetTable({ rows }: { rows: AssetItem[] }) {
@@ -282,11 +155,11 @@ function AssetLoading() {
   const t = useTranslate();
   return <p className="text-muted">{t("app.loading")}</p>;
 }
-function AssetError({ query }: { query: { error: unknown } }) {
+function AssetError({ error }: { error: { message?: string } | null | undefined }) {
   const t = useTranslate();
   return (
     <p role="alert" className="text-danger-ink">
-      {((query.error as { message?: string })?.message) ?? t("app.error")}
+      {error?.message ?? t("app.error")}
     </p>
   );
 }

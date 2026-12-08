@@ -1,7 +1,8 @@
 # Review: feat/web-robot-registry
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -101,3 +102,19 @@ changes requested
 - I could not confirm that `robots:manage` is in `app/authz.py` POLICY or that `openapi.json` matches the regenerated `api.d.ts`. Both are outside this diff, so the author should verify them.
 - The `api.d.ts` changes include unrelated stream-event and contract-version schemas, which is fine if they come from the regenerated contract.
 - No tests were added for the new form and hook logic, such as validation, the no-op patch, and 409 handling.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...7c4ae04874f1 on 2026-12-08 12:01._
+
+### Verdict
+owner approval
+
+### Reason
+Round 3 majors fixed by Claude 7c4ae04 (edit form opens, functions under 60 lines); rounds 1-2 re-checked; reviewed by owner
+
+### Approved commits
+- 7c4ae04 fix(web): open the edit form and split robot management into small functions
+
+### Findings
+None.

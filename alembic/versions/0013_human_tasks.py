@@ -20,7 +20,7 @@ depends_on: str | Sequence[str] | None = None
 
 # Frozen copies of app.models.notify at this revision.
 NOTIFY_KINDS = ("assigned", "reminder", "overdue", "escalated", "returned", "nafath")
-NOTIFY_STATUSES = ("queued", "sent", "failed")
+NOTIFY_STATUSES = ("queued", "sending", "sent", "failed")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -41,6 +41,7 @@ def upgrade() -> None:
         sa.Column("token_expires_at", sa.DateTime(), nullable=True),
         sa.Column("token_used_at", sa.DateTime(), nullable=True),
         sa.Column("error", sa.String(length=500), nullable=True),
+        sa.Column("claimed_at", sa.DateTime(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("sent_at", sa.DateTime(), nullable=True),
         sa.Column("tenant_id", sa.String(length=64), nullable=False),

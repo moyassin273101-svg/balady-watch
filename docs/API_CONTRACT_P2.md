@@ -288,7 +288,9 @@ return reason, the two buttons. Who gets what:
 The case workflow sleeps on a Temporal timer until the next SLA stage (`tasks.sla_stage`).
 
 ### `POST /documents` · `documents:create`
-`multipart/form-data`: `file`, `case_id`, optional `kind`. **PDF, JPEG, PNG or WEBP, at most
+`multipart/form-data`: `file`, `case_id`, optional `kind` (`evidence` by default; one of
+`evidence`, `lease_contract`, `payment_receipt`, `other` → otherwise **422**: robot file kinds
+are written by the RPA Bridge only). **PDF, JPEG, PNG or WEBP, at most
 10 MB** (checked on content, not only the declared type) → otherwise **413** / **415** with an
 Arabic `detail`. Stores the file in S3 and returns
 `{ id, case_id, kind, filename, content_type, size, uploaded_at }`.

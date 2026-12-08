@@ -107,6 +107,8 @@ def decide(session: Session, principal: Principal, task_id: int, decision: str,
     task = _task(session, principal, task_id)
     if task.step.type != "approval":
         raise HandoffError("الخطوة دي مش اعتماد")
+    if is_handoff(task):
+        raise HandoffError("الاعتماد ده اتحوّل لمدير التراخيص — بيتقفل بزرار تم مع السبب")
     if task.state not in DECIDE_STATES:
         raise HandoffError("الاعتماد ده مش مستني قرار")
     _allowed(principal, task, "approvals", "decide")

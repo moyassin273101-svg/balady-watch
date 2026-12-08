@@ -19,7 +19,9 @@ from app.models.tenancy import TenantScoped
 # your work back; nafath: approve the robot's Nafath request now.
 NOTIFY_KINDS: tuple[str, ...] = ("assigned", "reminder", "overdue", "escalated", "returned",
                                  "nafath")
-NOTIFY_STATUSES: tuple[str, ...] = ("queued", "sent", "failed")
+# sending: claimed by one mailer pass (claimed_at); a claim older than a few minutes
+# belongs to a pass that died and is taken again.
+NOTIFY_STATUSES: tuple[str, ...] = ("queued", "sending", "sent", "failed")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -44,6 +46,7 @@ class Notification(TenantScoped, Base):
     token_expires_at = Column(DateTime)
     token_used_at = Column(DateTime)
     error = Column(String(500))
+    claimed_at = Column(DateTime)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     sent_at = Column(DateTime)
 

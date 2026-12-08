@@ -77,6 +77,10 @@ def test_upload_checks_the_content_and_stores_it(api_client: TestClient, session
     assert _upload(api_client, case.id, big).status_code == 413
     assert _upload(api_client, 999).status_code == 404
     assert _upload(api_client, case.id, email=VIEWER).status_code == 403
+    robot_kind = api_client.post("/documents", headers=auth(OFFICER),
+                                 data={"case_id": str(case.id), "kind": "license_pdf"},
+                                 files={"file": ("x.png", PNG, "image/png")})
+    assert robot_kind.status_code == 422                  # robots' kinds are not for people
 
 
 # --- Complete ---------------------------------------------------------------------------
@@ -179,6 +183,8 @@ def test_reject_needs_a_reason_and_goes_to_the_licensing_manager(
     assert step.decision == "rejected" and "finance" in step.summary_ar
     assert ("escalated", MANAGER) in [(n.kind, n.user.email)
                                       for n in session.query(Notification)]
+    assert api_client.post(url, headers=auth(MANAGER),          # a hand-off: not decided
+                           json={"decision": "reject", "note": "تاني"}).status_code == 409
     r = api_client.post(f"/tasks/{tid}/complete", headers=auth(MANAGER),
                         json={"note": "اتفقت مع المالية على المبلغ الصح"})
     assert r.status_code == 200 and r.json()["state"] == "done"

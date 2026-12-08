@@ -13,7 +13,8 @@ from app.services.access import Principal
 from app.services.storage import get_storage
 
 MAX_BYTES = 10 * 1024 * 1024
-MAX_KIND = 32
+# What a person may upload; robot files (license_pdf, ...) are written by the RPA Bridge only.
+PERSON_KINDS: tuple[str, ...] = ("evidence", "lease_contract", "payment_receipt", "other")
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -50,6 +51,9 @@ def upload(session: Session, principal: Principal, case_id: int, filename: str,
         raise DocumentError("مش مسموح لك ترفع مستندات على الحالة دي", 403)
     if case.state not in ACTIVE_CASE_STATES:
         raise DocumentError("الحالة دي مقفولة", 409)
+    kind = (kind or "evidence").strip() or "evidence"
+    if kind not in PERSON_KINDS:
+        raise DocumentError(f"نوع المستند لازم يكون واحد من: {', '.join(PERSON_KINDS)}", 422)
     if len(data) > MAX_BYTES:
         raise DocumentError("الملف أكبر من 10 ميجا", 413)
     found = sniff(data)
@@ -57,7 +61,6 @@ def upload(session: Session, principal: Principal, case_id: int, filename: str,
         raise DocumentError("نوع الملف لازم يكون PDF أو JPEG أو PNG أو WEBP", 415)
     content_type, ext = found
     name = (filename or f"file.{ext}").strip()[-255:] or f"file.{ext}"
-    kind = (kind or "evidence").strip()[:MAX_KIND] or "evidence"
     doc = Document(tenant_id=tid, case_id=case.id, kind=kind, s3_key="", filename=name,
                    content_type=content_type, size=len(data), uploaded_by=principal.user_id,
                    uploaded_at=at)

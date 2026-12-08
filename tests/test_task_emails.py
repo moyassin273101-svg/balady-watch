@@ -198,6 +198,8 @@ def test_the_robots_nafath_request_opens_the_owners_task_at_once(
     assert session.query(Task).filter_by(step_id=task.step_id).count() == 1
     _report(session, submit_run, "success")
     assert task.state == "done" and "الروبوت أكّد" in task.note
+    from app.models import AuditLog
+    assert session.query(AuditLog).filter_by(action="task.nafath_confirmed").count() == 1
 
 
 def test_the_engine_does_not_open_the_nafath_step_again(session: Session, case: Case,
@@ -227,3 +229,59 @@ def test_an_adapter_nafath_step_must_be_a_human_step() -> None:
     bad = PortalAdapter(**{**ADAPTER.__dict__, "nafath_step": "submit_renewal"})
     assert any("nafath_step" in p for p in bad.problems())
     assert ADAPTER.problems() == []
+
+
+def test_late_returned_work_gets_a_fresh_sla(session: Session, case: Case) -> None:
+    """Returned after the SLA mostly ran out: no instant overdue/escalation email."""
+    task = _docs_task(session, case)
+    late = NOW + timedelta(days=4.9)
+    task.state = "submitted"
+    fail_check(session, task, "العقد منتهي", now=late)
+    assert (task.assigned_at, task.due_at, task.sla_stage) == (late, late + timedelta(days=5), 0)
+    engine.step_case(session, T, case.id, now=late + timedelta(hours=1))
+    assert [k for k, _ in _mails(session)] == ["assigned", "returned"]
+
+
+def test_a_claimed_email_is_not_sent_by_a_second_pass(session: Session, case: Case) -> None:
+    _docs_task(session, case)
+    row = session.query(Notification).one()
+    row.status, row.claimed_at = "sending", NOW            # another pass is sending it
+    session.commit()
+    outbox = Outbox()
+    assert mailer.send_pending(session, now=NOW + timedelta(minutes=1), send=outbox) == 0
+    later = NOW + timedelta(minutes=mailer.CLAIM_MINUTES + 1)     # that pass died
+    assert mailer.send_pending(session, now=later, send=outbox) == 1
+    assert len(outbox.sent) == 1 and session.query(Notification).one().status == "sent"
+
+
+def test_smtp_starttls_verifies_the_server(monkeypatch) -> None:
+    import ssl
+    calls: list[tuple] = []
+
+    class FakeSMTP:
+        def __init__(self, host: str, port: int, timeout: int) -> None:
+            calls.append(("connect", host, port))
+
+        def __enter__(self) -> "FakeSMTP":
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            pass
+
+        def starttls(self, context: ssl.SSLContext | None = None) -> None:
+            calls.append(("starttls", context is not None
+                          and context.verify_mode == ssl.CERT_REQUIRED
+                          and context.check_hostname))
+
+        def login(self, user: str, password: str) -> None:
+            calls.append(("login", user))
+
+        def send_message(self, msg: object) -> None:
+            calls.append(("send", msg["To"]))
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setenv("SMTP_STARTTLS", "true")
+    monkeypatch.setenv("SMTP_USER", "mailer")
+    mailer.smtp_send("a@deraah.test", Email("s", "t", "<p>h</p>"))
+    assert calls == [("connect", "127.0.0.1", 1025), ("starttls", True), ("login", "mailer"),
+                     ("send", "a@deraah.test")]

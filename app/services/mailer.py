@@ -5,17 +5,21 @@
 The link token is made here, right before sending: only its SHA-256 is stored, the raw
 token lives in the email only (CLAUDE.md "Tokens"). A failed send is retried up to
 MAIL_MAX_ATTEMPTS times, then the row is `failed` (its error is the exception type only).
-A task that is no longer open is not emailed about.
+A task that is no longer open is not emailed about. Each row is claimed with one atomic
+UPDATE (`sending`) before the SMTP call, so two workers never send the same email; a pass
+that dies after its claim leaves the row to be taken again after CLAIM_MINUTES (at least
+once: that email may then be sent twice).
 """
 import hashlib
 import os
 import secrets
 import smtplib
+import ssl
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import OPEN_TASK_STATES, Notification
@@ -23,6 +27,7 @@ from app.services.email_render import Email, render
 
 MAX_ATTEMPTS = 5
 BATCH = 50
+CLAIM_MINUTES = 10              # a pass that claimed a row and died; another may take it
 Sender = Callable[[str, Email], None]
 
 
@@ -51,7 +56,7 @@ def smtp_send(to: str, email: Email) -> None:
     host = os.getenv("SMTP_HOST", "127.0.0.1")
     with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "1025")), timeout=10) as smtp:
         if os.getenv("SMTP_STARTTLS", "").lower() in ("1", "true", "yes"):
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())   # verify the server
         if os.getenv("SMTP_USER"):
             smtp.login(os.environ["SMTP_USER"], os.getenv("SMTP_PASSWORD", ""))
         smtp.send_message(msg)
@@ -63,13 +68,26 @@ def send_pending(session: Session, now: datetime | None = None, send: Sender | N
     Returns how many were sent. `send` defaults to SMTP (smtp_send)."""
     at = now or datetime.utcnow()
     send = send or smtp_send
-    rows = session.scalars(select(Notification).where(Notification.status == "queued")
-                           .order_by(Notification.id).limit(BATCH)).all()
+    ids = session.scalars(select(Notification.id).where(_claimable(at))
+                          .order_by(Notification.id).limit(BATCH)).all()
     sent = 0
-    for row in rows:
+    for row_id in ids:
+        claimed = session.execute(update(Notification).where(
+            Notification.id == row_id, _claimable(at))
+            .values(status="sending", claimed_at=at)).rowcount
+        session.commit()                  # the claim is visible before the slow SMTP call
+        if not claimed:
+            continue                      # another mailer pass took it
+        row = session.get(Notification, row_id)
         sent += _send_one(session, row, at, send, today or at.date())
         session.commit()
     return sent
+
+
+def _claimable(at: datetime):  # noqa: ANN202 - a SQL condition
+    stale = at - timedelta(minutes=CLAIM_MINUTES)
+    return or_(Notification.status == "queued",
+               and_(Notification.status == "sending", Notification.claimed_at < stale))
 
 
 def _send_one(session: Session, row: Notification, at: datetime, send: Sender,
@@ -86,8 +104,7 @@ def _send_one(session: Session, row: Notification, at: datetime, send: Sender,
     except Exception as e:  # noqa: BLE001 - any SMTP/render failure is retried
         row.attempts = (row.attempts or 0) + 1
         row.error = type(e).__name__[:500]
-        if row.attempts >= MAX_ATTEMPTS:
-            row.status = "failed"
+        row.status = "failed" if row.attempts >= MAX_ATTEMPTS else "queued"
         return 0
     row.status, row.sent_at, row.subject = "sent", at, email.subject
     row.token_hash, row.token_expires_at, row.error = token_hash(token), expires, None

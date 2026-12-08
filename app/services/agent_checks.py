@@ -148,9 +148,17 @@ def pass_check(session: Session, task: Task, reason: str, now: datetime | None =
     touch(session, task)
 
 
-def fail_check(session: Session, task: Task, reason: str) -> None:
+def restart_sla(task: Task, at: datetime) -> None:
+    """The task is back with a person: a fresh assignment for the SLA stages."""
+    task.assigned_at, task.sla_stage = at, 0
+    if task.step.sla_minutes:
+        task.due_at = at + timedelta(minutes=task.step.sla_minutes)
+
+
+def fail_check(session: Session, task: Task, reason: str, now: datetime | None = None) -> None:
     """The check failed. A person's submission goes back to them (`rejected`), and after
-    MAX_REJECTIONS it is `escalated`. An agent_check step or a robot's work is `rejected`
+    MAX_REJECTIONS it is `escalated`; either way its SLA starts again, so the person has
+    the step's full time to fix it. An agent_check step or a robot's work is `rejected`
     with the reason; the workflow engine (P2.4) decides what follows. Flushes."""
     task.attempts = (task.attempts or 0) + 1
     task.check_result = {"ok": False, "reason": reason}
@@ -158,6 +166,7 @@ def fail_check(session: Session, task: Task, reason: str) -> None:
         task.state = "rejected"
     else:
         task.state = "escalated" if task.attempts >= MAX_REJECTIONS else "rejected"
+        restart_sla(task, now or datetime.utcnow())
         set_case_state(session, task.case, "waiting_human")
     touch(session, task)
     if task.step.type == "human":

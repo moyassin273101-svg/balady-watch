@@ -6,10 +6,13 @@ once for that owner (an email too, kind `nafath`), even while the robot step is 
 case's current step; the Nafath number goes into the task note. When the robot reports the
 same step `success`, the platform closes that task itself (the login went through). The
 engine skips a step that already has its task, so the Nafath step is not opened twice.
+A later run of the robot that asks for Nafath again (a re-submission after a failed run)
+opens a new Nafath task on purpose: the owner has to approve that login too.
 """
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -23,7 +26,7 @@ from app.models import (
     User,
 )
 from app.portals import adapter_for_kind
-from app.services import notify
+from app.services import audit, notify
 from app.services.assignment import default_assignee
 from app.services.handoff import touch
 
@@ -62,11 +65,17 @@ def on_robot_step(session: Session, run: RobotRun, step: RobotRunStep, at: datet
         Task.tenant_id == case.tenant_id, Task.case_id == case.id,
         Task.step_id == template_step.id, Task.state.in_(OPEN_TASK_STATES))).first()
     if step.status == "running" and task is None:
-        _open(session, case, template_step, step, at)
+        try:
+            with session.begin_nested():      # the engine may open the step at the same time
+                _open(session, case, template_step, step, at)
+        except IntegrityError:
+            pass                              # uq_tasks_open_step: it is open already
     elif step.status == "success" and task is not None:
         task.state, task.completed_at = "done", at
         task.note = f"{task.note}\n{DONE_NOTE_AR}" if task.note else DONE_NOTE_AR
         touch(session, task)
+        audit.record(session, task.tenant_id, audit.SYSTEM, "task.nafath_confirmed", "task",
+                     task.id, after={"state": "done", "robot_run_id": run.id})
 
 
 def _open(session: Session, case: Case, template_step: TemplateStep, step: RobotRunStep,

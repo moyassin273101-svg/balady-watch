@@ -26,7 +26,7 @@ export default function AuthCallbackPage() {
   return (
     <div className="flex min-h-dvh items-center justify-center p-8 text-center">
       <p className={error ? "text-danger-ink" : "text-muted"}>
-        {error ?? "جارِ إكمال تسجيل الدخول…"}
+        {error ?? "جارٍ إكمال تسجيل الدخول…"}
       </p>
     </div>
   );

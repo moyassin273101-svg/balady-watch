@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { LoadingState } from "@/components/ui/screen-state";
 import { LINK_PAGE, openTaskLink } from "@/lib/task-links";
 
 type Failure = { errorKey: string; detail: string | null };
@@ -39,7 +40,7 @@ export function TaskLinkOpener({ token }: { token: string }) {
     };
   }, [token, router]);
 
-  if (!failure) return <p className="text-muted">{t("taskLink.opening")}</p>;
+  if (!failure) return <LoadingState label={t("taskLink.opening")} />;
   return (
     <section className="mx-auto max-w-lg rounded-xl border border-line bg-surface p-6 text-center">
       <h1 className="text-lg font-bold">{t("taskLink.title")}</h1>

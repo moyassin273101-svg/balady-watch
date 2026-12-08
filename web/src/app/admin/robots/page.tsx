@@ -3,6 +3,7 @@
 import { Plus, Settings } from "lucide-react";
 
 import { RobotDefinitionsTable } from "@/components/robot/robot-definitions-table";
+import { ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { RobotDefinitionForm } from "@/components/robot/robot-definition-form";
 import { useRobotsManagePage } from "./use-robots-manage-page";
 
@@ -45,9 +46,7 @@ export default function RobotsManagePage() {
   const page = useRobotsManagePage();
   const { t } = page;
 
-  if (page.status === "loading") {
-    return <p className="p-8 text-center text-muted">{t("app.loading")}</p>;
-  }
+  if (page.status === "loading") return <LoadingState />;
   if (!page.canManage) return <NotAuthorized t={t} />;
 
   const firstLoad = page.loading && page.definitions.length === 0;
@@ -65,13 +64,9 @@ export default function RobotsManagePage() {
           onCancel={page.onCancel}
         />
       )}
-      {firstLoad && <p className="text-muted">{t("app.loading")}</p>}
-      {page.error && (
-        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">
-          {page.error}
-        </p>
-      )}
-      {!firstLoad && (
+      {firstLoad && <LoadingState />}
+      {page.error && <ErrorState error={{ message: page.error }} onRetry={page.reload} />}
+      {!firstLoad && !(page.error && page.definitions.length === 0) && (
         <RobotDefinitionsTable definitions={page.definitions} onEdit={page.startEdit} onRefresh={page.reload} />
       )}
     </section>

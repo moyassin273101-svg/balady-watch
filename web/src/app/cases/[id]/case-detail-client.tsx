@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback } from "react";
 
+import { ErrorState, LoadingState } from "@/components/ui/screen-state";
 import type { CaseDetail } from "@/types";
 import { CaseDetail as CaseDetailView } from "./case-detail";
 
@@ -20,11 +21,11 @@ export function CaseDetailClient({ id }: { id: number }) {
         {t("caseDetail.back")}
       </Link>
 
-      {query.isLoading && <p className="mt-4 text-muted">{t("app.loading")}</p>}
+      {query.isLoading && <LoadingState />}
       {!query.isLoading && (query.isError || !result) && (
-        <p role="alert" className="mt-4 rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">
-          {query.error?.message ?? t("caseDetail.notFound")}
-        </p>
+        <div className="mt-4">
+          <ErrorState error={query.error ?? { message: t("caseDetail.notFound") }} onRetry={refetch} />
+        </div>
       )}
       {!query.isLoading && !query.isError && result && <CaseDetailView key={result.id} c={result} onChanged={refetch} />}
     </section>

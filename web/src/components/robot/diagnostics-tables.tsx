@@ -15,6 +15,16 @@ function runLabel(run: RobotRunItem | null, t: (key: string, options?: object) =
   return `${run.case_ref ?? `#${run.id}`} • ${t(`robot.runStatus.${run.status}`)}`;
 }
 
+function EmptyRow({ cols, text }: { cols: number; text: string }) {
+  return (
+    <tr>
+      <td colSpan={cols} className="px-3 py-6 text-center text-muted">
+        {text}
+      </td>
+    </tr>
+  );
+}
+
 export function AccountsTable({ accounts }: { accounts: DiagnosticsAccount[] }) {
   const t = useTranslate();
   return (
@@ -32,6 +42,7 @@ export function AccountsTable({ accounts }: { accounts: DiagnosticsAccount[] }) 
             </tr>
           </thead>
           <tbody>
+            {accounts.length === 0 && <EmptyRow cols={6} text={t("robot.diagnostics.noAccounts")} />}
             {accounts.map((account) => (
               <tr key={account.key} className="border-b border-line last:border-0">
                 <td className={TD}>{account.display_name_ar}</td>
@@ -76,6 +87,7 @@ export function RobotsTable({ robots, localProcesses }: RobotsTableProps) {
             </tr>
           </thead>
           <tbody>
+            {robots.length === 0 && <EmptyRow cols={5} text={t("robot.diagnostics.noRobots")} />}
             {robots.map((robot) => (
               <tr key={robot.key} className={`border-b border-line last:border-0 ${robot.is_active ? "" : "opacity-60"}`}>
                 <td className={TD}>{robot.display_name_ar}</td>

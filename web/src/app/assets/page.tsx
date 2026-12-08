@@ -4,6 +4,7 @@ import { useList, useTranslate } from "@refinedev/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/format";
 import { toneFromDaysLeft } from "@/lib/status";
@@ -14,6 +15,7 @@ import { AssetFilters } from "./filter-controls";
 import { PAGE_SIZE, buildFilters } from "./filters";
 
 export default function AssetsPage() {
+  const t = useTranslate();
   const [page, setPage] = useState(1);
   const [branch, setBranch] = useState("all");
   const [kind, setKind] = useState("all");
@@ -38,6 +40,7 @@ export default function AssetsPage() {
   const total = result.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const rows = result.data;
+  const filtered = filters.length > 0;
 
   return (
     <section>
@@ -47,9 +50,14 @@ export default function AssetsPage() {
         actions={{ setBranch, setKind, setExpiry, setSearchInput, setPage }}
         branches={branches.result.data}
       />
-      {query.isLoading && <AssetLoading />}
-      {query.isError && <AssetError error={query.error} />}
-      {query.isSuccess && rows.length === 0 && <AssetEmpty />}
+      {query.isLoading && <LoadingState />}
+      {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isSuccess && rows.length === 0 && (
+        <EmptyState
+          message={t(filtered ? "assets.none" : "assets.noneAtAll")}
+          hint={t(filtered ? "assets.noneHint" : "assets.noneAtAllHint")}
+        />
+      )}
       {query.isSuccess && rows.length > 0 && (
         <>
           <AssetTable rows={rows} />
@@ -144,28 +152,5 @@ function AssetPagination({ page, pages, setPage }: { page: number; pages: number
         </button>
       </div>
     </nav>
-  );
-}
-
-function AssetLoading() {
-  const t = useTranslate();
-  return <p className="text-muted">{t("app.loading")}</p>;
-}
-
-function AssetError({ error }: { error: { message?: string } | null | undefined }) {
-  const t = useTranslate();
-  return (
-    <p role="alert" className="text-danger-ink">
-      {error?.message ?? t("app.error")}
-    </p>
-  );
-}
-
-function AssetEmpty() {
-  const t = useTranslate();
-  return (
-    <p className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">
-      {t("assets.none")}
-    </p>
   );
 }

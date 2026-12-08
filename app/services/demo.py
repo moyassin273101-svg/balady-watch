@@ -61,7 +61,9 @@ class DemoError(RuntimeError):
 
 def _is_local(url: URL) -> bool:
     """A SQLite file on this machine (not a network share), or a server on 127.0.0.1 /
-    localhost with no libpq host override in the query string."""
+    localhost with no libpq host override in the query string. The host name is all it can
+    see: a tunnel on localhost to a remote server passes, which is why the CLI also prints
+    the target and needs --yes."""
     if url.get_backend_name() == "sqlite":
         return not (url.database or "").startswith(("//", "\\\\"))
     overrides = {"host", "hostaddr"} & {key.lower() for key in url.query}

@@ -56,6 +56,9 @@ def s3_client(config: S3Config) -> Any:
     import boto3  # imported here: only the processes that store files need it
     import botocore.session
     from botocore.config import Config
+
+    # botocore's own (misspelt) name, not a public API: an upgrade that renames it fails
+    # tests/test_storage.py::test_the_client_uses_only_the_s3_settings, not silently.
     from botocore.configprovider import BOTOCORE_DEFAUT_SESSION_VARIABLES as DEFAULTS
     # Every botocore setting without its AWS_* environment variable, and no shared files.
     no_env = {name: (key, None, default, convert)

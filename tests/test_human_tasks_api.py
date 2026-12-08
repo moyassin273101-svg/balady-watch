@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import AgentStep, AuditLog, Case, CaseEvent, Notification, Task, User
+from app.models import AgentStep, AuditLog, Case, CaseEvent, Document, Notification, Task, User
 from app.services import mailer
 from app.services.cases import open_due_cases
 from app.services.storage import MemoryStorage, set_storage
@@ -60,6 +60,21 @@ def _upload(client: TestClient, case_id: int, data: bytes = PNG, email: str = OF
 
 
 # --- Documents -------------------------------------------------------------------------
+
+
+def test_upload_without_s3_settings_is_refused_cleanly(api_client: TestClient, session: Session,
+                                                        case: Case,
+                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """S3 fails closed: 503 with an Arabic detail (no variable names), nothing saved."""
+    for name in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_ALLOW_AWS"):
+        monkeypatch.delenv(name, raising=False)
+    set_storage(None)
+    r = _upload(api_client, case.id)
+    assert r.status_code == 503
+    assert "تخزين الملفات غير متاح" in r.json()["detail"]
+    assert "S3_" not in r.json()["detail"]
+    session.expire_all()
+    assert not session.query(Document).count()
 
 
 def test_upload_checks_the_content_and_stores_it(api_client: TestClient, session: Session,

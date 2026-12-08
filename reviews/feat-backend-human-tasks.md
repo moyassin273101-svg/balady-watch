@@ -1,8 +1,8 @@
 # Review: feat/backend-human-tasks
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -57,3 +57,23 @@ changes requested
 - New files all appear to be under the 300-line limit; `tests/test_task_emails.py` (287) is within the 500 limit.
 - I did not run the tests or open the working tree; findings are based on the diff only.
 - Finding 2's first sentence is background; the actual problem is the orphaned rejected approval.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...ac339e2f9f9b on 2026-12-08 14:11._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** app/services/email_render.py:29 (`_env = Environment(autoescape=True…)`, used by `_TEXT`) — rule security/correctness (email rendering): the plain-text template shares the autoescaping environment. In the text part, `done_url` renders as `...?token=X&amp;action=complete`, so the `action=complete` parameter is lost for anyone using the text alternative. Branch names, notes and reasons with `&` or `<` are also HTML-escaped in plain text. The tests only split on `token=`, so they miss it. Fix: use a second `Environment(autoescape=False)` for `_TEXT`, and assert the exact `done_url` in the text body in a test.
+2. **[minor]** app/services/sla.py:46 (`apply_sla`) and app/services/engine.py `_apply_sla` — rule idempotency/concurrency: `sla_stage` is updated by a plain read-then-write. Two overlapping `step_case` attempts (the same retry case that motivated `uq_tasks_open_step`) can both see stage 0 and both queue the reminder, overdue or escalation emails. `notifications` has no uniqueness on (task, kind, stage). Fix: advance the stage with a conditional `UPDATE tasks SET sla_stage=:new WHERE id=:id AND sla_stage<:new` and act only if `rowcount == 1`.
+3. **[minor]** api/tasks.py:92 — rule API robustness: `int(request.headers.get("content-length") or 0)` raises `ValueError`, and so returns a 500, on a malformed header. Chunked uploads with no header skip the early 413 and are only bounded later. Fix: wrap the parse in a try/except and return 400 or 413. State in the docstring that Starlette already spools the multipart body before the handler runs.
+4. **[minor]** app/services/engine.py:97 (`start_task`) — rule DESIGN §5 (the person must learn of the task): a person step with no holder of its role stays `assigned` with `assignee_id=None`, and `notify.assigned` queues nothing for it. Only `escalated` tasks fall back to the licensing manager. Nobody is emailed, and the SLA reminders also go to nobody (`queue` skips `None`). Fix: for an unassigned person task, send `escalated` to `escalation_target`, or open it as `escalated` as `nafath._open` does.
+5. **[nit]** app/services/documents.py:68 — the S3 `put` happens before `session.commit()`. If the commit fails, an orphan object stays in storage. Acceptable, but a comment would help.
+6. **[nit]** app/services/notify.py (end of file) — trailing blank line after `assigned()`.
+
+### Notes
+- Checked and found correct: the token is stored as SHA-256 only, committed before the SMTP call, bound to the recipient, single-use and expiring. The claim/`UNCONFIRMED` logic, the new `approvals:decide` and `documents:create` policy entries, tenant filters on the user-facing paths, the migration's `downgrade`, and `openapi.json` all look right.
+- `mailer.send_pending` queries `Notification` across tenants. That is fine for the worker, but keep it that way and don't expose it through the API.
+- The Nafath success handler closes the task directly, without the assignee check. This is intentional (the platform closes it), but it is worth a line in the Codex round.

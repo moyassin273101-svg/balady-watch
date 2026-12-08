@@ -159,6 +159,8 @@ def step_case(session: Session, tenant_id: str, case_id: int,
         if not _is_open_step_conflict(e):
             raise                          # FK/CHECK failures are bugs, not a lost race
         session.rollback()
+        # One re-read. A second conflict in a row is raised on purpose: the step_case
+        # activity retries it (STEP_RETRY lists no non-retryable error types).
         return _step(session, tenant_id, case_id, now)
 
 

@@ -8,7 +8,8 @@ A partial unique index on tasks (case_id, step_id) over the open states, so an o
 retry of the engine's step_case activity cannot start the same step twice. Duplicates that
 already exist (none are expected) are resolved first: the oldest open task of the step stays,
 the newer ones are cancelled, their note keeps what it had plus the reason, and their agent
-check claim is released. No case_events / agent_steps row is written for them (a migration
+check claim is released. The oldest is kept whatever its progress, and robot runs of a
+cancelled duplicate are left as they are (resolved by hand if any exist). No case_events / agent_steps row is written for them (a migration
 has no live panel to update, and duplicates are not expected).
 
 The index has no tenant column on purpose: case_id is globally unique, and a task always

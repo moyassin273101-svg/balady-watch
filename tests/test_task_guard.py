@@ -123,3 +123,22 @@ def test_another_integrity_error_is_not_retried(session: Session, case: Case,
     with pytest.raises(IntegrityError):
         engine.step_case(session, T, case.id, now=NOW)
     assert calls == [1]
+
+
+class _Diag:
+    def __init__(self, name: str) -> None:
+        self.constraint_name = name
+
+
+class _PgError(Exception):
+    def __init__(self, name: str) -> None:
+        super().__init__("duplicate key value violates unique constraint")
+        self.diag = _Diag(name)
+
+
+@pytest.mark.parametrize(("name", "expected"), [("uq_tasks_open_step", True),
+                                                ("fk_tasks_case_id_cases", False)])
+def test_postgres_conflicts_are_told_apart_by_constraint_name(name: str,
+                                                              expected: bool) -> None:
+    error = IntegrityError("INSERT", {}, _PgError(name))
+    assert engine._is_open_step_conflict(error) is expected

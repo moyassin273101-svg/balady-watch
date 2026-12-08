@@ -1,28 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence } from "./evidence";
-
-describe("canSubmitTask", () => {
-  it.each([
-    ["assigned", true, false, false],
-    ["assigned", true, true, true],
-    ["assigned", false, false, true],
-    ["rejected", true, false, false],
-    ["rejected", true, true, true],
-    ["rejected", false, false, true],
-    ["escalated", true, false, false],
-    ["escalated", true, true, true],
-    ["escalated", false, false, true],
-    ["pending", false, true, false],
-    ["submitted", false, true, false],
-    ["checking", false, true, false],
-    ["done", false, true, false],
-    ["cancelled", false, true, false],
-    ["skipped", false, true, false],
-  ] as const)("state=%s requires=%s hasEvidence=%s -> %s", (state, requires, has, expected) => {
-    expect(canSubmitTask({ state, requires_evidence: requires }, has)).toBe(expected);
-  });
-});
+import { MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence } from "./evidence";
 
 describe("validateEvidence", () => {
   it("accepts images and PDFs within the limit", () => {
@@ -33,7 +11,11 @@ describe("validateEvidence", () => {
   it("rejects other types and oversized files", () => {
     expect(validateEvidence({ type: "application/zip", size: 10 })).toBe("type");
     expect(validateEvidence({ type: "", size: 10 })).toBe("type");
+    expect(validateEvidence({ type: "image/gif", size: 10 })).toBe("type");
+    expect(validateEvidence({ type: "image/webp", size: 10 })).toBeNull();
     expect(validateEvidence({ type: "image/jpeg", size: MAX_EVIDENCE_BYTES + 1 })).toBe("size");
+    expect(MAX_EVIDENCE_BYTES).toBe(10 * 1024 * 1024);
+    expect(validateEvidence({ type: "application/pdf", size: 11 * 1024 * 1024 })).toBe("size");
   });
 });
 

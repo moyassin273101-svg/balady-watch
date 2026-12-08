@@ -1,0 +1,51 @@
+"use client";
+
+import { useTranslate } from "@refinedev/core";
+import { ClipboardCheck } from "lucide-react";
+import { useEffect } from "react";
+
+import { StepTypeIcon } from "@/components/ui/step-type-icon";
+import { myOpenTask } from "@/lib/human-tasks";
+import { useAuth } from "@/providers/auth-provider";
+import type { CaseDetail } from "@/types";
+
+import { TaskActionForm } from "./task-action-form";
+
+/**
+ * The case's task waiting for the signed-in user (done, hand-off, approval), on the case
+ * page. An email link lands here as `/cases/{id}#task-{taskId}` and is scrolled into view.
+ */
+export function CaseTaskPanel({ c, onDone }: { c: CaseDetail; onDone: () => void }) {
+  const t = useTranslate();
+  const { user } = useAuth();
+  const task = user ? myOpenTask(c.timeline, user) : null;
+  const anchor = task ? `task-${task.id}` : null;
+
+  useEffect(() => {
+    if (anchor && window.location.hash === `#${anchor}`) {
+      document.getElementById(anchor)?.scrollIntoView({ block: "center" });
+    }
+  }, [anchor]);
+
+  if (!task || task.id === null || !anchor) return null;
+  return (
+    <section id={anchor} className="scroll-mt-4 rounded-xl border-2 border-brand bg-surface p-4">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        <ClipboardCheck className="size-5 text-brand" aria-hidden />
+        {t("tasks.yourTask")}
+      </h2>
+      <p className="mt-1 flex items-center gap-2 text-sm">
+        <StepTypeIcon type={task.step_type} className="size-4 text-muted" />
+        {task.step_name}
+        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`)}</span>
+      </p>
+      {task.return_reason && task.state === "rejected" && (
+        <p className="mt-2 rounded-lg bg-escalated-soft px-3 py-2 text-sm text-escalated-ink">
+          <span className="font-semibold">{t("tasks.returnReason")}: </span>
+          {task.return_reason}
+        </p>
+      )}
+      <TaskActionForm task={{ ...task, id: task.id }} caseId={c.id} onDone={onDone} />
+    </section>
+  );
+}

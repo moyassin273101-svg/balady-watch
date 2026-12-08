@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { getUserManager } from "@/lib/oidc";
+import { safeReturnTo } from "@/lib/oidc-routes";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -15,11 +16,7 @@ export default function AuthCallbackPage() {
     void (async () => {
       try {
         const user = await userManager.signinRedirectCallback();
-        const returnTo =
-          typeof user.state === "string" && user.state.startsWith("/") && !user.state.startsWith("/auth/")
-            ? user.state
-            : "/dashboard";
-        router.replace(returnTo);
+        router.replace(safeReturnTo(user.state));
       } catch {
         setError("تعذّر إكمال تسجيل الدخول. أعد المحاولة من صفحة الدخول.");
       }
@@ -29,7 +26,7 @@ export default function AuthCallbackPage() {
   return (
     <div className="flex min-h-dvh items-center justify-center p-8 text-center">
       <p className={error ? "text-danger-ink" : "text-muted"}>
-        {error ?? "جارِ إكمال تسجيل الدخول…"}
+        {error ?? "جارٍ إكمال تسجيل الدخول…"}
       </p>
     </div>
   );

@@ -1,8 +1,8 @@
 # Review: feat/backend-temporal
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -54,3 +54,26 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - Each `step_case` call emits events (`touch`, `set_case_state`) that the relay turns back into a signal. This costs at most one extra idempotent `step_case` per transition, which is acceptable. The reset of `_changed` before each step and the wait on `poll_seconds` after a check that did not run both handle the self-wake correctly.
 - No API surface changed, so `openapi.json` is correctly untouched. The docs (`DESIGN`, `DECISIONS`, `API_CONTRACT`, `CLAUDE.md`) are updated consistently.
 - I could not run the integration tests (no shell in this session). `result_type=str | None` and the `start_local` download in CI rest on the SDK behaving as the tests assume.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...2f7225825f41 on 2026-12-08 11:31._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** workflows/worker.py:38 — rule 2.x (comment/behaviour must match): `activity_slots()` says SQLite takes one writer at a time and returns 1 slot per worker. `build_workers` creates two workers (steps and checks), so a `step_case` and an `agent_check` can still write at the same moment and hit "database is locked". Fix: on SQLite, share one `max_concurrent_activities=1` budget (for example one worker serving both queues), or reword the docstring and docs to say "one per queue".
+
+2. **[minor]** app/services/engine.py:150 — idempotency claim: `step_case` reads the open tasks and `next_step`, then inserts the next task, with no row lock and no uniqueness guarantee that I could see in the diff. A retried or overlapping `step_case` activity, for example a start-to-close timeout while the first attempt is still running, could create two tasks for one step. Fix: add a unique constraint on (case_id, step_id) for non-cancelled tasks, or lock the case row (`SELECT … FOR UPDATE` on Postgres) in `step_case`. If such a constraint already exists, ignore this.
+
+3. **[minor]** tests/test_engine_temporal.py:115 — the test calls the private `activity._Definition.must_from_callable`. It will break on an SDK upgrade. Fix: split the activities by building two separate lists, or read the name from `fn.__temporal_activity_definition`. Better still, define `step_only` and `check_only` directly in `scripted()`.
+
+4. **[nit]** workflows/relay.py:121 — `changed_since` reads at most `limit=500` events, but `run()` always sleeps `ENGINE_RELAY_SECONDS` after each poll. A backlog of more than 500 events drains at 500 per 2 s. Fix: loop `poll_once` without sleeping while a full batch came back.
+
+5. **[nit]** .github/workflows/ci.yml:133 — `WorkflowEnvironment.start_local` downloads the dev server in CI. The comment says so, which is fine. CLAUDE.md says "tests never call the network" for unit tests, and this is marked `integration`, so it complies. Consider caching the binary, or pinning the download version, so CI isn't flaky.
+
+### Notes
+- `case_feed` reads across tenants on purpose and says so in its docstring. Each row carries its `tenant_id`, and `set_workflow_id` filters by tenant, so I see no tenancy leak.
+- No API change, so `openapi.json` correctly stays untouched. No schema change, so no migration is needed.
+- The outbox, relay, cursor and look-back design matches the earlier SSE approach, and the tests cover the outage, bad-case and failed-write paths.

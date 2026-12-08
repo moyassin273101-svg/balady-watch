@@ -4,6 +4,7 @@ import { useCustom, useTranslate } from "@refinedev/core";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
+import { ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { useRobotJsCheck } from "@/hooks/use-robot-js-check";
 import type { DiagnosticsConfig, RobotDiagnostics } from "@/types";
 
@@ -35,12 +36,8 @@ export function RobotDiagnosticsView() {
         </Card>
         {query.isSuccess && <ConfigCard config={result.data.config} />}
       </div>
-      {query.isLoading && <p className="text-sm text-muted">{t("app.loading")}</p>}
-      {query.isError && (
-        <p role="alert" className="text-sm text-danger-ink">
-          {query.error?.message ?? t("app.error")}
-        </p>
-      )}
+      {query.isLoading && <LoadingState />}
+      {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
       {query.isSuccess && (
         <>
           <AccountsTable accounts={result.data.accounts} />

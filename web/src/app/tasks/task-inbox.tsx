@@ -3,12 +3,19 @@
 import { useList, useTranslate } from "@refinedev/core";
 import { useState } from "react";
 
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { countText } from "@/lib/time-text";
 import type { MyTaskOut, TaskState } from "@/types";
 
 import { TaskCard } from "./task-card";
 
 type Filter = "active" | "submitted" | "all";
+
+const EMPTY_MESSAGES: Record<Filter, string> = {
+  active: "tasks.noneActive",
+  submitted: "tasks.noneSubmitted",
+  all: "tasks.none",
+};
 
 /** GET /me/tasks returns open tasks; "submitted"/"checking" wait for verification. */
 const FILTER_STATES: Record<Filter, TaskState[]> = {
@@ -48,13 +55,9 @@ export function TaskInbox() {
         )}
       </header>
       <FilterTabs value={filter} onChange={setFilter} />
-      {query.isLoading && <p className="text-muted">{t("app.loading")}</p>}
-      {query.isError && (
-        <p role="alert" className="text-danger-ink">
-          {query.error?.message ?? t("app.error")}
-        </p>
-      )}
-      {query.isSuccess && <TaskList tasks={visible} />}
+      {query.isLoading && <LoadingState />}
+      {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isSuccess && <TaskList tasks={visible} filter={filter} />}
     </section>
   );
 }
@@ -81,14 +84,14 @@ function FilterTabs({ value, onChange }: { value: Filter; onChange: (filter: Fil
   );
 }
 
-function TaskList({ tasks }: { tasks: MyTaskOut[] }) {
+function TaskList({ tasks, filter }: { tasks: MyTaskOut[]; filter: Filter }) {
   const t = useTranslate();
   // Read once per mount so the due texts stay stable across re-renders. This component
   // only renders on the client after data loads, so "now" is the visit time.
   const [now] = useState(() => new Date());
 
   if (tasks.length === 0) {
-    return <p className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-muted">{t("tasks.none")}</p>;
+    return <EmptyState message={t(EMPTY_MESSAGES[filter])} hint={filter === "active" ? t("tasks.noneActiveHint") : undefined} />;
   }
   return (
     <ul className="space-y-3">

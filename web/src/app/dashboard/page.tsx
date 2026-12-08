@@ -4,6 +4,7 @@ import { useCustom, useTranslate } from "@refinedev/core";
 import { AlarmClock, Files, SquareKanban, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import type { DashboardSummary } from "@/types";
 
 interface Kpi {
@@ -64,16 +65,17 @@ export default function DashboardPage() {
         <p className="mt-1 text-sm text-muted">{t("dashboard.subtitle")}</p>
       </header>
 
-      {query.isLoading && <p className="text-muted">{t("app.loading")}</p>}
-      {query.isError && (
-        <p role="alert" className="text-danger-ink">
-          {query.error?.message ?? t("app.error")}
-        </p>
-      )}
+      {query.isLoading && <LoadingState />}
+      {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
 
       {query.isSuccess && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map((card) => <KpiCard key={card.labelKey} {...card} />)}
+        </div>
+      )}
+      {query.isSuccess && cards.every((card) => card.value === 0) && (
+        <div className="mt-6">
+          <EmptyState message={t("dashboard.allClear")} hint={t("dashboard.allClearHint")} />
         </div>
       )}
     </section>

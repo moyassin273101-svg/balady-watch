@@ -5,6 +5,7 @@ import { SquareKanban, Table2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { formatDate } from "@/lib/format";
@@ -69,13 +70,12 @@ export function CaseBoard() {
         </div>
       </header>
 
-      {query.isLoading && <p className="text-muted">{t("app.loading")}</p>}
-      {query.isError && (
-        <p role="alert" className="text-danger-ink">
-          {query.error?.message ?? t("app.error")}
-        </p>
-      )}
-      {query.isSuccess && (view === "kanban" ? <Kanban cases={result.data} /> : <CaseTable cases={result.data} />)}
+      {query.isLoading && <LoadingState />}
+      {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isSuccess && result.data.length === 0 && <EmptyState message={t("cases.none")} hint={t("cases.noneHint")} />}
+      {query.isSuccess &&
+        result.data.length > 0 &&
+        (view === "kanban" ? <Kanban cases={result.data} /> : <CaseTable cases={result.data} />)}
     </section>
   );
 }

@@ -1,8 +1,8 @@
 # Review: feat/backend-security-scans
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: usage/rate limit reached
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: usage/rate limit reached
 
 ## Round 1
 
@@ -51,3 +51,36 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - `tests/` is now out of semgrep (`.semgrepignore` and the hook's `exclude`). The deviation is documented, and gitleaks still covers it. The owner should be aware of this reduced coverage.
 - semgrep registry rulesets are unpinned. SECURITY.md documents this and the policy for a PR that fails on a newly added rule.
 - This review was done from the attached diff. I did not run the workflows, the scripts or the tests.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: usage/rate limit reached) - origin/main...f4a9dbc1fb82 on 2026-12-09 01:05._
+
+### Verdict
+changes requested
+
+### Findings
+
+1. **[major]** scripts/security_report.py:`_trivy`/`main` and .github/workflows/security.yml (trivy fs, trivy config steps) — rule: the gate must never pass when a tool did not run. Trivy's `--quiet` plus a failing scan leaves no report; the CI step has no `|| true`, so it fails (fine). But `docker run ... trivy` in `security.ps1` (`Invoke-Deps`/`Invoke-Infra`) records a failed exit through `Test-Ran`, while `Invoke-Report` then reads a report that may be missing and also fails, so the run fails twice but does not stop. This is acceptable, but `Invoke-Bandit` uses `2>$null` on bandit and pip-audit. That hides the crash reason, so the owner sees only "did not run (exit N)" with no cause. Fix: write stderr to `.security\<tool>.err` and print its tail when `Test-Ran` fails.
+
+2. **[major]** .github/workflows/security.yml (bandit step) — rule: security checks are never weakened (`|| true` on a gate). The bandit run has `|| true` after the scan. If bandit crashes with exit 2 (config or parse error) and still writes a JSON file with `errors`, the report catches it. If bandit crashes before writing the output file, the report step fails with exit 2, which is fine. However, a partial crash that writes valid JSON with an empty `errors` list passes silently. Fix: capture the exit code, and fail the step on any exit above 1, as `Test-Ran bandit 1` does in `security.ps1`. CI and local verdicts should match.
+
+3. **[major]** .github/workflows/security.yml (pip-audit, checkov steps) — same rule. `|| true` hides a tool crash, but `security_report.py` rejects a missing report. A crash that leaves a stale or partial valid report cannot happen on a fresh runner. This is acceptable for pip-audit. For checkov, `> .security/checkov.json || true` leaves an empty file on a crash. `load()` raises "empty report", exit 2, so it is caught. No change is needed. Keep this one in mind as a nit: `security.ps1` is stricter than CI (it checks exit codes), so the two disagree on what "tool crashed" means.
+
+4. **[minor]** .github/workflows/security.yml (semgrep job) — the `--baseline-commit` pass runs inside the mounted tree and checks out the baseline. In CI this is the throwaway runner, so it is fine. The `security.ps1` header documents the same behaviour for the local tree, but a dirty tree makes semgrep refuse or lose work. Fix: have `security.ps1` refuse to run `semgrep` when `git status --porcelain` is non-empty, instead of only documenting it.
+
+5. **[minor]** .github/workflows/security-weekly.yml (Redact step) — `grep -rlF "$SCAN_TOKEN" .security/schemathesis api.log` exits 2 if `api.log` is absent; it is suppressed by `|| true`, but then the final `grep -rqF` check could also error on a missing file and be read as "not found". Fix: check that each path exists, or use `--` with `2>/dev/null` and treat only exit 0 as "found".
+
+6. **[minor]** .github/workflows/security-weekly.yml (schemathesis step) — `... | tee ... || true` hides the pipeline's failure, including a crash of the scan itself. This workflow never blocks, but a silent crash yields an empty "green" artifact. Fix: after the step, fail it if `output.txt` has no schemathesis summary line.
+
+7. **[minor]** .github/workflows/security.yml (`code` job, baseline step) — on `push` to `main` with a force-push or a first push, `BEFORE` is all zeros, so `cat-file` fails and `base=""`. Then the whole repo blocks, including old findings, which the docs say is "rare". Fix: say so in `docs/SECURITY.md`, which only describes the normal case.
+
+8. **[nit]** .github/dependabot.yml — `docker-compose` is not a supported `package-ecosystem` value in the schema that I know of (the supported value is `docker`, or `docker-compose` only in newer versions). Fix: confirm against GitHub's current docs, since an invalid value makes the whole file fail to parse and disables every ecosystem in it.
+
+9. **[nit]** scripts/security_report.py:`load` — `at = end + len(text[end:]) - len(text[end:].lstrip())` is hard to read. Fix: `at = end; while at < len(text) and text[at].isspace(): at += 1`.
+
+### Notes
+- I did not open the files in the repository, so findings 1–3 are from the diff alone. I did not verify what `docs/REVIEW_CHECKLIST.md` numbers its rules, so the rule references are descriptive and not checklist section numbers.
+- Tests cover the report parser well, including BOM input, back-to-back JSON documents, and a failed tool. Nothing tests `security.ps1`, which is where findings 1 and 4 sit.
+- Every new `|| true` on a scanner step should be listed in the PR description, since AGENTS.md treats `|| true` on a gate as a violation. Here each one is followed by a report step that fails on a missing or empty file.
+- Pinning by digest and SHA is done consistently.

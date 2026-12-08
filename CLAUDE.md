@@ -32,7 +32,8 @@ app/
                      auth (users, roles, user_roles with scope, append-only audit_log),
                      cases (workflow_templates, template_steps, cases, tasks),
                      robots (portal_accounts, robot_definitions, robot_runs/_steps, documents),
-                     agent (agent_steps, case_events = the live stream's outbox)
+                     agent (agent_steps, case_events = the live stream's outbox),
+                     notify (notifications = the task email outbox)
   portals/           Portal Adapters: one file per government portal in adapters/ (balady.py
                      first): asset kind, template, account, robots, extraction hints.
                      The core reads app.portals, never a portal name (docs/ADDING_A_PORTAL.md)
@@ -66,6 +67,13 @@ app/
     handoff.py       hand_to_human(), close_handoff(): a person closes a hand-off (note
                      mandatory; agent_steps + audit_log as a human decision)
     robot_guards.py  check_status before a new submit_renewal; 3 failed runs escalate
+    human_tasks.py   complete_task() ("تم"), decide() (approvals; reject → licensing manager)
+    documents.py     upload(): people's evidence (PDF/JPEG/PNG/WEBP by content, 10 MB, S3)
+    notify.py        who gets a task email (queued in the notifications outbox)
+    sla.py           apply_sla(): 50% reminder, 100% + manager, 150% escalation (engine)
+    nafath.py        the Nafath owner's task opened by the robot's login step
+    mailer.py        send_pending(): the outbox over SMTP; link token made at send, SHA-256
+    email_render.py  Jinja2 task email (Arabic RTL); task_links.py: one-time email links
     robot_mock.py    run_mock(): the mock robot server-side; robot_errors.py: RobotError
     assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
     licenses.py      create_from_extraction(), uncertain_fields()
@@ -81,10 +89,10 @@ api/
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
-  tasks.py           /me/tasks
+  tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
   schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py,
-                     schemas_registry.py
+                     schemas_registry.py, schemas_tasks.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
@@ -108,7 +116,7 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
                      → 0008 robot runs → 0009 agent steps + case events
                      → 0010 tasks.check_claimed_at → 0011 robot registry + run versions
-                     → 0012 one open task per step of a case)
+                     → 0012 one open task per step of a case → 0013 notifications + sla_stage)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
@@ -116,7 +124,7 @@ agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the fiv
                      (model from LLM_PROVIDER), tracing.py (optional Langfuse), settings.py
 workflows/           the case engine on Temporal (P2.4): CaseWorkflow (case.py), activities over
                      app.services.engine and run_check, relay.py (case_events → signals),
-                     worker.py (`python cli.py worker`)
+                     mail.py (task emails), worker.py (`python cli.py worker`)
 API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).

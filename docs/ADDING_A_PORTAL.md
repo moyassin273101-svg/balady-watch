@@ -23,6 +23,7 @@ runs a whole case on it. That test is the proof that the steps below are enough.
 | `account` | `AccountSpec(key, name_ar, credential_asset)`: the portal login the robots use | `portal_accounts` row (one lock and one queue per account) |
 | `robots` | `RobotSpec(key, name_ar, action, step_key, process_name)` per robot: the **defaults**, seeded only when missing | `robot_definitions` (then admin-managed), the "تشغيل الروبوت" button |
 | `extraction` | `ExtractionSpec(document_name_ar, hints_ar, import_aliases)` | the certificate extraction prompt and the Excel import's type column |
+| `nafath_step` | optional key of a `human` step | the "approve Nafath" task: opened for the account's Nafath owner as soon as a robot reports `login_nafath_requested`, closed by that step's `success` (P2.5) |
 
 The registry validates every adapter when it loads (`PortalAdapter.problems()`):
 - every `robot` step has a robot;

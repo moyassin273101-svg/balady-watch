@@ -474,7 +474,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
     if screenshot is not None and (screenshot[1] not in SCREENSHOT_TYPES
                                    or not screenshot[0].startswith(SCREENSHOT_MAGIC[screenshot[1]])
                                    or len(screenshot[0]) > MAX_SCREENSHOT):
-        raise RobotError("صورة الشاشة لازم تكون PNG أو JPEG وأقل من 5 ميجابايت", 422)
+        raise RobotError("يجب أن تكون صورة الشاشة PNG أو JPEG وأقل من 5 ميجابايت", 422)
     step = session.scalars(select(RobotRunStep).where(
         RobotRunStep.tenant_id == run.tenant_id, RobotRunStep.run_id == run.id,
         RobotRunStep.seq == seq)).first()

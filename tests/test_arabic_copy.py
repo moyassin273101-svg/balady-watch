@@ -19,13 +19,16 @@ COLLOQUIAL = {
     "عايز", "عاوز", "حاجة", "ليك", "ليكي", "ليها", "ليه", "إيه", "ايه", "فين", "امتى", "إمتى",
     "زرار", "اللينك", "لينك", "شغال", "شغالة", "مستني", "مستنية", "محتاج", "محتاجة", "خلاص",
     "برضه", "بقى", "أكتر", "اكتر", "شوية", "مينفعش", "ماينفعش", "ملوش", "مالهاش", "مالوش",
-    "لحد", "اللي", "إللي", "غلط", "فاضي", "خلي", "خليه",
+    "لحد", "لازم", "اللي", "إللي", "غلط", "فاضي", "خلي", "خليه",
 }
 # Colloquial verb prefixes: "اتـ" (passive past: اتعيّنت، اتصعّدت), "هيـ" (future: هيتعاد),
 # "بيـ"/"بتـ" + "ت" (present: بيتحقق، بتتاخد). Standard words that share the prefix are listed.
 PREFIXES = re.compile(r"^(ات|هيت|هيب|هيق|بيت|بتت|ماا)")
-STANDARD_STEMS = ("اتص", "اتج", "اتف", "اتخ", "اتح", "اتب", "اتس", "اته", "اتض", "اتق", "اتك")
-STANDARD_WORDS = {"بيت"}
+# Whole words, not stems: "اتقفلت", "اتحوّل", "اتبعت" share stems with standard words.
+STANDARD_WORDS = {
+    "اتصال", "اتصالات", "اتصل", "اتجاه", "اتجاهات", "اتفاق", "اتفاقية", "اتفاقيات", "اتخاذ",
+    "اتحاد", "اتباع", "اتساع", "اتهام", "اتضح", "اتسق", "اتكال", "بيت",
+}
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -57,8 +60,7 @@ def colloquial_words(text: str) -> list[str]:
         bare = word[1:] if word[:1] in "وف" and len(word) > 3 else word
         if word in COLLOQUIAL or bare in COLLOQUIAL:
             hits.append(word)
-        elif (PREFIXES.match(bare) and bare not in STANDARD_WORDS
-              and not bare.startswith(STANDARD_STEMS)):
+        elif PREFIXES.match(bare) and bare not in STANDARD_WORDS:
             hits.append(word)
     return hits
 
@@ -72,7 +74,8 @@ def test_no_colloquial_arabic_in_user_text() -> None:
 @pytest.mark.parametrize("text", [
     "المهمة دي مش متعيّنة ليك", "اتعيّنت لك مهمة جديدة", "اللينك ده مش صحيح",
     "عشان تتعدّل", "التحقق هيتعاد", "الاعتمادات بتتاخد من الزرار", "لسه", "إزاي", "مااتعملتش",
-    "حدّث الروبوت بتاع الحساب", "حاول تاني",
+    "حدّث الروبوت بتاع الحساب", "حاول تاني", "اتقفلت الصفحة", "اتحوّل",
+    "اتبعت", "لازم تحدد",
 ])
 def test_checker_catches_colloquial(text: str) -> None:
     assert colloquial_words(text)

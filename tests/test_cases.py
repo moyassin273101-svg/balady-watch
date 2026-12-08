@@ -70,7 +70,7 @@ def test_templates_are_written_once_from_code(session: Session) -> None:
     assert [t.id for t in first] == [t.id for t in again]
     tpl = first[0]
     assert (tpl.kind, tpl.asset_kind, tpl.version, tpl.is_active) == ("balady_renewal",
-                                                                       "balady", BALADY_RENEWAL.version, True)
+                                                                       "balady", 2, True)
     steps = sorted(tpl.steps, key=lambda s: s.seq)
     assert [(s.seq, s.key, s.type) for s in steps] == [
         (s.seq, s.key, s.type) for s in BALADY_RENEWAL.steps]

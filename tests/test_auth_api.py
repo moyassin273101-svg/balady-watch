@@ -85,7 +85,7 @@ def test_identity_provider_down_is_503(api_client: TestClient, world: dict[str, 
 
     class Down:
         def verify(self, token: str) -> dict:
-            raise TokenError("خدمة تسجيل الدخول مش متاحة", 503)
+            raise TokenError("خدمة تسجيل الدخول غير متاحة", 503)
 
     api_main.app.dependency_overrides[get_verifier] = Down
     assert api_client.get("/me", headers=auth(ADMIN)).status_code == 503

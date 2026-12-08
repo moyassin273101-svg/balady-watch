@@ -68,7 +68,7 @@ def next_definition(session: Session, task: Task,
         return definition
     status = next((d for d in definitions.values() if d.action == STATUS), None)
     if status is None:
-        raise RobotError("لازم التأكد من حالة الطلب على البوابة قبل تقديم جديد، ولا يوجد "
+        raise RobotError("يجب التأكد من حالة الطلب على البوابة قبل تقديم جديد، ولا يوجد "
                          "روبوت متابعة معرَّف", 409)
     return status
 

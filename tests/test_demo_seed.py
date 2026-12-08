@@ -166,3 +166,18 @@ def test_the_cli_refuses_production(monkeypatch: pytest.MonkeyPatch) -> None:
     result, called = _cli(monkeypatch, "sqlite://", "--yes")
     assert result.exit_code == 1 and not called
     assert "الإنتاج" in result.output
+
+
+def test_missing_storage_refuses_before_the_wipe(session: Session,
+                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """The people upload files: incomplete S3 settings refuse the seed before it drops
+    anything, not halfway through."""
+    from app.services.storage import StorageConfigError
+    for name in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_ALLOW_AWS"):
+        monkeypatch.delenv(name, raising=False)
+    set_storage(None)
+    session.add(Company(tenant_id="deraah", name=demo.DEMO_COMPANY))
+    session.commit()
+    with pytest.raises(StorageConfigError):
+        demo_seed(session)
+    assert session.scalars(select(Company.name)).all() == [demo.DEMO_COMPANY]

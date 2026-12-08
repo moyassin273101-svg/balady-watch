@@ -98,7 +98,7 @@ def test_renewal_clears_the_assets_old_expiry_alerts(session: Session, case: Cas
     row = session.query(AuditLog).filter_by(action="asset.renewed").one()
     assert row.after["alerts_cleared"] == 1
     [kept] = row.before["alerts"]                              # what was deleted is audited
-    assert (kept["id"], kept["level"], kept["message"]) == (mine, "warn", "متبقي 40 يوم")
+    assert (kept["id"], kept["level"]) == (mine, "warn")
 
 
 def test_an_unrenewed_asset_keeps_its_alerts(session: Session, case: Case) -> None:

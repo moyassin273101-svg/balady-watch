@@ -21,6 +21,7 @@ from app.services.access import Principal, load_principal
 from app.services.handoff import is_handoff
 from app.services.robot_guards import next_definition
 from app.services.robot_mock import run_mock
+from app.services.storage import get_storage
 from orchestrator.mock import PNG
 
 log = logging.getLogger("balady_watch.demo")
@@ -169,6 +170,7 @@ def run_live(sessions: Callable[[], Session], tid: str, case_id: int, *, timeout
     person's action as soon as the case waits for it, until the case closes, it waits on a
     hand-off, or `timeout` seconds pass. Returns "closed", "handoff" or "timeout"."""
     refuse_production()
+    get_storage()           # StorageConfigError before the first upload, not in the middle
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         with sessions() as session:

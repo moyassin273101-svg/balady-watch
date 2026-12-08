@@ -83,7 +83,7 @@ def _openapi() -> dict:
     return app.openapi_schema
 
 
-STORAGE_UNAVAILABLE = "تخزين الملفات غير متاح حاليًا لخلل في الإعداد؛ أُبلغ مسؤول النظام."
+STORAGE_UNAVAILABLE = "تخزين الملفات غير متاح حاليًا لخلل في الإعداد؛ يُرجى إبلاغ مسؤول النظام."
 
 
 @app.exception_handler(StorageConfigError)

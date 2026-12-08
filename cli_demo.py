@@ -13,12 +13,13 @@ from app.models import SessionLocal
 from app.runtime import ProductionRefusedError, refuse_production
 from app.services.demo import DemoError, demo_seed, demo_target
 from app.services.demo_driver import case_of_branch, run_live
+from app.services.storage import StorageConfigError
 from app.tenancy import current_tenant
 
 OUTCOMES = {"closed": "[green]✔ أُغلقت الحالة[/]",
             "handoff": "[yellow]الحالة بانتظار قرار شخص (تحويل من الـ Agent)[/]",
             "timeout": "[yellow]انتهت المهلة قبل إغلاق الحالة — تأكد أن محرك الحالات يعمل[/]"}
-REFUSED = (DemoError, ProductionRefusedError, SchemaStateError)
+REFUSED = (DemoError, ProductionRefusedError, SchemaStateError, StorageConfigError)
 
 
 def register(cli: typer.Typer, con: Console) -> None:
@@ -61,6 +62,9 @@ def register(cli: typer.Typer, con: Console) -> None:
             con.print(f"[red]✘ لا توجد حالة بلدي للفرع {branch} — شغّل demo-seed أولًا[/]")
             raise typer.Exit(code=1)
         con.print(f"الحالة {case_id} ({branch}): تنفيذ خطوات الأشخاص...")
-        outcome = run_live(SessionLocal, tid, case_id, timeout=timeout,
-                           report=lambda text: con.print(f"  • {text}"))
+        try:
+            outcome = run_live(SessionLocal, tid, case_id, timeout=timeout,
+                               report=lambda text: con.print(f"  • {text}"))
+        except StorageConfigError as e:
+            raise fail(e) from None
         con.print(OUTCOMES[outcome])

@@ -3,7 +3,7 @@ expiry date the download robot read from the portal (`download_license` →
 `new_expiry_date`). Audited, and shown on the live panel as an agent step of the engine.
 The asset's alerts go: each is an expiry alert of the old date (a dependency warning is only
 ever appended to one), and run_checks raises new ones, warnings included, when the new date
-falls due. What was deleted is kept in the audit row."""
+falls due. The audit row keeps what was deleted (id, level, date)."""
 from datetime import date, datetime
 
 from sqlalchemy import delete, select
@@ -47,8 +47,7 @@ def apply_new_expiry(session: Session, case: Case, at: datetime) -> date | None:
                           decision="info", confidence=1.0, at=at, commit=False)
         return None
     mine = (Alert.tenant_id == case.tenant_id, Alert.asset_id == asset.id)
-    alerts = [{"id": a.id, "level": a.level, "message": a.message,
-               "created_at": str(a.created_at)}
+    alerts = [{"id": a.id, "level": a.level, "created_at": str(a.created_at)}
               for a in session.scalars(select(Alert).where(*mine).order_by(Alert.id))]
     before = {"expiry_date": str(asset.expiry_date), "status": asset.status, "alerts": alerts}
     asset.expiry_date, asset.status = expiry, "active"

@@ -105,3 +105,15 @@ def test_aws_still_needs_the_keys(env: pytest.MonkeyPatch) -> None:
     _no_boto3(env)
     with pytest.raises(StorageConfigError, match="S3_ACCESS_KEY"):
         S3Storage()
+
+
+@pytest.mark.parametrize("value", ["1", "yes", "TRUE ", "on", ""])
+def test_only_the_word_true_allows_aws(env: pytest.MonkeyPatch, value: str) -> None:
+    _local(env)
+    env.delenv("S3_ENDPOINT")
+    env.setenv("S3_ALLOW_AWS", value)
+    if value.strip().lower() == "true":
+        assert S3Storage().client.meta.endpoint_url == "https://s3.amazonaws.com"
+    else:
+        with pytest.raises(StorageConfigError, match="S3_ENDPOINT"):
+            S3Storage()

@@ -29,6 +29,7 @@ from app.services import audit, engine
 from app.services.cases import open_due_cases
 from app.services.demo_driver import drive
 from app.services.seed import DEMO_COMPANY, seed_base
+from app.services.storage import get_storage
 from app.services.users import create_admin, grant_role
 from app.tenancy import DEFAULT_TENANT_ID
 
@@ -99,6 +100,7 @@ def _foreign_data(session: Session) -> list[str]:
 def _refuse(session: Session, tid: str) -> None:
     refuse_production()
     demo_target(session)
+    get_storage()           # StorageConfigError now, not after the wipe (people upload files)
     if tid != DEFAULT_TENANT_ID:
         raise DemoError(f"بيانات العرض تُحمَّل للجهة '{DEFAULT_TENANT_ID}' فقط")
     foreign = _foreign_data(session)

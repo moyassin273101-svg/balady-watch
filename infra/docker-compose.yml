@@ -25,7 +25,7 @@ x-temporal-db-env: &temporal-db-env
 
 services:
   postgres:
-    image: postgres:16.16-alpine
+    image: postgres:18.6-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-balady}
@@ -195,7 +195,7 @@ services:
   # `:-` defaults (not `:?`) so the main stack starts without them.
   langfuse-init:
     profiles: ["observability"]
-    image: postgres:16.16-alpine
+    image: postgres:18.6-alpine
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER:-balady}
@@ -225,7 +225,7 @@ services:
 
   clickhouse:
     profiles: ["observability"]
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:26.7
     restart: unless-stopped
     user: "101:101"
     environment:
@@ -244,7 +244,7 @@ services:
 
   redis:
     profiles: ["observability"]
-    image: redis:7.4-alpine
+    image: redis:8.0-alpine
     restart: unless-stopped
     command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory-policy noeviction"]
     environment:
@@ -257,7 +257,7 @@ services:
 
   langfuse-worker:
     profiles: ["observability"]
-    image: langfuse/langfuse-worker:3.227.1
+    image: langfuse/langfuse-worker:4.91.0
     restart: unless-stopped
     environment: &langfuse-env
       DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-}@postgres:5432/langfuse
@@ -299,7 +299,7 @@ services:
 
   langfuse-web:
     profiles: ["observability"]
-    image: langfuse/langfuse:3.227.1
+    image: langfuse/langfuse:4.91.0
     restart: unless-stopped
     environment: *langfuse-env
     ports: ["127.0.0.1:3001:3000"]

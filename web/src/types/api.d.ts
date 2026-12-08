@@ -44,6 +44,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/robot-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Robot Definitions
+         * @description Every robot, active or not, with the robot version that ran last. The adapters'
+         *     defaults are seeded by the daily check, the seed and `set-robot-operator`.
+         */
+        get: operations["list_robot_definitions_admin_robot_definitions_get"];
+        put?: never;
+        /** Create Robot Definition */
+        post: operations["create_robot_definition_admin_robot_definitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/robot-definitions/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Robot Definition
+         * @description Rename, change the process, or activate/deactivate. Only the fields sent change.
+         */
+        patch: operations["update_robot_definition_admin_robot_definitions__key__patch"];
+        trace?: never;
+    };
+    "/admin/robot-steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Robot Steps
+         * @description The steps a robot can serve, from the Portal Adapters' templates (the dropdown).
+         */
+        get: operations["list_robot_steps_admin_robot_steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/roles": {
         parameters: {
             query?: never;
@@ -681,6 +743,20 @@ export interface components {
              */
             tool: string;
         };
+        /** AgentStepStreamEvent */
+        AgentStepStreamEvent: {
+            data: components["schemas"]["AgentStepOut"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "agent_step";
+            /**
+             * Id
+             * @description case_events.id, the SSE id (Last-Event-ID)
+             */
+            id: number;
+        };
         /** AlertOut */
         AlertOut: {
             /**
@@ -830,6 +906,11 @@ export interface components {
         };
         /** CallbackResult */
         CallbackResult: {
+            /**
+             * Contract Version
+             * @description out_ContractVersion: the contract version the robot implements. A different one fails the run with ROBOT_CONTRACT_MISMATCH; missing is accepted for now (diagnostics warning)
+             */
+            contract_version?: string | null;
             /** Error Code */
             error_code?: string | null;
             /** Error Message */
@@ -838,6 +919,11 @@ export interface components {
             output?: {
                 [key: string]: string;
             };
+            /**
+             * Robot Version
+             * @description out_RobotVersion: the robot's own version
+             */
+            robot_version?: string | null;
             /**
              * Status
              * @enum {string}
@@ -974,6 +1060,31 @@ export interface components {
             /** Template Kind */
             template_kind: string;
         };
+        /**
+         * CaseStateEvent
+         * @description `case` event of the case stream.
+         */
+        CaseStateEvent: {
+            current_step: components["schemas"]["CurrentStep"] | null;
+            /** Id */
+            id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "in_progress" | "waiting_human" | "escalated" | "closed" | "cancelled";
+        };
+        /** CaseStreamStateEvent */
+        CaseStreamStateEvent: {
+            data: components["schemas"]["CaseStateEvent"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "case";
+            /** Id */
+            id: number;
+        };
         /** CheckResult */
         CheckResult: {
             /** Alerts */
@@ -1048,6 +1159,11 @@ export interface components {
         DiagnosticsConfig: {
             /** Callback Base Url */
             callback_base_url: string;
+            /**
+             * Contract Version
+             * @description The robot contract version the platform speaks (ROBOT_CONTRACT_VERSION)
+             */
+            contract_version: number;
             /** Heartbeat Seconds */
             heartbeat_seconds: number;
             /** Heartbeat Timeout Seconds */
@@ -1068,14 +1184,29 @@ export interface components {
             account_key: string;
             /** Action */
             action: string;
+            /**
+             * Contract Warning
+             * @description Arabic warning: the last result had no or another contract version
+             */
+            contract_warning: string | null;
             /** Display Name Ar */
             display_name_ar: string;
             /** Is Active */
             is_active: boolean;
             /** Key */
             key: string;
+            /**
+             * Last Contract Version
+             * @description out_ContractVersion of the last robot result (null = not sent)
+             */
+            last_contract_version: string | null;
             /** Last Error Code */
             last_error_code: string | null;
+            /**
+             * Last Robot Version
+             * @description out_RobotVersion of the last run that reported one
+             */
+            last_robot_version: string | null;
             /** Last Status */
             last_status: ("queued" | "ready" | "running" | "done" | "failed" | "expired" | "cancelled") | null;
             /** Mode */
@@ -1310,6 +1441,107 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** RobotDefinitionCreate */
+        RobotDefinitionCreate: {
+            /** Account Key */
+            account_key: string;
+            /**
+             * Action
+             * @description Default: the step's action (/admin/robot-steps)
+             */
+            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license") | null;
+            /** Display Name Ar */
+            display_name_ar: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Key
+             * @description snake_case, unique in the tenant
+             */
+            key: string;
+            /**
+             * Mode
+             * @default attended
+             * @constant
+             */
+            mode: "attended";
+            /** Process Name */
+            process_name: string;
+            /**
+             * Provider
+             * @default uipath
+             * @enum {string}
+             */
+            provider: "uipath" | "mock";
+            /**
+             * Step Key
+             * @description A robot step from /admin/robot-steps
+             */
+            step_key: string;
+        };
+        /** RobotDefinitionOut */
+        RobotDefinitionOut: {
+            /** Account Key */
+            account_key: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license";
+            /**
+             * Contract Warning
+             * @description Arabic warning: the last result had no or another contract version
+             */
+            contract_warning: string | null;
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Last Contract Version
+             * @description out_ContractVersion of the last robot result (null = not sent)
+             */
+            last_contract_version: string | null;
+            /**
+             * Last Robot Version
+             * @description out_RobotVersion of the last run that reported one
+             */
+            last_robot_version: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "attended" | "unattended";
+            /**
+             * Process Name
+             * @description UiPath process name as shown in Assistant and Robot JS
+             */
+            process_name: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "uipath" | "mock";
+            /** Step Key */
+            step_key: string;
+        };
+        /**
+         * RobotDefinitionPatch
+         * @description Only the fields sent change. There is no delete: send is_active=false.
+         */
+        RobotDefinitionPatch: {
+            /** Display Name Ar */
+            display_name_ar?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Process Name */
+            process_name?: string | null;
+        };
         /** RobotDiagnostics */
         RobotDiagnostics: {
             /** Accounts */
@@ -1518,6 +1750,63 @@ export interface components {
              */
             status: "queued" | "running" | "success" | "failed";
         };
+        /** RobotRunStreamEvent */
+        RobotRunStreamEvent: {
+            data: components["schemas"]["RobotRunItem"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "robot_run";
+            /** Id */
+            id: number;
+        };
+        /**
+         * RobotStepEvent
+         * @description `robot_step` event of the case stream.
+         */
+        RobotStepEvent: {
+            /** Run Id */
+            run_id: number;
+            step: components["schemas"]["RobotRunStepOut"];
+        };
+        /** RobotStepOut */
+        RobotStepOut: {
+            /**
+             * Account Key
+             * @description The portal account of the template's adapter
+             */
+            account_key: string;
+            /**
+             * Action
+             * @description Default action for a robot on this step
+             */
+            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license") | null;
+            /** Step Key */
+            step_key: string;
+            /** Step Name Ar */
+            step_name_ar: string;
+            /**
+             * Step Type
+             * @enum {string}
+             */
+            step_type: "robot" | "agent_check";
+            /** Template Kind */
+            template_kind: string;
+            /** Template Name Ar */
+            template_name_ar: string;
+        };
+        /** RobotStepStreamEvent */
+        RobotStepStreamEvent: {
+            data: components["schemas"]["RobotStepEvent"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "robot_step";
+            /** Id */
+            id: number;
+        };
         /** RoleOut */
         RoleOut: {
             /** Key */
@@ -1582,6 +1871,17 @@ export interface components {
              * @enum {string}
              */
             step_type: "robot" | "human" | "approval" | "agent_check";
+        };
+        /** TaskStreamEvent */
+        TaskStreamEvent: {
+            data: components["schemas"]["TaskOut"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "task";
+            /** Id */
+            id: number;
         };
         /** UploadResult */
         UploadResult: {
@@ -1708,6 +2008,131 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_robot_definitions_admin_robot_definitions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotDefinitionOut"][];
+                };
+            };
+        };
+    };
+    create_robot_definition_admin_robot_definitions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RobotDefinitionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotDefinitionOut"];
+                };
+            };
+            /** @description Key taken, process already serves the action, or another active robot on the step */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown account, not a robot step, invalid key, or no action */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_robot_definition_admin_robot_definitions__key__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RobotDefinitionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotDefinitionOut"];
+                };
+            };
+            /** @description Unknown robot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Process already serves the action, or another active robot on the step */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A field that cannot change, or an empty value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_robot_steps_admin_robot_steps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RobotStepOut"][];
+                };
             };
         };
     };
@@ -2069,13 +2494,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Server-Sent Events. Each event: `id` (resume with Last-Event-ID), `event` (agent_step | robot_step | robot_run | task | case) and `data` (JSON in the matching REST shape). */
+            /** @description Server-Sent Events. Each message has `id` (resume with Last-Event-ID), `event` and `data` (JSON); the schema describes the three together, one variant per event type. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "text/event-stream": components["schemas"]["AgentStepStreamEvent"] | components["schemas"]["RobotStepStreamEvent"] | components["schemas"]["RobotRunStreamEvent"] | components["schemas"]["TaskStreamEvent"] | components["schemas"]["CaseStreamStateEvent"];
                 };
             };
             /** @description Not found or outside the caller's scope */

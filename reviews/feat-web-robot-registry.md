@@ -1,6 +1,6 @@
 # Review: feat/web-robot-registry
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -39,3 +39,41 @@ _Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...eb431dfe772d on 202
 - The diff touches `web/src/types/api.d.ts`, which is generated and exempt from the size rule. AGENTS.md says OpenCode never edits `openapi.json`. Confirm `api.d.ts` was regenerated from the current `openapi.json` and not hand-edited. It also adds the SSE event types (`AgentStepStreamEvent` and others), which belong to a different change.
 - There are no tests for the new page, form or table. Rule 8.1 covers new behavior. Check how `web/` is tested in this repo, and add at least a form-submission test.
 - I reviewed from the diff and the checklist only. I did not run lint or the build.
+
+## Round 2
+
+_Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...ebe3665bb8e1 on 2026-12-08 11:28._
+
+### Verdict
+`changes requested`
+
+### Findings
+1. **[major]** web/src/app/admin/robots/use-robots-manage-page.ts:13-40 — rule 1.1/1.3: the page shows stale and wrong data after a save. `remoteDefinitions` is fetched once and never refreshed. Saved or edited definitions go into `localAdditions` and are appended to `remoteDefinitions`. After an edit, the table shows two rows for the same key, because the old remote row stays and the edited one is appended. Both rows share the same React `key`, and `editing = definitions.find(...)` returns the old remote row first. Re-editing then starts from stale values, and the PATCH diff is computed against them. Fix: have `useRobotDefinitions` return a `reload()` or `setDefinitions`. After a save, merge by key into the single list, or refetch. Drop `localAdditions`.
+
+2. **[major]** web/src/app/admin/robots/page.tsx:73 — rule 1.1: the table's Refresh button does nothing, because `onRefresh={() => {}}`. The button is user-visible and misleading. Fix: wire it to the reload function from finding 1, or remove the button.
+
+3. **[major]** web/src/app/admin/robots/use-robot-form.ts:56-62 — rule 1.1: the edit patch compares `form.process_name !== definition?.process_name`. In the robotJs-available branch, the `<select>` offers an empty first option. Choosing it sends `process_name: ""` (a 422), and the 422 is not surfaced as a field error. On create, `process_name` has no client-side validation at all. Also, `FormErrors` fields (`key`, `step_key`, `process_name`...) are never populated. The 409/422 `detail` from the server is shown only as a generic `_form` message. Fix: validate required fields before submit, and map `ApiError` statuses to the field errors. The unused `robot.manage.error.duplicate` and `generic` i18n keys suggest this was intended.
+
+4. **[major]** web/src/components/robot/robot-definition-form-fields.tsx:1-277 and robot-definitions-table.tsx — rule 2.5: `robot-definition-form-fields.tsx` is 277 lines, which is under 300. `RobotDefinitionFormFields` and the other components are each under 60. No violation there. However, the `onChange` handler is typed `(field: string, value: string)`, and the hook writes `[field]: value` into typed state. A typo in a field name would compile and silently add a key. Fix: type `field` as `keyof Pick<RobotFormState, ...string fields>`. Downgraded to minor.
+
+5. **[minor]** web/src/lib / use-robot-form.ts:3 — rule 1.2: errors are shown from `cause.message` with no Arabic fallback mapping. If the server returns an English or technical message, it reaches the user. Fix: show the Arabic `detail` from the API, or fall back to `t("robot.manage.error.generic")`. The hooks also hardcode Arabic strings (`use-robot-definitions.ts:27`, `use-robot-form.ts:90`) instead of using i18n keys.
+
+6. **[minor]** web/src/components/robot/robot-definition-form.tsx:36-43 — rule 1.1: the form renders a "Back" `<Link href="/admin/robots">` that navigates to the page you are already on, next to a separate close button. It is redundant and does not close the form. Fix: remove it, or make it call `onCancel`.
+
+7. **[minor]** web/src/components/robot/robot-definition-form.tsx:30 and page.tsx:61-90 — rule 1.1: switching between "add" and "edit" while the form is open keeps stale state. `useRobotForm` initialises its state from `definition` only once, and the form has no `key`. Clicking Edit on another row, or Add after Edit, leaves the old values in the fields. Fix: render `<RobotDefinitionForm key={editingKey ?? "new"} .../>`.
+
+8. **[minor]** web/src/app/admin/robots/use-robot-form.ts:58 — rule 1.1: when editing, the form is not reset to the server state if a PATCH fails. `setSubmitting(false)` is set in `catch` and again after the `try`, which is redundant but harmless. In the no-change case, the `return` inside `try` skips `setSubmitting(false)`; the form is closed immediately, so this is fine.
+
+9. **[minor]** web/src/components/robot/robot-definitions-table.tsx:48 — rule 1.1: the `contractWarning` column shows a fixed i18n label rather than `d.contract_warning`, which is the Arabic text the API provides. The server's detail is lost. Fix: show `d.contract_warning`.
+
+10. **[nit]** web/src/components/robot/robot-definitions-table.tsx:110 — the inactive badge uses `<span className="size-2 text-muted">` with no background, so it renders as an empty box. Also, the `ArrowRight` icon on the Edit button does not flip in RTL.
+
+11. **[nit]** web/src/app/admin/robots/use-robots-manage-page.ts:35 and the i18n file — `robot.manage.subtitle` and several other keys are unused. The returned `user`, `editingKey` and `status` extras are also unused.
+
+12. **[nit]** web/src/components/robot/robot-definition-form-fields.tsx:60 etc. — the labels have no `htmlFor`/`id` association with their inputs (only the checkbox does), which is an accessibility gap.
+
+### Notes
+- I did not find backend files in the diff, so the ownership boundary is respected. `api.d.ts` is regenerated (exempt from the size rule), and no test files were added for the new page or hooks. The checklist's rule 8.1 asks for tests, but I could not confirm what the web test conventions are.
+- The nav `exact` flag fix for `/admin` vs `/admin/robots` looks correct.
+- Finding 4 was written while drafting and is a minor type-safety point, not a size violation.
+- Findings 1 to 3 are the ones that block approval. The rest can follow in a fix round.

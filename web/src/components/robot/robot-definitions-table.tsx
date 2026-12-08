@@ -103,7 +103,7 @@ function RobotDefinitionRow({
         <td className="px-4 py-3">
           <span className="inline-flex items-center gap-1 rounded-lg border border-warning-soft bg-warning-soft px-2 py-1 text-xs text-warning-ink">
             <AlertTriangle className="size-4" aria-hidden />
-            {t("robot.manage.contractWarning")}
+            {d.contract_warning}
           </span>
         </td>
       ) : (

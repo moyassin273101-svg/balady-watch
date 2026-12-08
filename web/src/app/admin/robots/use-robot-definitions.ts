@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import type { RobotDefinitionOut, RobotStepOut } from "@/types";
@@ -9,7 +9,7 @@ export function useRobotDefinitions() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = (): (() => void) => {
     let cancelled = false;
     (async () => {
       try {
@@ -20,6 +20,7 @@ export function useRobotDefinitions() {
         if (!cancelled) {
           setDefinitions(defsRes.data);
           setSteps(stepsRes.data);
+          setError(null);
         }
       } catch (cause) {
         if (!cancelled) {
@@ -32,7 +33,16 @@ export function useRobotDefinitions() {
     return () => {
       cancelled = true;
     };
+  };
+
+  useEffect(() => {
+    const cleanup = load();
+    return cleanup;
   }, []);
 
-  return { definitions, steps, loading, error };
+  const reload = useCallback(() => {
+    void load();
+  }, []);
+
+  return { definitions, steps, loading, error, reload, setDefinitions };
 }

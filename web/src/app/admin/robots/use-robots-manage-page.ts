@@ -9,19 +9,16 @@ import type { RobotDefinitionOut } from "@/types";
 export function useRobotsManagePage() {
   const t = useTranslate();
   const { status, user } = useAuth();
-  const { definitions: remoteDefinitions, steps, loading, error } = useRobotDefinitions();
+  const { definitions, steps, loading, error, reload, setDefinitions } = useRobotDefinitions();
   const { processNames, robotJsAvailable } = useRobotJsProcesses();
-  const [localAdditions, setLocalAdditions] = useState<RobotDefinitionOut[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
-
-  const definitions = [...remoteDefinitions, ...localAdditions];
 
   const canManage = user?.permissions.includes("robots:manage") ?? false;
 
   const onSave = useCallback(
     (saved: RobotDefinitionOut) => {
-      setLocalAdditions((current) => {
+      setDefinitions((current) => {
         const idx = current.findIndex((d) => d.key === saved.key);
         if (idx >= 0) {
           const next = [...current];
@@ -30,10 +27,11 @@ export function useRobotsManagePage() {
         }
         return [...current, saved];
       });
+      void reload();
       setShowForm(false);
       setEditingKey(null);
     },
-    [],
+    [setDefinitions, reload],
   );
 
   const onCancel = useCallback(() => {
@@ -61,5 +59,6 @@ export function useRobotsManagePage() {
     onSave,
     onCancel,
     editing,
+    reload,
   };
 }

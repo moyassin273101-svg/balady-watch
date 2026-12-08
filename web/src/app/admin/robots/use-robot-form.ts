@@ -23,9 +23,18 @@ type RobotFormState = {
   is_active: boolean;
 };
 
+const REQUIRED_FIELDS: { field: keyof RobotFormState; label: string }[] = [
+  { field: "key", label: "المفتاح" },
+  { field: "display_name_ar", label: "الاسم العربي" },
+  { field: "process_name", label: "اسم العملية" },
+  { field: "step_key", label: "الخطوة" },
+  { field: "account_key", label: "مفتاح الحساب" },
+];
+
 export function useRobotForm(
   definition: RobotDefinitionOut | undefined,
   onSave: (definition: RobotDefinitionOut) => void,
+  t: (key: string, options?: object) => string,
 ) {
   const [form, setForm] = useState<RobotFormState>({
     key: definition?.key ?? "",
@@ -40,6 +49,19 @@ export function useRobotForm(
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!definition;
 
+  const validate = (): boolean => {
+    const next: Record<string, string | undefined> = {};
+    let ok = true;
+    for (const { field, label } of REQUIRED_FIELDS) {
+      if (!form[field]) {
+        next[field] = `الحقل "${label}" مطلوب.`;
+        ok = false;
+      }
+    }
+    setErrors(next as FormErrors);
+    return ok;
+  };
+
   const handleChange = useCallback(
     (field: string, value: string): void => {
       setForm((prev) => ({ ...prev, [field]: value }));
@@ -51,6 +73,10 @@ export function useRobotForm(
   const handleSubmit = useCallback(
     async (e: React.FormEvent): Promise<void> => {
       e.preventDefault();
+      if (!validate()) {
+        setSubmitting(false);
+        return;
+      }
       setErrors({});
       setSubmitting(true);
       try {
@@ -86,17 +112,21 @@ export function useRobotForm(
       } catch (cause) {
         setSubmitting(false);
         if (cause instanceof ApiError) {
-          setErrors({ _form: cause.message });
+          if (cause.status === 409) {
+            setErrors({ key: t("robot.manage.error.duplicate"), _form: cause.message });
+          } else {
+            setErrors({ _form: cause.message });
+          }
         } else if (cause instanceof Error) {
           setErrors({ _form: cause.message });
         } else {
-          setErrors({ _form: "فشل العملية. جرّب مرة أخرى." });
+          setErrors({ _form: t("robot.manage.error.generic") });
         }
         return;
       }
       setSubmitting(false);
     },
-    [definition, isEdit, form, onSave],
+    [definition, isEdit, form, onSave, t],
   );
 
   return {

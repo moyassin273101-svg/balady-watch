@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowLeft, X } from "lucide-react";
-import Link from "next/link";
+import { X } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
 import { useRobotForm } from "@/app/admin/robots/use-robot-form";
@@ -30,18 +29,11 @@ export function RobotDefinitionForm({
   const t = useTranslate();
   const isEdit = !!definition;
   const { form, errors, submitting, handleChange, handleSubmit, setForm } =
-    useRobotForm(definition, onSave);
+    useRobotForm(definition, onSave, t);
 
   return (
     <div className="rounded-xl border border-line bg-surface p-6">
       <div className="flex items-center justify-between mb-4">
-        <Link
-          href="/admin/robots"
-          className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink hover:bg-canvas"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          {t("robot.manage.back")}
-        </Link>
         <h2 className="text-base font-semibold">
           {isEdit ? t("robot.manage.form.editTitle") : t("robot.manage.form.title")}
         </h2>

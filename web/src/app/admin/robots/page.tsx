@@ -18,11 +18,13 @@ export default function RobotsManagePage() {
     processNames,
     robotJsAvailable,
     showForm,
+    editingKey,
     setShowForm,
     setEditingKey,
     onSave,
     onCancel,
     editing,
+    reload,
   } = useRobotsManagePage();
 
   if (status === "loading") {
@@ -75,12 +77,13 @@ export default function RobotsManagePage() {
         <RobotDefinitionsTable
           definitions={definitions}
           onEdit={setEditingKey}
-          onRefresh={() => {}}
+          onRefresh={reload}
         />
       )}
 
       {showForm && (
         <RobotDefinitionForm
+          key={editingKey ?? "new"}
           definition={editing}
           steps={steps}
           processNames={processNames}

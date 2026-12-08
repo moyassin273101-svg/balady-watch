@@ -89,7 +89,7 @@ async def read_documents(ctx: RunContext[CheckDeps]) -> dict[str, Any]:
              "extracted": d.extracted_json} for d in docs],
         "latest_robot_run": run_view(runs[0] if runs else None),
     }
-    _note(ctx, "read_documents", f"قرأ مستندات الحالة ({len(docs)} مستند)", out)
+    _note(ctx, "read_documents", f"قرأ مستندات الحالة (عددها {len(docs)})", out)
     return out
 
 

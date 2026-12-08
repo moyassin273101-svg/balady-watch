@@ -1,0 +1,147 @@
+"""The management demo's data (P2.6, docs/DEMO_SCRIPT.md): `python cli.py demo-seed`.
+
+Rebuilds the local database and loads the demo: 21 branches, the demo users (the same
+emails as the development Keycloak realm), the Balady robot account, and Balady cases at
+known stages, each brought there by the real engine, the real agent (scripted model) and
+the mock robot (app/services/demo_driver.py):
+
+    RYD-003  new, 90 days left: waits for the agent (the live part of the demo)
+    BRD-006  waits for the accountant's payment (step 6), email in Mailpit
+    RYD-001  escalated: the officer's documents step is past 150% of its SLA
+    JBL-003  closed, the license renewed with a new expiry date
+    JED-014  failure: Civil Defense ends before Balady, the agent handed it to a person
+    others   checked by the agent, waiting at their first person's step
+
+Refused when APP_ENV=production, and when the database holds a company that is not the
+demo's (real data is never wiped). Running it twice gives the same demo."""
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import inspect, select
+from sqlalchemy.orm import Session
+
+from app.migrations import reset_schema
+from app.models import Branch, Case, Company, License, Region, Task, Tenant, User
+from app.services import audit, engine
+from app.services.cases import open_due_cases
+from app.services.demo_driver import DemoError, drive, refuse_production
+from app.services.seed import DEMO_COMPANY, seed_base
+from app.services.users import create_admin, grant_role
+from app.tenancy import DEFAULT_TENANT_ID
+
+DEMO_ADMIN = "admin@deraah.test"
+OFFICER = "officer.ryd001@deraah.test"
+# (code, name, city, region, {kind: days left}): the live case, 90 days before expiry
+LIVE_BRANCH = ("RYD-003", "فرع الملقا", "الرياض", "central",
+               {"balady": 90, "civil_defense": 300, "commercial_register": 300})
+STAGES: dict[str, str] = {
+    "RYD-003": "new", "BRD-006": "awaiting_payment", "RYD-001": "escalated",
+    "JBL-003": "closed", "JED-014": "handoff",
+}
+NAMES: dict[str, str] = {
+    DEMO_ADMIN: "مدير النظام", "licensing.manager@deraah.test": "سارة القحطاني",
+    "riyadh.manager@deraah.test": "فهد العتيبي", "finance@deraah.test": "نورة الشمري",
+    "accountant@deraah.test": "خالد الغامدي", OFFICER: "عبدالله الدوسري",
+    "procurement@deraah.test": "ريم الزهراني", "viewer@deraah.test": "ماجد الحربي",
+    "robot.operator@deraah.test": "مشغّل الروبوت",
+}
+ESCALATED_DAYS_AGO = 8          # the documents step's SLA is 5 days: 150% is 7.5 days
+
+
+DEMO_DOMAIN = "@deraah.test"
+
+
+def _foreign_data(session: Session) -> list[str]:
+    """What is not the demo's: another company, a user outside the demo domain (a real
+    sign-in), or another tenant."""
+    tables = inspect(session.get_bind())
+    found: list[str] = []
+    if tables.has_table("companies"):
+        found += [n for n in session.scalars(select(Company.name).distinct())
+                  if n != DEMO_COMPANY]
+    if tables.has_table("users"):
+        found += [e for e in session.scalars(select(User.email))
+                  if not (e or "").lower().endswith(DEMO_DOMAIN)]
+    if tables.has_table("tenants"):
+        found += [t for t in session.scalars(select(Tenant.id)) if t != DEFAULT_TENANT_ID]
+    return found
+
+
+def _refuse(session: Session, tid: str) -> None:
+    refuse_production()
+    if tid != DEFAULT_TENANT_ID:
+        raise DemoError(f"بيانات العرض تُحمَّل للجهة '{DEFAULT_TENANT_ID}' فقط")
+    foreign = _foreign_data(session)
+    if foreign:
+        raise DemoError("قاعدة البيانات تحتوي بيانات غير بيانات العرض ("
+                        + "، ".join(foreign[:3]) + ") — لم يُحذف شيء")
+
+
+def _people(session: Session, tid: str, t: date) -> None:
+    create_admin(session, DEMO_ADMIN, tenant_id=tid)
+    code, name, city, region, licenses = LIVE_BRANCH
+    company = session.scalars(select(Company).where(Company.tenant_id == tid)).one()
+    reg = session.scalars(select(Region).where(Region.tenant_id == tid,
+                                               Region.code == region)).one()
+    branch = Branch(tenant_id=tid, company_id=company.id, code=code, name=name, city=city,
+                    municipality=f"أمانة {city}", region_id=reg.id)
+    session.add(branch)
+    session.flush()
+    for kind, days in licenses.items():
+        session.add(License(tenant_id=tid, branch_id=branch.id, type=kind,
+                            number=f"{code}-{kind[:3].upper()}",
+                            issue_date=t + timedelta(days=days - 365),
+                            expiry_date=t + timedelta(days=days), status="active"))
+    users = {u.email: u for u in session.scalars(select(User).where(User.tenant_id == tid))}
+    grant_role(session, tid, users[OFFICER].id, "branch_officer", "branch", code, audit.CLI)
+    for email, display in NAMES.items():
+        if email in users:
+            users[email].display_name = display
+    session.commit()
+
+
+def _bring(session: Session, tid: str, case: Case, stage: str, now: datetime) -> None:
+    def check(s: Session, task_id: int) -> None:
+        from agents.renewal import run_check
+        from agents.renewal.scripted import scripted_model
+        run_check(s, task_id, model=scripted_model(), tenant_id=tid)
+
+    if stage == "new":
+        return
+    if stage == "awaiting_payment":
+        drive(session, tid, case.id, check, until=lambda t: _at(t, "pay_sadad"), at=now)
+    elif stage == "escalated":
+        past = now - timedelta(days=ESCALATED_DAYS_AGO)
+        drive(session, tid, case.id, check, until=lambda t: _at(t, "complete_documents"),
+              at=past)
+        engine.step_case(session, tid, case.id, now)       # the SLA stages catch up
+    elif stage == "closed":
+        drive(session, tid, case.id, check, at=now)
+    else:                       # "handoff" and every other case: the agent only, no people
+        drive(session, tid, case.id, check, people=False, at=now)
+
+
+def _at(task: Task | None, key: str) -> bool:
+    return task is not None and task.step.key == key
+
+
+def demo_seed(session: Session, today: date | None = None, now: datetime | None = None,
+              tenant_id: str | None = None) -> dict[str, int]:
+    """Rebuild the database with the demo. Returns {branch code: case id} of the staged
+    Balady cases. Commits."""
+    tid = tenant_id or DEFAULT_TENANT_ID
+    _refuse(session, tid)
+    bind = session.get_bind()
+    session.close()
+    reset_schema(bind)
+    t, at = today or date.today(), now or datetime.utcnow()
+    seed_base(session, tid, t)
+    _people(session, tid, t)
+    cases = open_due_cases(session, today=t, tenant_id=tid)
+    staged: dict[str, int] = {}
+    for case in sorted(cases, key=lambda c: c.id):
+        code = case.asset.branch.code
+        stage = STAGES.get(code, "others") if case.asset.kind == "balady" else "others"
+        _bring(session, tid, case, stage, at)
+        if stage != "others":
+            staged[code] = case.id
+    return staged

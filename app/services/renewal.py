@@ -1,0 +1,55 @@
+"""The renewed license (DESIGN §3 step 9-10): when a case closes, its asset takes the new
+expiry date the download robot read from the portal (`download_license` →
+`new_expiry_date`). Audited, and shown on the live panel as an agent step of the engine."""
+from datetime import date, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Case, RobotRun
+from app.services import audit
+from app.services.agent_steps import record_agent_step
+
+ENGINE_TOOL = "workflow"
+GREGORIAN_FROM = 1900          # an earlier year is a Hijri date the platform does not convert
+
+
+def new_expiry(session: Session, case: Case) -> tuple[date | None, str | None]:
+    """The parsed new expiry of the case's latest done download run, and the raw text."""
+    run = session.scalars(select(RobotRun).where(
+        RobotRun.tenant_id == case.tenant_id, RobotRun.case_id == case.id,
+        RobotRun.action == "download_license", RobotRun.status == "done")
+        .order_by(RobotRun.id.desc())).first()
+    raw = ((run.result_json or {}).get("new_expiry_date") or "").strip() if run else ""
+    if not raw:
+        return None, None
+    try:
+        parsed = date.fromisoformat(raw[:10])
+    except ValueError:
+        return None, raw
+    return (parsed, raw) if parsed.year >= GREGORIAN_FROM else (None, raw)
+
+
+def apply_new_expiry(session: Session, case: Case, at: datetime) -> date | None:
+    """Renew the case's asset from the download robot's result. A missing or unreadable
+    date leaves the asset as it is and says so on the live panel. Flushes."""
+    expiry, raw = new_expiry(session, case)
+    asset = case.asset
+    if expiry is None:
+        if raw is None:
+            return None
+        record_agent_step(session, case.tenant_id, case.id, tool=ENGINE_TOOL,
+                          summary_ar=f"لم يُحدَّث تاريخ انتهاء الرخصة: تعذّرت قراءة التاريخ "
+                                     f"({raw[:40]})؛ يلزم تحديثه يدويًا.",
+                          decision="info", confidence=1.0, at=at, commit=False)
+        return None
+    before = {"expiry_date": str(asset.expiry_date), "status": asset.status}
+    asset.expiry_date, asset.status = expiry, "active"
+    audit.record(session, case.tenant_id, audit.SYSTEM, "asset.renewed", "asset", asset.id,
+                 before=before, after={"expiry_date": str(expiry), "status": "active",
+                                       "case_id": case.id})
+    record_agent_step(session, case.tenant_id, case.id, tool=ENGINE_TOOL,
+                      summary_ar=f"حُدِّث تاريخ انتهاء الرخصة إلى {expiry.isoformat()}.",
+                      decision="info", confidence=1.0, at=at, commit=False)
+    session.flush()
+    return expiry

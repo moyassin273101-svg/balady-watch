@@ -10,7 +10,8 @@ from app.authz import ROLES, TASK_ROLES, role_allows
 from app.models import AgentStep, Case, CaseEvent, Task, User
 from app.services.access import Principal, load_principal
 from app.services.agent_steps import list_agent_steps, record_agent_step
-from app.services.tasks import my_tasks, sla_ratio
+from app.services.sla import sla_ratio, sla_stage
+from app.services.tasks import my_tasks
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY, auth
@@ -146,6 +147,11 @@ def test_sla_ratio() -> None:
     assert sla_ratio(Task(assigned_at=T0, due_at=T0), T0) is None
 
 
+def test_sla_stage_comes_from_the_sla_limits() -> None:
+    assert [sla_stage(r) for r in (None, 0.0, 0.49, 0.5, 0.99, 1.0, 1.49, 1.5, 9)] == [
+        None, 0, 0, 1, 1, 2, 2, 3, 3]
+
+
 def test_my_tasks_are_mine_open_and_overdue_first(session: Session, api_world: dict,  # noqa: F811
                                                   grant) -> None:
     me = grant(ACCOUNTANT, "accountant").user_id
@@ -169,6 +175,7 @@ def test_my_tasks_are_mine_open_and_overdue_first(session: Session, api_world: d
                                         no_due.id]
     first = items[0]
     assert (first["overdue"], first["sla_ratio"], first["state"]) == (True, 2.0, "assigned")
+    assert first["sla_stage"] == 3
     assert (first["case_id"], first["case_ref"]) == (ryd2.id, f"BW-CASE-{ryd2.id:06d}")
     assert (first["branch_code"], first["branch_name"], first["asset_kind"]) == (
         "RYD-002", "فرع الملز", "balady")
@@ -177,7 +184,8 @@ def test_my_tasks_are_mine_open_and_overdue_first(session: Session, api_world: d
     assert first["days_left"] == (ryd2.asset.expiry_date - TODAY).days
     assert (items[1]["overdue"], items[1]["state"]) == (False, "submitted")
     assert items[2]["return_reason"] == "الإيصال غير واضح"
-    assert (items[4]["sla_ratio"], items[4]["due_at"]) == (None, None)
+    assert (items[4]["sla_ratio"], items[4]["due_at"], items[4]["sla_stage"]) == (
+        None, None, None)
     page, total = my_tasks(session, me, None, limit=2, offset=4, today=TODAY, now=T0)
     assert ([t["id"] for t in page], total) == ([no_due.id], 5)
 

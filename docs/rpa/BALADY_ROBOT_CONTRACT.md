@@ -496,6 +496,11 @@ UiPath. It runs server-side when the robot definition's provider is `mock`, so t
 "تشغيل الروبوت" button works in the demo without Robot JS. A contract test checks the mock
 against the tables in this file.
 
+`ok` is the demo's happy path (P2.6): `verify_payment` reports `paid` `"true"` with today's
+`paid_at`, `check_status` reports `status` `issued`, and `download_license` reports a
+Gregorian `new_expiry_date` one year from today (the platform renews the asset with it when
+the case closes; a Hijri date is not converted and is left for a person).
+
 ## 9. Platform data and configuration (P2.2)
 
 **`portal_accounts`** — `key` (`balady_main`), `display_name_ar`, `portal` (`balady`),

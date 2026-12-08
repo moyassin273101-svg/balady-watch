@@ -1,9 +1,12 @@
 """The agent's model, from the LLM gateway settings the extractor already uses
 (LLM_PROVIDER = gemini | anthropic | ollama, and each provider's key and model variables)."""
+import os
+
 from pydantic_ai.models import Model
 
 from app.extractor import PROVIDER_INFO, current_model, current_provider
 from app.llm_env import env, ollama_host
+from app.runtime import is_production
 
 
 class LLMConfigError(RuntimeError):
@@ -12,7 +15,13 @@ class LLMConfigError(RuntimeError):
 
 def build_model() -> Model:
     """A Pydantic AI model for the configured provider. Provider SDKs are imported here so
-    that importing the agent never needs a key or a network."""
+    that importing the agent never needs a key or a network. AGENT_MODEL=scripted gives the
+    deterministic demo model (agents/renewal/scripted.py), refused in production."""
+    if os.getenv("AGENT_MODEL", "").strip().lower() == "scripted":
+        if is_production():
+            raise LLMConfigError("AGENT_MODEL=scripted is refused when APP_ENV=production")
+        from agents.renewal.scripted import scripted_model
+        return scripted_model()
     provider = current_provider()
     info = PROVIDER_INFO.get(provider)
     if info is None:

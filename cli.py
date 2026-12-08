@@ -2,6 +2,7 @@
 
   python cli.py init
   python cli.py seed [--reset]       # demo data (20 branches)
+  python cli.py demo-seed / demo-run # the management demo (cli_demo.py, docs/DEMO_SCRIPT.md)
   python cli.py import FILE.xlsx     # bulk import branches + licenses
   python cli.py create-admin EMAIL   # first admin (roles live in the platform DB)
   python cli.py set-robot-operator EMAIL [--account balady_main] [--no-nafath-owner]
@@ -26,6 +27,7 @@ from app.services.seed import SeedError, seed_demo
 from app.services.tenants import UnknownTenantError
 from app.services.users import UserAdminError, create_admin
 from app.tenancy import current_tenant
+from cli_demo import register as register_demo
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 # Full technical logs (with tracebacks) go to a file so the terminal stays readable.
@@ -46,6 +48,9 @@ def _print_detail(detail: str) -> None:
     con.print(f"[dim]السجل الكامل في {LOG_FILE}[/]")
 con = Console()
 COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "cyan"}
+
+
+register_demo(cli, con)
 
 
 def _init_db_or_exit() -> None:

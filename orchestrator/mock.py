@@ -6,6 +6,7 @@ included), never to the database directly.
 """
 import time
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any, Protocol
 
 from orchestrator.contract import OUTPUT_KEYS, ROBOT_CONTRACT_VERSION, steps_for
@@ -33,6 +34,7 @@ class Callbacks(Protocol):
 class MockRobot:
     scenario: str = "ok"
     step_seconds: float = 0.0          # pause between steps (demo: watch the live panel)
+    today: date | None = None          # tests pin it; default: the day of the run
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:
@@ -70,14 +72,18 @@ class MockRobot:
                    "error_message": message, **VERSIONS})
 
     def _output(self, action: str, inputs: dict[str, str], cb: Callbacks) -> dict[str, str]:
+        day = self.today or date.today()
         request = inputs.get("request_number") or "REQ-MOCK-0001"
         values: dict[str, str] = {
             "request_number": request, "already_submitted":
                 "true" if self.scenario == "already_submitted" else "false",
             "sadad_bill_number": "SADAD-MOCK-777", "fee_amount": "1500.00",
-            "portal_status": "تحت الدراسة", "status": "under_review", "portal_notes": "",
-            "paid": "false", "paid_at": "", "license_number": inputs.get("license_number", ""),
-            "new_expiry_date": "1449-01-01",
+            # "ok" is the happy path: the bill is paid, the license issued, and the new
+            # expiry is a Gregorian date a year ahead (the contract allows either calendar).
+            "portal_status": "صدرت الرخصة", "status": "issued", "portal_notes": "",
+            "paid": "true", "paid_at": day.isoformat(),
+            "license_number": inputs.get("license_number", ""),
+            "new_expiry_date": (day + timedelta(days=365)).isoformat(),
         }
         if action == "download_license":
             values["file_id"] = str(cb.file("license_pdf", "license.pdf", "application/pdf",

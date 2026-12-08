@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models import ACTIONABLE_TASK_STATES, Asset, Branch, Case, Task, case_ref
 from app.services.cases import is_overdue, task_view
+from app.services.sla import sla_ratio, sla_stage
 from app.tenancy import current_tenant
 
 # What "my tasks" shows: the ones waiting for me, and the ones I sent that the agent is
@@ -15,20 +16,14 @@ from app.tenancy import current_tenant
 MY_TASK_STATES: tuple[str, ...] = (*ACTIONABLE_TASK_STATES, "submitted", "checking")
 
 
-def sla_ratio(task: Task, now: datetime) -> float | None:
-    """(now − assigned_at) / (due_at − assigned_at); None without both dates (DESIGN §5:
-    ≥ 0.5 reminder, ≥ 1 overdue, ≥ 1.5 escalated)."""
-    if task.assigned_at is None or task.due_at is None or task.due_at <= task.assigned_at:
-        return None
-    return round((now - task.assigned_at) / (task.due_at - task.assigned_at), 3)
-
-
 def my_task_item(task: Task, today: date, now: datetime) -> dict[str, Any]:
     asset = task.case.asset
+    ratio = sla_ratio(task, now)
     return {**task_view(task), "case_id": task.case_id, "case_ref": case_ref(task.case_id),
             "branch_code": asset.branch.code, "branch_name": asset.branch.name,
             "asset_kind": asset.kind, "expiry_date": asset.expiry_date,
-            "days_left": asset.days_left(today), "sla_ratio": sla_ratio(task, now),
+            "days_left": asset.days_left(today), "sla_ratio": ratio,
+            "sla_stage": sla_stage(ratio),
             "overdue": is_overdue(task, now)}
 
 

@@ -33,7 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import nafath, notify, sla
+from app.services import nafath, notify, renewal, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -63,7 +63,7 @@ class Next:
     wait_seconds: int | None = None  # a timer; None = until the case changes
 
 
-def _case(session: Session, tenant_id: str, case_id: int) -> Case | None:
+def find_case(session: Session, tenant_id: str, case_id: int) -> Case | None:
     return session.scalars(select(Case).where(Case.tenant_id == tenant_id,
                                               Case.id == case_id)).first()
 
@@ -83,12 +83,14 @@ def next_step(case: Case) -> TemplateStep | None:
 
 def start_task(session: Session, case: Case, step: TemplateStep, at: datetime) -> Task:
     """The task of a step that starts now. A person's step goes to its default role on the
-    branch (unassigned when nobody holds it); the SLA sets the due date. Flushes."""
+    branch, else the licensing manager (unassigned only when neither exists); the SLA sets
+    the due date. Flushes."""
     task = Task(tenant_id=case.tenant_id, case_id=case.id, step_id=step.id, state="pending")
     if step.type in PERSON_STEPS:
         person = nafath.owner_for(session, case, step) or (
-            default_assignee(session, case.tenant_id, [step.default_role], case.asset.branch)
-            if step.default_role else None)
+            # nobody holds the role on the branch: the licensing manager, never no one
+            default_assignee(session, case.tenant_id, [step.default_role, *REVIEW_ROLES],
+                             case.asset.branch) if step.default_role else None)
         task.state, task.assigned_at = "assigned", at
         task.assignee_id = person.id if person is not None else None
     if step.sla_minutes:
@@ -104,7 +106,9 @@ def start_task(session: Session, case: Case, step: TemplateStep, at: datetime) -
 
 
 def close_case(session: Session, case: Case, at: datetime) -> None:
-    """Every step is done: the case is closed. Flushes."""
+    """Every step is done: the asset takes the renewed license's expiry, and the case is
+    closed. Flushes."""
+    renewal.apply_new_expiry(session, case, at)
     case.state, case.closed_at = "closed", at
     session.flush()
     emit(session, case.tenant_id, case.id, "case")
@@ -179,7 +183,7 @@ def _is_open_step_conflict(error: IntegrityError) -> bool:
 
 def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) -> Next:
     at = now or datetime.utcnow()
-    case = _case(session, tenant_id, case_id)
+    case = find_case(session, tenant_id, case_id)
     if case is None or case.state not in ACTIVE_CASE_STATES:
         return Next("closed")
     task = current_task(session, case)

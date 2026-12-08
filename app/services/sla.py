@@ -18,12 +18,26 @@ from app.models import ACTIONABLE_TASK_STATES, Task
 from app.services import notify
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import escalate_to_manager, touch
-from app.services.tasks import sla_ratio
 
 STAGES: tuple[tuple[float, int], ...] = ((0.5, 1), (1.0, 2), (1.5, 3))
 PERSON_STEPS = ("human", "approval")
 SLA_TOOL = "sla"
 ESCALATED_AR = "المهمة \"{step}\" تجاوزت 150% من وقتها — صُعِّدت إلى مدير التراخيص"
+
+
+def sla_ratio(task: Task, now: datetime) -> float | None:
+    """(now − assigned_at) / (due_at − assigned_at); None without both dates."""
+    if task.assigned_at is None or task.due_at is None or task.due_at <= task.assigned_at:
+        return None
+    return round((now - task.assigned_at) / (task.due_at - task.assigned_at), 3)
+
+
+def sla_stage(ratio: float | None) -> int | None:
+    """The stage a ratio has reached (0: none yet, 1-3: STAGES), None without an SLA. The
+    API returns it so screens do not copy the limits."""
+    if ratio is None:
+        return None
+    return max((stage for limit, stage in STAGES if ratio >= limit), default=0)
 
 
 def in_sla(task: Task) -> bool:
@@ -37,8 +51,7 @@ def apply_sla(session: Session, task: Task, now: datetime) -> int | None:
     next stage (None: no stage left or no SLA). Flushes."""
     if not in_sla(task):
         return None
-    ratio = sla_ratio(task, now) or 0.0
-    reached = max((stage for limit, stage in STAGES if ratio >= limit), default=0)
+    reached = sla_stage(sla_ratio(task, now) or 0.0) or 0
     if reached > (task.sla_stage or 0):
         _act(session, task, reached, now)
         task.sla_stage = reached

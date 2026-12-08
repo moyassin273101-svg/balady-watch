@@ -437,6 +437,37 @@
         "title": "Body_robot_step_rpa_runs__run_id__steps_post",
         "type": "object"
       },
+      "Body_upload_document_documents_post": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          }
+        },
+        "required": [
+          "case_id",
+          "file"
+        ],
+        "title": "Body_upload_document_documents_post",
+        "type": "object"
+      },
       "Body_upload_license_licenses_upload_post": {
         "properties": {
           "branch_code": {
@@ -1373,6 +1404,50 @@
           "contract_warning"
         ],
         "title": "DiagnosticsRobot",
+        "type": "object"
+      },
+      "DocumentOut": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "kind",
+          "filename",
+          "content_type",
+          "size",
+          "uploaded_at"
+        ],
+        "title": "DocumentOut",
         "type": "object"
       },
       "GrantCreate": {
@@ -3023,6 +3098,101 @@
         "title": "RoleOut",
         "type": "object"
       },
+      "TaskComplete": {
+        "properties": {
+          "evidence_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A document of the same case (POST /documents); required when the step requires_evidence",
+            "title": "Evidence File Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional; mandatory (the reason) when closing a handed-off task",
+            "title": "Note"
+          }
+        },
+        "title": "TaskComplete",
+        "type": "object"
+      },
+      "TaskDecide": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required to reject (the reason)",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "TaskDecide",
+        "type": "object"
+      },
+      "TaskLinkOut": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "case_id"
+        ],
+        "title": "TaskLinkOut",
+        "type": "object"
+      },
+      "TaskLinkResolve": {
+        "properties": {
+          "token": {
+            "description": "The `token` query parameter of the email link",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TaskLinkResolve",
+        "type": "object"
+      },
       "TaskOut": {
         "properties": {
           "assigned_at": {
@@ -4661,6 +4831,54 @@
         ]
       }
     },
+    "/documents": {
+      "post": {
+        "description": "PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415.",
+        "operationId": "upload_document_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Upload Document",
+        "tags": [
+          "tasks",
+          "documents"
+        ]
+      }
+    },
     "/licenses": {
       "get": {
         "operationId": "list_licenses_licenses_get",
@@ -5467,6 +5685,169 @@
         "summary": "Robot Step",
         "tags": [
           "robot callbacks"
+        ]
+      }
+    },
+    "/task-links/resolve": {
+      "post": {
+        "description": "The task of an email link, for its recipient only, once, before it expires\n(404 unknown, 403 someone else's, 410 used or expired).",
+        "operationId": "resolve_task_link_task_links_resolve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskLinkResolve"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Resolve Task Link",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/tasks/{task_id}/complete": {
+      "post": {
+        "description": "\"تم\": a human step becomes `submitted` (agent_check verifies it) or `done` when the\nstep has no check; a handed-off task is closed as a human decision (note required).",
+        "operationId": "complete_task_tasks__task_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Complete Task",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/tasks/{task_id}/decide": {
+      "post": {
+        "description": "Approve, or reject with a reason (the task then goes to the licensing manager).",
+        "operationId": "decide_task_tasks__task_id__decide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskDecide"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Decide Task",
+        "tags": [
+          "tasks"
         ]
       }
     },

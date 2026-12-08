@@ -297,6 +297,6 @@ case_events       (id, case_id, at, type, payload_json)
 | P2.2 rpa-bridge | `portal_accounts` + `robot_definitions` + `robot_runs`/`robot_run_steps` + قفل الحساب والطابور + Robot JS (attended) + mock + callbacks الروبوت + صور الشاشة في S3 | `POST /tasks/{id}/robot-run`، `POST /robot-runs/{id}/launch`، `/cancel`، `/heartbeat`، `/abandon`، `GET /portal-accounts/{key}/queue`، `GET /robots/diagnostics`، `GET /cases/{id}/robot-runs`، `POST /rpa/runs/{id}/steps`، `/files`، `/result` |
 | P2.3 (أ) agent-read-api | `agent_steps` + `case_events` + الـ endpoints اللي الواجهة بتقراها + بيانات demo في الـ seed (عشان الواجهة تربط قبل منطق الـ Agent) | `GET /cases/{id}/agent-steps`، `GET /me/tasks`، `GET /cases/{id}/events/stream` (SSE) |
 | P2.3 (ب) agent-core | `agents/renewal/` + tools + حد الثقة + test إن مفيش tool دفع/قبول شروط/مسح (Pydantic AI + Langfuse) | — |
-| P2.4 temporal-engine | Case = Temporal workflow (`workflows/`)، وبيكتب في `case_events` | — |
+| P2.4 temporal-engine | Case = Temporal workflow (`workflows/`): قواعد الخطوات في `app/services/engine.py`، والـ relay بيصحّي الـ workflow من `case_events`، والعامل `python cli.py worker` | — |
 | P2.5 human-tasks | مهام بشرية + إيميل (Mailpit) + "تم" + الإثبات + التذكير والتصعيد | `POST /tasks/{id}/complete`، `POST /tasks/{id}/decide`، `POST /documents` |
 | P2.6 e2e-demo | سيناريو كامل + seed للعرض + Langfuse (`-Observability`) | — |

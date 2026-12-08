@@ -1,0 +1,171 @@
+"""The step engine (DESIGN §2, P2.4): what moves a case from one template step to the next.
+
+The Temporal workflow (workflows/case.py) holds the case and calls step_case() as an
+activity whenever something on the case changed. step_case() does every transition the
+database alone can decide, idempotently, and answers what the case waits for:
+
+- no open task → the next template step gets its task (a person's step is assigned to the
+  step's default role on the branch, with the SLA as due date); no step left → the case is
+  closed;
+- an agent_check step, or a robot's work, that the agent rejected → a person takes it
+  (owner, 2026-12-08: no automatic robot re-run);
+- a task the agent can check now (and no robot run of it unfinished) → "check": the
+  workflow runs the Renewal Agent (agents.renewal.run_check) as another activity;
+- anything else (a robot step waiting for its operator, a person's task, a robot run in
+  progress, the backoff after a model failure) → "wait".
+
+Nothing here talks to Temporal, so the rules are unit-tested on SQLite.
+"""
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    ACTIVE_CASE_STATES,
+    ACTIVE_RUN_STATUSES,
+    OPEN_TASK_STATES,
+    AgentStep,
+    Case,
+    RobotRun,
+    Task,
+    TemplateStep,
+)
+from app.services.agent_checks import CheckError, checkable_task
+from app.services.agent_steps import record_agent_step
+from app.services.assignment import default_assignee
+from app.services.events import emit
+from app.services.handoff import (
+    HANDOFF_ROLES,
+    REVIEW_ROLES,
+    hand_to_human,
+    is_handoff,
+    set_case_state,
+    touch,
+)
+
+PERSON_STEPS: tuple[str, ...] = ("human", "approval")
+ENGINE_TOOL = "workflow"
+# After a failed model call the agent check is tried again this much later (not at once:
+# the failure's own event would wake the workflow straight away).
+MODEL_RETRY_SECONDS = 5 * 60
+REJECTED_AR = "الـ Agent رفض الخطوة دي: {reason}. محتاجة مراجعة وقرار من شخص"
+
+
+@dataclass(frozen=True)
+class Next:
+    """What the case's workflow does next."""
+    action: str                      # "check" | "wait" | "closed"
+    task_id: int | None = None
+    wait_seconds: int | None = None  # a timer; None = until the case changes
+
+
+def _case(session: Session, tenant_id: str, case_id: int) -> Case | None:
+    return session.scalars(select(Case).where(Case.tenant_id == tenant_id,
+                                              Case.id == case_id)).first()
+
+
+def current_task(session: Session, case: Case) -> Task | None:
+    """The case's open task with the lowest step seq (the step it is on)."""
+    open_ = [t for t in case.tasks if t.state in OPEN_TASK_STATES]
+    return min(open_, key=lambda t: (t.step.seq, t.id)) if open_ else None
+
+
+def next_step(case: Case) -> TemplateStep | None:
+    """The first template step that has no task yet (cancelled tasks do not count)."""
+    taken = {t.step_id for t in case.tasks if t.state != "cancelled"}
+    return next((s for s in sorted(case.template.steps, key=lambda s: s.seq)
+                 if s.id not in taken), None)
+
+
+def start_task(session: Session, case: Case, step: TemplateStep, at: datetime) -> Task:
+    """The task of a step that starts now. A person's step goes to its default role on the
+    branch (unassigned when nobody holds it); the SLA sets the due date. Flushes."""
+    task = Task(tenant_id=case.tenant_id, case_id=case.id, step_id=step.id, state="pending")
+    if step.type in PERSON_STEPS:
+        person = (default_assignee(session, case.tenant_id, [step.default_role],
+                                   case.asset.branch) if step.default_role else None)
+        task.state, task.assigned_at = "assigned", at
+        task.assignee_id = person.id if person is not None else None
+    if step.sla_minutes:
+        task.due_at = at + timedelta(minutes=step.sla_minutes)
+    session.add(task)
+    case.tasks.append(task)
+    touch(session, task)
+    set_case_state(session, case, "waiting_human" if step.type in PERSON_STEPS
+                   else "in_progress")
+    return task
+
+
+def close_case(session: Session, case: Case, at: datetime) -> None:
+    """Every step is done: the case is closed. Flushes."""
+    case.state, case.closed_at = "closed", at
+    session.flush()
+    emit(session, case.tenant_id, case.id, "case")
+
+
+def _hand_rejected(session: Session, task: Task, at: datetime) -> None:
+    """The agent rejected an agent_check step or a robot's work: a person takes it with the
+    agent's reason (agent_check → branch officer, robot → licensing manager)."""
+    reason = REJECTED_AR.format(reason=(task.check_result or {}).get("reason") or "بدون سبب")
+    roles = HANDOFF_ROLES if task.step.type == "agent_check" else REVIEW_ROLES
+    hand_to_human(session, task, reason, 1.0, at, roles=roles)
+    record_agent_step(session, task.tenant_id, task.case_id, tool=ENGINE_TOOL,
+                      summary_ar=reason, decision="handoff_human", confidence=1.0,
+                      task_id=task.id, at=at, commit=False)
+
+
+def _run_open(session: Session, task: Task) -> bool:
+    return session.scalars(select(RobotRun.id).where(
+        RobotRun.tenant_id == task.tenant_id, RobotRun.task_id == task.id,
+        RobotRun.status.in_(ACTIVE_RUN_STATUSES))).first() is not None
+
+
+def _model_backoff(session: Session, task: Task, at: datetime) -> int | None:
+    """Seconds left before the agent may check the task again after a model failure."""
+    last = session.scalars(select(AgentStep).where(
+        AgentStep.tenant_id == task.tenant_id, AgentStep.task_id == task.id)
+        .order_by(AgentStep.id.desc())).first()
+    if last is None or last.decision != "retry" or "error" not in (last.output_json or {}):
+        return None
+    left = MODEL_RETRY_SECONDS - (at - last.at).total_seconds()
+    return int(left) + 1 if left > 0 else None
+
+
+def _waits_or_checks(session: Session, task: Task, at: datetime) -> Next:
+    try:
+        checkable_task(session, task.tenant_id, task.id)
+    except CheckError:
+        return Next("wait", task.id)
+    if _run_open(session, task):
+        return Next("wait", task.id)
+    backoff = _model_backoff(session, task, at)
+    if backoff is not None:
+        return Next("wait", task.id, backoff)
+    return Next("check", task.id)
+
+
+def step_case(session: Session, tenant_id: str, case_id: int,
+              now: datetime | None = None) -> Next:
+    """Advance the case as far as the database allows and say what it waits for.
+    Idempotent: a second call with nothing changed changes nothing. Commits."""
+    at = now or datetime.utcnow()
+    case = _case(session, tenant_id, case_id)
+    if case is None or case.state not in ACTIVE_CASE_STATES:
+        return Next("closed")
+    task = current_task(session, case)
+    if task is None:
+        step = next_step(case)
+        if step is None:
+            close_case(session, case, at)
+            session.commit()
+            return Next("closed")
+        task = start_task(session, case, step, at)
+    if (task.state == "rejected" and task.step.type in ("agent_check", "robot")
+            and not is_handoff(task)):
+        _hand_rejected(session, task, at)
+        session.commit()
+        return Next("wait", task.id)
+    session.commit()
+    return _waits_or_checks(session, task, at)

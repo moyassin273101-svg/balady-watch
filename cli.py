@@ -5,6 +5,7 @@
   python cli.py import FILE.xlsx     # bulk import branches + licenses
   python cli.py create-admin EMAIL   # first admin (roles live in the platform DB)
   python cli.py set-robot-operator EMAIL [--account balady_main] [--no-nafath-owner]
+  python cli.py worker               # case engine: Temporal workflows + the event relay
   python cli.py add-license FILE --branch CODE
   python cli.py status
   python cli.py check
@@ -146,6 +147,25 @@ def set_robot_operator_cmd(
         s.close()
     owner = " وصاحب نفاذ" if nafath_owner else ""
     con.print(f"[green]✔ {email} بقى مشغّل الروبوت{owner} لحساب {account}[/]")
+
+
+@cli.command("worker")
+def worker_cmd() -> None:
+    """Run the case engine: one Temporal workflow per running case, its activities, and
+    the relay that wakes them from case_events. Needs Temporal (infra.ps1 up)."""
+    import asyncio
+
+    from workflows.worker import TemporalUnavailable, run
+    _init_db_or_exit()
+    logging.basicConfig(level=logging.INFO)
+    con.print("[green]محرك الحالات شغال (Ctrl+C للإيقاف)[/]")
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        con.print("[yellow]وقف محرك الحالات[/]")
+    except (TemporalUnavailable, OSError) as e:
+        con.print(f"[red]✘ مش قادر يوصل لـ Temporal: {e}[/]")
+        raise typer.Exit(code=1) from None
 
 
 @cli.command("add-license")

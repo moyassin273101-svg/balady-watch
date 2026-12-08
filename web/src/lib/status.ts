@@ -19,9 +19,6 @@ export const TONE_SEVERITY: Record<StatusTone, number> = {
  */
 export const DAYS_LEFT_THRESHOLDS = { warning: 90, escalated: 30, danger: 7 } as const;
 
-/** SLA thresholds as a fraction of the SLA (DESIGN.md §5: 50% / 100% / 150%). */
-export const SLA_THRESHOLDS = { warning: 0.5, escalated: 1, danger: 1.5 } as const;
-
 export function toneFromDaysLeft(daysLeft: number): StatusTone {
   if (daysLeft <= DAYS_LEFT_THRESHOLDS.danger) return "danger";
   if (daysLeft <= DAYS_LEFT_THRESHOLDS.escalated) return "escalated";
@@ -29,19 +26,23 @@ export function toneFromDaysLeft(daysLeft: number): StatusTone {
   return "ok";
 }
 
-/** Fraction of the SLA already used (0 = just opened, 1 = due now, >1 = overdue). */
-export function slaProgress(openedAt: string, dueAt: string, now: Date = new Date()): number {
-  const start = new Date(openedAt).getTime();
-  const end = new Date(dueAt).getTime();
-  if (end <= start) return now.getTime() >= end ? Number.POSITIVE_INFINITY : 0;
-  return (now.getTime() - start) / (end - start);
+/**
+ * SLA stage from the API (`sla_stage`, computed by app/services/sla.py; DESIGN §5):
+ * 0 none yet, 1 reminder, 2 overdue, 3 escalated; null = the task has no SLA.
+ * The screens never compute it from `sla_ratio`.
+ */
+export type SlaStage = 0 | 1 | 2 | 3;
+
+const SLA_STAGE_TONES: Record<SlaStage, StatusTone> = { 0: "ok", 1: "warning", 2: "escalated", 3: "danger" };
+
+export function toneFromSlaStage(stage: number | null): StatusTone {
+  return stage !== null && stage in SLA_STAGE_TONES ? SLA_STAGE_TONES[stage as SlaStage] : "ok";
 }
 
-export function toneFromSla(progress: number): StatusTone {
-  if (progress >= SLA_THRESHOLDS.danger) return "danger";
-  if (progress >= SLA_THRESHOLDS.escalated) return "escalated";
-  if (progress >= SLA_THRESHOLDS.warning) return "warning";
-  return "ok";
+/** The SLA badge of a task ("tasks.slaStage1..3"), or null at stage 0 / without an SLA. */
+export function slaStageBadge(stage: number | null): { tone: StatusTone; key: string } | null {
+  if (stage !== 1 && stage !== 2 && stage !== 3) return null;
+  return { tone: SLA_STAGE_TONES[stage], key: `tasks.slaStage${stage}` };
 }
 
 export function worstTone(...tones: StatusTone[]): StatusTone {
@@ -51,10 +52,7 @@ export function worstTone(...tones: StatusTone[]): StatusTone {
   );
 }
 
-/**
- * A task's tone: the worse of its SLA tone (the server's `sla_ratio`, null = no SLA yet)
- * and its asset's expiry tone.
- */
-export function taskTone(task: { sla_ratio: number | null; days_left: number }): StatusTone {
-  return worstTone(toneFromSla(task.sla_ratio ?? 0), toneFromDaysLeft(task.days_left));
+/** A task's tone: the worse of its SLA stage tone (from the API) and its asset's expiry tone. */
+export function taskTone(task: { sla_stage: number | null; days_left: number }): StatusTone {
+  return worstTone(toneFromSlaStage(task.sla_stage), toneFromDaysLeft(task.days_left));
 }

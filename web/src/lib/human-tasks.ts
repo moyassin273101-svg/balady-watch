@@ -61,22 +61,6 @@ export function blockReason(input: SubmitInput, decision?: "approve" | "reject")
   return null;
 }
 
-/**
- * DESIGN §5 SLA stage from the server's `sla_ratio`. TEMPORARY: a copy of the limits in
- * app/services/sla.py (STAGES: 0.5 / 1.0 / 1.5), because MyTaskOut has no `sla_stage` yet.
- * Remove this and read `task.sla_stage` as soon as the backend adds the field (requested in
- * PR #33, "Requests to other owners"); the copy can drift from the server until then.
- */
-export type SlaStage = 0 | 1 | 2 | 3;
-
-export function slaStage(ratio: number | null): SlaStage {
-  if (ratio === null) return 0;
-  if (ratio >= 1.5) return 3;
-  if (ratio >= 1) return 2;
-  if (ratio >= 0.5) return 1;
-  return 0;
-}
-
 export function jsonBody(body: unknown): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }

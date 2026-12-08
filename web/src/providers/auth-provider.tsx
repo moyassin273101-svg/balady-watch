@@ -94,7 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async () => {
     const userManager = getUserManager();
     if (!userManager) return;
-    await userManager.signinRedirect({ state: window.location.pathname });
+    // Keep the query (the email link's ?token=…) so /tasks/open resolves it after sign-in.
+    await userManager.signinRedirect({ state: window.location.pathname + window.location.search });
   }, []);
 
   const logout = useCallback(async () => {

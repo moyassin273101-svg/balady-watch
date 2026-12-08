@@ -9,8 +9,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import extractor
@@ -18,6 +19,7 @@ from app.models import Branch, License, Region, RenewalJob, init_db
 from app.services.access import Principal
 from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
+from app.services.storage import StorageConfigError
 from app.services.templates import TemplateMismatchError
 
 from .admin import router as admin_router
@@ -79,6 +81,18 @@ def _openapi() -> dict:
     if app.openapi_schema is None:
         app.openapi_schema = event_stream_schema(_generate_openapi())
     return app.openapi_schema
+
+
+STORAGE_UNAVAILABLE = "تخزين الملفات غير متاح حاليًا لخلل في الإعداد؛ يُرجى إبلاغ مسؤول النظام."
+
+
+@app.exception_handler(StorageConfigError)
+async def _storage_unavailable(_request: Request, error: StorageConfigError) -> JSONResponse:
+    """S3 fails closed (app/services/storage.py): the request is refused with 503 and nothing
+    is saved (the request's transaction is never committed). The missing variables go to
+    the log, not to the user; a robot callback gets 503 and may retry."""
+    log.error("file storage refused: %s", error)
+    return JSONResponse(status_code=503, content={"detail": STORAGE_UNAVAILABLE})
 
 
 _generate_openapi = app.openapi

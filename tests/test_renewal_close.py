@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from agents.renewal.llm import LLMConfigError, build_model
 from app.models import (
     AgentStep,
+    Alert,
     AuditLog,
     Case,
     PortalAccount,
@@ -76,6 +77,36 @@ def test_an_unreadable_or_hijri_date_is_left_for_a_person(session: Session, case
 def test_no_download_changes_nothing(session: Session, case: Case) -> None:
     assert apply_new_expiry(session, case, NOW) is None
     assert not session.query(AgentStep).count()
+
+
+def _alerts(session: Session, case: Case) -> tuple[int, int]:
+    """One old expiry alert on the case's asset and one on another asset; their ids."""
+    other_asset = next(a for a in case.asset.branch.licenses if a.id != case.asset.id)
+    mine = Alert(tenant_id=T, asset_id=case.asset.id, level="warn", message="متبقي 40 يوم")
+    theirs = Alert(tenant_id=T, asset_id=other_asset.id, level="info", message="متبقي 300 يوم")
+    session.add_all([mine, theirs])
+    session.flush()
+    return mine.id, theirs.id
+
+
+def test_renewal_clears_the_assets_old_expiry_alerts(session: Session, case: Case) -> None:
+    mine, theirs = _alerts(session, case)
+    _download(session, case, "2028-01-31")
+    apply_new_expiry(session, case, NOW)
+    assert session.get(Alert, mine) is None
+    assert session.get(Alert, theirs) is not None              # another asset keeps its own
+    row = session.query(AuditLog).filter_by(action="asset.renewed").one()
+    assert row.after["alerts_cleared"] == 1
+    [kept] = row.before["alerts"]                              # what was deleted is audited
+    assert (kept["id"], kept["level"]) == (mine, "warn")
+
+
+def test_an_unrenewed_asset_keeps_its_alerts(session: Session, case: Case) -> None:
+    mine, _ = _alerts(session, case)
+    _download(session, case, "1449-07-15")
+    apply_new_expiry(session, case, NOW)
+    session.expire_all()
+    assert session.get(Alert, mine) is not None
 
 
 def test_a_persons_step_without_a_role_holder_goes_to_the_licensing_manager(

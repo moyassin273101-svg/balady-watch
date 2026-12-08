@@ -25,7 +25,8 @@ Current code (MVP, being migrated phase by phase per DESIGN.md §11):
 app/
   db.py              engine, SessionLocal, Base (naming convention), init_db() = alembic upgrade
   tenancy.py         current_tenant(): tenant slug for queries/new rows (default "deraah")
-  runtime.py         is_production() (APP_ENV): development-only features refuse production
+  runtime.py         is_production(), refuse_production() (APP_ENV): development-only
+                     features refuse production
   authz.py           Casbin: ROLES and the role -> (resource, action) POLICY (code, not DB)
   migrations.py      upgrade_to_head / reset_schema / adopt pre-Alembic MVP SQLite DBs
   models/            tenancy (tenants, TenantScoped), org (companies, regions, branches),
@@ -160,7 +161,7 @@ python cli.py test-llm               # check the configured LLM provider
 python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change
 python cli.py worker                 # case engine (Temporal workflows + relay); needs infra up
-python cli.py demo-seed              # rebuild the local DB with the management demo (docs/DEMO_SCRIPT.md)
+python cli.py demo-seed --yes        # rebuild the local DB with the management demo (docs/DEMO_SCRIPT.md)
 python cli.py demo-run               # play the demo's people beside the worker
 powershell -File scripts/infra.ps1 up -Observability   # + Langfuse on http://localhost:3001
 

@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 from agents.renewal import run_check
 from agents.renewal.scripted import scripted_model
 from app.models import AgentStep, AuditLog, Case, CaseEvent, Notification, Task
+from app.runtime import ProductionRefusedError
 from app.services.cases import open_due_cases
-from app.services.demo_driver import DemoError, act, drive, run_live
+from app.services.demo_driver import act, drive, run_live
 from app.services.seed import seed_base
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
@@ -85,9 +86,9 @@ def test_without_people_a_case_stops_at_the_first_persons_task(session: Session)
 def test_the_driver_refuses_production(session: Session, monkeypatch) -> None:
     case = _case(session, "BRD-006")
     monkeypatch.setenv("APP_ENV", "production")
-    with pytest.raises(DemoError):
+    with pytest.raises(ProductionRefusedError):
         drive(session, T, case.id, check)
-    with pytest.raises(DemoError):
+    with pytest.raises(ProductionRefusedError):
         act(session, T, case.id)
-    with pytest.raises(DemoError):
+    with pytest.raises(ProductionRefusedError):
         run_live(lambda: session, T, case.id, timeout=1)

@@ -12,19 +12,24 @@ the mock robot (app/services/demo_driver.py):
     JED-014  failure: Civil Defense ends before Balady, the agent handed it to a person
     others   checked by the agent, waiting at their first person's step
 
-Refused when APP_ENV=production, and when the database holds a company that is not the
-demo's (real data is never wiped). Running it twice gives the same demo."""
+Refused when APP_ENV=production, when the database is not local (a SQLite file, or a server
+on 127.0.0.1 / localhost; checked even without APP_ENV), and when it holds data that is not
+the demo's (real data is never wiped). The CLI prints the target database and needs --yes.
+Running it twice gives the same demo."""
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import inspect, select
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
 from app.migrations import reset_schema
 from app.models import Branch, Case, Company, License, Region, Task, Tenant, User
+from app.runtime import refuse_production
 from app.services import audit, engine
 from app.services.cases import open_due_cases
-from app.services.demo_driver import DemoError, drive, refuse_production
+from app.services.demo_driver import drive
 from app.services.seed import DEMO_COMPANY, seed_base
+from app.services.storage import get_storage
 from app.services.users import create_admin, grant_role
 from app.tenancy import DEFAULT_TENANT_ID
 
@@ -48,6 +53,32 @@ ESCALATED_DAYS_AGO = 8          # the documents step's SLA is 5 days: 150% is 7.
 
 
 DEMO_DOMAIN = "@deraah.test"
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+class DemoError(RuntimeError):
+    """The demo seed is refused (Arabic message); nothing was deleted."""
+
+
+def _is_local(url: URL) -> bool:
+    """A SQLite file on this machine (not a network share), or a server on 127.0.0.1 /
+    localhost with no libpq host override in the query string. The host name is all it can
+    see: a tunnel on localhost to a remote server passes, which is why the CLI also prints
+    the target and needs --yes."""
+    if url.get_backend_name() == "sqlite":
+        return not (url.database or "").startswith(("//", "\\\\"))
+    overrides = {"host", "hostaddr"} & {key.lower() for key in url.query}
+    return (url.host or "").lower() in LOCAL_HOSTS and not overrides
+
+
+def demo_target(session: Session) -> str:
+    """The database demo-seed would wipe, without its password. DemoError unless local."""
+    url = session.get_bind().url
+    shown = url.render_as_string(hide_password=True)
+    if not _is_local(url):
+        raise DemoError(f"بيانات العرض تُحمَّل في قاعدة بيانات محلية فقط (ملف SQLite، أو خادم "
+                        f"على 127.0.0.1 أو localhost)، والقاعدة الحالية {shown} — لم يُحذف شيء")
+    return shown
 
 
 def _foreign_data(session: Session) -> list[str]:
@@ -68,6 +99,8 @@ def _foreign_data(session: Session) -> list[str]:
 
 def _refuse(session: Session, tid: str) -> None:
     refuse_production()
+    demo_target(session)
+    get_storage()           # StorageConfigError now, not after the wipe (people upload files)
     if tid != DEFAULT_TENANT_ID:
         raise DemoError(f"بيانات العرض تُحمَّل للجهة '{DEFAULT_TENANT_ID}' فقط")
     foreign = _foreign_data(session)

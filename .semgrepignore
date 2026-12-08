@@ -1,0 +1,12 @@
+# Paths semgrep never scans (scripts/security.ps1, security.yml, the pre-commit hook).
+# Dependencies, build output and local data: not our code.
+.venv/
+venv/
+web/node_modules/
+web/.next/
+build/
+dist/
+.security/
+# Generated files: the API contract and its TypeScript types.
+openapi.json
+web/src/types/api.d.ts

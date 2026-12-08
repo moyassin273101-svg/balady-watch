@@ -107,7 +107,8 @@ cli.py               Typer CLI (init, seed, import, status, check, add-license, 
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
                      → 0008 robot runs → 0009 agent steps + case events
-                     → 0010 tasks.check_claimed_at → 0011 robot registry + run versions)
+                     → 0010 tasks.check_claimed_at → 0011 robot registry + run versions
+                     → 0012 one open task per step of a case)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

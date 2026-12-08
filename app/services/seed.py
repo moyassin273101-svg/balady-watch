@@ -95,6 +95,15 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
         raise SeedError("قاعدة البيانات تحتوي بيانات بالفعل — استخدم --reset لمسحها وإعادة التعبئة")
 
     t = today or date.today()
+    seed_base(session, tid, t)
+    cases = open_due_cases(session, today=t, tenant_id=tid)   # the 90-day renewal window
+    _seed_case_progress(session, tid, cases, now or datetime.utcnow())
+    return len(DEMO_BRANCHES)
+
+
+def seed_base(session: Session, tid: str, t: date) -> None:
+    """Regions, branches, licenses, demo users and the Balady robot account (operator and
+    Nafath owner). No cases. Commits."""
     ensure_tenant(session, tid)
     company = Company(tenant_id=tid, name=DEMO_COMPANY)
     session.add(company)
@@ -126,9 +135,6 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
     account.robot_operator_user_id = people[DEMO_ROBOT_OPERATOR]
     account.nafath_owner_user_id = people[DEMO_NAFATH_OWNER]
     session.commit()
-    cases = open_due_cases(session, today=t, tenant_id=tid)   # the 90-day renewal window
-    _seed_case_progress(session, tid, cases, now or datetime.utcnow())
-    return len(DEMO_BRANCHES)
 
 
 # branch code -> what the agent did on its Balady case, so the demo has agent steps, "my

@@ -1,8 +1,8 @@
 # Review: feat/backend-temporal
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -77,3 +77,19 @@ approve with nits
 - `case_feed` reads across tenants on purpose and says so in its docstring. Each row carries its `tenant_id`, and `set_workflow_id` filters by tenant, so I see no tenancy leak.
 - No API change, so `openapi.json` correctly stays untouched. No schema change, so no migration is needed.
 - The outbox, relay, cursor and look-back design matches the earlier SSE approach, and the tests cover the outage, bad-case and failed-write paths.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...ef0211569380 on 2026-12-08 11:46._
+
+### Verdict
+owner approval
+
+### Reason
+test-only fix ef02115: flush tenant before company (Postgres FK) in the Temporal integration test
+
+### Approved commits
+- ef02115 fix: integration test inserts the tenant before its company (Postgres FK)
+
+### Findings
+None.

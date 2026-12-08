@@ -38,6 +38,8 @@ TASK_STATES: tuple[str, ...] = (
     "cancelled", "skipped",
 )
 # Not finished yet: the case's current step is its open task with the lowest seq.
+# Changing this list changes the uq_tasks_open_step predicate: it needs a new migration
+# (0012 keeps a frozen copy; tests/test_task_guard.py compares them).
 OPEN_TASK_STATES: tuple[str, ...] = (
     "pending", "assigned", "submitted", "checking", "rejected", "escalated",
 )

@@ -7,7 +7,13 @@ Create Date: 2026-12-08
 A partial unique index on tasks (case_id, step_id) over the open states, so an overlapping
 retry of the engine's step_case activity cannot start the same step twice. Duplicates that
 already exist (none are expected) are resolved first: the oldest open task of the step stays,
-the newer ones are cancelled with a note.
+the newer ones are cancelled, their note keeps what it had plus the reason, and their agent
+check claim is released. No case_events / agent_steps row is written for them (a migration
+has no live panel to update, and duplicates are not expected).
+
+The index has no tenant column on purpose: case_id is globally unique, and a task always
+belongs to its case's tenant, so any second open task of a case's step is a duplicate
+whatever tenant_id it carries.
 """
 from collections.abc import Sequence
 
@@ -27,8 +33,8 @@ OPEN = "state IN ({})".format(", ".join(repr(s) for s in OPEN_TASK_STATES))
 
 def upgrade() -> None:
     op.execute(sa.text(
-        f"UPDATE tasks SET state = 'cancelled', "
-        f"note = 'duplicate open task of the step (migration 0012)' "
+        f"UPDATE tasks SET state = 'cancelled', check_claimed_at = NULL, "
+        f"note = COALESCE(note || ' | ', '') || 'duplicate open task of the step (migration 0012)' "
         f"WHERE {OPEN} AND EXISTS (SELECT 1 FROM tasks older WHERE older.case_id = tasks.case_id "
         f"AND older.step_id = tasks.step_id AND older.id < tasks.id "
         f"AND older.{OPEN})"))

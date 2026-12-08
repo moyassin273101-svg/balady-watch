@@ -155,9 +155,20 @@ def step_case(session: Session, tenant_id: str, case_id: int,
     that task instead of failing."""
     try:
         return _step(session, tenant_id, case_id, now)
-    except IntegrityError:
+    except IntegrityError as e:
+        if not _is_open_step_conflict(e):
+            raise                          # FK/CHECK failures are bugs, not a lost race
         session.rollback()
         return _step(session, tenant_id, case_id, now)
+
+
+def _is_open_step_conflict(error: IntegrityError) -> bool:
+    """True only for uq_tasks_open_step (Postgres names the index; SQLite names the
+    columns in "UNIQUE constraint failed: tasks.case_id, tasks.step_id")."""
+    diag = getattr(error.orig, "diag", None)
+    if diag is not None and getattr(diag, "constraint_name", None):
+        return diag.constraint_name == "uq_tasks_open_step"
+    return "UNIQUE constraint failed: tasks.case_id, tasks.step_id" in str(error.orig)
 
 
 def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) -> Next:

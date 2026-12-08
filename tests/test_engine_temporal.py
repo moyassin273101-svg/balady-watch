@@ -165,6 +165,7 @@ def test_agent_checks_run_on_their_own_task_queue() -> None:
 def _world(factory: sessionmaker) -> int:
     with factory() as s:
         s.add(Tenant(id=T, name="Deraah"))
+        s.flush()                                   # no relationship(): insert it first
         co = Company(tenant_id=T, name="Demo")
         s.add(co)
         s.flush()

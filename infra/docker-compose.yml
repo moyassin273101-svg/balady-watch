@@ -8,6 +8,9 @@
 #   temporal    7233   workflow engine (gRPC);  temporal-ui http://localhost:8088
 #   seaweedfs   8333   S3 API for documents (bucket created by seaweedfs-init); filer UI :8888
 #   mailpit     8025   test inbox UI; SMTP on 1025
+#   langfuse    3001   agent traces, profile "observability" only (infra.ps1 up -Observability):
+#                      langfuse-web/-worker + clickhouse + redis, DB "langfuse" in postgres,
+#                      bucket "langfuse" in seaweedfs; org, project and keys come from .env
 # Every secret comes from .env (see .env.example). Host ports bind to 127.0.0.1 only.
 # Nothing here is meant for production.
 
@@ -187,6 +190,130 @@ services:
       timeout: 5s
       retries: 10
 
+  # --- profile "observability": Langfuse v3 (agent traces, DESIGN §2) ---------------------
+  # Every value comes from .env; `infra.ps1 up -Observability` generates the missing ones.
+  # `:-` defaults (not `:?`) so the main stack starts without them.
+  langfuse-init:
+    profiles: ["observability"]
+    image: postgres:16.16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-balady}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      PGDATABASE: ${POSTGRES_DB:-balady}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD:-}
+    # The role and database, also on a Postgres volume created before this profile existed.
+    entrypoint: ["sh", "/langfuse-db.sh"]
+    volumes:
+      - ./postgres/langfuse-db.sh:/langfuse-db.sh:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  langfuse-bucket:
+    profiles: ["observability"]
+    image: chrislusf/seaweedfs:4.56
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        echo "s3.bucket.list" | weed shell -master=seaweedfs:9333 | grep -qw langfuse ||
+        echo "s3.bucket.create -name langfuse" | weed shell -master=seaweedfs:9333
+    depends_on:
+      seaweedfs: { condition: service_healthy }
+    restart: "no"
+
+  clickhouse:
+    profiles: ["observability"]
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  redis:
+    profiles: ["observability"]
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory-policy noeviction"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-worker:
+    profiles: ["observability"]
+    image: langfuse/langfuse-worker:3.227.1
+    restart: unless-stopped
+    environment: &langfuse-env
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-}@postgres:5432/langfuse
+      SALT: ${LANGFUSE_SALT:-}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${REDIS_PASSWORD:-}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweedfs:8333
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-}
+      # Headless setup: the project's API keys are the agent's LANGFUSE_* keys.
+      LANGFUSE_INIT_ORG_ID: deraah
+      LANGFUSE_INIT_ORG_NAME: Deraah
+      LANGFUSE_INIT_PROJECT_ID: balady-watch
+      LANGFUSE_INIT_PROJECT_NAME: Balady Watch
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_INIT_USER_EMAIL: langfuse@deraah.test
+      LANGFUSE_INIT_USER_NAME: Balady Watch
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-}
+    depends_on:
+      langfuse-init: { condition: service_completed_successfully }
+      langfuse-bucket: { condition: service_completed_successfully }
+      clickhouse: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  langfuse-web:
+    profiles: ["observability"]
+    image: langfuse/langfuse:3.227.1
+    restart: unless-stopped
+    environment: *langfuse-env
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on:
+      langfuse-worker: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://$$(hostname -i):3000/api/public/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
 volumes:
   postgres-data:
   seaweedfs-data:
+  clickhouse-data:
+  clickhouse-logs:

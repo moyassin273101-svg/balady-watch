@@ -11,15 +11,20 @@
   logs    Follow logs (optionally of one service: -Service keycloak).
   smoke   Functional checks of every service (scripts/smoke_infra.py).
 
+  -Observability (with up): also start Langfuse (profile "observability", agent traces on
+          http://localhost:3001) and generate its secrets and the agent's LANGFUSE_* keys.
+
 .EXAMPLE
   powershell -File scripts/infra.ps1 up
+  powershell -File scripts/infra.ps1 up -Observability
   powershell -File scripts/infra.ps1 logs -Service temporal
 #>
 param(
     [Parameter(Position = 0)]
     [ValidateSet("up", "down", "reset", "status", "logs", "smoke")]
     [string]$Command = "up",
-    [string]$Service = ""
+    [string]$Service = "",
+    [switch]$Observability
 )
 $ErrorActionPreference = "Stop"
 
@@ -27,16 +32,39 @@ $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
 $envFile = Join-Path $root ".env"
 $compose = @("compose", "-f", "infra/docker-compose.yml", "--env-file", ".env")
+# down/reset/status/logs see the Langfuse services too; up starts them only when asked.
+$withLangfuse = $compose + @("--profile", "observability")
+$upCompose = if ($Observability) { $withLangfuse } else { $compose }
 
 # Secrets that may be generated locally when missing or empty in .env.
 $generated = @("POSTGRES_PASSWORD", "KEYCLOAK_DB_PASSWORD", "TEMPORAL_DB_PASSWORD",
                "KC_ADMIN_PASSWORD", "KC_DEMO_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY")
+if ($Observability) {
+    $generated += @("LANGFUSE_DB_PASSWORD", "LANGFUSE_SALT", "LANGFUSE_ENCRYPTION_KEY",
+                    "LANGFUSE_NEXTAUTH_SECRET", "LANGFUSE_ADMIN_PASSWORD", "CLICKHOUSE_PASSWORD",
+                    "REDIS_PASSWORD", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
+                    "LANGFUSE_HOST")
+}
 
 function New-Secret {
     $bytes = New-Object byte[] 18
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     # URL/shell-safe: letters and digits only.
     return ([Convert]::ToBase64String($bytes) -replace "[^A-Za-z0-9]", "x")
+}
+
+function New-Value([string]$Name) {
+    switch ($Name) {
+        "LANGFUSE_ENCRYPTION_KEY" {        # 256 bits as 64 hex characters (Langfuse rule)
+            $bytes = New-Object byte[] 32
+            [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+            return (($bytes | ForEach-Object { $_.ToString("x2") }) -join "")
+        }
+        "LANGFUSE_PUBLIC_KEY" { return "pk-lf-$(New-Secret)" }
+        "LANGFUSE_SECRET_KEY" { return "sk-lf-$(New-Secret)" }
+        "LANGFUSE_HOST" { return "http://127.0.0.1:3001" }
+        default { return New-Secret }
+    }
 }
 
 function Initialize-EnvFile {
@@ -49,7 +77,7 @@ function Initialize-EnvFile {
     foreach ($name in $generated) {
         $m = [regex]::Match($text, "(?m)^$name=(.*)$")
         if ($m.Success -and $m.Groups[1].Value.Trim()) { continue }
-        $line = "$name=$(New-Secret)"
+        $line = "$name=$(New-Value $name)"
         if ($m.Success) {
             $text = $text.Remove($m.Index, $m.Length).Insert($m.Index, $line)
         } else {
@@ -76,13 +104,14 @@ function Initialize-EnvFile {
 
 # One-shot init jobs: must exit 0. Every other service must be running and healthy
 # (or running, if it has no healthcheck).
-$oneShot = @("temporal-schema", "temporal-namespace", "seaweedfs-init")
+$oneShot = @("temporal-schema", "temporal-namespace", "seaweedfs-init", "langfuse-init",
+             "langfuse-bucket")
 
 function Wait-Healthy([int]$TimeoutSeconds) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
         # Compose >= 2.21 prints one JSON object per line; older versions print one array.
-        $rows = @(& docker @compose ps -a --format json | ForEach-Object { $_ | ConvertFrom-Json } |
+        $rows = @(& docker @upCompose ps -a --format json | ForEach-Object { $_ | ConvertFrom-Json } |
             ForEach-Object { $_ })
         $pending = @()
         foreach ($r in $rows) {
@@ -107,27 +136,30 @@ switch ($Command) {
     "up" {
         Initialize-EnvFile
         # Not `up --wait`: Compose treats one-shot init jobs that exit 0 as failures.
-        & docker @compose up -d
+        & docker @upCompose up -d
         if ($LASTEXITCODE -ne 0) { Write-Error "docker compose up failed." }
-        if (-not (Wait-Healthy -TimeoutSeconds 300)) {
-            & docker @compose ps -a
+        if (-not (Wait-Healthy -TimeoutSeconds 420)) {
+            & docker @upCompose ps -a
             Write-Error "Some services did not become healthy. See: scripts/infra.ps1 logs -Service <name>"
         }
-        & docker @compose ps
+        & docker @upCompose ps
         Write-Host ""
         Write-Host "Keycloak   http://localhost:8180  (realm deraah; users *@deraah.test / KC_DEMO_PASSWORD)"
         Write-Host "Temporal   127.0.0.1:7233, UI http://localhost:8088"
         Write-Host "S3         http://localhost:8333  (bucket from S3_BUCKET), filer UI http://localhost:8888"
         Write-Host "Mailpit    http://localhost:8025  (SMTP localhost:1025)"
         Write-Host "Postgres   localhost:5432"
+        if ($Observability) {
+            Write-Host "Langfuse   http://localhost:3001  (langfuse@deraah.test / LANGFUSE_ADMIN_PASSWORD; agent keys LANGFUSE_* in .env)"
+        }
     }
-    "down" { & docker @compose down }
+    "down" { & docker @withLangfuse down }
     "reset" {
         $answer = Read-Host "Delete ALL local infra data (Postgres, SeaweedFS volumes)? Type 'yes'"
         if ($answer -ne "yes") { Write-Host "Cancelled."; return }
-        & docker @compose down -v
+        & docker @withLangfuse down -v
     }
-    "status" { & docker @compose ps -a }
+    "status" { & docker @withLangfuse ps -a }
     "smoke" {
         $venvPy = Join-Path $root ".venv/Scripts/python.exe"
         $py = if (Test-Path $venvPy) { $venvPy } else { "python" }
@@ -135,7 +167,7 @@ switch ($Command) {
         if ($LASTEXITCODE -ne 0) { Write-Error "Smoke checks failed." }
     }
     "logs" {
-        if ($Service) { & docker @compose logs -f --tail 200 $Service }
-        else { & docker @compose logs -f --tail 50 }
+        if ($Service) { & docker @withLangfuse logs -f --tail 200 $Service }
+        else { & docker @withLangfuse logs -f --tail 50 }
     }
 }

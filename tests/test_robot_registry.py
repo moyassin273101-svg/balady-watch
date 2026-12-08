@@ -103,10 +103,10 @@ def test_admin_adds_a_robot_and_it_serves_the_step(api_client: TestClient, sessi
     ({"step_key": "nafath_approval"}, 422, "خطوة روبوت"),
     ({"step_key": "no_such_step"}, 422, "خطوة روبوت"),
     ({"account_key": "no_account"}, 422, "حساب البوابة"),
-    ({"key": "balady_check_status"}, 409, "نفس المفتاح"),
+    ({"key": "balady_check_status"}, 409, "بالمفتاح نفسه"),
     ({"key": "Bad Key"}, 422, "مفتاح الروبوت"),
     ({"process_name": "Balady_License"}, 409, "balady_submit_renewal"),
-    ({}, 409, "وقّفه الأول"),
+    ({}, 409, "أوقفه أولًا"),
 ])
 def test_refused_robots_say_why_in_arabic(api_client: TestClient, session: Session,
                                           admin: str, change: dict, status: int,

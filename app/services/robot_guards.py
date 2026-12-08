@@ -60,7 +60,7 @@ def next_definition(session: Session, task: Task,
     """The robot the next run of the task must use: the step's own, or the status check
     when a submission has to be verified first. Refuses an escalated task."""
     if is_handoff(task):
-        raise RobotError("المهمة دي اتصعّدت لإنسان، مفيش تشغيل روبوت قبل قراره", 409)
+        raise RobotError("صُعِّدت هذه المهمة إلى شخص، ولا يُشغَّل الروبوت قبل قراره", 409)
     definition = definitions.get(task.step.key)
     if definition is None or definition.action != SUBMIT:
         return definition
@@ -68,8 +68,8 @@ def next_definition(session: Session, task: Task,
         return definition
     status = next((d for d in definitions.values() if d.action == STATUS), None)
     if status is None:
-        raise RobotError("لازم التأكد من حالة الطلب على البوابة قبل تقديم جديد، ومفيش "
-                         "روبوت متابعة متعرّف", 409)
+        raise RobotError("يجب التأكد من حالة الطلب على البوابة قبل تقديم جديد، ولا يوجد "
+                         "روبوت متابعة معرَّف", 409)
     return status
 
 
@@ -104,7 +104,7 @@ def request_found(session: Session, run: RobotRun, at: datetime) -> None:
         return
     number = str((run.result_json or {}).get("request_number") or "").strip()[:64]
     reason = (f"الطلب موجود على البوابة{' برقم ' + number if number else ''} بعد تقديم "
-              "نتيجته غير مؤكدة؛ مش هيتقدم تاني. راجع الطلب والفاتورة وكمّل الخطوة")
+              "نتيجته غير مؤكدة؛ لن يُقدَّم مرة أخرى. راجع الطلب والفاتورة وأكمل الخطوة")
     _escalate(session, run, reason, {"run_id": run.id, "request_number": number}, at)
 
 
@@ -133,8 +133,8 @@ def contract_mismatch(session: Session, run: RobotRun, at: datetime) -> None:
     task = run.task
     if task.state not in OPEN_TASK_STATES or is_handoff(task):
         return
-    reason = (f"الروبوت بعت نتيجة بإصدار عقد {run.contract_version} مختلف عن المنصة؛ النتيجة "
-              "متسجلتش ومحتاجة تحديث الروبوت. راجع الخطوة على البوابة يدويًا")
+    reason = (f"أرسل الروبوت نتيجة بإصدار عقد {run.contract_version} مختلف عن المنصة؛ النتيجة "
+              "لم تُسجَّل وتتطلب تحديث الروبوت. راجع الخطوة على البوابة يدويًا")
     _escalate(session, run, reason, {"run_id": run.id, "error_code": CONTRACT_MISMATCH,
                                      "contract_version": run.contract_version,
                                      "robot_version": run.robot_version}, at)
@@ -151,7 +151,7 @@ def escalate_failed(session: Session, run: RobotRun, at: datetime) -> bool:
         RobotRun.tenant_id == run.tenant_id, RobotRun.task_id == task.id)).all())
     if failed < MAX_FAILED_RUNS:
         return False
-    reason = (f"الروبوت فشل {failed} مرات (آخر سبب: {run.error_code or run.status})؛ "
-              "المهمة محتاجة متابعة يدوية")
+    reason = (f"فشل الروبوت {failed} مرات (آخر سبب: {run.error_code or run.status})؛ "
+              "المهمة تحتاج إلى متابعة يدوية")
     _escalate(session, run, reason, {"run_id": run.id, "failed_runs": failed}, at)
     return True

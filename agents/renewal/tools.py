@@ -101,7 +101,7 @@ async def check_dependencies(ctx: RunContext[CheckDeps]) -> dict[str, Any]:
     issues = rules.check_dependencies(deps.task.case.asset)
     deps.issues = issues
     summary = ("الاعتماديات سليمة حسب القواعد" if not issues
-               else "القواعد لقت نواقص: " + "؛ ".join(issues))
+               else "وجدت القواعد نواقص: " + "؛ ".join(issues))
     _note(ctx, "check_dependencies", summary, {"issues": issues})
     return {"ok": not issues, "issues": issues}
 
@@ -122,7 +122,7 @@ async def request_robot_run(ctx: RunContext[CheckDeps]) -> dict[str, Any]:
         return {"ok": False, "error": e.message}
     out = {"ok": True, "run": run_view(run)}
     _note(ctx, "request_robot_run",
-          f"طلب تشغيل الروبوت ({run.definition.display_name_ar}) ومستني النتيجة", out)
+          f"طلب تشغيل الروبوت ({run.definition.display_name_ar}) وينتظر النتيجة", out)
     return out
 
 

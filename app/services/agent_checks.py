@@ -44,14 +44,14 @@ def checkable_task(session: Session, tenant_id: str, task_id: int) -> Task:
         .where(Task.tenant_id == tenant_id, Case.tenant_id == tenant_id,
                Task.id == task_id)).first()
     if task is None:
-        raise CheckError("المهمة دي مش موجودة")
+        raise CheckError("هذه المهمة غير موجودة")
     if task.case.state not in ACTIVE_CASE_STATES:
-        raise CheckError("الحالة دي مقفولة")
+        raise CheckError("هذه الحالة مغلقة")
     kind = task.step.type
     if kind not in _CHECK_STATES or (kind == "human" and not task.step.check_strategy):
-        raise CheckError("الخطوة دي مالهاش تحقق من الـ Agent")
+        raise CheckError("هذه الخطوة لا تخضع لتحقق الـ Agent")
     if task.state not in _CHECK_STATES[kind]:
-        raise CheckError("المهمة دي مش مستنية تحقق")
+        raise CheckError("هذه المهمة لا تنتظر تحققًا")
     return task
 
 
@@ -105,20 +105,20 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     at = now or datetime.utcnow()
     tid = task.tenant_id
     if not is_agent_step(task):
-        raise CheckError("طلب الروبوت متاح لخطوات تحقق الـ Agent بس")
+        raise CheckError("طلب الروبوت متاح لخطوات تحقق الـ Agent فقط")
     try:        # the same guards as the operator's button (robot_guards)
         definition = next_definition(
             session, task, robots.definitions_by_step(session, tid, task.case.template.kind))
     except robots.RobotError as e:
         raise CheckError(e.message) from e
     if definition is None:
-        raise CheckError("مفيش روبوت متعرّف للخطوة دي")
+        raise CheckError("لا يوجد روبوت معرَّف لهذه الخطوة")
     runs = task_runs(session, task)
     active = next((r for r in runs if r.status in ACTIVE_RUN_STATUSES), None)
     if active is not None:
         return active
     if failed_runs(runs) >= MAX_FAILED_RUNS:
-        raise CheckError("الروبوت فشل للمهمة دي أكتر من الحد المسموح")
+        raise CheckError("فشل الروبوت في هذه المهمة أكثر من الحد المسموح")
     try:
         account = robots.account_by_key(session, tid, definition.account_key)
     except robots.RobotError as e:
@@ -133,7 +133,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
             session.add(run)
             session.flush()
     except IntegrityError as e:            # a parallel check queued it first
-        raise CheckError("فيه تشغيلة شغالة بالفعل للمهمة دي") from e
+        raise CheckError("يوجد تشغيل جارٍ بالفعل لهذه المهمة") from e
     robots.acquire(session, run, at)
     robots.emit_run(session, run)
     return run

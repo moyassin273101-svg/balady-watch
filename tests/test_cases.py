@@ -70,7 +70,7 @@ def test_templates_are_written_once_from_code(session: Session) -> None:
     assert [t.id for t in first] == [t.id for t in again]
     tpl = first[0]
     assert (tpl.kind, tpl.asset_kind, tpl.version, tpl.is_active) == ("balady_renewal",
-                                                                       "balady", 1, True)
+                                                                       "balady", 2, True)
     steps = sorted(tpl.steps, key=lambda s: s.seq)
     assert [(s.seq, s.key, s.type) for s in steps] == [
         (s.seq, s.key, s.type) for s in BALADY_RENEWAL.steps]
@@ -89,10 +89,11 @@ def test_changed_steps_without_new_version_fail(session: Session) -> None:
 
 def test_new_version_deactivates_the_old_one(session: Session) -> None:
     old = ensure_template(session, BALADY_RENEWAL)
-    v2 = BALADY_RENEWAL.__class__(**{**BALADY_RENEWAL.__dict__, "version": 2})
-    new = ensure_template(session, v2)
+    bumped = BALADY_RENEWAL.version + 1
+    nxt = BALADY_RENEWAL.__class__(**{**BALADY_RENEWAL.__dict__, "version": bumped})
+    new = ensure_template(session, nxt)
     session.refresh(old)
-    assert (old.is_active, new.is_active, new.version) == (False, True, 2)
+    assert (old.is_active, new.is_active, new.version) == (False, True, bumped)
     assert session.query(WorkflowTemplate).count() == 2
 
 
@@ -392,7 +393,7 @@ def test_branch_officer_sees_only_their_branch(api_client: TestClient,
     mine = r.json()[0]["id"]
     assert api_client.get(f"/cases/{mine}", headers=auth(OFFICER)).status_code == 200
     hidden = api_client.get(f"/cases/{jed}", headers=auth(OFFICER))
-    assert hidden.status_code == 404 and hidden.json()["detail"] == "الحالة دي مش موجودة"
+    assert hidden.status_code == 404 and hidden.json()["detail"] == "هذه الحالة غير موجودة"
     assets = api_client.get("/assets", headers=auth(OFFICER))
     assert assets.headers["X-Total-Count"] == "1"
     summary_ = api_client.get("/dashboard/summary", headers=auth(OFFICER)).json()

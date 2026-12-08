@@ -128,7 +128,11 @@ def test_the_mailer_sends_a_link_whose_token_is_stored_hashed(session: Session,
     assert token not in str(row.__dict__) and row.subject == email.subject
     assert row.token_expires_at == NOW + timedelta(days=7)
     assert "&lt;b&gt;أحمد" in email.html and "<b>أحمد" not in email.html   # escaped
-    assert "LIC-1" in email.text and "لازم ترفع إثبات" in email.text
+    assert "LIC-1" in email.text and "يجب رفع إثبات" in email.text
+    # Plain text is not escaped: the done link keeps "&action=complete" (round-3 finding).
+    done = next(line for line in email.text.splitlines() if line.startswith("تم التنفيذ:"))
+    assert done.endswith("&action=complete") and "&amp;" not in email.text
+    assert "<b>أحمد</b>" in email.text
     assert task.id                                          # the task is still open
 
 
@@ -199,7 +203,7 @@ def test_the_robots_nafath_request_opens_the_owners_task_at_once(
     _report(session, submit_run, "running")                # reported again: same task
     assert session.query(Task).filter_by(step_id=task.step_id).count() == 1
     _report(session, submit_run, "success")
-    assert task.state == "done" and "الروبوت أكّد" in task.note
+    assert task.state == "done" and "أكّد الروبوت" in task.note
     from app.models import AuditLog
     assert session.query(AuditLog).filter_by(action="task.nafath_confirmed").count() == 1
 

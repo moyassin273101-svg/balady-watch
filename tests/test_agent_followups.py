@@ -283,7 +283,7 @@ def test_three_failed_runs_escalate_the_task_to_a_person(
         run, _ = robots.request_run(session, operator, task.id, NOW)
         _end(session, run, "failed", "PORTAL_CHANGED")
     assert (task.state, task.assignee_id) == ("escalated", manager.user_id)
-    assert "فشل 3 مرات" in task.check_result["reason"] and task.case.state == "waiting_human"
+    assert "فشل الروبوت 3 مرات" in task.check_result["reason"] and task.case.state == "waiting_human"
     [step] = steps(session)
     assert (step.tool, step.decision) == ("robot_guard", "handoff_human")
     with pytest.raises(robots.RobotError) as e:                 # no more runs until a person decides

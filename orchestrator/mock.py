@@ -44,9 +44,9 @@ class MockRobot:
                      "message": None, "data": {}}, None)
             self._pause()
             if step.name == "login_nafath_requested" and self.scenario == "nafath_timeout":
-                return self._fail(cb, step, "NAFATH_TIMEOUT", "مااتعملتش موافقة نفاذ في الوقت")
+                return self._fail(cb, step, "NAFATH_TIMEOUT", "لم تتم موافقة نفاذ في الوقت المحدد")
             if step.name == "open_portal" and self.scenario == "portal_unavailable":
-                return self._fail(cb, step, "PORTAL_UNAVAILABLE", "بوابة بلدي مش متاحة دلوقتي")
+                return self._fail(cb, step, "PORTAL_UNAVAILABLE", "بوابة بلدي غير متاحة حاليًا")
             if step.name == "check_existing_request" and self.scenario == "not_eligible":
                 return self._fail(cb, step, "NOT_ELIGIBLE",
                                   "البوابة رفضت التجديد: شهادة الدفاع المدني منتهية")

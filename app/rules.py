@@ -6,8 +6,8 @@ from .models import License
 # (max_days_left_inclusive, level, message)
 RULES: list[tuple[int, str, str]] = [
     (7,  "critical", "إنذار أحمر: الترخيص ينتهي خلال أسبوع — خطر غرامة/إغلاق"),
-    (30, "escalate", "تصعيد للمدير: الترخيص ينتهي خلال 30 يوم"),
-    (60, "warn",     "بدء التجديد: الترخيص ينتهي خلال 60 يوم"),
+    (30, "escalate", "تصعيد للمدير: الترخيص ينتهي خلال 30 يومًا"),
+    (60, "warn",     "بدء التجديد: الترخيص ينتهي خلال 60 يومًا"),
     (90, "info",     "تذكير: راجع متطلبات التجديد (عقد الإيجار، الدفاع المدني)"),
 ]
 
@@ -19,7 +19,7 @@ def evaluate(lic: License, today: date | None = None) -> tuple[str, str] | None:
     """Return (level, message) for a license, or None if no alert is due."""
     days = lic.days_left(today)
     if days < 0:
-        return "critical", f"منتهي منذ {-days} يوم!"
+        return "critical", f"منتهٍ منذ {-days} يوم!"
     for limit, level, msg in RULES:
         if days <= limit:
             return level, f"{msg} (متبقي {days} يوم)"

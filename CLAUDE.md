@@ -25,6 +25,7 @@ Current code (MVP, being migrated phase by phase per DESIGN.md §11):
 app/
   db.py              engine, SessionLocal, Base (naming convention), init_db() = alembic upgrade
   tenancy.py         current_tenant(): tenant slug for queries/new rows (default "deraah")
+  runtime.py         is_production() (APP_ENV): development-only features refuse production
   authz.py           Casbin: ROLES and the role -> (resource, action) POLICY (code, not DB)
   migrations.py      upgrade_to_head / reset_schema / adopt pre-Alembic MVP SQLite DBs
   models/            tenancy (tenants, TenantScoped), org (companies, regions, branches),
@@ -79,7 +80,10 @@ app/
     licenses.py      create_from_extraction(), uncertain_fields()
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
     importer.py      import_excel(): bulk branches + licenses from .xlsx
-    seed.py          seed_demo(): 20 demo branches
+    seed.py          seed_demo(): 20 demo branches; seed_base() without cases
+    demo.py          demo_seed(): the management demo, cases staged by the real engine (P2.6)
+    demo_driver.py   the demo's people and robot operator through their services; run_live()
+    renewal.py       apply_new_expiry(): a closing case renews its asset (download robot)
     tenants.py       ensure_tenant()
     users.py         users + role grants (audited), create_admin(), sync_login() (first login)
     access.py        Principal: can()/branch_scope() from grants (Casbin + scope)
@@ -110,7 +114,8 @@ tests/               pytest (unit: in-memory SQLite, no network; `integration` m
 web/                 Next.js + Refine frontend — owned by OpenCode, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
-                     set-robot-operator, agent-check, worker, export-openapi)
+                     set-robot-operator, agent-check, worker, export-openapi); cli_demo.py:
+                     demo-seed, demo-run (docs/DEMO_SCRIPT.md)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
@@ -121,7 +126,8 @@ orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
                      tools.py (the whole registry), agent.py (instructions, Verdict), llm.py
-                     (model from LLM_PROVIDER), tracing.py (optional Langfuse), settings.py
+                     (model from LLM_PROVIDER), tracing.py (optional Langfuse), settings.py,
+                     scripted.py (AGENT_MODEL=scripted: deterministic demo/test model)
 workflows/           the case engine on Temporal (P2.4): CaseWorkflow (case.py), activities over
                      app.services.engine and run_check, relay.py (case_events → signals),
                      mail.py (task emails), worker.py (`python cli.py worker`)
@@ -154,6 +160,9 @@ python cli.py test-llm               # check the configured LLM provider
 python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change
 python cli.py worker                 # case engine (Temporal workflows + relay); needs infra up
+python cli.py demo-seed              # rebuild the local DB with the management demo (docs/DEMO_SCRIPT.md)
+python cli.py demo-run               # play the demo's people beside the worker
+powershell -File scripts/infra.ps1 up -Observability   # + Langfuse on http://localhost:3001
 
 uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
 streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501

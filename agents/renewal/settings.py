@@ -6,6 +6,13 @@ log = logging.getLogger(__name__)
 
 DEFAULT_MIN_CONFIDENCE = 0.8
 DEFAULT_MAX_REQUESTS = 8
+SCRIPTED = "scripted"
+
+
+def agent_model() -> str:
+    """AGENT_MODEL: empty (the LLM_PROVIDER model) or "scripted" (agents/renewal/scripted.py,
+    the deterministic demo/test model; refused in production by llm.build_model)."""
+    return os.getenv("AGENT_MODEL", "").strip().lower()
 
 
 def min_confidence() -> float:

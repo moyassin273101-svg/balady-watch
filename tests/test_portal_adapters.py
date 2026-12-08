@@ -3,8 +3,8 @@
 `SALAMA` below is defined only in this file. Registering it is enough for the platform to
 know the asset kind, open its renewal cases, set up its portal account and robots, show
 the run button, run its robots (mock), file the robot's PDF, read its certificates and
-import it from Excel. The step engine is Temporal (P2.4); until then `finish_step` below
-stands in for it on the non-robot steps.
+import it from Excel. The step engine (app.services.engine, the Temporal activity) walks
+its case from step to step; `finish_step` stands in for the agent and the people.
 """
 from collections.abc import Iterator
 from dataclasses import replace
@@ -30,6 +30,7 @@ from app.portals.adapters.balady import ADAPTER as BALADY
 from app.portals.registry import import_aliases
 from app.services.cases import open_due_cases
 from app.services.dashboard import LICENSE_TYPE_AR
+from app.services.engine import step_case
 from app.services.robot_registry import ensure_robot_setup
 from app.services.storage import MemoryStorage, set_storage
 from app.templates import DAY, StepDef, TemplateDef
@@ -134,7 +135,7 @@ def test_an_adapter_cannot_take_another_ones_keys() -> None:
 
 
 def finish_step(session: Session, task: Task) -> None:
-    """Stand-in for the step engine (Temporal, P2.4): the step is done."""
+    """Stand-in for the agent's check or a person's answer: the step is done."""
     task.state = "done"
     session.commit()
 
@@ -175,11 +176,11 @@ def test_a_whole_case_runs_on_a_new_portal(api_client: TestClient, session: Sess
     assert api_client.put("/admin/portal-accounts/salama_main", json=body,
                           headers=auth(ADMIN)).status_code == 200
 
-    # 3. Walk every step. Robot steps: the operator's button runs the adapter's robot.
+    # 3. The engine walks every step. Robot steps: the operator's button runs the robot.
     for step in sorted(case.template.steps, key=lambda s: s.seq):
-        task = Task(tenant_id=T, case_id=case.id, step_id=step.id, state="pending")
-        session.add(task)
-        session.commit()
+        assert step_case(session, T, case.id).action in ("check", "wait")
+        session.refresh(case)
+        [task] = [t for t in case.tasks if t.step_id == step.id]
         if step.type != "robot":
             finish_step(session, task)
             continue
@@ -194,8 +195,8 @@ def test_a_whole_case_runs_on_a_new_portal(api_client: TestClient, session: Sess
         assert task.state == "checking"            # the (mock) robot is done; agent_check next
         finish_step(session, task)
 
-    case.state = "closed"                           # the close step's agent_check (P2.3/P2.4)
-    session.commit()
+    assert step_case(session, T, case.id).action == "closed"
+    session.refresh(case)
 
     # 4. Everything the case produced is visible on the case.
     detail = api_client.get(f"/cases/{case.id}", headers=auth(ADMIN)).json()

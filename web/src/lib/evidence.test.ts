@@ -14,6 +14,8 @@ describe("validateEvidence", () => {
     expect(validateEvidence({ type: "image/gif", size: 10 })).toBe("type");
     expect(validateEvidence({ type: "image/webp", size: 10 })).toBeNull();
     expect(validateEvidence({ type: "image/jpeg", size: MAX_EVIDENCE_BYTES + 1 })).toBe("size");
+    expect(MAX_EVIDENCE_BYTES).toBe(10 * 1024 * 1024);
+    expect(validateEvidence({ type: "application/pdf", size: 11 * 1024 * 1024 })).toBe("size");
   });
 });
 

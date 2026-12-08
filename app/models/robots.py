@@ -66,6 +66,10 @@ class RobotDefinition(TenantScoped, Base):
         # A process may serve several actions (one REFramework project), each once.
         UniqueConstraint("tenant_id", "uipath_process_name", "action",
                          name="uq_robot_definitions_tenant_id_process_action"),
+        # One active robot per step of an account (the button runs exactly one).
+        Index("uq_robot_definitions_active_step", "tenant_id", "account_key", "step_key",
+              unique=True, sqlite_where=text("is_active"),
+              postgresql_where=text("is_active")),
         CheckConstraint(_in("action", ROBOT_ACTIONS), name="action"),
         CheckConstraint(_in("mode", ROBOT_MODES), name="mode"),
         CheckConstraint(_in("provider", ROBOT_PROVIDERS), name="provider"),

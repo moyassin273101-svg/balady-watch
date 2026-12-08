@@ -351,8 +351,8 @@ def abandon(session: Session, run_id: int, launch_token: str,
     if run is None or not _matches(launch_token, run.launch_token_hash):
         raise RobotError("مش مسموح", 403)
     if run.status in LOCK_STATUSES:
-        finish_run(session, run, "failed", "TAB_CLOSED", "اتقفلت صفحة تشغيل الروبوت", now
-                or datetime.utcnow())
+        finish_run(session, run, "failed", "TAB_CLOSED", "اتقفلت صفحة تشغيل الروبوت",
+                   now or datetime.utcnow())
         session.commit()
 
 
@@ -360,7 +360,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
 
 
 def finish_run(session: Session, run: RobotRun, status: str, error_code: str | None,
-            error: str | None, at: datetime) -> None:
+               error: str | None, at: datetime) -> None:
     was_holding = run.status in LOCK_STATUSES
     run.status, run.finished_at = status, at
     run.error_code, run.error = error_code, error
@@ -408,14 +408,14 @@ def sweep(session: Session, tenant_id: str | None = None,
                and (run.last_heartbeat_at or run.launched_at) <= at - s.heartbeat_timeout)
         if tab:
             finish_run(session, run, "failed", "TAB_CLOSED",
-                    "صفحة تشغيل الروبوت اتقفلت أو وقفت تبعت إشارة", at)
+                       "صفحة تشغيل الروبوت اتقفلت أو وقفت تبعت إشارة", at)
         elif run.status == "ready" and run.ready_at <= at - s.start_timeout:
             finish_run(session, run, "expired", "LOCK_TIMEOUT",
-                    "التشغيلة ماابتدتش في الوقت المحدد", at)
+                       "التشغيلة ماابتدتش في الوقت المحدد", at)
         elif run.status == "running" and (run.last_callback_at or run.started_at
                                           or at) <= at - s.stale:
             finish_run(session, run, "failed", "LOCK_TIMEOUT",
-                    "الروبوت مابعتش أي تحديث من فترة طويلة", at)
+                       "الروبوت مابعتش أي تحديث من فترة طويلة", at)
         else:
             continue
         done += 1

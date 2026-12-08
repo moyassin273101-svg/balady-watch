@@ -5,6 +5,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import AgentStep, AuditLog, PortalAccount, RobotDefinition, User, UserRole
@@ -198,7 +199,21 @@ def test_set_robot_operator_can_keep_the_nafath_owner(session: Session, grant) -
     session.refresh(account)
     assert account.nafath_owner_user_id == owner
     with pytest.raises(svc.RobotError):
-        set_robot_operator(session, OPERATOR, "no_account", nafath_owner=False, tenant_id=T)
+        set_robot_operator(session, "new.person@deraah.test", "no_account",
+                           nafath_owner=False, tenant_id=T)
+    session.rollback()
+    assert session.query(User).filter_by(email="new.person@deraah.test").count() == 0
+
+
+def test_the_database_keeps_one_active_robot_per_step(session: Session) -> None:
+    ensure_robot_setup(session, T)
+    session.commit()
+    session.add(RobotDefinition(tenant_id=T, key="balady_submit_twin", display_name_ar="x",
+                                uipath_process_name="Twin", action="submit_renewal",
+                                step_key="submit_renewal", account_key="balady_main",
+                                mode="attended", provider="uipath", is_active=True))
+    with pytest.raises(IntegrityError):
+        session.commit()
 
 
 # --- Robot and contract versions -----------------------------------------------------------

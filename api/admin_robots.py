@@ -25,9 +25,15 @@ from .schemas_registry import (
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 manage = require_global("robots", "manage")
-REFUSALS = {404: {"description": "Unknown robot"},
-            409: {"description": "Key, process+action or active robot on the step taken"},
-            422: {"description": "Unknown account, not a robot step, or no action"}}
+CREATE_REFUSALS = {
+    409: {"description": "Key taken, process already serves the action, or another active "
+                         "robot on the step"},
+    422: {"description": "Unknown account, not a robot step, invalid key, or no action"}}
+UPDATE_REFUSALS = {
+    404: {"description": "Unknown robot"},
+    409: {"description": "Process already serves the action, or another active robot on "
+                         "the step"},
+    422: {"description": "A field that cannot change, or an empty value"}}
 
 
 def _actor(principal: Principal) -> Actor:
@@ -49,14 +55,13 @@ def _out(db: Session, d: RobotDefinition) -> RobotDefinitionOut:
 @router.get("/robot-definitions", response_model=list[RobotDefinitionOut])
 def list_robot_definitions(principal: Principal = Depends(manage),
                            db: Session = Depends(get_db)) -> list[RobotDefinitionOut]:
-    """Every robot, active or not, with the robot version that ran last."""
-    registry.ensure_robot_setup(db, principal.tenant_id)   # the adapters' defaults, if missing
-    db.commit()
+    """Every robot, active or not, with the robot version that ran last. The adapters'
+    defaults are seeded by the daily check, the seed and `set-robot-operator`."""
     return [_out(db, d) for d in registry.list_definitions(db, principal.tenant_id)]
 
 
 @router.post("/robot-definitions", response_model=RobotDefinitionOut, status_code=201,
-             responses=REFUSALS)
+             responses=CREATE_REFUSALS)
 def create_robot_definition(body: RobotDefinitionCreate,
                             principal: Principal = Depends(manage),
                             db: Session = Depends(get_db)) -> RobotDefinitionOut:
@@ -70,7 +75,7 @@ def create_robot_definition(body: RobotDefinitionCreate,
 
 
 @router.patch("/robot-definitions/{key}", response_model=RobotDefinitionOut,
-              responses=REFUSALS)
+              responses=UPDATE_REFUSALS)
 def update_robot_definition(key: str, body: RobotDefinitionPatch,
                             principal: Principal = Depends(manage),
                             db: Session = Depends(get_db)) -> RobotDefinitionOut:

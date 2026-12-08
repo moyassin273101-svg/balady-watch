@@ -192,6 +192,9 @@ def set_robot_operator(session: Session, email: str, account_key: str, *,
     robot operator (and its Nafath owner if asked). Creates the user if needed. Every change
     is audited as the CLI. Commits."""
     tid = ensure_tenant(session, tenant_id).id
+    ensure_robot_setup(session, tid)
+    if accounts_by_key(session, tid).get(account_key) is None:     # before any user change
+        raise RobotError("حساب البوابة ده مش موجود", 404)
     ensure_roles(session, tid)
     email = normalize_email(email)
     user = session.scalars(select(User).where(User.tenant_id == tid, User.email == email)).first()
@@ -202,10 +205,7 @@ def set_robot_operator(session: Session, email: str, account_key: str, *,
         UserRole.scope_type == "global")).first()
     if not has_role:
         grant_role(session, tid, user.id, OPERATOR_ROLE, "global", None, audit.CLI)
-    ensure_robot_setup(session, tid)
-    account = accounts_by_key(session, tid).get(account_key)
-    if account is None:
-        raise RobotError("حساب البوابة ده مش موجود", 404)
+    account = accounts_by_key(session, tid)[account_key]
     owner = user.id if nafath_owner else account.nafath_owner_user_id
     return set_account_people(session, tid, account_key, audit.CLI,
                               nafath_owner_user_id=owner, robot_operator_user_id=user.id)

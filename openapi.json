@@ -3523,7 +3523,7 @@
     },
     "/admin/robot-definitions": {
       "get": {
-        "description": "Every robot, active or not, with the robot version that ran last.",
+        "description": "Every robot, active or not, with the robot version that ran last. The adapters'\ndefaults are seeded by the daily check, the seed and `set-robot-operator`.",
         "operationId": "list_robot_definitions_admin_robot_definitions_get",
         "responses": {
           "200": {
@@ -3574,14 +3574,11 @@
             },
             "description": "Successful Response"
           },
-          "404": {
-            "description": "Unknown robot"
-          },
           "409": {
-            "description": "Key, process+action or active robot on the step taken"
+            "description": "Key taken, process already serves the action, or another active robot on the step"
           },
           "422": {
-            "description": "Unknown account, not a robot step, or no action"
+            "description": "Unknown account, not a robot step, invalid key, or no action"
           }
         },
         "security": [
@@ -3635,10 +3632,10 @@
             "description": "Unknown robot"
           },
           "409": {
-            "description": "Key, process+action or active robot on the step taken"
+            "description": "Process already serves the action, or another active robot on the step"
           },
           "422": {
-            "description": "Unknown account, not a robot step, or no action"
+            "description": "A field that cannot change, or an empty value"
           }
         },
         "security": [

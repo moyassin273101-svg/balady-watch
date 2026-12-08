@@ -1,8 +1,8 @@
 # Review: fix/backend-task-unique-guard
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 3 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
 
 ## Round 1
 
@@ -46,3 +46,28 @@ approve with nits
 - Checked: every other `Task(...)` creation and state change in `app/` either creates a different step's task (seed, `cases.py`) or moves an existing open row to another open state. The new index should not trip them.
 - `docs/DECISIONS.md` and the CLAUDE.md migration list are updated. No API change, so `openapi.json` is not affected.
 - The frozen `OPEN_TASK_STATES` copy in the migration is guarded by a test and a comment in the model.
+
+## Round 3
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}) - origin/main...f27efe85c571 on 2026-12-08 12:08._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** alembic/versions/0012_task_open_step_guard.py:11-14 — rule docs/migrations: the cancelled duplicate's robot runs are left untouched, with no check and no log. A duplicate in `submitted` or `checking` can have an active `robot_run` (queued, running, or holding the portal account lock). That run would then point at a cancelled task and keep the account lock until it times out. Fix: either cancel or expire the active runs of the cancelled tasks in the same migration, or add a pre-flight `SELECT` that aborts the upgrade, with a clear message, when an affected task has an active run. The docstring's "resolved by hand" is not actionable during an upgrade.
+
+2. **[minor]** app/services/engine.py:158-165 — rule engine idempotency / retry: the retry catches only the second `step_case` attempt's conflict by re-raising. If `_step` fails the second time, the `IntegrityError` leaves the session un-rolled-back. The activity's session lifecycle then decides what happens. Fix: call `session.rollback()` before re-raising the second conflict, or wrap the retry in `try/except IntegrityError: session.rollback(); raise`.
+
+3. **[nit]** alembic/versions/0012_task_open_step_guard.py:12-13 — the docstring has one line over 100 characters ("...No case_events / agent_steps row is written for them (a migration"). Fix: re-wrap it. This also shows the docstring was edited by appending text; a short reflow would read better.
+
+4. **[nit]** tests/test_task_guard.py:73-90 — the race test monkeypatches both `current_task` and `next_step` with a stale-flag pair. It proves the recovery path, but it does not exercise a real overlapping commit. Fix: optional. Add an `integration`-marked Postgres test with two sessions, since the SQLite string match and the Postgres `diag` match are only covered by unit fakes.
+
+5. **[nit]** tests/test_task_guard.py:128-141 — `_PgError` fakes the psycopg `diag` attribute. This is fine, but there is no coverage for `diag` present with `constraint_name=None`, which falls through to the SQLite string check. Fix: add one parametrized case.
+
+### Notes
+- `engine.py` (195 lines) and `models/cases.py` (150 lines) stay under the 300-line limit. The new `step_case` and `_is_open_step_conflict` are well under 60 lines each.
+- The index omits `tenant_id`, and the reason is documented in both the migration and `docs/DECISIONS.md`. That is consistent with `case_id` being globally unique.
+- The frozen copy of `OPEN_TASK_STATES` in the migration is guarded by `test_the_migration_predicate_matches_the_model`. This is a good pattern.
+- The `tests/test_cases.py` change (`steps[1]`) is correct. The seeded case now already holds an open task on `steps[0]`.
+- No API change, so `openapi.json` does not need regenerating. I did not check whether `docs/DECISIONS.md` needs a matching DESIGN §7 line.

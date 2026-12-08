@@ -13,7 +13,7 @@ cd C:\Users\pc\Downloads\balady-watch
 .\.venv\Scripts\Activate.ps1
 powershell -File scripts/infra.ps1 up -Observability   # Postgres, Keycloak, Temporal, S3, Mailpit, Langfuse
 powershell -File scripts/infra.ps1 smoke
-python cli.py demo-seed                                # يعيد بناء قاعدة البيانات المحلية ببيانات العرض
+python cli.py demo-seed --yes                          # يعيد بناء قاعدة البيانات المحلية ببيانات العرض
 ```
 
 في `.env` على جهاز العرض:
@@ -112,10 +112,12 @@ python cli.py demo-run --branch RYD-003
 | الإيميل لم يصل | Mailpit `http://localhost:8025`؛ الإيميلات يرسلها الـ worker كل 10 ثوانٍ |
 | تسجيل الدخول فشل | تأكد من `KC_DEMO_PASSWORD` في `.env`؛ إذا استُورد الـ realm قبل إضافة المستخدمين: `infra.ps1 reset` ثم `up` (يمسح بيانات البنية المحلية) |
 | Langfuse لا يعمل | لا يؤثر على العرض: الـ Agent يعمل بدونه. تخطَّ الخطوة 10 |
-| كل شيء تعطّل | `python cli.py demo-seed` يعيد البيانات لحالة البداية (أوقف الـ worker قبله وشغّله بعده)، وحالة JBL-003 المغلقة تعرض المسار كاملًا كبديل |
+| كل شيء تعطّل | `python cli.py demo-seed --yes` يعيد البيانات لحالة البداية (أوقف الـ worker قبله وشغّله بعده)، وحالة JBL-003 المغلقة تعرض المسار كاملًا كبديل |
 | لا يوجد اتصال بالإنترنت | `AGENT_MODEL=scripted`؛ كل شيء آخر محلي |
 
 ## 6. بعد العرض
 
-`python cli.py demo-seed` يرجع البيانات لنقطة البداية للعرض التالي. الأمر يرفض العمل إذا وجد
-بيانات شركة غير بيانات العرض، أو إذا كان `APP_ENV=production`.
+`python cli.py demo-seed --yes` يرجع البيانات لنقطة البداية للعرض التالي. الأمر يطبع قاعدة
+البيانات التي سيحذف بياناتها (بدون كلمة المرور)، ولا يحذف شيئًا بدون `--yes`. ويرفض العمل إذا
+كانت القاعدة غير محلية (ليست ملف SQLite ولا خادمًا على 127.0.0.1 أو localhost)، أو وجد بيانات
+غير بيانات العرض، أو إذا كان `APP_ENV=production`.

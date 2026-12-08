@@ -4,7 +4,8 @@ human_tasks.complete_task / decide, robots.request_run / launch, then the mock r
 the callback checks). No shortcut around the RPA Bridge or the agent: the engine and the
 agent run as usual (the Temporal worker in live mode, `drive()` in the demo seed).
 
-Never in production: app/services/demo.py and the CLI refuse APP_ENV=production."""
+Never in production: every entry point calls app.runtime.refuse_production() (it approves
+and uploads as people)."""
 import logging
 import time
 from collections.abc import Callable
@@ -14,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_RUN_STATUSES, Asset, Branch, Case, RobotRun, Task, User
-from app.runtime import is_production
+from app.runtime import refuse_production
 from app.services import documents, engine, human_tasks, nafath, robots
 from app.services.access import Principal, load_principal
 from app.services.handoff import is_handoff
@@ -33,17 +34,6 @@ EVIDENCE: dict[str, tuple[str, str, bytes]] = {      # step key -> (kind, filena
 NOTES = {"complete_documents": "أُرفق عقد الإيجار الساري.",
          "pay_sadad": "سُددت الفاتورة عبر سداد، والإيصال مرفق."}
 WORK_STATES = ("assigned", "rejected", "escalated")
-PRODUCTION_AR = "أوامر العرض غير متاحة في بيئة الإنتاج (APP_ENV=production)"
-
-
-class DemoError(RuntimeError):
-    """The demo is refused (Arabic message)."""
-
-
-def refuse_production() -> None:
-    """Every entry point of the demo calls this: it approves and uploads as people."""
-    if is_production():
-        raise DemoError(PRODUCTION_AR)
 
 
 def principal(session: Session, user: User) -> Principal:

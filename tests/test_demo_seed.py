@@ -1,10 +1,12 @@
 """`python cli.py demo-seed` (app/services/demo.py): staged cases, idempotent, refused in
-production and over real data."""
+production, over real data and on a database that is not local; the CLI shows the target and
+needs --yes."""
 from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
 from typer.testing import CliRunner
 
 from app.models import (
@@ -19,6 +21,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.runtime import ProductionRefusedError
 from app.services import demo
 from app.services.demo import DemoError, demo_seed
 from app.services.storage import MemoryStorage, set_storage
@@ -78,7 +81,7 @@ def test_production_is_refused(session: Session, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("APP_ENV", "production")
     session.add(Company(tenant_id="deraah", name=demo.DEMO_COMPANY))
     session.commit()
-    with pytest.raises(DemoError, match="الإنتاج"):
+    with pytest.raises(ProductionRefusedError, match="الإنتاج"):
         demo_seed(session)
     assert session.scalars(select(Company.name)).all() == [demo.DEMO_COMPANY]
 
@@ -99,12 +102,67 @@ def test_a_real_users_sign_in_is_never_wiped(session: Session) -> None:
     assert session.scalars(select(User.email)).all() == ["someone@company.example"]
 
 
-def test_the_cli_refuses_production(monkeypatch: pytest.MonkeyPatch) -> None:
+REMOTE = "postgresql+psycopg://balady:s3cret-pw@db.example.com:5432/balady"
+
+
+@pytest.mark.parametrize(("url", "local"), [
+    ("sqlite://", True),
+    ("sqlite:///balady_watch.db", True),
+    ("sqlite:///C:/data/balady.db", True),
+    ("postgresql+psycopg://balady:pw@127.0.0.1:5432/balady", True),
+    ("postgresql+psycopg://balady:pw@LOCALHOST/balady", True),
+    ("sqlite://///fileserver/share/balady.db", False),            # a network share
+    (REMOTE, False),
+    ("postgresql+psycopg://balady:pw@10.0.0.5/balady", False),
+    ("postgresql+psycopg://balady:pw@/balady", False),            # no host: a socket or libpq env
+    ("postgresql+psycopg://balady:pw@127.0.0.1/balady?host=db.example.com", False),
+    ("postgresql+psycopg://balady:pw@localhost/balady?hostaddr=10.0.0.5", False),
+])
+def test_only_a_local_database_is_a_target(url: str, local: bool) -> None:
+    assert demo._is_local(make_url(url)) is local
+
+
+def test_a_remote_database_is_refused_without_app_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No APP_ENV at all: the host alone refuses it, before any query or drop; the message
+    names the database without its password."""
+    monkeypatch.delenv("APP_ENV", raising=False)
+    remote = Session(bind=create_engine(REMOTE))      # never connects: refused first
+    with pytest.raises(DemoError, match="db.example.com") as caught:
+        demo_seed(remote)
+    assert "s3cret-pw" not in str(caught.value) and "لم يُحذف شيء" in str(caught.value)
+
+
+def _cli(monkeypatch: pytest.MonkeyPatch, url: str, *args: str) -> tuple[object, list[int]]:
     import cli
     import cli_demo
-    monkeypatch.setenv("APP_ENV", "production")
     called: list[int] = []
-    monkeypatch.setattr(cli_demo, "demo_seed", lambda *a, **k: called.append(1))
-    result = CliRunner().invoke(cli.cli, ["demo-seed"])
+    monkeypatch.setattr(cli_demo, "SessionLocal", sessionmaker(bind=create_engine(url)))
+    monkeypatch.setattr(cli_demo, "demo_seed", lambda *a, **k: called.append(1) or {})
+    return CliRunner().invoke(cli.cli, ["demo-seed", *args]), called
+
+
+def test_the_cli_shows_the_target_and_needs_yes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    url = "postgresql+psycopg://balady:local-pw@127.0.0.1:5432/balady"
+    result, called = _cli(monkeypatch, url)
+    assert result.exit_code == 1 and not called
+    assert "127.0.0.1:5432/balady" in result.output and "--yes" in result.output
+    assert "local-pw" not in result.output
+    result, called = _cli(monkeypatch, url, "--yes")
+    assert result.exit_code == 0 and called == [1]
+    assert "local-pw" not in result.output
+
+
+def test_the_cli_refuses_a_remote_database_even_with_yes(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    result, called = _cli(monkeypatch, REMOTE, "--yes")
+    assert result.exit_code == 1 and not called
+    assert "db.example.com" in result.output and "s3cret-pw" not in result.output
+
+
+def test_the_cli_refuses_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    result, called = _cli(monkeypatch, "sqlite://", "--yes")
     assert result.exit_code == 1 and not called
     assert "الإنتاج" in result.output

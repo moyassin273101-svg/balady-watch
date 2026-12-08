@@ -116,8 +116,8 @@ function AppSidebar({ open, onClose, user, pathname }: AppSidebarProps) {
       </div>
       <nav className="flex-1 overflow-y-auto p-3">
         <ul className="space-y-1">
-          {visibleNavItems(user.permissions).map(({ href, labelKey, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`);
+          {visibleNavItems(user.permissions).map(({ href, labelKey, icon: Icon, exact }) => {
+            const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
             return (
               <li key={href}>
                 <Link

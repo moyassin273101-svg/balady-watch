@@ -38,6 +38,8 @@ TASK_STATES: tuple[str, ...] = (
     "cancelled", "skipped",
 )
 # Not finished yet: the case's current step is its open task with the lowest seq.
+# Changing this list changes the uq_tasks_open_step predicate: it needs a new migration
+# (0012 keeps a frozen copy; tests/test_task_guard.py compares them).
 OPEN_TASK_STATES: tuple[str, ...] = (
     "pending", "assigned", "submitted", "checking", "rejected", "escalated",
 )
@@ -119,7 +121,14 @@ def case_ref(case_id: int) -> str:
 
 class Task(TenantScoped, Base):
     __tablename__ = "tasks"
-    __table_args__ = (CheckConstraint(_in("state", TASK_STATES), name="state"),)
+    __table_args__ = (
+        CheckConstraint(_in("state", TASK_STATES), name="state"),
+        # At most one open task per step of a case: an overlapping engine retry cannot
+        # start the same step twice (step_case re-reads on the conflict).
+        Index("uq_tasks_open_step", "case_id", "step_id", unique=True,
+              sqlite_where=text(_in("state", OPEN_TASK_STATES)),
+              postgresql_where=text(_in("state", OPEN_TASK_STATES))),
+    )
     id = Column(Integer, primary_key=True)
     case_id = Column(Integer, ForeignKey("cases.id"), nullable=False, index=True)
     step_id = Column(Integer, ForeignKey("template_steps.id"), nullable=False, index=True)

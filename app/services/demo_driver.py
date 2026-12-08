@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_RUN_STATUSES, Asset, Branch, Case, RobotRun, Task, User
+from app.runtime import is_production
 from app.services import documents, engine, human_tasks, nafath, robots
 from app.services.access import Principal, load_principal
 from app.services.handoff import is_handoff
@@ -32,6 +33,17 @@ EVIDENCE: dict[str, tuple[str, str, bytes]] = {      # step key -> (kind, filena
 NOTES = {"complete_documents": "أُرفق عقد الإيجار الساري.",
          "pay_sadad": "سُددت الفاتورة عبر سداد، والإيصال مرفق."}
 WORK_STATES = ("assigned", "rejected", "escalated")
+PRODUCTION_AR = "أوامر العرض غير متاحة في بيئة الإنتاج (APP_ENV=production)"
+
+
+class DemoError(RuntimeError):
+    """The demo is refused (Arabic message)."""
+
+
+def refuse_production() -> None:
+    """Every entry point of the demo calls this: it approves and uploads as people."""
+    if is_production():
+        raise DemoError(PRODUCTION_AR)
 
 
 def principal(session: Session, user: User) -> Principal:
@@ -107,6 +119,7 @@ def act(session: Session, tid: str, case_id: int, at: datetime | None = None) ->
     """One action of a person or of the robot operator, if the case waits for one. Returns
     what was done (Arabic, for the CLI), or None when the case waits for something else:
     the engine, the agent, a robot run, or a hand-off a real person must decide."""
+    refuse_production()
     now = at or datetime.utcnow()
     done = _launch_waiting_run(session, case_id, tid, now)
     if done:
@@ -133,11 +146,14 @@ def drive(session: Session, tid: str, case_id: int, check: Callable[[Session, in
     """Run a case without Temporal: the engine step, the agent's check (`check`) and, when
     `people`, the people's actions, until the case closes, nothing can move, or `until`
     holds for the current task. Returns the engine's last action ("closed", "wait", ...)."""
+    refuse_production()
     for _ in range(max_moves):
         nxt = engine.step_case(session, tid, case_id, at)
         if nxt.action == "closed":
             return "closed"
-        task = session.get(Task, nxt.task_id) if nxt.task_id else None
+        task = (session.scalars(select(Task).where(Task.tenant_id == tid,
+                                                   Task.id == nxt.task_id)).first()
+                if nxt.task_id else None)
         if until is not None and until(task):
             return "until"
         if nxt.action == "check":
@@ -147,7 +163,6 @@ def drive(session: Session, tid: str, case_id: int, check: Callable[[Session, in
             return nxt.action
     log.warning("demo case %s did not settle in %s moves", case_id, max_moves)
     return "stuck"
-
 
 
 def case_of_branch(session: Session, tid: str, code: str) -> int | None:
@@ -163,6 +178,7 @@ def run_live(sessions: Callable[[], Session], tid: str, case_id: int, *, timeout
     """Live mode, beside the worker (the engine and the agent run on Temporal): do each
     person's action as soon as the case waits for it, until the case closes, it waits on a
     hand-off, or `timeout` seconds pass. Returns "closed", "handoff" or "timeout"."""
+    refuse_production()
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         with sessions() as session:

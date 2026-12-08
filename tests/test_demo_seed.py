@@ -91,6 +91,14 @@ def test_real_data_is_never_wiped(session: Session) -> None:
     assert session.scalars(select(Company.name)).all() == ["شركة حقيقية"]
 
 
+def test_a_real_users_sign_in_is_never_wiped(session: Session) -> None:
+    session.add(User(tenant_id="deraah", email="someone@company.example"))
+    session.commit()
+    with pytest.raises(DemoError, match="someone@company.example"):
+        demo_seed(session)
+    assert session.scalars(select(User.email)).all() == ["someone@company.example"]
+
+
 def test_the_cli_refuses_production(monkeypatch: pytest.MonkeyPatch) -> None:
     import cli
     import cli_demo

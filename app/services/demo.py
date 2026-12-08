@@ -20,11 +20,10 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.migrations import reset_schema
-from app.models import Branch, Case, Company, License, Region, Task, User
-from app.runtime import is_production
+from app.models import Branch, Case, Company, License, Region, Task, Tenant, User
 from app.services import audit, engine
 from app.services.cases import open_due_cases
-from app.services.demo_driver import drive
+from app.services.demo_driver import DemoError, drive, refuse_production
 from app.services.seed import DEMO_COMPANY, seed_base
 from app.services.users import create_admin, grant_role
 from app.tenancy import DEFAULT_TENANT_ID
@@ -48,22 +47,30 @@ NAMES: dict[str, str] = {
 ESCALATED_DAYS_AGO = 8          # the documents step's SLA is 5 days: 150% is 7.5 days
 
 
-class DemoError(RuntimeError):
-    """The demo seed is refused (Arabic message)."""
+DEMO_DOMAIN = "@deraah.test"
 
 
-def _foreign_companies(session: Session) -> list[str]:
-    if not inspect(session.get_bind()).has_table("companies"):
-        return []
-    return [n for n in session.scalars(select(Company.name).distinct()) if n != DEMO_COMPANY]
+def _foreign_data(session: Session) -> list[str]:
+    """What is not the demo's: another company, a user outside the demo domain (a real
+    sign-in), or another tenant."""
+    tables = inspect(session.get_bind())
+    found: list[str] = []
+    if tables.has_table("companies"):
+        found += [n for n in session.scalars(select(Company.name).distinct())
+                  if n != DEMO_COMPANY]
+    if tables.has_table("users"):
+        found += [e for e in session.scalars(select(User.email))
+                  if not (e or "").lower().endswith(DEMO_DOMAIN)]
+    if tables.has_table("tenants"):
+        found += [t for t in session.scalars(select(Tenant.id)) if t != DEFAULT_TENANT_ID]
+    return found
 
 
 def _refuse(session: Session, tid: str) -> None:
-    if is_production():
-        raise DemoError("بيانات العرض غير متاحة في بيئة الإنتاج (APP_ENV=production)")
+    refuse_production()
     if tid != DEFAULT_TENANT_ID:
         raise DemoError(f"بيانات العرض تُحمَّل للجهة '{DEFAULT_TENANT_ID}' فقط")
-    foreign = _foreign_companies(session)
+    foreign = _foreign_data(session)
     if foreign:
         raise DemoError("قاعدة البيانات تحتوي بيانات غير بيانات العرض ("
                         + "، ".join(foreign[:3]) + ") — لم يُحذف شيء")

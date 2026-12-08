@@ -2,16 +2,16 @@
 real agent with the scripted model, the mock robot through the callback checks, and the
 people's actions through their services (app/services/demo_driver.py)."""
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
 
 from agents.renewal import run_check
 from agents.renewal.scripted import scripted_model
-from app.models import AgentStep, AuditLog, Branch, Case, CaseEvent, Notification, Task
+from app.models import AgentStep, AuditLog, Case, CaseEvent, Notification, Task
 from app.services.cases import open_due_cases
-from app.services.demo_driver import drive
+from app.services.demo_driver import DemoError, act, drive, run_live
 from app.services.seed import seed_base
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
@@ -80,5 +80,14 @@ def test_without_people_a_case_stops_at_the_first_persons_task(session: Session)
     assert drive(session, T, case.id, check, people=False) == "wait"
     task = session.query(Task).filter_by(case_id=case.id).order_by(Task.id.desc()).first()
     assert (task.step.key, task.state) == ("complete_documents", "assigned")
-    assert session.query(Branch).count() == 20
-    assert datetime.utcnow()
+
+
+def test_the_driver_refuses_production(session: Session, monkeypatch) -> None:
+    case = _case(session, "BRD-006")
+    monkeypatch.setenv("APP_ENV", "production")
+    with pytest.raises(DemoError):
+        drive(session, T, case.id, check)
+    with pytest.raises(DemoError):
+        act(session, T, case.id)
+    with pytest.raises(DemoError):
+        run_live(lambda: session, T, case.id, timeout=1)

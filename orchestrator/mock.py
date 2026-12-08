@@ -34,6 +34,7 @@ class Callbacks(Protocol):
 class MockRobot:
     scenario: str = "ok"
     step_seconds: float = 0.0          # pause between steps (demo: watch the live panel)
+    today: date | None = None          # tests pin it; default: the day of the run
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:
@@ -71,6 +72,7 @@ class MockRobot:
                    "error_message": message, **VERSIONS})
 
     def _output(self, action: str, inputs: dict[str, str], cb: Callbacks) -> dict[str, str]:
+        day = self.today or date.today()
         request = inputs.get("request_number") or "REQ-MOCK-0001"
         values: dict[str, str] = {
             "request_number": request, "already_submitted":
@@ -79,9 +81,9 @@ class MockRobot:
             # "ok" is the happy path: the bill is paid, the license issued, and the new
             # expiry is a Gregorian date a year ahead (the contract allows either calendar).
             "portal_status": "صدرت الرخصة", "status": "issued", "portal_notes": "",
-            "paid": "true", "paid_at": date.today().isoformat(),
+            "paid": "true", "paid_at": day.isoformat(),
             "license_number": inputs.get("license_number", ""),
-            "new_expiry_date": (date.today() + timedelta(days=365)).isoformat(),
+            "new_expiry_date": (day + timedelta(days=365)).isoformat(),
         }
         if action == "download_license":
             values["file_id"] = str(cb.file("license_pdf", "license.pdf", "application/pdf",

@@ -38,9 +38,9 @@ from app.tenancy import current_tenant
 
 log = logging.getLogger(__name__)
 VERDICT_TOOL = "verdict"
-MODEL_FAILED_AR = "تعذّر تشغيل نموذج الذكاء الاصطناعي؛ التحقق هيتعاد"
+MODEL_FAILED_AR = "تعذّر تشغيل نموذج الذكاء الاصطناعي؛ سيُعاد التحقق"
 LLM_OUTAGE_AR = "خدمة الـ LLM غير متاحة"
-NO_DECISION_AR = "الـ Agent ماقدرش يوصل لقرار (رد غير صالح أو تجاوز حد المحاولات)؛ محتاجة قرار يدوي"
+NO_DECISION_AR = "لم يتمكن الـ Agent من الوصول إلى قرار (رد غير صالح أو تجاوز حد المحاولات)؛ يلزم قرار يدوي"
 
 
 @dataclass(frozen=True)
@@ -87,17 +87,17 @@ def _conclude(deps: CheckDeps, verdict: Verdict, min_confidence: float) -> Check
         return _handed(deps)
     issues = _rule_issues(deps) if verdict.decision == "approved" else []
     if issues:
-        return _handoff(deps, "القواعد لقت نواقص تمنع الاعتماد: " + "؛ ".join(issues),
+        return _handoff(deps, "وجدت القواعد نواقص تمنع الاعتماد: " + "؛ ".join(issues),
                         confidence, verdict)
     if verdict.decision == "retry":         # waiting for the robot is not a decision:
         waiting = any(r.status in ACTIVE_RUN_STATUSES for r in checks.task_runs(session, task))
         if waiting:                         # the confidence threshold does not apply to it
             return _step(deps, VERDICT_TOOL, "retry", summary, confidence)
-        return _handoff(deps, f"الـ Agent ماوصلش لقرار ومفيش روبوت شغال: {summary}",
+        return _handoff(deps, f"لم يصل الـ Agent إلى قرار ولا يوجد روبوت قيد التشغيل: {summary}",
                         confidence, verdict)
     if confidence < min_confidence:
         reason = (f"ثقة الـ Agent ({confidence:.0%}) أقل من الحد ({min_confidence:.0%})، "
-                  f"محتاجة مراجعة: {summary}")
+                  f"تلزم مراجعة: {summary}")
         return _handoff(deps, reason, confidence, verdict)
     if verdict.decision == "approved":
         checks.pass_check(session, task, summary, deps.now)
@@ -147,7 +147,7 @@ def _model_failed(deps: CheckDeps, error: Exception) -> CheckOutcome:
     if down < limit:
         return _step(deps, VERDICT_TOOL, "retry", MODEL_FAILED_AR, 0.0, {"error": kind})
     hours = int(down.total_seconds() // 3600)
-    reason = f"{LLM_OUTAGE_AR} من {hours} ساعة؛ المهمة محتاجة قرار يدوي"
+    reason = f"{LLM_OUTAGE_AR} من {hours} ساعة؛ المهمة تحتاج إلى قرار يدوي"
     checks.hand_to_human(session, task, reason, 0.0, deps.now, REVIEW_ROLES)
     return _step(deps, VERDICT_TOOL, "handoff_human", reason, 0.0,
                  {"error": kind, "outage_hours": hours})

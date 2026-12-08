@@ -46,19 +46,19 @@ def upload(session: Session, principal: Principal, case_id: int, filename: str,
         Case.tenant_id == tid, Asset.tenant_id == tid, Case.id == case_id)).first()
     branch_id = case.asset.branch_id if case is not None else None
     if case is None or not principal.can("cases", "read", branch_id):
-        raise DocumentError("الحالة دي مش موجودة", 404)
+        raise DocumentError("هذه الحالة غير موجودة", 404)
     if not principal.can("documents", "create", branch_id):
-        raise DocumentError("مش مسموح لك ترفع مستندات على الحالة دي", 403)
+        raise DocumentError("غير مسموح لك برفع مستندات على هذه الحالة", 403)
     if case.state not in ACTIVE_CASE_STATES:
-        raise DocumentError("الحالة دي مقفولة", 409)
+        raise DocumentError("هذه الحالة مغلقة", 409)
     kind = (kind or "evidence").strip() or "evidence"
     if kind not in PERSON_KINDS:
-        raise DocumentError(f"نوع المستند لازم يكون واحد من: {', '.join(PERSON_KINDS)}", 422)
+        raise DocumentError(f"يجب أن يكون نوع المستند أحد: {', '.join(PERSON_KINDS)}", 422)
     if len(data) > MAX_BYTES:
-        raise DocumentError("الملف أكبر من 10 ميجا", 413)
+        raise DocumentError("حجم الملف أكبر من 10 ميجابايت", 413)
     found = sniff(data)
     if found is None:
-        raise DocumentError("نوع الملف لازم يكون PDF أو JPEG أو PNG أو WEBP", 415)
+        raise DocumentError("يجب أن يكون نوع الملف PDF أو JPEG أو PNG أو WEBP", 415)
     content_type, ext = found
     name = (filename or f"file.{ext}").strip()[-255:] or f"file.{ext}"
     doc = Document(tenant_id=tid, case_id=case.id, kind=kind, s3_key="", filename=name,

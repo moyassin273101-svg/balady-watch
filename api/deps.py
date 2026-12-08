@@ -21,9 +21,9 @@ log = logging.getLogger("balady_watch.api.auth")
 bearer = HTTPBearer(auto_error=False, scheme_name="KeycloakBearer",
                     description="Keycloak access token (audience balady-api)")
 
-UNAUTHENTICATED = "لازم تسجّل دخول الأول"
-INVALID_TOKEN = "جلسة الدخول غير صالحة أو انتهت — سجّل دخول تاني"
-FORBIDDEN = "مش مسموح لك تعمل العملية دي"
+UNAUTHENTICATED = "يجب تسجيل الدخول أولًا"
+INVALID_TOKEN = "جلسة الدخول غير صالحة أو منتهية — سجّل الدخول مرة أخرى"
+FORBIDDEN = "غير مسموح لك بتنفيذ هذه العملية"
 
 
 def get_db() -> Iterator[Session]:
@@ -58,7 +58,7 @@ class TokenVerifier:
             key = self.jwks.get_signing_key_from_jwt(token)
         except jwt.PyJWKClientConnectionError:
             log.exception("JWKS fetch failed")
-            raise TokenError("خدمة تسجيل الدخول مش متاحة دلوقتي — حاول بعد شوية", 503) from None
+            raise TokenError("خدمة تسجيل الدخول غير متاحة حاليًا — حاول بعد قليل", 503) from None
         except (jwt.PyJWKClientError, jwt.InvalidTokenError):
             raise TokenError(INVALID_TOKEN) from None
         try:
@@ -107,7 +107,7 @@ def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
         raise HTTPException(403, detail=str(e)) from None
     if not user.is_active:
         db.rollback()
-        raise HTTPException(403, detail="الحساب ده موقوف — كلّم مدير النظام")
+        raise HTTPException(403, detail="هذا الحساب موقوف — تواصل مع مدير النظام")
     db.commit()
     return load_principal(db, user)
 

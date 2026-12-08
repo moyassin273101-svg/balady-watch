@@ -83,7 +83,7 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
     try:
         wb = load_workbook(path, read_only=True, data_only=True)
     except Exception:
-        raise ImportFileError("تعذّر فتح ملف Excel — تأكد إنه بصيغة .xlsx") from None
+        raise ImportFileError("تعذّر فتح ملف Excel — تأكد أنه بصيغة .xlsx") from None
     ws = wb.worksheets[0]
     rows = ws.iter_rows(values_only=True)
     header = [_text(h) for h in next(rows, ())]
@@ -112,15 +112,15 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
         expiry = _parse_date(cell(COL_EXPIRY))
 
         if not code:
-            report.errors.append(RowError(row_no, "كود الفرع فاضي"))
+            report.errors.append(RowError(row_no, "كود الفرع فارغ"))
             continue
         lic_type = aliases.get(raw_type)
         if not lic_type:
-            report.errors.append(RowError(row_no, f"نوع ترخيص غير معروف: {raw_type or '(فاضي)'}"))
+            report.errors.append(RowError(row_no, f"نوع ترخيص غير معروف: {raw_type or '(فارغ)'}"))
             continue
         if not expiry:
             report.errors.append(RowError(
-                row_no, "تاريخ الانتهاء فاضي أو غير صالح (المتوقع YYYY-MM-DD أو DD/MM/YYYY)"))
+                row_no, "تاريخ الانتهاء فارغ أو غير صالح (المتوقع YYYY-MM-DD أو DD/MM/YYYY)"))
             continue
 
         branch = branches.get(code)

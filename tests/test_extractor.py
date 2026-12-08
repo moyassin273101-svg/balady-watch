@@ -208,7 +208,7 @@ def test_ollama_model_missing(fake_ollama, png):
 
 def test_ollama_server_error_is_unavailable(fake_ollama, png):
     fake_ollama.state["status"] = 500
-    with pytest.raises(ExtractorError, match="مش متاحة دلوقتي") as exc:
+    with pytest.raises(ExtractorError, match="غير متاحة حاليًا") as exc:
         extract(str(png))
     assert exc.value.kind == "unavailable"
     assert "HTTP 500" in exc.value.detail

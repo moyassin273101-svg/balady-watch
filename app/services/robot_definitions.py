@@ -65,11 +65,11 @@ def definitions_by_step(session: Session, tid: str,
 def version_warning(contract: str | None) -> str | None:
     """Arabic warning about the contract version of the robot's last result."""
     if contract is None:
-        return (f"آخر نتيجة من الروبوت ده مكانش فيها out_ContractVersion. حدّث الروبوت "
-                f"لإصدار العقد {ROBOT_CONTRACT_VERSION}؛ قريب هيبقى إجباري")
+        return (f"آخر نتيجة من هذا الروبوت لم تتضمن out_ContractVersion. حدّث الروبوت "
+                f"لإصدار العقد {ROBOT_CONTRACT_VERSION}؛ سيصبح إلزاميًا قريبًا")
     if contract != str(ROBOT_CONTRACT_VERSION):
-        return (f"آخر نتيجة كانت بإصدار عقد {contract} والمنصة فاهمة الإصدار "
-                f"{ROBOT_CONTRACT_VERSION}: نتايجه مش هتتسجل لحد ما يتحدّث")
+        return (f"آخر نتيجة كانت بإصدار عقد {contract} والمنصة تعمل بالإصدار "
+                f"{ROBOT_CONTRACT_VERSION}: لن تُسجَّل نتائجه حتى يُحدَّث")
     return None
 
 

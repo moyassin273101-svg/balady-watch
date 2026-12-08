@@ -92,7 +92,7 @@ def test_agent_steps_of_a_case_outside_the_scope_are_a_404(
     assert len(api_client.get(f"/cases/{mine.id}/agent-steps",
                               headers=auth(OFFICER)).json()) == 1
     hidden = api_client.get(f"/cases/{other.id}/agent-steps", headers=auth(OFFICER))
-    assert hidden.status_code == 404 and hidden.json()["detail"] == "الحالة دي مش موجودة"
+    assert hidden.status_code == 404 and hidden.json()["detail"] == "هذه الحالة غير موجودة"
     assert api_client.get("/cases/999999/agent-steps", headers=auth(ADMIN)).status_code == 404
     assert api_client.get(f"/cases/{mine.id}/agent-steps").status_code == 401
     assert api_client.get(f"/cases/{mine.id}/agent-steps",

@@ -117,13 +117,13 @@ def create_user(session: Session, tenant_id: str, email: str, display_name: str 
 def _resolve_scope(session: Session, tenant_id: str, scope_type: str,
                    code: str | None) -> int | None:
     if scope_type not in SCOPE_TYPES:
-        raise UserAdminError("نطاق الصلاحية لازم يكون global أو region أو branch", "invalid")
+        raise UserAdminError("يجب أن يكون نطاق الصلاحية global أو region أو branch", "invalid")
     if scope_type == "global":
         if code:
-            raise UserAdminError("الصلاحية العامة مالهاش كود منطقة أو فرع", "invalid")
+            raise UserAdminError("الصلاحية العامة لا تحمل رمز منطقة أو فرع", "invalid")
         return None
     if not code:
-        raise UserAdminError("لازم تحدد كود المنطقة أو الفرع", "invalid")
+        raise UserAdminError("يجب تحديد رمز المنطقة أو الفرع", "invalid")
     model = Region if scope_type == "region" else Branch
     row = session.query(model).filter_by(tenant_id=tenant_id, code=code).one_or_none()
     if row is None:
@@ -161,7 +161,7 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
         raise UserAdminError(f"الدور {role_key} غير موجود", "invalid")
     scope_id = _resolve_scope(session, tenant_id, scope_type, scope_code_)
     if _has_grant(session, tenant_id, user.id, role.id, scope_type, scope_id):
-        raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل", "conflict")
+        raise UserAdminError("لدى المستخدم هذا الدور على النطاق نفسه بالفعل", "conflict")
     grant = UserRole(tenant_id=tenant_id, user_id=user.id, role_id=role.id,
                      scope_type=scope_type, scope_id=scope_id, created_by=actor.user_id)
     try:
@@ -171,7 +171,7 @@ def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
     except IntegrityError as e:
         if not _is_duplicate_grant(e):
             raise                      # FK/CHECK failures are bugs, not "already granted"
-        raise UserAdminError("المستخدم عنده الدور ده على نفس النطاق بالفعل",
+        raise UserAdminError("لدى المستخدم هذا الدور على النطاق نفسه بالفعل",
                              "conflict") from None
     audit.record(session, tenant_id, actor, "user_role.grant", "user_role", grant.id,
                  after={**grant_view(session, grant), "email": user.email})
@@ -219,10 +219,10 @@ def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
         _lock_global_admin_grants(session, tenant_id)
         grant = _find_grant(session, tenant_id, user.id, grant_id)
     if grant is None:
-        raise UserAdminError("الصلاحية دي مش موجودة عند المستخدم", "not_found")
+        raise UserAdminError("هذه الصلاحية غير موجودة لدى المستخدم", "not_found")
     if (is_global_admin and user.is_active
             and not _other_active_global_admin_grants(session, tenant_id, grant.id)):
-        raise UserAdminError("لازم يفضل مدير نظام واحد على الأقل — ضيف أدمن تاني الأول",
+        raise UserAdminError("يجب أن يبقى مدير نظام واحد على الأقل — أضف مديرًا آخر أولًا",
                              "conflict")
     before = {**grant_view(session, grant), "email": user.email}
     session.delete(grant)
@@ -267,7 +267,7 @@ def _link_or_create(session: Session, tenant_id: str, sub: str, email: str,
     user = _find_by_email(session, tenant_id, email)
     if user is not None:
         if user.keycloak_sub not in (None, sub):
-            raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")
+            raise IdentityError("هذا البريد مرتبط بحساب دخول آخر — تواصل مع مدير النظام")
         if user.keycloak_sub is None:
             linked = (session.query(User)
                       .filter(User.id == user.id, User.keycloak_sub.is_(None))
@@ -277,7 +277,7 @@ def _link_or_create(session: Session, tenant_id: str, sub: str, email: str,
                 audit.record(session, tenant_id, audit.SYSTEM, "user.link", "user", user.id,
                              after={"email": email, "keycloak_sub": sub})
             elif user.keycloak_sub != sub:
-                raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام")
+                raise IdentityError("هذا البريد مرتبط بحساب دخول آخر — تواصل مع مدير النظام")
         return user
     try:
         with session.begin_nested():
@@ -292,7 +292,7 @@ def _link_or_create(session: Session, tenant_id: str, sub: str, email: str,
         # A parallel request created (or linked) this identity first.
         user = _find_by_sub(session, sub)
         if user is None or user.tenant_id != tenant_id:
-            raise IdentityError("البريد ده مربوط بحساب دخول تاني — كلّم مدير النظام") from None
+            raise IdentityError("هذا البريد مرتبط بحساب دخول آخر — تواصل مع مدير النظام") from None
     return user
 
 
@@ -309,10 +309,10 @@ def sync_login(session: Session, tenant_id: str, claims: dict[str, Any],
     if user is None:
         email = normalize_email(claims.get("email") or "")
         if not email or claims.get("email_verified") is not True:
-            raise IdentityError("لازم يكون بريدك الإلكتروني مؤكَّد في حساب الدخول")
+            raise IdentityError("يجب تأكيد بريدك الإلكتروني في حساب الدخول")
         user = _link_or_create(session, tenant_id, sub, email, claims.get("name"))
     if user.tenant_id != tenant_id:
-        raise IdentityError("الحساب ده تابع لجهة تانية")
+        raise IdentityError("هذا الحساب تابع لجهة أخرى")
     if not user.display_name and claims.get("name"):
         user.display_name = claims["name"]
     if user.last_login_at is None or now - user.last_login_at > LOGIN_TOUCH_EVERY:

@@ -489,5 +489,5 @@ def test_steps_and_files_must_belong_to_the_run_action(session: Session, world: 
         svc.record_step(session, run, {"seq": 100, "status": "success"}, None, T0)
     assert e.value.status == 422
     svc.record_step(session, run, {"seq": 70, "status": "success"}, None, T0)
-    with pytest.raises(svc.RobotError, match="مش بترفع ملفات"):
+    with pytest.raises(svc.RobotError, match="لا يرفع ملفات"):
         svc.record_file(session, run, "license_pdf", "l.pdf", "application/pdf", b"%PDF-1.7", T0)

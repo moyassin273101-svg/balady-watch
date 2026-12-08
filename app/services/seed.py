@@ -86,13 +86,13 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
         # other tenant before dropping anything.
         if tid != DEFAULT_TENANT_ID:
             raise UnknownTenantError(
-                f"الجهة (tenant) '{tid}' مش هتبقى موجودة بعد --reset — مفيش حاجة اتمسحت؛ "
-                f"شيل DEFAULT_TENANT أو خليه '{DEFAULT_TENANT_ID}'")
+                f"الجهة (tenant) '{tid}' لن تكون موجودة بعد --reset — لم يُحذف شيء؛ "
+                f"احذف DEFAULT_TENANT أو اجعله '{DEFAULT_TENANT_ID}'")
         engine = session.get_bind()
         session.close()
         reset_schema(engine)
     elif session.query(Branch).filter_by(tenant_id=tid).count():
-        raise SeedError("قاعدة البيانات فيها بيانات بالفعل — استخدم --reset لمسحها وإعادة التعبئة")
+        raise SeedError("قاعدة البيانات تحتوي بيانات بالفعل — استخدم --reset لمسحها وإعادة التعبئة")
 
     t = today or date.today()
     ensure_tenant(session, tid)

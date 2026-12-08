@@ -186,7 +186,7 @@ def test_stream_follows_the_branch_scope(api_client: TestClient, session: Sessio
     hidden = api_client.get(f"/cases/{other.id}/events/stream", headers=auth(OFFICER))
     missing = api_client.get("/cases/999999/events/stream", headers=auth(OFFICER))
     assert hidden.status_code == missing.status_code == 404
-    assert hidden.json() == missing.json() == {"detail": "الحالة دي مش موجودة"}
+    assert hidden.json() == missing.json() == {"detail": "هذه الحالة غير موجودة"}
     assert "event:" not in hidden.text
     # A user without cases:read is refused before the case is looked up.
     assert api_client.get(f"/cases/{mine.id}/events/stream",

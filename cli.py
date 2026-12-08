@@ -119,9 +119,9 @@ def create_admin_cmd(email: str,
     finally:
         s.close()
     if granted:
-        con.print(f"[green]✔ {email} بقى مدير النظام[/]")
+        con.print(f"[green]✔ {email} أصبح مدير النظام[/]")
     else:
-        con.print(f"[yellow]{email} مدير النظام بالفعل — مفيش تغيير[/]")
+        con.print(f"[yellow]{email} مدير النظام بالفعل — لا تغيير[/]")
 
 
 @cli.command("set-robot-operator")
@@ -146,7 +146,7 @@ def set_robot_operator_cmd(
     finally:
         s.close()
     owner = " وصاحب نفاذ" if nafath_owner else ""
-    con.print(f"[green]✔ {email} بقى مشغّل الروبوت{owner} لحساب {account}[/]")
+    con.print(f"[green]✔ {email} أصبح مشغّل الروبوت{owner} لحساب {account}[/]")
 
 
 @cli.command("worker")
@@ -158,13 +158,13 @@ def worker_cmd() -> None:
     from workflows.worker import TemporalUnavailable, run
     _init_db_or_exit()
     logging.basicConfig(level=logging.INFO)
-    con.print("[green]محرك الحالات شغال (Ctrl+C للإيقاف)[/]")
+    con.print("[green]محرك الحالات يعمل (Ctrl+C للإيقاف)[/]")
     try:
         asyncio.run(run())
     except KeyboardInterrupt:
-        con.print("[yellow]وقف محرك الحالات[/]")
+        con.print("[yellow]توقف محرك الحالات[/]")
     except (TemporalUnavailable, OSError) as e:
-        con.print(f"[red]✘ مش قادر يوصل لـ Temporal: {e}[/]")
+        con.print(f"[red]✘ تعذّر الاتصال بـ Temporal: {e}[/]")
         raise typer.Exit(code=1) from None
 
 
@@ -198,14 +198,14 @@ def agent_check(task_id: int) -> None:
     from app.services.agent_checks import CheckError
 
     _init_db_or_exit()
-    with SessionLocal() as s, con.status("الـ Agent بيتحقق من المهمة..."):
+    with SessionLocal() as s, con.status("الـ Agent يتحقق من المهمة..."):
         try:
             out = run_check(s, task_id)
         except CheckError as e:
             con.print(f"[red]✘ {e.message}[/]")
             raise typer.Exit(code=1) from e
     if out is None:
-        con.print("[yellow]فيه تحقق تاني شغال على نفس المهمة دلوقتي[/]")
+        con.print("[yellow]يوجد تحقق آخر قيد التشغيل على المهمة نفسها الآن[/]")
         return
     con.print(f"[green]{out.decision}[/] ({out.confidence:.0%}) — {out.summary_ar}")
 
@@ -220,7 +220,7 @@ def test_llm() -> None:
     if r.ok:
         con.print(f"[green]✔ {r.message} — الرد خلال {r.seconds:.1f} ثانية[/]")
         return
-    con.print(f"[red]✘ {r.provider} ({r.model}) مش شغال[/]")
+    con.print(f"[red]✘ {r.provider} ({r.model}) لا يعمل[/]")
     con.print(f"[red]السبب: {r.message}[/]")
     _print_detail(r.detail)
     raise typer.Exit(code=1)

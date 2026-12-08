@@ -42,7 +42,7 @@ _PROMPT_TEMPLATE = """أنت خبير في التراخيص الحكومية ا�
   "uncertain_fields": ["أسماء الحقول التي لست متأكدًا من قراءتها"]
 }}
 {portals}- حوّل التواريخ الهجرية إلى ميلادية.
-- لو حقل غير موجود ضع null.
+- إذا لم يوجد الحقل فضع null.
 - ضع في uncertain_fields أي حقل النص فيه غير واضح أو التاريخ تحويله غير مؤكد.
 """
 
@@ -166,7 +166,7 @@ def _pdf_first_page_png(data: bytes) -> bytes:
         pdf = pdfium.PdfDocument(data)
         image = pdf[0].render(scale=2).to_pil()
     except Exception as e:
-        raise ExtractorError("تعذّر قراءة ملف الـ PDF — جرّب ترفع صورة للشهادة",
+        raise ExtractorError("تعذّرت قراءة ملف PDF — جرّب رفع صورة للشهادة",
                              kind="unsupported_file", detail=f"{type(e).__name__}: {e}") from e
     buf = io.BytesIO()
     image.save(buf, format="PNG")
@@ -244,24 +244,24 @@ def classify_error(provider: str, exc: Exception) -> ExtractorError:
         return ExtractorError(message, kind=kind, detail=detail)
 
     if isinstance(exc, httpx.ConnectError) and provider == "ollama":
-        return err(f"Ollama مش شغال على {_ollama_host()} — شغّله بـ: ollama serve", "unavailable")
+        return err(f"Ollama لا يعمل على {_ollama_host()} — شغّله بالأمر: ollama serve", "unavailable")
     if isinstance(exc, (httpx.TimeoutException, TimeoutError)) or "timed out" in text:
-        return err(f"{provider} اتأخر في الرد (timeout) — حاول تاني أو جرّب ملف أصغر", "unavailable")
+        return err(f"تأخر {provider} في الرد (timeout) — حاول مرة أخرى أو جرّب ملفًا أصغر", "unavailable")
     if code in (401, 403) or (code == 400 and any(h in text for h in _AUTH_HINTS)):
         var = info.key_var or "OLLAMA_HOST"
-        return err(f"مفتاح {var} غلط أو مش مفعّل أو ملوش صلاحية — راجعه في .env", "auth")
+        return err(f"مفتاح {var} غير صحيح أو غير مفعّل أو بلا صلاحية — راجعه في .env", "auth")
     if code == 404 or any(h in text for h in _MODEL_HINTS):
-        hint = f"نزّله بـ: ollama pull {model}" if provider == "ollama" else f"غيّر {info.model_var} في .env"
-        return err(f"الموديل {model} مش موجود أو مش متاح لحسابك — {hint}", "model_not_found")
+        hint = f"نزّله بالأمر: ollama pull {model}" if provider == "ollama" else f"غيّر {info.model_var} في .env"
+        return err(f"النموذج {model} غير موجود أو غير متاح لحسابك — {hint}", "model_not_found")
     if code == 429 or "resource_exhausted" in text or "quota" in text or "rate limit" in text:
-        return err("تجاوزت حد الطلبات أو الحصة المجانية (429) — استنى دقيقة وحاول تاني، "
+        return err("تجاوزت حد الطلبات أو الحصة المجانية (429) — انتظر دقيقة وحاول مرة أخرى، "
                    "أو راجع حدود خطتك عند المزوّد", "rate_limit")
     if code == 413 or any(h in text for h in _SIZE_HINTS):
-        return err(f"الملف كبير على {provider} — صغّر الصورة أو ارفع صفحة واحدة بس", "too_large")
+        return err(f"الملف كبير على {provider} — صغّر الصورة أو ارفع صفحة واحدة فقط", "too_large")
     if code is not None and code >= 500:
-        return err(f"خدمة {provider} مش متاحة دلوقتي ({code}) — حاول بعد شوية", "unavailable")
+        return err(f"خدمة {provider} غير متاحة حاليًا ({code}) — حاول بعد قليل", "unavailable")
     if isinstance(exc, (httpx.TransportError, ConnectionError)) or "connection" in text:
-        return err(f"مفيش اتصال بـ {provider} — اتأكد من النت وحاول تاني", "unavailable")
+        return err(f"لا يوجد اتصال بـ {provider} — تأكد من الاتصال بالإنترنت وحاول مرة أخرى", "unavailable")
     return err(f"تعذّر قراءة الشهادة عن طريق {provider} — حاول مرة أخرى", "unknown")
 
 
@@ -280,10 +280,10 @@ def parse_json(text: str) -> dict:
     try:
         data = json.loads(t)
     except json.JSONDecodeError:
-        raise ExtractorError("رد الموديل مش JSON صالح — حاول تاني",
+        raise ExtractorError("رد النموذج ليس JSON صالحًا — حاول مرة أخرى",
                              kind="bad_response", detail=detail) from None
     if not isinstance(data, dict):
-        raise ExtractorError("رد الموديل مش JSON صالح — حاول تاني",
+        raise ExtractorError("رد النموذج ليس JSON صالحًا — حاول مرة أخرى",
                              kind="bad_response", detail=detail)
     return data
 
@@ -293,8 +293,8 @@ def _check_size(provider: str, data: bytes, mime: str) -> None:
     limit = info.max_image_bytes if mime.startswith("image/") else info.max_bytes
     if len(data) > limit:
         raise ExtractorError(
-            f"الملف كبير ({len(data) / MB:.1f} ميجا) — الحد لـ {provider} هو "
-            f"{limit / MB:.0f} ميجا. صغّر الصورة أو ارفع صفحة واحدة بس",
+            f"الملف كبير ({len(data) / MB:.1f} ميجابايت) — الحد لدى {provider} هو "
+            f"{limit / MB:.0f} ميجابايت. صغّر الصورة أو ارفع صفحة واحدة فقط",
             kind="too_large", detail=f"{len(data)} bytes > limit {limit} bytes ({mime})")
 
 
@@ -367,4 +367,4 @@ def check_provider() -> ProviderCheck:
         return ProviderCheck(False, provider, model, time.perf_counter() - start,
                              str(e), e.kind, e.detail)
     return ProviderCheck(True, provider, model, time.perf_counter() - start,
-                         f"{provider} شغال بالموديل {model}")
+                         f"{provider} يعمل بالنموذج {model}")

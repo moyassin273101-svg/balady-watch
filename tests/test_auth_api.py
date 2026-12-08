@@ -65,7 +65,7 @@ def test_every_endpoint_needs_a_token(api_client: TestClient, world: dict[str, i
     r = api_client.get(path)
     assert r.status_code == 401
     assert r.headers["www-authenticate"] == "Bearer"
-    assert r.json()["detail"] == "لازم تسجّل دخول الأول"
+    assert r.json()["detail"] == "يجب تسجيل الدخول أولًا"
 
 
 def test_post_endpoints_need_a_token(api_client: TestClient, world: dict[str, int]) -> None:
@@ -77,7 +77,7 @@ def test_post_endpoints_need_a_token(api_client: TestClient, world: dict[str, in
 
 def test_invalid_token_is_401(api_client: TestClient, world: dict[str, int]) -> None:
     r = api_client.get("/me", headers={"Authorization": "Bearer garbage"})
-    assert r.status_code == 401 and "سجّل دخول" in r.json()["detail"]
+    assert r.status_code == 401 and "سجّل الدخول" in r.json()["detail"]
 
 
 def test_identity_provider_down_is_503(api_client: TestClient, world: dict[str, int]) -> None:
@@ -97,7 +97,7 @@ def test_first_login_without_roles_is_forbidden_but_has_me(api_client: TestClien
     assert me.status_code == 200
     assert me.json()["roles"] == [] and me.json()["permissions"] == []
     r = api_client.get("/branches", headers=auth("stranger@deraah.test"))
-    assert r.status_code == 403 and r.json()["detail"] == "مش مسموح لك تعمل العملية دي"
+    assert r.status_code == 403 and r.json()["detail"] == "غير مسموح لك بتنفيذ هذه العملية"
     assert session.query(User).filter_by(email="stranger@deraah.test").one().keycloak_sub
 
 

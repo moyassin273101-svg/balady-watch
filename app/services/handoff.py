@@ -95,15 +95,15 @@ def _handed_task(session: Session, principal: Principal, task_id: int) -> Task:
                Task.id == task_id)).first()
     branch_id = task.case.asset.branch_id if task is not None else None
     if task is None or not principal.can("cases", "read", branch_id):
-        raise HandoffError("المهمة دي مش موجودة", 404)
+        raise HandoffError("هذه المهمة غير موجودة", 404)
     if not is_handoff(task) or task.case.state not in ACTIVE_CASE_STATES:
-        raise HandoffError("المهمة دي مش مسلّمة لإنسان")
+        raise HandoffError("هذه المهمة غير محوّلة إلى شخص")
     mine = (task.assignee_id == principal.user_id
             and principal.can("tasks", "complete", branch_id))
     manager = (task.state == "escalated"
                and principal.can("tasks", "complete_escalated", branch_id))
     if not mine and not manager:
-        raise HandoffError("المهمة دي مش متعيّنة ليك", 403)
+        raise HandoffError("هذه المهمة غير مسندة إليك", 403)
     return task
 
 
@@ -111,13 +111,13 @@ def check_evidence(session: Session, task: Task, evidence_file_id: int | None) -
     file_id = evidence_file_id or task.evidence_file_id
     if file_id is None:
         if task.step.requires_evidence:
-            raise HandoffError("الخطوة دي محتاجة إثبات مرفق", 422)
+            raise HandoffError("هذه الخطوة تتطلب إرفاق إثبات", 422)
         return None
     doc = session.scalars(select(Document).where(
         Document.tenant_id == task.tenant_id, Document.id == file_id,
         Document.case_id == task.case_id)).first()
     if doc is None:
-        raise HandoffError("الإثبات لازم يكون من مستندات نفس الحالة", 422)
+        raise HandoffError("يجب أن يكون الإثبات من مستندات الحالة نفسها", 422)
     return file_id
 
 
@@ -132,7 +132,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     if not reason:
         raise HandoffError("اكتب سبب القرار أو ملاحظة", 422)
     if len(reason) > MAX_NOTE:
-        raise HandoffError("الملاحظة أطول من المسموح", 422)
+        raise HandoffError("الملاحظة أطول من الحد المسموح", 422)
     file_id = check_evidence(session, task, evidence_file_id)
     before = {"state": task.state, "check_result": task.check_result}
     # Shown to every viewer of the case: a name, never the email address.

@@ -126,14 +126,14 @@ def set_account_people(session: Session, tenant_id: str, key: str, actor: Actor,
     for uid in (nafath_owner_user_id, robot_operator_user_id):
         user = session.get(User, uid) if uid is not None else None
         if uid is not None and (user is None or user.tenant_id != tenant_id):
-            raise RobotError("المستخدم ده مش موجود", 422)
+            raise RobotError("هذا المستخدم غير موجود", 422)
     if robot_operator_user_id is not None:
         has_role = session.scalar(
             select(func.count()).select_from(UserRole).join(Role, UserRole.role_id == Role.id)
             .where(UserRole.tenant_id == tenant_id, Role.tenant_id == tenant_id,
                    UserRole.user_id == robot_operator_user_id, Role.key == "robot_operator"))
         if not has_role:
-            raise RobotError("لازم المستخدم يكون عنده دور مشغّل الروبوت الأول", 422)
+            raise RobotError("يجب أن يملك المستخدم دور مشغّل الروبوت أولًا", 422)
     before = {"nafath_owner_user_id": account.nafath_owner_user_id,
               "robot_operator_user_id": account.robot_operator_user_id}
     account.nafath_owner_user_id = nafath_owner_user_id
@@ -150,7 +150,7 @@ def account_by_key(session: Session, tid: str, key: str) -> PortalAccount:
     account = session.scalars(select(PortalAccount).where(
         PortalAccount.tenant_id == tid, PortalAccount.key == key)).first()
     if account is None:
-        raise RobotError("حساب البوابة ده مش موجود", 404)
+        raise RobotError("حساب البوابة هذا غير موجود", 404)
     return account
 
 
@@ -235,7 +235,7 @@ def _scoped_task(session: Session, principal: Principal, task_id: int) -> Task:
         q = q.where(Branch.id.in_(scope))
     task = session.scalars(q).first()
     if task is None:
-        raise RobotError("المهمة دي مش موجودة", 404)
+        raise RobotError("هذه المهمة غير موجودة", 404)
     return task
 
 
@@ -247,19 +247,19 @@ def request_run(session: Session, principal: Principal, task_id: int,
     sweep(session, tid, at)
     task = _scoped_task(session, principal, task_id)
     if task.step.type != "robot" or task.state not in OPEN_TASK_STATES:
-        raise RobotError("الخطوة دي مش خطوة روبوت مفتوحة", 409)
+        raise RobotError("هذه الخطوة ليست خطوة روبوت مفتوحة", 409)
     definition = next_definition(
         session, task, definitions_by_step(session, tid, task.case.template.kind))
     if definition is None:
-        raise RobotError("مفيش روبوت متعرّف للخطوة دي", 409)
+        raise RobotError("لا يوجد روبوت معرَّف لهذه الخطوة", 409)
     account = accounts_by_key(session, tid).get(definition.account_key)
     if not may_run(principal, account, task.case.asset.branch_id):
-        raise RobotError("تشغيل الروبوت لمشغّل الروبوت المعيّن على الحساب بس", 403)
+        raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)
     active = session.scalars(select(RobotRun).where(
         RobotRun.tenant_id == tid, RobotRun.task_id == task.id,
         RobotRun.status.in_(ACTIVE_RUN_STATUSES))).first()
     if active is not None:
-        raise RobotError("فيه تشغيلة شغالة بالفعل للمهمة دي", 409, active.id)
+        raise RobotError("يوجد تشغيل جارٍ بالفعل لهذه المهمة", 409, active.id)
     run = RobotRun(tenant_id=tid, case_id=task.case_id, task_id=task.id,
                    robot_definition_id=definition.id, portal_account_id=account.id,
                    action=definition.action, mode=definition.mode,
@@ -270,7 +270,7 @@ def request_run(session: Session, principal: Principal, task_id: int,
         session.flush()
     except IntegrityError as e:        # a parallel request for the same task won
         session.rollback()
-        raise RobotError("فيه تشغيلة شغالة بالفعل للمهمة دي", 409) from e
+        raise RobotError("يوجد تشغيل جارٍ بالفعل لهذه المهمة", 409) from e
     body = _launch(session, run, at) if acquire(session, run, at) else None
     emit_run(session, run)
     session.commit()
@@ -293,7 +293,7 @@ def _operator_run(session: Session, principal: Principal, run_id: int) -> RobotR
     run = session.scalars(select(RobotRun).where(
         RobotRun.tenant_id == principal.tenant_id, RobotRun.id == run_id)).first()
     if run is None or not principal.can("cases", "read", run.case.asset.branch_id):
-        raise RobotError("التشغيلة دي مش موجودة", 404)
+        raise RobotError("هذا التشغيل غير موجود", 404)
     return run
 
 
@@ -304,9 +304,9 @@ def launch(session: Session, principal: Principal, run_id: int,
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
     if not may_run(principal, run.account, run.case.asset.branch_id):
-        raise RobotError("تشغيل الروبوت لمشغّل الروبوت المعيّن على الحساب بس", 403)
+        raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)
     if run.status != "ready":
-        raise RobotError("التشغيلة دي مش جاهزة للتشغيل", 409, run.id)
+        raise RobotError("هذا التشغيل غير جاهز للبدء", 409, run.id)
     body = _launch(session, run, at)
     session.commit()
     return run, body
@@ -319,11 +319,11 @@ def cancel(session: Session, principal: Principal, run_id: int,
     run = _operator_run(session, principal, run_id)
     from app.services.robot_views import may_cancel  # it imports this module
     if not may_cancel(principal, run):
-        raise RobotError("مش مسموح لك تلغي التشغيلة دي", 403)
+        raise RobotError("غير مسموح لك بإلغاء هذا التشغيل", 403)
     if run.status == "running":
-        raise RobotError("الروبوت شغال بالفعل ومينفعش يتلغي من هنا", 409, run.id)
+        raise RobotError("الروبوت قيد التشغيل بالفعل ولا يمكن إلغاؤه من هنا", 409, run.id)
     if run.status not in ("queued", "ready"):
-        raise RobotError("التشغيلة دي خلصت بالفعل", 409, run.id)
+        raise RobotError("انتهى هذا التشغيل بالفعل", 409, run.id)
     finish_run(session, run, "cancelled", None, None, at)
     session.commit()
     return run
@@ -336,9 +336,9 @@ def heartbeat(session: Session, principal: Principal, run_id: int,
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
     if run.account.robot_operator_user_id != principal.user_id:
-        raise RobotError("مش مسموح", 403)
+        raise RobotError("غير مسموح", 403)
     if run.status not in LOCK_STATUSES or run.launched_at is None:
-        raise RobotError("التشغيلة دي مش شغالة", 409, run.id)
+        raise RobotError("هذا التشغيل ليس قيد التنفيذ", 409, run.id)
     run.last_heartbeat_at = at
     session.commit()
 
@@ -349,9 +349,9 @@ def abandon(session: Session, run_id: int, launch_token: str,
     Fails a launched run with TAB_CLOSED; already finished = no-op. Commits."""
     run = _token_run(session, run_id)
     if run is None or not _matches(launch_token, run.launch_token_hash):
-        raise RobotError("مش مسموح", 403)
+        raise RobotError("غير مسموح", 403)
     if run.status in LOCK_STATUSES:
-        finish_run(session, run, "failed", "TAB_CLOSED", "اتقفلت صفحة تشغيل الروبوت",
+        finish_run(session, run, "failed", "TAB_CLOSED", "أُغلقت صفحة تشغيل الروبوت",
                    now or datetime.utcnow())
         session.commit()
 
@@ -408,14 +408,14 @@ def sweep(session: Session, tenant_id: str | None = None,
                and (run.last_heartbeat_at or run.launched_at) <= at - s.heartbeat_timeout)
         if tab:
             finish_run(session, run, "failed", "TAB_CLOSED",
-                       "صفحة تشغيل الروبوت اتقفلت أو وقفت تبعت إشارة", at)
+                       "أُغلقت صفحة تشغيل الروبوت أو توقفت عن إرسال الإشارة", at)
         elif run.status == "ready" and run.ready_at <= at - s.start_timeout:
             finish_run(session, run, "expired", "LOCK_TIMEOUT",
-                       "التشغيلة ماابتدتش في الوقت المحدد", at)
+                       "لم يبدأ التشغيل في الوقت المحدد", at)
         elif run.status == "running" and (run.last_callback_at or run.started_at
                                           or at) <= at - s.stale:
             finish_run(session, run, "failed", "LOCK_TIMEOUT",
-                       "الروبوت مابعتش أي تحديث من فترة طويلة", at)
+                       "لم يرسل الروبوت أي تحديث منذ فترة طويلة", at)
         else:
             continue
         done += 1
@@ -447,7 +447,7 @@ def callback_run(session: Session, run_id: int, token: str | None,
         raise RobotError("callback token غير صالح", 401)
     if run.status not in LOCK_STATUSES and not allow_finished:
         log.warning("callback on finished robot run %s (%s) refused", run.id, run.status)
-        raise RobotError("التشغيلة دي خلصت", 409, run.id)
+        raise RobotError("انتهى هذا التشغيل", 409, run.id)
     return run
 
 
@@ -467,14 +467,14 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
         seq, status = int(meta["seq"]), str(meta["status"])
         name = str(meta.get("name") or STEP_BY_SEQ[seq].name)
     except (KeyError, TypeError, ValueError) as e:
-        raise RobotError("بيانات الخطوة ناقصة أو غلط", 422) from e
+        raise RobotError("بيانات الخطوة ناقصة أو غير صحيحة", 422) from e
     if (status not in STEP_STATUSES or len(name) > 64
             or seq not in {s.seq for s in steps_for(run.action)}):   # this action's steps only
-        raise RobotError("بيانات الخطوة ناقصة أو غلط", 422)
+        raise RobotError("بيانات الخطوة ناقصة أو غير صحيحة", 422)
     if screenshot is not None and (screenshot[1] not in SCREENSHOT_TYPES
                                    or not screenshot[0].startswith(SCREENSHOT_MAGIC[screenshot[1]])
                                    or len(screenshot[0]) > MAX_SCREENSHOT):
-        raise RobotError("صورة الشاشة لازم تكون PNG أو JPEG وأقل من 5 ميجا", 422)
+        raise RobotError("صورة الشاشة لازم تكون PNG أو JPEG وأقل من 5 ميجابايت", 422)
     step = session.scalars(select(RobotRunStep).where(
         RobotRunStep.tenant_id == run.tenant_id, RobotRunStep.run_id == run.id,
         RobotRunStep.seq == seq)).first()
@@ -507,11 +507,11 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
                 content_type: str, data: bytes, now: datetime | None = None) -> Document:
     """§5.2: a PDF from the robot becomes a document of the run's case. Commits."""
     if kind not in FILE_KINDS:
-        raise RobotError("نوع الملف مش معروف", 422)
+        raise RobotError("نوع الملف غير معروف", 422)
     if run.action not in FILE_ACTIONS:
-        raise RobotError("التشغيلة دي مش بترفع ملفات", 422)
+        raise RobotError("هذا التشغيل لا يرفع ملفات", 422)
     if content_type != "application/pdf" or not data.startswith(b"%PDF") or len(data) > MAX_FILE:
-        raise RobotError("الملف لازم يكون PDF وأقل من 10 ميجا", 422)
+        raise RobotError("يجب أن يكون الملف PDF وأقل من 10 ميجابايت", 422)
     at = now or datetime.utcnow()
     touch_run(session, run, at)
     safe = _SAFE.sub("_", filename)[-100:] or "file.pdf"

@@ -76,25 +76,32 @@ jobs:
       - name: schemathesis (the token lives 15 minutes; examples are capped to fit)
         run: |
           mkdir -p .security/schemathesis && chmod 777 .security/schemathesis
+          set +e                      # keep going: the exit code is judged in the last step
           docker run --rm --network host -v "$PWD:/src" -e SCAN_TOKEN "$SCHEMATHESIS_IMAGE" \
             run /src/openapi.json --url http://127.0.0.1:8000 \
             -H "Authorization: Bearer $SCAN_TOKEN" --max-examples 20 --continue-on-failure \
             --request-timeout 10 --output-sanitize true --report junit \
             --report-dir /src/.security/schemathesis \
-            | tee .security/schemathesis/output.txt || true
+            | tee .security/schemathesis/output.txt
+          # 0 = no failure, 1 = failures found (the result); above 1 = the scan itself broke.
+          echo "SCHEMATHESIS_EXIT=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
       - name: Redact the token from the reports (schemathesis already masks Authorization)
         run: |
           # An empty token would match every file (grep -F ""): refuse instead.
           if [ -z "$SCAN_TOKEN" ] || [ "$SCAN_TOKEN" = null ]; then
             echo "::error::no access token"; exit 1
           fi
-          files=$(grep -rlF "$SCAN_TOKEN" .security/schemathesis api.log || true)
-          for f in $files; do
+          targets=""
+          for t in .security/schemathesis api.log; do [ -e "$t" ] && targets="$targets $t"; done
+          [ -n "$targets" ] || { echo "::error::no schemathesis output at all"; exit 1; }
+          for f in $(grep -rlF -- "$SCAN_TOKEN" $targets); do
             python3 -c "import os, sys; p = sys.argv[1]; t = open(p, encoding='utf-8', errors='replace').read(); open(p, 'w', encoding='utf-8').write(t.replace(os.environ['SCAN_TOKEN'], '[REDACTED]'))" "$f"
             echo "::warning::redacted the access token in $f"
           done
-          if grep -rqF "$SCAN_TOKEN" .security/schemathesis api.log; then
-            echo "::error::the token is still in a report; not uploading"; exit 1
+          # grep: 0 = found (refuse), 1 = not found (upload), 2 = could not read (refuse)
+          rc=0; grep -rqF -- "$SCAN_TOKEN" $targets || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            echo "::error::the token may still be in a report (grep exit $rc); not uploading"; exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: success()
@@ -103,6 +110,11 @@ jobs:
           path: |
             .security/schemathesis
             api.log
+      - name: The scan ran to the end (an empty report is not a clean API)
+        run: |
+          if [ "${SCHEMATHESIS_EXIT:-99}" -gt 1 ]; then
+            echo "::error::schemathesis did not complete (exit $SCHEMATHESIS_EXIT)"; exit 1
+          fi
       - name: Stop
         if: always()
         run: docker compose -f infra/docker-compose.yml --env-file .env down -v

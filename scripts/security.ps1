@@ -78,14 +78,26 @@ function Get-Tool([string]$Exe, [string]$Package) {
     return $path
 }
 
-function Test-Ran([string]$Tool, [int]$Highest = 0) {
+function Test-Ran([string]$Tool, [int]$Highest = 0, [string]$ErrFile = "") {
     # A tool that crashed is never a pass: exit codes above $Highest mean it did not finish
-    # (bandit, pip-audit and checkov exit 1 when they find something).
-    if ($LASTEXITCODE -gt $Highest) { $script:failed += "$Tool did not run (exit $LASTEXITCODE)" }
+    # (bandit, pip-audit and checkov exit 1 when they find something). Shows why.
+    if ($LASTEXITCODE -gt $Highest) {
+        $script:failed += "$Tool did not run (exit $LASTEXITCODE)"
+        if ($ErrFile -and (Test-Path $ErrFile)) {
+            Write-Host "$Tool stderr (last lines, full: $ErrFile):" -ForegroundColor Red
+            Get-Content $ErrFile -Tail 15 | ForEach-Object { Write-Host "  $_" }
+        }
+    }
 }
 
 function Invoke-Semgrep {
     Write-Host "`n== semgrep ($SemgrepImage)" -ForegroundColor Cyan
+    # The baseline pass checks out the baseline commit inside the mounted tree.
+    if (git status --porcelain --untracked-files=no) {
+        $script:failed += "semgrep not run: commit or stash your changes first"
+        Write-Host "semgrep needs a clean tree (tracked files); nothing scanned." -ForegroundColor Red
+        return
+    }
     $base = Get-Base
     $scan = "semgrep scan --metrics=off --disable-version-check --quiet $SemgrepRules --json"
     $cmd = "git config --global --add safe.directory /src && " +
@@ -101,8 +113,8 @@ function Invoke-Semgrep {
 function Invoke-Bandit {
     Write-Host "`n== bandit $BanditVersion" -ForegroundColor Cyan
     $bandit = Get-Tool bandit "bandit==$BanditVersion"
-    & $bandit -q -r app api agents workflows -f json -o "$out\bandit.json" 2>$null
-    Test-Ran bandit 1
+    & $bandit -q -r app api agents workflows -f json -o "$out\bandit.json" 2> "$out\bandit.err"
+    Test-Ran bandit 1 "$out\bandit.err"
     $base = Get-Base
     $changed = ""
     if ($base) {
@@ -123,8 +135,8 @@ function Invoke-Deps {
 
     $pipAudit = Get-Tool pip-audit "pip-audit==$PipAuditVersion"
     & $pipAudit -r "$deps\python\requirements.txt" --no-deps --disable-pip `
-        --progress-spinner off -f json -o "$out\pip-audit.json" 2>$null
-    Test-Ran pip-audit 1
+        --progress-spinner off -f json -o "$out\pip-audit.json" 2> "$out\pip-audit.err"
+    Test-Ran pip-audit 1 "$out\pip-audit.err"
     Invoke-Report pip-audit "$out\pip-audit.json" "pip-audit (report)"
 
     Push-Location web
@@ -151,7 +163,7 @@ function Invoke-Infra {
 }
 
 # Reports of an earlier run must never stand in for a tool that fails now.
-Remove-Item "$out\*.json", "$out\changed.txt" -ErrorAction SilentlyContinue
+Remove-Item "$out\*.json", "$out\*.err", "$out\changed.txt" -ErrorAction SilentlyContinue
 $started = Get-Date
 if ($steps -contains "semgrep") { Invoke-Semgrep }
 if ($steps -contains "bandit") { Invoke-Bandit }

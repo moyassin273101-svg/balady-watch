@@ -117,9 +117,10 @@ def load(path: Path) -> list:
     text = path.read_text(encoding="utf-8-sig").strip()     # PowerShell 5.1 writes a BOM
     decoder, docs, at = json.JSONDecoder(), [], 0
     while at < len(text):
-        doc, end = decoder.raw_decode(text, at)
+        doc, at = decoder.raw_decode(text, at)
         docs.append(doc)
-        at = end + len(text[end:]) - len(text[end:].lstrip())    # skip the whitespace between
+        while at < len(text) and text[at].isspace():             # to the next document
+            at += 1
     if not docs:
         raise ValueError("empty report")
     return docs

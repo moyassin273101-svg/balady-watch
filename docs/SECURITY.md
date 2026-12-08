@@ -52,7 +52,14 @@ own change, and a security fix gets its own review.
 In CI this case is rare: on a PR semgrep blocks only the findings the change **adds** (baseline:
 the merge base with `main`; on `main`: the previous head). The whole-repo scan is a report. The
 pre-commit hook, however, scans whole staged files, so editing an old file can surface an old
-finding: handle it the same way.
+finding: handle it the same way. One exception on `main`: a push whose previous head is
+unknown (the first push, or a force-push) has no baseline, so every ERROR in the repo blocks
+that run until the old findings are fixed or marked.
+
+`scripts/security.ps1` follows the same rules, and checks each tool's exit code: a tool that
+crashed fails the run and its error output is shown (`.security\<tool>.err`). Its semgrep step
+needs a clean tree (commit or stash first), because the baseline pass checks out the baseline
+commit inside the working tree.
 
 ## Running the checks
 

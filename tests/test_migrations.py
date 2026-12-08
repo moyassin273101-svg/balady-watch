@@ -28,7 +28,7 @@ HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "
                "companies", "legacy_renewal_jobs", "regions", "roles", "tasks",
                "template_steps", "tenants", "user_roles", "users", "workflow_templates",
                "documents", "portal_accounts", "robot_definitions", "robot_run_steps",
-               "robot_runs", "agent_steps", "case_events"}
+               "robot_runs", "agent_steps", "case_events", "notifications"}
 
 
 @pytest.fixture

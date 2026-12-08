@@ -173,3 +173,10 @@ def test_a_high_misconfiguration_blocks(tmp_path: Path, monkeypatch: pytest.Monk
         {"ID": "DS-0026", "Title": "No HEALTHCHECK", "Severity": "LOW"}]}]}
     code, text = _run(tmp_path, monkeypatch, "trivy", data, "--gate")
     assert code == 1 and "1 blocking" in text and "DS-0002" in text and "DS-0026" in text
+
+
+def test_the_summary_is_also_in_the_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                        capsys: pytest.CaptureFixture[str]) -> None:
+    """The job log is what `gh run view --log` and the API can read; the summary is not."""
+    code, summary = _run(tmp_path, monkeypatch, "trivy", TRIVY, "--gate")
+    assert code == 0 and "CVE-1" in capsys.readouterr().out and "CVE-1" in summary

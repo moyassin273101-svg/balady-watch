@@ -9,7 +9,7 @@ the local run judge the same way.
     python scripts/security_report.py pip-audit pip-audit.json
     python scripts/security_report.py checkov  checkov.json
 
-The summary goes to $GITHUB_STEP_SUMMARY when set (CI), else to stdout. With --gate the exit
+The summary goes to stdout and, when set (CI), also to $GITHUB_STEP_SUMMARY. With --gate the exit
 code is 1 when a finding blocks: High or Critical (semgrep: ERROR; bandit: Medium+ severity
 with Medium+ confidence, like the hook's -ll -ii). --only-paths limits blocking to the files
 listed (one per line: the files a change touches); the rest is still reported. pip-audit and
@@ -149,12 +149,13 @@ def render(title: str, findings: list[Finding], blocking: list[Finding], gate: b
 
 
 def write(text: str) -> None:
+    """To stdout (the job log, the local run) and, in CI, also to the job summary: the log
+    is what the API and `gh run view --log` can read."""
+    sys.stdout.write(text)
     target = os.getenv("GITHUB_STEP_SUMMARY")
     if target:
         with open(target, "a", encoding="utf-8") as out:
             out.write(text)
-    else:
-        sys.stdout.write(text)
 
 
 def main(argv: list[str] | None = None) -> int:

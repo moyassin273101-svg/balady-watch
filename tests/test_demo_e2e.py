@@ -36,7 +36,9 @@ TIMEOUT = 240
 @pytest.fixture
 def db(request: pytest.FixtureRequest, tmp_path) -> Iterator[Engine]:
     if os.getenv("DATABASE_URL", "").startswith("postgresql"):
-        yield request.getfixturevalue("pg_engine")
+        eng = request.getfixturevalue("pg_engine")      # an empty throwaway database
+        Base.metadata.create_all(eng)
+        yield eng
         return
     eng = fix_sqlite_transactions(create_engine(f"sqlite:///{tmp_path / 'demo.db'}"))
     Base.metadata.create_all(eng)

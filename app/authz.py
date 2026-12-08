@@ -30,6 +30,9 @@ TASK_ROLES: tuple[str, ...] = ("licensing_manager", "regional_manager", "finance
 # tasks/approvals/robots permissions as those endpoints land.
 POLICY: list[tuple[str, str, str]] = [
     ("admin", "*", "*"),
+    # Robot registry (/admin/robot-definitions): tenant-wide admins only. Listed although
+    # "*" covers it, so the permission is visible in the code and in /admin/roles.
+    ("admin", "robots", "manage"),
     # Renewal cases are visible to every role, limited to the grant's scope.
     *[(role, "cases", "read") for role in (
         "licensing_manager", "regional_manager", "finance_approver", "accountant",

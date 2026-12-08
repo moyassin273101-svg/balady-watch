@@ -17,6 +17,7 @@ from app.models import EVENT_TYPES, AuditLog, Branch, CaseEvent, Document, Robot
 from app.services import agent_checks as checks
 from app.services import handoff, robot_guards, robots
 from app.services.access import Principal, load_principal
+from app.services.robot_registry import ensure_robot_setup
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY
@@ -153,7 +154,7 @@ def test_handoff_without_anyone_to_assign_clears_the_old_assignee(
 @pytest.fixture
 def operator(session: Session, who) -> Principal:
     principal = who(OPERATOR, "robot_operator")
-    [account] = robots.ensure_robot_setup(session, T)
+    [account] = ensure_robot_setup(session, T)
     account.robot_operator_user_id = principal.user_id
     session.commit()
     return principal
@@ -162,7 +163,7 @@ def operator(session: Session, who) -> Principal:
 def _end(session: Session, run: RobotRun, status: str, code: str | None = None,
          result: dict | None = None) -> None:
     run.result_json = result
-    robots._finish(session, run, status, code, None, NOW)
+    robots.finish_run(session, run, status, code, None, NOW)
     session.commit()
 
 

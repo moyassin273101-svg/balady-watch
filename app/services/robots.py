@@ -1,6 +1,7 @@
-"""RPA Bridge use cases (P2.2): portal accounts and robot definitions, robot runs with the
-account lock and queue, the launching tab's heartbeat, robot callbacks, and the reads for
-the case page, the queue and the diagnostics page.
+"""RPA Bridge use cases (P2.2): portal account people, robot runs with the account lock and
+queue, the launching tab's heartbeat, and the robot's step and file callbacks. Robot
+definitions (seed, admin edits) are in robot_registry / robot_definitions, the result
+callback in robot_results, the read models in robot_views.
 
 Rules (docs/rpa/BALADY_ROBOT_CONTRACT.md §1, docs/API_CONTRACT_P2.md):
 - Only the portal account's robot operator (who also holds robots:run on the case's branch)
@@ -37,7 +38,6 @@ from app.models import (
     Case,
     Document,
     PortalAccount,
-    RobotDefinition,
     RobotRun,
     RobotRunStep,
     Role,
@@ -46,19 +46,16 @@ from app.models import (
     UserRole,
     case_ref,
 )
-from app.portals.registry import adapters as portal_adapters
 from app.services import audit
 from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.events import emit
+from app.services.robot_definitions import definitions_by_step
 from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
 from app.services.robot_guards import after_finish, awaits_check, next_definition
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
-    ERROR_CODES,
-    OUTPUT_KEYS,
-    PLATFORM_ERROR_CODES,
     STEP_BY_SEQ,
     build_input,
     steps_for,
@@ -120,45 +117,6 @@ def _matches(token: str | None, stored: str | None) -> bool:
 # --- Setup ------------------------------------------------------------------------------
 
 
-def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[PortalAccount]:
-    """Each Portal Adapter's account and robot definitions, kept in step with the adapter
-    (names, process, action, step, account). Admin settings stay: the account's people and
-    a definition's provider, mode and is_active. Flushes."""
-    tid = current_tenant(tenant_id)
-    accounts = accounts_by_key(session, tid)
-    existing = {d.key: d for d in session.scalars(select(RobotDefinition).where(
-        RobotDefinition.tenant_id == tid))}
-    provider = rpa_settings().provider_default
-    out = []
-    for adapter in portal_adapters():
-        spec = adapter.account
-        account = accounts.get(spec.key)
-        if account is None:
-            account = PortalAccount(tenant_id=tid, key=spec.key, portal=adapter.key)
-            session.add(account)
-        # Adapter-owned fields follow the code; the people (operator, Nafath owner) are admin
-        # settings and never change here.
-        account.display_name_ar, account.credential_asset = spec.name_ar, spec.credential_asset
-        out.append(account)
-        for r in adapter.robots:
-            d = existing.get(r.key)
-            if d is None:
-                d = RobotDefinition(tenant_id=tid, key=r.key, mode="attended", is_active=True,
-                                    provider=provider if provider in ("mock", "uipath")
-                                    else "mock")
-                session.add(d)
-            # From the adapter, every time. provider / mode / is_active are left as set.
-            d.display_name_ar, d.uipath_process_name = r.name_ar, r.process_name
-            d.action, d.step_key, d.account_key = r.action, r.step_key, spec.key
-    # A robot no adapter declares any more cannot be run (its rows and runs stay).
-    declared = {r.key for a in portal_adapters() for r in a.robots}
-    for key, d in existing.items():
-        if key not in declared:
-            d.is_active = False
-    session.flush()
-    return out
-
-
 def set_account_people(session: Session, tenant_id: str, key: str, actor: Actor, *,
                        nafath_owner_user_id: int | None,
                        robot_operator_user_id: int | None) -> PortalAccount:
@@ -194,19 +152,6 @@ def account_by_key(session: Session, tid: str, key: str) -> PortalAccount:
     if account is None:
         raise RobotError("حساب البوابة ده مش موجود", 404)
     return account
-
-
-def definitions_by_step(session: Session, tid: str,
-                         template_kind: str) -> dict[str, RobotDefinition]:
-    """{step key: active robot definition} for one template: its Portal Adapter's robots
-    (two portals may both have a "submit_renewal" step)."""
-    adapter = next((a for a in portal_adapters() if a.template.kind == template_kind), None)
-    keys = [r.key for r in adapter.robots] if adapter else []
-    if not keys:
-        return {}
-    return {d.step_key: d for d in session.scalars(select(RobotDefinition).where(
-        RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
-        RobotDefinition.key.in_(keys)))}
 
 
 def accounts_by_key(session: Session, tid: str) -> dict[str, PortalAccount]:
@@ -379,7 +324,7 @@ def cancel(session: Session, principal: Principal, run_id: int,
         raise RobotError("الروبوت شغال بالفعل ومينفعش يتلغي من هنا", 409, run.id)
     if run.status not in ("queued", "ready"):
         raise RobotError("التشغيلة دي خلصت بالفعل", 409, run.id)
-    _finish(session, run, "cancelled", None, None, at)
+    finish_run(session, run, "cancelled", None, None, at)
     session.commit()
     return run
 
@@ -406,7 +351,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
     if run is None or not _matches(launch_token, run.launch_token_hash):
         raise RobotError("مش مسموح", 403)
     if run.status in LOCK_STATUSES:
-        _finish(session, run, "failed", "TAB_CLOSED", "اتقفلت صفحة تشغيل الروبوت", now
+        finish_run(session, run, "failed", "TAB_CLOSED", "اتقفلت صفحة تشغيل الروبوت", now
                 or datetime.utcnow())
         session.commit()
 
@@ -414,7 +359,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
 # --- Finishing, the sweep, the queue -------------------------------------------------------
 
 
-def _finish(session: Session, run: RobotRun, status: str, error_code: str | None,
+def finish_run(session: Session, run: RobotRun, status: str, error_code: str | None,
             error: str | None, at: datetime) -> None:
     was_holding = run.status in LOCK_STATUSES
     run.status, run.finished_at = status, at
@@ -462,14 +407,14 @@ def sweep(session: Session, tenant_id: str | None = None,
         tab = (run.provider == "uipath" and run.launched_at is not None
                and (run.last_heartbeat_at or run.launched_at) <= at - s.heartbeat_timeout)
         if tab:
-            _finish(session, run, "failed", "TAB_CLOSED",
+            finish_run(session, run, "failed", "TAB_CLOSED",
                     "صفحة تشغيل الروبوت اتقفلت أو وقفت تبعت إشارة", at)
         elif run.status == "ready" and run.ready_at <= at - s.start_timeout:
-            _finish(session, run, "expired", "LOCK_TIMEOUT",
+            finish_run(session, run, "expired", "LOCK_TIMEOUT",
                     "التشغيلة ماابتدتش في الوقت المحدد", at)
         elif run.status == "running" and (run.last_callback_at or run.started_at
                                           or at) <= at - s.stale:
-            _finish(session, run, "failed", "LOCK_TIMEOUT",
+            finish_run(session, run, "failed", "LOCK_TIMEOUT",
                     "الروبوت مابعتش أي تحديث من فترة طويلة", at)
         else:
             continue
@@ -506,7 +451,7 @@ def callback_run(session: Session, run_id: int, token: str | None,
     return run
 
 
-def _touch(session: Session, run: RobotRun, at: datetime) -> None:
+def touch_run(session: Session, run: RobotRun, at: datetime) -> None:
     if run.status == "ready":                 # the first callback starts the run
         run.status, run.started_at = "running", at
         emit_run(session, run)
@@ -533,7 +478,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
     step = session.scalars(select(RobotRunStep).where(
         RobotRunStep.tenant_id == run.tenant_id, RobotRunStep.run_id == run.id,
         RobotRunStep.seq == seq)).first()
-    _touch(session, run, at)
+    touch_run(session, run, at)
     if step is not None and step.status == status:
         session.commit()
         return step
@@ -571,7 +516,7 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
     if content_type != "application/pdf" or not data.startswith(b"%PDF") or len(data) > MAX_FILE:
         raise RobotError("الملف لازم يكون PDF وأقل من 10 ميجا", 422)
     at = now or datetime.utcnow()
-    _touch(session, run, at)
+    touch_run(session, run, at)
     safe = _SAFE.sub("_", filename)[-100:] or "file.pdf"
     key = f"{run.tenant_id}/cases/{run.case_id}/documents/{uuid.uuid4().hex}-{safe}"
     get_storage().put(key, data, content_type)
@@ -581,35 +526,3 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
     session.add(doc)
     session.commit()
     return doc
-
-
-def record_result(session: Session, run: RobotRun, body: dict[str, Any],
-                  now: datetime | None = None) -> RobotRun:
-    """§5.3: idempotent; a different second result is 409. Commits."""
-    at = now or datetime.utcnow()
-    status = body.get("status")
-    output = body.get("output") or {}
-    code = body.get("error_code") or None
-    if status not in ("done", "failed") or not isinstance(output, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in output.items()):
-        raise RobotError("نتيجة الروبوت ناقصة أو غلط", 422)
-    if status == "failed" and (code not in ERROR_CODES or code in PLATFORM_ERROR_CODES):
-        raise RobotError("كود الخطأ مش معروف", 422)
-    if run.status not in LOCK_STATUSES:
-        same = (run.status == status and (run.result_json or {}) == output
-                and run.error_code == code)
-        if same:
-            return run
-        log.warning("robot run %s: result %s after %s refused", run.id, status, run.status)
-        raise RobotError("التشغيلة دي خلصت بنتيجة تانية", 409, run.id)
-    missing = [k for k in OUTPUT_KEYS[run.action] if k not in output] if status == "done" else []
-    _touch(session, run, at)
-    run.result_json = output
-    message = (str(body.get("error_message"))[:2000] if body.get("error_message") else None)
-    if missing:          # a "done" without the contract's keys cannot be checked: fail it
-        log.warning("robot run %s: output without %s", run.id, ", ".join(missing))
-        status, code = "failed", "SYSTEM_ERROR"
-        message = "نتيجة الروبوت ناقصة: " + "، ".join(missing)
-    _finish(session, run, status, code if status == "failed" else None, message, at)
-    session.commit()
-    return run

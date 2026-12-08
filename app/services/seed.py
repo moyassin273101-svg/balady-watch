@@ -9,7 +9,7 @@ from app.services import audit
 from app.services.agent_steps import record_agent_step
 from app.services.cases import open_due_cases
 from app.services.events import emit
-from app.services.robots import ensure_robot_setup
+from app.services.robot_registry import ensure_robot_setup
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant

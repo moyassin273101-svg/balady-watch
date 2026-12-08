@@ -519,6 +519,19 @@
       },
       "CallbackResult": {
         "properties": {
+          "contract_version": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "out_ContractVersion: the contract version the robot implements. A different one fails the run with ROBOT_CONTRACT_MISMATCH; missing is accepted for now (diagnostics warning)",
+            "title": "Contract Version"
+          },
           "error_code": {
             "anyOf": [
               {
@@ -547,6 +560,19 @@
             },
             "title": "Output",
             "type": "object"
+          },
+          "robot_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "out_RobotVersion: the robot's own version",
+            "title": "Robot Version"
           },
           "status": {
             "enum": [
@@ -1185,6 +1211,11 @@
             "title": "Callback Base Url",
             "type": "string"
           },
+          "contract_version": {
+            "description": "The robot contract version the platform speaks (ROBOT_CONTRACT_VERSION)",
+            "title": "Contract Version",
+            "type": "integer"
+          },
           "heartbeat_seconds": {
             "title": "Heartbeat Seconds",
             "type": "integer"
@@ -1213,7 +1244,8 @@
           "start_timeout_minutes",
           "stale_minutes",
           "heartbeat_seconds",
-          "heartbeat_timeout_seconds"
+          "heartbeat_timeout_seconds",
+          "contract_version"
         ],
         "title": "DiagnosticsConfig",
         "type": "object"
@@ -1228,6 +1260,18 @@
             "title": "Action",
             "type": "string"
           },
+          "contract_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Arabic warning: the last result had no or another contract version",
+            "title": "Contract Warning"
+          },
           "display_name_ar": {
             "title": "Display Name Ar",
             "type": "string"
@@ -1240,6 +1284,18 @@
             "title": "Key",
             "type": "string"
           },
+          "last_contract_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "out_ContractVersion of the last robot result (null = not sent)",
+            "title": "Last Contract Version"
+          },
           "last_error_code": {
             "anyOf": [
               {
@@ -1250,6 +1306,18 @@
               }
             ],
             "title": "Last Error Code"
+          },
+          "last_robot_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "out_RobotVersion of the last run that reported one",
+            "title": "Last Robot Version"
           },
           "last_status": {
             "anyOf": [
@@ -1299,7 +1367,10 @@
           "account_key",
           "is_active",
           "last_status",
-          "last_error_code"
+          "last_error_code",
+          "last_robot_version",
+          "last_contract_version",
+          "contract_warning"
         ],
         "title": "DiagnosticsRobot",
         "type": "object"
@@ -1929,6 +2000,239 @@
           "created_at"
         ],
         "title": "RenewalJobOut",
+        "type": "object"
+      },
+      "RobotDefinitionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "account_key": {
+            "maxLength": 64,
+            "title": "Account Key",
+            "type": "string"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "submit_renewal",
+                  "check_status",
+                  "verify_payment",
+                  "download_license"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the step's action (/admin/robot-steps)",
+            "title": "Action"
+          },
+          "display_name_ar": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "snake_case, unique in the tenant",
+            "maxLength": 64,
+            "title": "Key",
+            "type": "string"
+          },
+          "mode": {
+            "const": "attended",
+            "default": "attended",
+            "title": "Mode",
+            "type": "string"
+          },
+          "process_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Process Name",
+            "type": "string"
+          },
+          "provider": {
+            "default": "uipath",
+            "enum": [
+              "uipath",
+              "mock"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "step_key": {
+            "description": "A robot step from /admin/robot-steps",
+            "maxLength": 64,
+            "title": "Step Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "process_name",
+          "step_key",
+          "account_key"
+        ],
+        "title": "RobotDefinitionCreate",
+        "type": "object"
+      },
+      "RobotDefinitionOut": {
+        "properties": {
+          "account_key": {
+            "title": "Account Key",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "submit_renewal",
+              "check_status",
+              "verify_payment",
+              "download_license"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "contract_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Arabic warning: the last result had no or another contract version",
+            "title": "Contract Warning"
+          },
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_contract_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "out_ContractVersion of the last robot result (null = not sent)",
+            "title": "Last Contract Version"
+          },
+          "last_robot_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "out_RobotVersion of the last run that reported one",
+            "title": "Last Robot Version"
+          },
+          "mode": {
+            "enum": [
+              "attended",
+              "unattended"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "process_name": {
+            "description": "UiPath process name as shown in Assistant and Robot JS",
+            "title": "Process Name",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "uipath",
+              "mock"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "process_name",
+          "action",
+          "step_key",
+          "account_key",
+          "mode",
+          "provider",
+          "is_active",
+          "last_robot_version",
+          "last_contract_version",
+          "contract_warning"
+        ],
+        "title": "RobotDefinitionOut",
+        "type": "object"
+      },
+      "RobotDefinitionPatch": {
+        "additionalProperties": false,
+        "description": "Only the fields sent change. There is no delete: send is_active=false.",
+        "properties": {
+          "display_name_ar": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name Ar"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "process_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Name"
+          }
+        },
+        "title": "RobotDefinitionPatch",
         "type": "object"
       },
       "RobotDiagnostics": {
@@ -2608,6 +2912,68 @@
         "title": "RobotStepEvent",
         "type": "object"
       },
+      "RobotStepOut": {
+        "properties": {
+          "account_key": {
+            "description": "The portal account of the template's adapter",
+            "title": "Account Key",
+            "type": "string"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "submit_renewal",
+                  "check_status",
+                  "verify_payment",
+                  "download_license"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default action for a robot on this step",
+            "title": "Action"
+          },
+          "step_key": {
+            "title": "Step Key",
+            "type": "string"
+          },
+          "step_name_ar": {
+            "title": "Step Name Ar",
+            "type": "string"
+          },
+          "step_type": {
+            "enum": [
+              "robot",
+              "agent_check"
+            ],
+            "title": "Step Type",
+            "type": "string"
+          },
+          "template_kind": {
+            "title": "Template Kind",
+            "type": "string"
+          },
+          "template_name_ar": {
+            "title": "Template Name Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_kind",
+          "template_name_ar",
+          "step_key",
+          "step_name_ar",
+          "step_type",
+          "account_key",
+          "action"
+        ],
+        "title": "RobotStepOut",
+        "type": "object"
+      },
       "RobotStepStreamEvent": {
         "properties": {
           "data": {
@@ -3151,6 +3517,168 @@
         "summary": "Set Portal Account People",
         "tags": [
           "robots",
+          "admin"
+        ]
+      }
+    },
+    "/admin/robot-definitions": {
+      "get": {
+        "description": "Every robot, active or not, with the robot version that ran last.",
+        "operationId": "list_robot_definitions_admin_robot_definitions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RobotDefinitionOut"
+                  },
+                  "title": "Response List Robot Definitions Admin Robot Definitions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "List Robot Definitions",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "create_robot_definition_admin_robot_definitions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobotDefinitionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotDefinitionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown robot"
+          },
+          "409": {
+            "description": "Key, process+action or active robot on the step taken"
+          },
+          "422": {
+            "description": "Unknown account, not a robot step, or no action"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Create Robot Definition",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/robot-definitions/{key}": {
+      "patch": {
+        "description": "Rename, change the process, or activate/deactivate. Only the fields sent change.",
+        "operationId": "update_robot_definition_admin_robot_definitions__key__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobotDefinitionPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotDefinitionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown robot"
+          },
+          "409": {
+            "description": "Key, process+action or active robot on the step taken"
+          },
+          "422": {
+            "description": "Unknown account, not a robot step, or no action"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Update Robot Definition",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/robot-steps": {
+      "get": {
+        "description": "The steps a robot can serve, from the Portal Adapters' templates (the dropdown).",
+        "operationId": "list_robot_steps_admin_robot_steps_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RobotStepOut"
+                  },
+                  "title": "Response List Robot Steps Admin Robot Steps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "List Robot Steps",
+        "tags": [
           "admin"
         ]
       }

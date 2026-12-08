@@ -1,0 +1,113 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("./oidc", () => ({
+  getAccessToken: vi.fn(),
+  renewSilently: vi.fn(),
+  getUserManager: () => null,
+}));
+
+import { ApiError } from "./api";
+import {
+  buildCreateBody,
+  buildPatch,
+  errorsFromSave,
+  initialFormState,
+  validateForm,
+} from "./robot-form";
+import type { RobotDefinitionOut } from "@/types";
+
+const t = (key: string, options?: object): string =>
+  options ? `${key}:${JSON.stringify(options)}` : key;
+
+const DEFINITION: RobotDefinitionOut = {
+  key: "balady_renewal",
+  display_name_ar: "تجديد بلدي",
+  process_name: "Balady_License",
+  step_key: "submit",
+  action: "submit_renewal",
+  account_key: "balady_main",
+  is_active: true,
+  mode: "attended",
+  provider: "uipath",
+  contract_warning: null,
+  last_contract_version: null,
+  last_robot_version: null,
+};
+
+describe("initialFormState", () => {
+  it("is empty and active for a new robot", () => {
+    expect(initialFormState()).toEqual({
+      key: "",
+      display_name_ar: "",
+      process_name: "",
+      step_key: "",
+      action: "",
+      account_key: "",
+      is_active: true,
+    });
+  });
+
+  it("is prefilled from the definition being edited", () => {
+    const form = initialFormState({ ...DEFINITION, is_active: false });
+    expect(form.key).toBe("balady_renewal");
+    expect(form.process_name).toBe("Balady_License");
+    expect(form.action).toBe("submit_renewal");
+    expect(form.is_active).toBe(false);
+  });
+});
+
+describe("validateForm", () => {
+  it("flags every missing required field, blanks included", () => {
+    const errors = validateForm({ ...initialFormState(), display_name_ar: "  " }, t);
+    expect(Object.keys(errors).sort()).toEqual(
+      ["account_key", "display_name_ar", "key", "process_name", "step_key"],
+    );
+    expect(errors.key).toContain("robot.manage.error.required");
+  });
+
+  it("accepts a complete form; action is optional", () => {
+    expect(validateForm({ ...initialFormState(DEFINITION), action: "" }, t)).toEqual({});
+  });
+});
+
+describe("buildCreateBody", () => {
+  it("trims text and omits an empty action", () => {
+    const body = buildCreateBody({ ...initialFormState(DEFINITION), key: " k1 ", action: "" });
+    expect(body.key).toBe("k1");
+    expect(body).not.toHaveProperty("action");
+  });
+
+  it("sends the chosen action", () => {
+    expect(buildCreateBody(initialFormState(DEFINITION)).action).toBe("submit_renewal");
+  });
+});
+
+describe("buildPatch", () => {
+  it("is empty when nothing changed", () => {
+    expect(buildPatch(initialFormState(DEFINITION), DEFINITION)).toEqual({});
+  });
+
+  it("holds only the changed editable fields", () => {
+    const form = { ...initialFormState(DEFINITION), process_name: "Balady_V2", is_active: false };
+    expect(buildPatch(form, DEFINITION)).toEqual({ process_name: "Balady_V2", is_active: false });
+  });
+});
+
+describe("errorsFromSave", () => {
+  it("puts a create conflict under the key field", () => {
+    const errors = errorsFromSave(new ApiError(409, "مكرر"), false, t);
+    expect(errors).toEqual({ key: "robot.manage.error.duplicate", _form: "مكرر" });
+  });
+
+  it("keeps an edit conflict form-level (the key is read-only)", () => {
+    expect(errorsFromSave(new ApiError(409, "مكرر"), true, t)).toEqual({ _form: "مكرر" });
+  });
+
+  it("shows the server detail for other API errors", () => {
+    expect(errorsFromSave(new ApiError(422, "غير صحيح"), false, t)).toEqual({ _form: "غير صحيح" });
+  });
+
+  it("falls back to the generic Arabic message for anything else", () => {
+    expect(errorsFromSave(new Error("network"), false, t)).toEqual({ _form: "robot.manage.error.generic" });
+  });
+});

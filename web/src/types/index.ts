@@ -37,6 +37,10 @@ export type RobotDiagnostics = Schemas["RobotDiagnostics"];
 export type DiagnosticsAccount = Schemas["DiagnosticsAccount"];
 export type DiagnosticsRobot = Schemas["DiagnosticsRobot"];
 export type DiagnosticsConfig = Schemas["DiagnosticsConfig"];
+export type RobotDefinitionOut = Schemas["RobotDefinitionOut"];
+export type RobotDefinitionCreate = Schemas["RobotDefinitionCreate"];
+export type RobotDefinitionPatch = Schemas["RobotDefinitionPatch"];
+export type RobotStepOut = Schemas["RobotStepOut"];
 /** Legacy queue (DESIGN.md §11, replaced by cases in P2). */
 export type RenewalJobOut = Schemas["RenewalJobOut"];
 

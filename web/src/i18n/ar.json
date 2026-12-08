@@ -5,6 +5,7 @@
     "comingSoon": "قريبًا",
     "comingSoonBody": "هذه الشاشة قيد التطوير وستُضاف في مرحلة لاحقة.",
     "loading": "جارِ التحميل…",
+    "saving": "جارِ الحفظ…",
     "error": "حدث خطأ أثناء تحميل البيانات.",
     "empty": "لا توجد بيانات.",
     "mockNotice": "بيانات تجريبية — غير متصلة بالخادم بعد",
@@ -22,6 +23,7 @@
     "dashboard": "لوحة التحكم",
     "tasks": "مهامي",
     "robots": "الروبوت",
+    "manageRobots": "إدارة الروبوتات",
     "cases": "الحالات",
     "assets": "الأصول",
     "branches": "الفروع",
@@ -255,6 +257,58 @@
       "failures": "آخر الإخفاقات",
       "noFailures": "لا توجد إخفاقات حديثة.",
       "onThisPc": "على هذا الجهاز"
+    },
+    "manage": {
+      "title": "إدارة الروبوتات",
+      "subtitle": "إضافة وتعديل وتفعيل/إيقاف تعريفات الروبوتات — أدمن فقط",
+      "noDefinitions": "لا توجد تعريفات روبوتات بعد.",
+      "refresh": "تحديث",
+      "close": "إغلاق",
+      "addRobot": "إضافة روبوت",
+      "notAuthorized": "غير مسموح لك بإدارة الروبوتات. هذه الصفحة للأدمن فقط.",
+      "edit": "تعديل",
+      "active": "مفعل",
+      "inactive": "موقف",
+      "columns": {
+        "key": "المفتاح",
+        "name": "الاسم",
+        "process": "العملية",
+        "action": "الإجراء",
+        "step": "الخطوة",
+        "account": "الحساب",
+        "lastRobotVersion": "آخر نسخة روبوت",
+        "lastContractVersion": "آخر نسخة عقد",
+        "status": "الحالة",
+        "contractWarning": "تحذير العقد",
+        "edit": "تعديل"
+      },
+      "form": {
+        "title": "إضافة روبوت جديد",
+        "editTitle": "تعديل الروبوت",
+        "key": "المفتاح",
+        "displayNameAr": "الاسم العربي",
+        "processLabel": "اسم العملية",
+        "stepKey": "الخطوة",
+        "action": "الإجراء",
+        "accountKey": "مفتاح الحساب",
+        "keyHint": "snake_case، فريد في المستأجر",
+        "displayNameHint": "الاسم المعروض للمستخدمين",
+        "processInput": "اسم العملية",
+        "processHint": "اسم العملية كما يظهر في UiPath Assistant و Robot JS",
+        "processFromRobotJs": "اختر عملية من Robot JS",
+        "stepHint": "اختر خطوة من قوالب مخارج البوابات",
+        "actionHint": "الإجراء الافتراضي للخطوة (اختياري)",
+        "accountHint": "مفتاح حساب البوابة",
+        "robotJsUnavailable": "Robot JS غير متاح في هذا المتصفح — اكتب اسم العملية يدويًا.",
+        "save": "حفظ",
+        "cancel": "إلغاء"
+      },
+      "error": {
+        "duplicate": "المفتاح مأخوذ، أو العملية تخدم الإجراء بالفعل، أو روبوت نشط آخر على الخطوة.",
+        "required": "الحقل \"{{field}}\" مطلوب.",
+        "loadFailed": "حدث خطأ أثناء تحميل البيانات.",
+        "generic": "فشل العملية. جرّب مرة أخرى."
+      }
     }
   },
   "plural": {
@@ -298,5 +352,11 @@
       "many": "{{count}} مهمة مفتوحة",
       "other": "{{count}} مهمة مفتوحة"
     }
+  },
+  "actions": {
+    "submit_renewal": "تجديد",
+    "check_status": "التحقق من الحالة",
+    "verify_payment": "التحقق من السداد",
+    "download_license": "تنزيل الرخصة"
   }
 }

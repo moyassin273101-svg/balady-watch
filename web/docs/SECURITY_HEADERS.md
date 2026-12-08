@@ -42,6 +42,56 @@ back to a system font). No Application Insights domain is allowed: telemetry is 
 `/auth/silent-callback` in an iframe of our own page; `'none'` would stop token renewal
 and sign users out when the access token expires (15 minutes).
 
+## Robot JS consent dialog (shown degraded, by decision)
+
+The first time a browser talks to the local robot, the SDK's `GetPort` call answers 401
+and the SDK shows its own consent dialog: an iframe built from `blob:` URLs, which
+inherits this page's CSP. Measured on `/robots` (production build):
+
+| Blocked | Count | Why | Effect |
+|---|---|---|---|
+| `img-src data:` | 2 | the two help screenshots are `data:image/png` | empty image boxes in steps 1 and 2 |
+| `style-src-attr` inline | 6 | `style="…"` attributes in the SDK's HTML | some layout is lost |
+| `https://fonts.googleapis.com` | 1 | the dialog's `@import` of Noto Sans | system font instead |
+
+**Owner decision (2026-12-09): the policy is not widened for it.** The dialog still works:
+the title and the access code are shown, and consent itself is granted in UiPath
+Assistant (the SDK opens a `uipath-web://` link; the user checks the code and clicks
+*Allow*). Per UiPath's Robot JS user guide, consent is then remembered for 30 days, in a
+browser cookie (clearing cookies brings the dialog back).
+
+**The fix is to allow the platform on the robot operator's PC, so the dialog never
+shows.** In the SDK (`dist/sdk/robotSDK.js`, `showConsentCode`) the overlay is shown only
+when the local listener does not report the page's domain as allowed
+(`X-UIPATH-DOMAIN-ALLOWED`). UiPath's machine setting for that is the environment
+variable `UIPATH_ROBOTJS_ALLOWLIST` (`docs/DECISIONS.md`, 2026-12-07;
+`docs/rpa/BALADY_ROBOT_CONTRACT.md` setup step 4).
+
+Steps (IT, on each robot operator PC, as administrator):
+
+1. Take the exact origin users open, for example `https://balady.example.com`
+   (scheme + host + port if any, no path).
+2. Set it as a machine (system) environment variable, in an elevated PowerShell:
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable("UIPATH_ROBOTJS_ALLOWLIST", "https://balady.example.com", "Machine")
+   ```
+
+   or *System Properties → Environment Variables → System variables → New*.
+3. Restart the PC (or at least the UiPath Robot service and UiPath Assistant) so the robot
+   reads the new variable.
+4. Check: open `/robots` in the platform. The "هذا المتصفح" check should reach the robot
+   with no consent dialog, and the browser's network log should show `GetPort` on
+   `http://localhost:2323` without a 401.
+
+**Not confirmed** (UiPath's public pages read on 2026-12-09, the Robot JS admin guide,
+the SDK specifications and the Robot JS user guide PDF, do not describe the variable):
+the value format for several entries (separator), whether a full URL or an origin is
+expected, and whether a service restart is enough or a reboot is needed. Confirm them
+with UiPath support or in the first spike on a robot PC, then update this section. If
+the dialog still shows after these steps, the fallback is one-time consent in UiPath
+Assistant (above), not a wider CSP.
+
 ## Production vs development
 
 Production:

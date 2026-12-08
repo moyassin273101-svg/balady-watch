@@ -1,12 +1,14 @@
 """The renewed license (DESIGN §3 step 9-10): when a case closes, its asset takes the new
 expiry date the download robot read from the portal (`download_license` →
-`new_expiry_date`). Audited, and shown on the live panel as an agent step of the engine."""
+`new_expiry_date`). Audited, and shown on the live panel as an agent step of the engine.
+The asset's alerts go: they all described the old expiry date (run_checks raises new ones
+from the new date when they fall due)."""
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import Case, RobotRun
+from app.models import Alert, Case, RobotRun
 from app.services import audit
 from app.services.agent_steps import record_agent_step
 
@@ -45,9 +47,11 @@ def apply_new_expiry(session: Session, case: Case, at: datetime) -> date | None:
         return None
     before = {"expiry_date": str(asset.expiry_date), "status": asset.status}
     asset.expiry_date, asset.status = expiry, "active"
+    cleared = session.execute(delete(Alert).where(
+        Alert.tenant_id == case.tenant_id, Alert.asset_id == asset.id)).rowcount
     audit.record(session, case.tenant_id, audit.SYSTEM, "asset.renewed", "asset", asset.id,
                  before=before, after={"expiry_date": str(expiry), "status": "active",
-                                       "case_id": case.id})
+                                       "case_id": case.id, "alerts_cleared": cleared})
     record_agent_step(session, case.tenant_id, case.id, tool=ENGINE_TOOL,
                       summary_ar=f"حُدِّث تاريخ انتهاء الرخصة إلى {expiry.isoformat()}.",
                       decision="info", confidence=1.0, at=at, commit=False)

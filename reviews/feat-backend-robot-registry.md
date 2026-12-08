@@ -1,8 +1,8 @@
 # Review: feat/backend-robot-registry
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings')
 
 ## Round 1
 
@@ -31,3 +31,18 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - The 0011 migration's unique constraint on `(tenant_id, uipath_process_name, action)` will fail `upgrade` on any existing DB that already has duplicate rows. The demo seed is fine, but check admin-edited deployments before rollout.
 - The change removes the old behaviour where an adapter no longer deactivated robots it stopped declaring. The tests were updated and the docs (`DECISIONS.md`, `ADDING_A_PORTAL.md`) cover it.
 - File sizes are within the rule: `robots.py` shrank to 528 lines and the new files are under 300. No stale references remain to `CONTRACT_VERSION`, `robots._finish` or `robots.record_result`.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'), opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings')) - origin/main...23ea37bad870 on 2026-12-08 10:04._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Clean extraction of `robot_registry.py`, `robot_definitions.py`, and `robot_results.py` out of `app/services/robots.py`, keeping the modified file shrinking in accordance with rule 2.5.
+- The `feat/backend-robot-registry` branch is correctly listed in the Codex review owed table in `AGENTS.md` (touching permissions, audit, tokens, and robot callbacks).
+- Schema migration `0011_robot_registry.py` includes both PostgreSQL and SQLite partial indexes for the single-active-robot constraint, with working downgrade.

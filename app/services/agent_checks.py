@@ -9,9 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, ACTIVE_RUN_STATUSES, Case, RobotRun, Task
-from app.services import robots
+from app.services import notify, robots
+from app.services.handoff import escalate_to_manager, set_case_state, touch
 from app.services.handoff import hand_to_human as hand_to_human  # the agent's hand-off
-from app.services.handoff import set_case_state, touch
 from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
 
 # A person's submission is returned to them this many times, then it is escalated.
@@ -148,15 +148,30 @@ def pass_check(session: Session, task: Task, reason: str, now: datetime | None =
     touch(session, task)
 
 
-def fail_check(session: Session, task: Task, reason: str) -> None:
+def restart_sla(task: Task, at: datetime) -> None:
+    """The task is back with a person: a fresh assignment for the SLA stages."""
+    task.assigned_at, task.sla_stage = at, 0
+    if task.step.sla_minutes:
+        task.due_at = at + timedelta(minutes=task.step.sla_minutes)
+
+
+def fail_check(session: Session, task: Task, reason: str, now: datetime | None = None) -> None:
     """The check failed. A person's submission goes back to them (`rejected`), and after
-    MAX_REJECTIONS it is `escalated`. An agent_check step or a robot's work is `rejected`
+    MAX_REJECTIONS it is `escalated`; either way its SLA starts again, so the person has
+    the step's full time to fix it. An agent_check step or a robot's work is `rejected`
     with the reason; the workflow engine (P2.4) decides what follows. Flushes."""
     task.attempts = (task.attempts or 0) + 1
     task.check_result = {"ok": False, "reason": reason}
     if task.step.type != "human":          # agent_check, or a robot's work
         task.state = "rejected"
     else:
-        task.state = "escalated" if task.attempts >= MAX_REJECTIONS else "rejected"
-        set_case_state(session, task.case, "waiting_human")
+        previous = task.assignee
+        restart_sla(task, now or datetime.utcnow())
+        if task.attempts >= MAX_REJECTIONS:
+            escalate_to_manager(session, task)
+            notify.queue(session, task, "escalated", [task.assignee, previous])
+        else:
+            task.state = "rejected"
+            set_case_state(session, task.case, "waiting_human")
+            notify.queue(session, task, "returned", [task.assignee])
     touch(session, task)

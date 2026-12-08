@@ -1,0 +1,84 @@
+"""Task email content (DESIGN §5): subject `[BW-CASE-000123] مطلوب: <step> — <branch>`,
+the branch, the license and its expiry, what is required, the due date, and two buttons
+("فتح المهمة", "تم التنفيذ") that carry the one-time link token. Jinja2 with autoescape;
+Arabic, right to left. Times are shown in Riyadh time (UTC+3, no daylight saving).
+"""
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from jinja2 import Environment
+
+from app.models import Notification, case_ref
+from app.portals import kind_labels
+
+RIYADH = timedelta(hours=3)
+PREFIX = {"assigned": "مطلوب", "reminder": "تذكير", "overdue": "متأخرة",
+          "escalated": "تصعيد", "returned": "مرتجعة للتعديل", "nafath": "عاجل — موافقة نفاذ"}
+LEAD = {
+    "assigned": "اتعيّنت لك مهمة جديدة.",
+    "reminder": "تذكير: عدّى نص وقت المهمة.",
+    "overdue": "المهمة عدّت آخر موعد ليها.",
+    "escalated": "المهمة اتصعّدت ومحتاجة تدخّلك.",
+    "returned": "المهمة رجعت لك عشان تتعدّل — السبب تحت.",
+    "nafath": "الروبوت طالب موافقة نفاذ دلوقتي: افتح تطبيق نفاذ ووافق على الرقم.",
+}
+
+_env = Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True)
+_HTML = _env.from_string("""<!DOCTYPE html>
+<html lang="ar" dir="rtl"><body style="font-family:Tahoma,Arial,sans-serif;direction:rtl">
+<p>أهلًا {{ name }}،</p>
+<p><strong>{{ lead }}</strong></p>
+<table cellpadding="6" style="border-collapse:collapse">
+{% for label, value in rows %}<tr><td><strong>{{ label }}</strong></td><td>{{ value }}</td></tr>
+{% endfor %}</table>
+<p>
+<a href="{{ open_url }}" style="background:#1d4ed8;color:#fff;padding:10px 18px;text-decoration:none">فتح المهمة</a>
+&nbsp;
+<a href="{{ done_url }}" style="background:#15803d;color:#fff;padding:10px 18px;text-decoration:none">تم التنفيذ</a>
+</p>
+<p style="color:#666;font-size:12px">اللينك ليك انت بس، ويشتغل مرة واحدة لحد {{ expires }}، وبعد تسجيل الدخول.</p>
+</body></html>""")
+_TEXT = _env.from_string("""أهلًا {{ name }}،
+{{ lead }}
+{% for label, value in rows %}{{ label }}: {{ value }}
+{% endfor %}
+فتح المهمة: {{ open_url }}
+تم التنفيذ: {{ done_url }}
+""")
+
+
+@dataclass(frozen=True)
+class Email:
+    subject: str
+    text: str
+    html: str
+
+
+def local(at: datetime | None) -> str:
+    return (at + RIYADH).strftime("%Y-%m-%d %H:%M") + " (توقيت الرياض)" if at else "—"
+
+
+def render(note: Notification, open_url: str, done_url: str, expires: datetime,
+           today: date) -> Email:
+    task, user = note.task, note.user
+    case, asset = task.case, task.case.asset
+    branch = asset.branch
+    subject = f"[{case_ref(case.id)}] {PREFIX[note.kind]}: {task.step.name} — {branch.name}"
+    rows = [("الفرع", f"{branch.name} ({branch.code})"),
+            ("الترخيص", f"{kind_labels().get(asset.kind, asset.kind)} — {asset.number or '—'}"),
+            ("تاريخ الانتهاء", str(asset.expiry_date) if asset.expiry_date else "—"),
+            ("الأيام المتبقية", str((asset.expiry_date - today).days)
+             if asset.expiry_date else "—"),
+            ("المطلوب", task.step.name),
+            ("آخر موعد", local(task.due_at))]
+    if task.step.requires_evidence:
+        rows.append(("الإثبات", "لازم ترفع إثبات (PDF أو صورة) قبل ما تضغط تم"))
+    reason = (task.check_result or {}).get("reason")
+    if reason and note.kind in ("returned", "escalated"):
+        rows.append(("السبب", reason))
+    if task.note and note.kind == "nafath":
+        rows.append(("نفاذ", task.note))
+    values = {"name": user.display_name or user.email, "lead": LEAD[note.kind], "rows": rows,
+              "open_url": open_url, "done_url": done_url,
+              "expires": local(expires)}
+    return Email(subject[:300], _TEXT.render(**values), _HTML.render(**values))

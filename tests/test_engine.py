@@ -71,7 +71,7 @@ def test_a_done_step_starts_the_next_one_assigned_with_its_sla(session: Session,
     nxt = step(session, case)
     task = case.tasks[-1]
     assert keys(case) == ["check_requirements", "complete_documents"]
-    assert nxt == engine.Next("wait", task.id)
+    assert nxt == engine.Next("wait", task.id, int(2.5 * 24 * 3600) + 1)   # 50% reminder
     assert task.state == "assigned" and task.assignee.email == OFFICER
     assert task.due_at == NOW + timedelta(days=5) and case.state == "waiting_human"
     events = session.query(CaseEvent).filter_by(case_id=case.id, type="task").all()

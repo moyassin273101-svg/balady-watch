@@ -17,6 +17,7 @@ from app.models.cases import (
     case_ref,
 )
 from app.models.legacy import LEGACY_JOB_STATUSES, LegacyRenewalJob, RenewalJob
+from app.models.notify import NOTIFY_KINDS, NOTIFY_STATUSES, Notification
 from app.models.org import Branch, Company, Region
 from app.models.robots import (
     ACTIVE_RUN_STATUSES,
@@ -42,4 +43,5 @@ __all__ = [
     "ACTIVE_RUN_STATUSES", "LOCK_STATUSES", "ROBOT_ACTIONS", "RUN_STATUSES", "STEP_STATUSES",
     "Document", "PortalAccount", "RobotDefinition", "RobotRun", "RobotRunStep",
     "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
+    "NOTIFY_KINDS", "NOTIFY_STATUSES", "Notification",
 ]

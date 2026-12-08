@@ -50,6 +50,9 @@ class PortalAdapter:
     account: AccountSpec
     robots: tuple[RobotSpec, ...] = field(default=())
     extraction: ExtractionSpec = field(default_factory=lambda: ExtractionSpec(""))
+    # The human step "approve Nafath" (optional): opened for the account's Nafath owner as
+    # soon as a robot reports login_nafath_requested (app/services/nafath.py).
+    nafath_step: str | None = None
 
     def problems(self) -> list[str]:
         """What is wrong with this adapter on its own (empty = valid)."""
@@ -78,6 +81,9 @@ class PortalAdapter:
                 out.append(f"robot step {step.key!r} has no robot definition")
         if len({r.key for r in self.robots}) != len(self.robots):
             out.append("robot keys repeat")
+        nafath = steps.get(self.nafath_step) if self.nafath_step else None
+        if self.nafath_step and (nafath is None or nafath.type != "human"):
+            out.append(f"nafath_step {self.nafath_step!r} is not a human step of the template")
         if not self.extraction.document_name_ar:
             out.append("extraction.document_name_ar is empty")
         return out

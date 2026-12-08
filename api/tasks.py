@@ -1,16 +1,25 @@
-"""Tasks for the signed-in user (docs/API_CONTRACT_P2.md, "My Tasks"). Completing and
-deciding tasks land with human tasks (P2.5)."""
-from fastapi import APIRouter, Depends, Response
+"""Tasks for the signed-in user (docs/API_CONTRACT_P2.md, "My Tasks"; P2.5 human tasks):
+the task list, "تم", approval decisions, email links and evidence uploads. Thin layer over
+app.services.human_tasks, task_links and documents."""
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
+from app.models import Task
+from app.services import documents, human_tasks, task_links
 from app.services.access import Principal
+from app.services.cases import task_view
+from app.services.handoff import HandoffError
+from app.services.robot_views import annotate_task
 from app.services.tasks import my_tasks
 
 from .cases import TOTAL_HEADER, Limit, Offset
-from .deps import get_db, require
+from .deps import get_db, get_principal, require
+from .schemas import TaskOut
 from .schemas_live import MyTaskOut
+from .schemas_tasks import DocumentOut, TaskComplete, TaskDecide, TaskLinkOut, TaskLinkResolve
 
 router = APIRouter(tags=["tasks"])
+ENVELOPE = 64 * 1024              # multipart boundaries and form fields around the file
 
 
 @router.get("/me/tasks", response_model=list[MyTaskOut])
@@ -24,3 +33,70 @@ def get_my_tasks(response: Response, limit: Limit = 50, offset: Offset = 0,
                             limit=limit, offset=offset, tenant_id=principal.tenant_id)
     response.headers[TOTAL_HEADER] = str(total)
     return items
+
+
+def _out(db: Session, principal: Principal, task: Task) -> dict:
+    db.refresh(task)
+    return annotate_task(db, principal, task.case, task_view(task))
+
+
+def _fail(db: Session, status: int, message: str) -> HTTPException:
+    db.rollback()
+    return HTTPException(status, detail=message)
+
+
+@router.post("/tasks/{task_id}/complete", response_model=TaskOut)
+def complete_task(task_id: int, body: TaskComplete,
+                  principal: Principal = Depends(require("tasks", "complete")),
+                  db: Session = Depends(get_db)) -> dict:
+    """"تم": a human step becomes `submitted` (agent_check verifies it) or `done` when the
+    step has no check; a handed-off task is closed as a human decision (note required)."""
+    try:
+        task = human_tasks.complete_task(db, principal, task_id, body.note,
+                                         body.evidence_file_id)
+    except HandoffError as e:
+        raise _fail(db, e.status, e.message) from None
+    return _out(db, principal, task)
+
+
+@router.post("/tasks/{task_id}/decide", response_model=TaskOut)
+def decide_task(task_id: int, body: TaskDecide,
+                principal: Principal = Depends(require("approvals", "decide")),
+                db: Session = Depends(get_db)) -> dict:
+    """Approve, or reject with a reason (the task then goes to the licensing manager)."""
+    try:
+        task = human_tasks.decide(db, principal, task_id, body.decision, body.note)
+    except HandoffError as e:
+        raise _fail(db, e.status, e.message) from None
+    return _out(db, principal, task)
+
+
+@router.post("/task-links/resolve", response_model=TaskLinkOut)
+def resolve_task_link(body: TaskLinkResolve, principal: Principal = Depends(get_principal),
+                      db: Session = Depends(get_db)) -> TaskLinkOut:
+    """The task of an email link, for its recipient only, once, before it expires
+    (404 unknown, 403 someone else's, 410 used or expired)."""
+    try:
+        found = task_links.resolve(db, principal, body.token)
+    except task_links.TaskLinkError as e:
+        raise _fail(db, e.status, e.message) from None
+    return TaskLinkOut(task_id=found.task_id, case_id=found.case_id)
+
+
+@router.post("/documents", response_model=DocumentOut, status_code=201, tags=["documents"])
+def upload_document(request: Request, case_id: int = Form(...),
+                    kind: str | None = Form(None), file: UploadFile = File(...),
+                    principal: Principal = Depends(require("documents", "create")),
+                    db: Session = Depends(get_db)) -> DocumentOut:
+    """PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415. At most 10 MB
+    (plus the multipart envelope) is read into memory per request."""
+    if int(request.headers.get("content-length") or 0) > documents.MAX_BYTES + ENVELOPE:
+        raise HTTPException(413, detail="الملف أكبر من 10 ميجا")
+    data = file.file.read(documents.MAX_BYTES + 1)
+    try:
+        doc = documents.upload(db, principal, case_id, file.filename or "", data, kind)
+    except documents.DocumentError as e:
+        raise _fail(db, e.status, e.message) from None
+    return DocumentOut(id=doc.id, case_id=doc.case_id, kind=doc.kind, filename=doc.filename,
+                       content_type=doc.content_type, size=doc.size,
+                       uploaded_at=doc.uploaded_at)

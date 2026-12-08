@@ -142,6 +142,8 @@ class Task(TenantScoped, Base):
     evidence_file_id = Column(Integer)                   # documents.id (FK from P2.5)
     check_result = Column(JSON)                          # last agent_check verdict
     attempts = Column(Integer, nullable=False, default=0)
+    # SLA reminders done: 0 none, 1 reminder (50%), 2 overdue (100%), 3 escalated (150%).
+    sla_stage = Column(Integer, nullable=False, default=0, server_default="0")
     check_claimed_at = Column(DateTime)                  # an agent check is running (lease)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     case = relationship("Case", back_populates="tasks")

@@ -9,7 +9,7 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from app.db import engine as db_engine
-from workflows import settings
+from workflows import mail, settings
 from workflows.activities import CHECK_ACTIVITIES, STEP_ACTIVITIES
 from workflows.case import CaseWorkflow
 from workflows.relay import Relay
@@ -54,4 +54,5 @@ async def run(stop: asyncio.Event | None = None) -> None:
     with ThreadPoolExecutor(max_workers=12) as executor:
         steps, checks = build_workers(client, executor)
         async with steps, checks:
-            await Relay(client, check_queue=settings.CHECK_QUEUE).run(stop)
+            await asyncio.gather(Relay(client, check_queue=settings.CHECK_QUEUE).run(stop),
+                                 mail.run(stop))

@@ -224,10 +224,13 @@ Body (both optional): `{ "note": string|null (max 2000), "evidence_file_id": int
   **403** if not the assignee).
 - Step `requires_evidence` and no `evidence_file_id` → **422**. The file must belong to the
   same case → otherwise **422**.
-- Effect: stores `note`/`evidence_file_id`, sets `state = submitted`, sends the
-  `task_completed` signal to the case workflow, and returns the updated Task.
+- Effect: stores `note`/`evidence_file_id`, sets `state = submitted`, wakes the case
+  workflow (its task event goes through the outbox relay), and returns the updated Task.
   `agent_check` then moves it to `done` or back to `rejected` (with `return_reason`).
   The client sees the verdict on the event stream (or by refreshing).
+- **A human step without a check strategy** (e.g. `pay_sadad`, verified by the next
+  `agent_check` step; `nafath_approval`) becomes `done` at once (P2.5).
+- The second rejection escalates the task (`escalated`, licensing manager emailed).
 
 **Handed-off tasks (decided 2026-12-08; rules live in `app/services/handoff.py`
 `close_handoff()`, P2.5 only adds the HTTP layer).** A task with `check_result.handoff =
@@ -249,12 +252,46 @@ robot runs, or of an LLM outage). Its `step_type` is whatever the step is (`agen
 
 ### `POST /tasks/{id}/decide` · `approvals:decide`
 Body: `{ "decision": "approve"|"reject", "note": string|null }` (`note` required on reject → 422).
-Only for `step_type = approval`, assigned to the caller, in `assigned`/`escalated`;
+Only for `step_type = approval`, assigned to the caller (or, when `escalated`, a holder of
+`approvals:decide` and `tasks:complete_escalated` on the branch), in `assigned`/`escalated`;
 otherwise 409/403 as above. Always answered by a human (the agent has no approve tool).
 Returns the updated Task.
+- `approve` → `done`, `check_result = {ok: true, reason, decided_by: "human", …}`;
+  `audit_log` `task.approve`.
+- `reject` (owner, 2026-12-08) → an **escalated hand-off to the licensing manager** (else a
+  tenant admin; with neither → **409**, nothing changes) with the
+  reason (`check_result.handoff = true`, reason `"رفض الاعتماد — <name>: <note>"`), an
+  agent-steps item (`tool` = `approval`, `decision` = `rejected`) and `audit_log`
+  `task.reject`. The manager closes it with `POST /tasks/{id}/complete` (note mandatory, a
+  human decision).
+
+### `POST /task-links/resolve` · any signed-in user (P2.5)
+Body `{ "token": string }`, the `token` query parameter of an email link
+(`{WEB_BASE_URL}/tasks/open?token=…`, the "فتح المهمة" button; "تم التنفيذ" adds
+`&action=complete`). The web app signs the user in as usual first. Returns
+`{ task_id, case_id }`. The token is stored as SHA-256 only, is **bound to the email's
+recipient** (someone else → **403**), works **once** and expires after `TASK_LINK_DAYS`
+(default 7) → **410**; unknown → **404**.
+
+### Task emails, reminders and escalation (P2.5, DESIGN §5)
+Sent by the worker (`python cli.py worker`, Mailpit in development) from the
+`notifications` outbox. Subject `[BW-CASE-000123] <kind>: <step> — <branch>`; body: branch,
+license and expiry, days left, what is required (evidence), due date (Riyadh time), the
+return reason, the two buttons. Who gets what:
+| When | To |
+|---|---|
+| a person's task starts / a hand-off | the assignee (`assigned`, or `escalated`) |
+| the agent returns the work | the assignee (`returned`), with a fresh SLA; the 2nd time the task moves to the licensing manager (`escalated`, both told) |
+| 50% of the SLA | the assignee (`reminder`) |
+| 100% | the assignee + their direct manager (the branch's regional manager, else the licensing manager) (`overdue`) |
+| 150% | the task and the case become `escalated` and the task moves to the licensing manager (both told, `escalated`); agent-steps item `tool` = `sla` |
+| the robot asks for Nafath (`login_nafath_requested`) | the account's Nafath owner (`nafath`): the task "موافقة نفاذ" (5 min SLA) opens at once; the robot's `success` on that step closes it |
+The case workflow sleeps on a Temporal timer until the next SLA stage (`tasks.sla_stage`).
 
 ### `POST /documents` · `documents:create`
-`multipart/form-data`: `file`, `case_id`, optional `kind`. **PDF, JPEG, PNG or WEBP, at most
+`multipart/form-data`: `file`, `case_id`, optional `kind` (`evidence` by default; one of
+`evidence`, `lease_contract`, `payment_receipt`, `other` → otherwise **422**: robot file kinds
+are written by the RPA Bridge only). **PDF, JPEG, PNG or WEBP, at most
 10 MB** (checked on content, not only the declared type) → otherwise **413** / **415** with an
 Arabic `detail`. Stores the file in S3 and returns
 `{ id, case_id, kind, filename, content_type, size, uploaded_at }`.

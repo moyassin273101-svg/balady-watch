@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from orchestrator.contract import OUTPUT_KEYS, steps_for
+from orchestrator.contract import OUTPUT_KEYS, ROBOT_CONTRACT_VERSION, steps_for
 
 SCENARIOS: tuple[str, ...] = (
     "ok", "already_submitted", "nafath_timeout", "not_eligible", "portal_unavailable",
@@ -18,6 +18,9 @@ PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
 PDF = b"%PDF-1.4\n% mock license\n%%EOF\n"
+MOCK_ROBOT_VERSION = "mock-1"
+# out_ContractVersion / out_RobotVersion: sent with every result (§4).
+VERSIONS = {"contract_version": str(ROBOT_CONTRACT_VERSION), "robot_version": MOCK_ROBOT_VERSION}
 
 
 class Callbacks(Protocol):
@@ -53,7 +56,7 @@ class MockRobot:
                      "message": None, "data": data}, shot)
         output = self._output(action, inputs, cb)
         cb.result({"status": "done", "output": output, "error_code": None,
-                   "error_message": None})
+                   "error_message": None, **VERSIONS})
 
     def _pause(self) -> None:
         if self.step_seconds:
@@ -64,7 +67,7 @@ class MockRobot:
         cb.step({"seq": step.seq, "name": step.name, "status": "failed",
                  "message": message, "data": {}}, (PNG, "image/png"))
         cb.result({"status": "failed", "output": {}, "error_code": code,
-                   "error_message": message})
+                   "error_message": message, **VERSIONS})
 
     def _output(self, action: str, inputs: dict[str, str], cb: Callbacks) -> dict[str, str]:
         request = inputs.get("request_number") or "REQ-MOCK-0001"

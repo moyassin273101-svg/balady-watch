@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import RobotRun
-from app.services import robots
+from app.services import robot_results, robots
 from app.services.robot_errors import RobotError
 from orchestrator.mock import MockRobot
 
@@ -31,7 +31,7 @@ class _ServiceCallbacks:
         return robots.record_file(self.session, self._run(), kind, filename, content_type, data).id
 
     def result(self, body: dict[str, Any]) -> None:
-        robots.record_result(self.session, self._run(allow_finished=True), body)
+        robot_results.record_result(self.session, self._run(allow_finished=True), body)
 
 
 def run_mock(session: Session, tenant_id: str, run_id: int, launch: dict[str, Any]) -> None:

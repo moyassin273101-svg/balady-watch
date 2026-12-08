@@ -63,12 +63,20 @@ class RobotDefinition(TenantScoped, Base):
     __tablename__ = "robot_definitions"
     __table_args__ = (
         UniqueConstraint("tenant_id", "key", name="uq_robot_definitions_tenant_id_key"),
+        # A process may serve several actions (one REFramework project), each once.
+        UniqueConstraint("tenant_id", "uipath_process_name", "action",
+                         name="uq_robot_definitions_tenant_id_process_action"),
+        # One active robot per step of an account (the button runs exactly one).
+        Index("uq_robot_definitions_active_step", "tenant_id", "account_key", "step_key",
+              unique=True, sqlite_where=text("is_active"),
+              postgresql_where=text("is_active")),
         CheckConstraint(_in("action", ROBOT_ACTIONS), name="action"),
         CheckConstraint(_in("mode", ROBOT_MODES), name="mode"),
         CheckConstraint(_in("provider", ROBOT_PROVIDERS), name="provider"),
     )
     id = Column(Integer, primary_key=True)
     key = Column(String(64), nullable=False)               # "balady_submit_renewal"
+    # Admin-managed (/admin/robot-definitions); adapters only seed missing ones.
     display_name_ar = Column(String, nullable=False)
     uipath_process_name = Column(String(128), nullable=False)
     action = Column(String(32), nullable=False)
@@ -119,6 +127,8 @@ class RobotRun(TenantScoped, Base):
     result_json = Column(JSON)
     error_code = Column(String(32))
     error = Column(Text)                                   # Arabic
+    robot_version = Column(String(64))                     # out_RobotVersion, as sent
+    contract_version = Column(String(16))                  # out_ContractVersion; NULL = not sent
     definition = relationship("RobotDefinition")
     account = relationship("PortalAccount")
     case = relationship("Case")

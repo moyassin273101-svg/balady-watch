@@ -14,8 +14,8 @@ from agents.renewal import run_check, settings
 from agents.renewal.llm import LLMConfigError, build_model
 from app.models import AgentStep, Asset, Branch, CaseEvent, RobotRun, Task
 from app.services import agent_checks as checks
-from app.services import robots
 from app.services.cases import open_due_cases
+from app.services.robot_registry import ensure_robot_setup
 from app.services.stream import read_events
 from app.tenancy import DEFAULT_TENANT_ID as T
 
@@ -216,7 +216,7 @@ def test_rules_overrule_a_confident_approval(session: Session, case_task: Task) 
 
 def test_agent_requests_the_steps_robot_and_waits(
         session: Session, step_task: Callable[..., Task]) -> None:
-    robots.ensure_robot_setup(session, T)
+    ensure_robot_setup(session, T)
     task = step_task("verify_payment")
     out = check(session, task, [("request_robot_run", {})],
                 verdict("retry", 0.9, "مستني نتيجة روبوت التحقق من السداد"))
@@ -235,7 +235,7 @@ def test_agent_requests_the_steps_robot_and_waits(
 
 def test_finished_run_is_judged_not_requested_again(
         session: Session, step_task: Callable[..., Task]) -> None:
-    robots.ensure_robot_setup(session, T)
+    ensure_robot_setup(session, T)
     task = step_task("verify_payment")
     check(session, task, [("request_robot_run", {})], verdict("retry", 0.9))
     run = session.scalars(select(RobotRun)).one()
@@ -255,7 +255,7 @@ def test_retry_without_a_running_robot_is_handed_off(session: Session, case_task
 def test_robot_tool_is_refused_on_a_step_without_a_robot(
         session: Session, branch: Branch, case_task: Task) -> None:
     civil_defense(session, branch, 200)
-    robots.ensure_robot_setup(session, T)
+    ensure_robot_setup(session, T)
     out = check(session, case_task, [("request_robot_run", {})], verdict("approved"))
     assert out.decision == "approved"
     assert session.scalars(select(RobotRun)).all() == []

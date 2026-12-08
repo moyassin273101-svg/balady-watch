@@ -30,7 +30,7 @@ from app.portals.adapters.balady import ADAPTER as BALADY
 from app.portals.registry import import_aliases
 from app.services.cases import open_due_cases
 from app.services.dashboard import LICENSE_TYPE_AR
-from app.services.robots import ensure_robot_setup
+from app.services.robot_registry import ensure_robot_setup
 from app.services.storage import MemoryStorage, set_storage
 from app.templates import DAY, StepDef, TemplateDef
 from app.tenancy import DEFAULT_TENANT_ID as T
@@ -222,19 +222,22 @@ def test_open_due_cases_ignores_kinds_without_an_adapter(session: Session, grant
     assert ensure_robot_setup(session, T)[0].key == "balady_main"
 
 
-def test_robot_setup_follows_the_adapter_and_keeps_admin_settings(session: Session,
-                                                                  salama: PortalAdapter,
-                                                                  grant) -> None:
+def test_robot_setup_seeds_missing_robots_and_keeps_admin_edits(session: Session,
+                                                                salama: PortalAdapter,
+                                                                grant) -> None:
+    """Definitions are admin-managed: the adapter seeds a robot only when it is missing and
+    never overwrites an admin's edit (owner, 2026-12-08). The account's names still follow
+    the adapter; its people do not."""
     operator = grant(OPERATOR, "robot_operator").user_id
     ensure_robot_setup(session, T)
     account = session.query(PortalAccount).filter_by(tenant_id=T, key="salama_main").one()
     account.robot_operator_user_id = operator
     d = session.query(RobotDefinition).filter_by(tenant_id=T, key="salama_submit").one()
-    d.provider, d.is_active = "uipath", False                # admin settings
+    d.display_name_ar, d.provider, d.is_active = "اسم الأدمن", "uipath", False
     session.commit()
     changed = replace(SALAMA, account=replace(SALAMA.account, name_ar="سلامة - الحساب الجديد"),
-                      robots=(replace(SALAMA.robots[0], process_name="Salama_v2"),
-                              SALAMA.robots[1]))
+                      robots=(replace(SALAMA.robots[0], process_name="Salama_v2",
+                                      name_ar="اسم الكود"), SALAMA.robots[1]))
     unregister(SALAMA.key)
     register(changed)
     ensure_robot_setup(session, T)
@@ -243,11 +246,12 @@ def test_robot_setup_follows_the_adapter_and_keeps_admin_settings(session: Sessi
     session.refresh(d)
     assert account.display_name_ar == "سلامة - الحساب الجديد"
     assert account.robot_operator_user_id == operator
-    assert (d.uipath_process_name, d.provider, d.is_active) == ("Salama_v2", "uipath", False)
+    assert (d.display_name_ar, d.uipath_process_name, d.provider, d.is_active) == (
+        "اسم الأدمن", "Salama_Certificate", "uipath", False)
 
 
-def test_a_robot_no_adapter_declares_is_deactivated(session: Session,
-                                                    salama: PortalAdapter) -> None:
+def test_a_robot_no_adapter_declares_stays_as_the_admin_left_it(session: Session,
+                                                                 salama: PortalAdapter) -> None:
     ensure_robot_setup(session, T)
     session.commit()
     unregister(SALAMA.key)
@@ -256,4 +260,4 @@ def test_a_robot_no_adapter_declares_is_deactivated(session: Session,
     ensure_robot_setup(session, T)
     session.commit()
     active = {d.key: d.is_active for d in session.query(RobotDefinition).filter_by(tenant_id=T)}
-    assert active["salama_submit"] is True and active["salama_download"] is False
+    assert active["salama_submit"] is True and active["salama_download"] is True

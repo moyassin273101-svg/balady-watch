@@ -22,6 +22,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.services import robot_results
 from app.services import robot_views as views
 from app.services import robots as svc
 from app.services.access import Principal
@@ -261,7 +262,7 @@ def robot_result(run_id: int, body: CallbackResult, authorization: Authorization
     """Robot contract §5.3: the end of the run. Idempotent."""
     try:
         run = svc.callback_run(db, run_id, _token(authorization), allow_finished=True)
-        svc.record_result(db, run, body.model_dump())
+        robot_results.record_result(db, run, body.model_dump())
     except svc.RobotError as e:
         raise _fail(e) from e
     return Response(status_code=204)

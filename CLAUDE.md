@@ -104,11 +104,13 @@ dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web
 docs/
   DESIGN.md          approved design v2 (the reference)
   REVIEW_CHECKLIST.md  rules the independent reviewers check every PR against
+  SECURITY.md        security checks: tools, reading results, marking false positives
 reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
                      review_gemini.py, hooks/eslint_web.py, hooks/file_size.py,
-                     setup-dev.ps1 (git hooks),
+                     setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
+                     Security workflow's checks locally; docs/SECURITY.md),
                      infra.ps1 (up/down/reset/status/logs/smoke), smoke_infra.py
 samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
@@ -147,6 +149,7 @@ powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push 
 
 powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets in .env)
 powershell -File scripts/infra.ps1 smoke   # functional checks of every service
+powershell -File scripts/security.ps1      # semgrep, bandit, pip-audit, npm audit, trivy, checkov (Docker)
 
 alembic upgrade head                 # schema (also run by init/seed/import and API startup)
 alembic revision -m "add x"          # new migration: write upgrade AND downgrade by hand

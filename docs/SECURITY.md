@@ -1,0 +1,116 @@
+# Security checks
+
+Static and dependency security checks are part of the review gate (AGENTS.md "Security checks").
+They run on this machine and inside GitHub's runners only: **no tool sends code to an outside
+service**. semgrep CE runs without login and with `--metrics=off` (it downloads its rules from
+the Semgrep registry; it uploads nothing), checkov runs with `--skip-download`, and the other
+tools only download vulnerability databases.
+
+## Where each check runs
+
+| Tool (version, licence) | Checks | pre-commit | CI on every PR and `main` | Blocks |
+|---|---|---|---|---|
+| semgrep CE 1.188.0 (LGPL-2.1; rules: Semgrep Rules License v1.0) | code patterns: `p/python`, `p/typescript`, `p/owasp-top-ten`; in CI also `p/docker-compose` (infra/docker-compose.yml) and `p/github-actions` | staged files | whole repo (report) + what the change adds | ERROR (= High) |
+| bandit 1.9.4 (Apache-2.0) | Python security smells in `app/ api/ agents/ workflows/` | staged files | (pre-commit, and `security.ps1`) | Medium+ severity **and** Medium+ confidence (`-ll -ii`); the rest is printed |
+| pip-audit 2.10.1 (Apache-2.0) | the platform's Python packages, as installed, against the PyPI advisory DB | | yes | never: PyPI advisories carry no severity (trivy fs gates the same packages) |
+| npm audit (npm, with Node 22) | `web/package-lock.json` against the GitHub advisory DB | | yes | high, critical |
+| trivy 0.77.0 (Apache-2.0) | `fs`: Python + npm packages; `config`: Dockerfile/Kubernetes/Helm/Terraform in `infra/` | | yes | HIGH, CRITICAL |
+| checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
+| schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
+| ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |
+| Dependabot | weekly grouped update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images | | | |
+
+Notes:
+
+- **docker-compose** is read by neither trivy `config` nor checkov (both report "no supported
+  files" for `infra/` today). semgrep's `p/docker-compose` checks it instead. trivy `config` and
+  checkov stay on `infra/` for when a Dockerfile, Kubernetes manifest or Terraform arrives.
+- **Scanners never share the platform's environment.** semgrep pulls packages with their own
+  advisories (for example `mcp`); pip-audit and trivy must see only what the platform installs.
+  So pre-commit runs semgrep and bandit in its own environments, CI runs pip-audit in its own
+  venv, and `security.ps1` uses `.security\tools`. None of them is in `pyproject.toml`.
+- **Everything is pinned:** pre-commit hooks by version, GitHub Actions by commit SHA, Docker
+  images by digest (a tag can be moved: Trivy's own GitHub Actions were hijacked this way in
+  March 2026). Dependabot bumps the actions and the compose images; the scanner images in
+  `security.yml`, `security-weekly.yml` and `security.ps1` are bumped by hand, together.
+
+## semgrep rules are not pinned
+
+`p/python`, `p/typescript`, `p/owasp-top-ten`, `p/docker-compose` and `p/github-actions` are
+registry rulesets: semgrep downloads their current content on every run, and the registry
+offers no versions. A rule added this week can flag code that has not changed.
+
+**A PR that fails only because a new rule flags old code is not fixed in that PR.** The old
+finding gets its own PR (fix it, or mark it as a false positive with the reason), and the
+first PR waits for it or is rebased on it. Two reasons: the review of each PR stays about its
+own change, and a security fix gets its own review.
+
+In CI this case is rare: on a PR semgrep blocks only the findings the change **adds** (baseline:
+the merge base with `main`; on `main`: the previous head). The whole-repo scan is a report. The
+pre-commit hook, however, scans whole staged files, so editing an old file can surface an old
+finding: handle it the same way.
+
+## Running the checks
+
+```powershell
+powershell -File scripts/security.ps1                     # everything CI runs (Docker needed)
+powershell -File scripts/security.ps1 -Only semgrep,deps  # some of it
+pre-commit run --all-files                                # the hooks on every file
+```
+
+`security.ps1` writes every report to `.security\` (git-ignored) and exits 1 when something
+blocks. A full run takes a few minutes the first time (images and the trivy database), then
+less (`.security\trivy-cache`). The pre-commit hooks need network on the first commit (to
+install) and semgrep needs it on every commit (rules from the registry).
+
+## Reading the results
+
+- **pre-commit:** the hook prints each finding with file, line, rule and a link
+  (`sg.run/...` for semgrep, `bandit.readthedocs.io` for bandit).
+- **CI:** open the PR's "Security" workflow run. Each job's **summary** has one table per
+  tool: severity, `file:line` (or package), rule or advisory id, detail; blocking findings
+  first. A red job means at least one High/Critical finding (or a tool that did not run: a
+  missing report never counts as a pass). The full JSON reports are the run's **artifacts**.
+- **Weekly:** "Security (weekly)" run, artifacts `schemathesis` (JUnit report and output) and
+  `zap` (`zap.html`). Triage them into issues or `fix/backend-*` PRs.
+
+Severity in the tables: semgrep ERROR/WARNING/INFO; trivy and npm CRITICAL/HIGH/MEDIUM/LOW;
+`UNRATED` where the tool has none offline (pip-audit, checkov). For a dependency, the detail
+shows the fixed version: bump it (or wait for Dependabot's PR).
+
+## Marking a false positive
+
+Mark it on the flagged line, with the rule and the reason. A marker without a reason is
+rejected in review, and every new marker is listed in the PR description (AGENTS.md).
+
+```python
+claims = jwt.decode(token, options={"verify_signature": False})  # nosemgrep: unverified-jwt-decode - reads exp of a token require() already verified
+env = Environment(autoescape=False)  # nosec B701 - plain-text email body, never HTML
+```
+
+```ts
+el.innerHTML = trusted; // nosemgrep: insecure-document-method - static string from i18n
+```
+
+- Never disable a rule for the whole repo, lower a severity, remove a hook, or add `|| true`
+  to a gate to get a change through (AGENTS.md).
+- A vulnerable dependency with no fix yet: write it in the PR under "Remaining review
+  findings" with the advisory id and why it is not reachable; trivy and npm keep reporting
+  it until the version is bumped.
+- Generated or third-party paths that should never be scanned go in `.semgrepignore`
+  (currently: `.venv/`, `web/node_modules/`, `web/.next/`, `openapi.json`, `web/src/types/api.d.ts`).
+
+## The weekly scan
+
+`.github/workflows/security-weekly.yml` (Sundays 03:00 UTC, or "Run workflow" by hand):
+
+1. starts the stack (`infra.ps1 up`), loads the demo (`demo-seed --yes`) and the API;
+2. logs in as the demo admin in the runner's own Keycloak with the password from the secret
+   **`SCAN_USER_PASSWORD`** (Settings > Secrets and variables > Actions; any strong value:
+   it becomes `KC_DEMO_PASSWORD` of that throwaway stack). The token is masked in the log and
+   the artifacts are checked not to contain it;
+3. schemathesis sends generated requests to every operation of `openapi.json` (20 examples
+   each, within the token's 15 minutes);
+4. builds and starts `web/` and runs ZAP's baseline (passive) scan against it.
+
+It never runs on PRs and never blocks one.

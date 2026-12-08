@@ -5,6 +5,7 @@ import { Check, Circle, CircleDashed, ListChecks, Loader2, SkipForward, type Luc
 
 import { AgentPanel } from "@/components/agent/agent-panel";
 import { CaseRobotPanel } from "@/components/robot/case-robot-panel";
+import { CaseTaskPanel } from "@/components/tasks/case-task-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
@@ -77,6 +78,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
       <div className="grid gap-6 lg:grid-cols-2">
         <Timeline steps={steps} />
         <div className="space-y-6">
+          <CaseTaskPanel c={c} onDone={onChanged} />
           <AgentPanel live={live} />
           <CaseRobotPanel c={c} version={live.robotVersion} />
         </div>

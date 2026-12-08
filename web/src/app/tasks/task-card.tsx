@@ -1,24 +1,17 @@
 "use client";
 
-import { useTranslate } from "@refinedev/core";
+import { useInvalidate, useTranslate } from "@refinedev/core";
 import { Clock, Paperclip, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
-import { canSubmitTask, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
+import { TaskActionForm } from "@/components/tasks/task-action-form";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { slaStage, type SlaStage } from "@/lib/human-tasks";
 import { taskTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
 import type { MyTaskOut } from "@/types";
-
-/** False until POST /tasks/{id}/complete exists (P2.5): "تم التنفيذ" stays disabled. */
-const COMPLETE_API_READY = false;
-
-function isActionable(task: MyTaskOut): boolean {
-  return task.state === "assigned" || task.state === "rejected" || task.state === "escalated";
-}
 
 export function TaskCard({ task, now }: { task: MyTaskOut; now: Date }) {
   const t = useTranslate();
@@ -59,6 +52,7 @@ function TaskSummary({ task, tone }: { task: MyTaskOut; tone: StatusTone }) {
       </h2>
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <StatusBadge tone={tone}>{t(`status.${tone}`)}</StatusBadge>
+        <SlaStageBadge ratio={task.sla_ratio} />
         <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`)}</span>
         {task.requires_evidence && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
@@ -96,44 +90,20 @@ function TaskDates({ task, now }: { task: MyTaskOut; now: Date }) {
 
 function TaskActions({ task }: { task: MyTaskOut }) {
   const t = useTranslate();
-  const [evidence, setEvidence] = useState<File | null>(null);
-  const [evidenceError, setEvidenceError] = useState<EvidenceError | null>(null);
-  const actionable = isActionable(task);
-  const missingEvidence = actionable && !canSubmitTask(task, evidence !== null);
-  const pickEvidence = (file: File | null): void => {
-    const error = file ? validateEvidence(file) : null;
-    setEvidenceError(error);
-    setEvidence(error ? null : file);
-  };
+  const invalidate = useInvalidate();
+  const refresh = (): void => void invalidate({ resource: "tasks", invalidates: ["list"] });
+  if (task.state === "submitted" || task.state === "checking") {
+    return <p className="mt-3 text-end text-sm text-muted">{t("tasks.submittedNote")}</p>;
+  }
+  return <TaskActionForm task={task} caseId={task.case_id} onDone={refresh} />;
+}
 
-  return (
-    <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-      {(task.state === "submitted" || task.state === "checking") && (
-        <span className="text-sm text-muted">{t("tasks.submittedNote")}</span>
-      )}
-      {evidenceError && (
-        <span role="alert" className="text-sm text-danger-ink">
-          {evidenceError === "type" ? t("tasks.evidenceType") : t("tasks.evidenceSize", { mb: MAX_EVIDENCE_BYTES / (1024 * 1024) })}
-        </span>
-      )}
-      {actionable && task.requires_evidence && (
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-1.5 text-sm text-muted hover:bg-canvas">
-          <Paperclip className="size-4" aria-hidden />
-          <span className="max-w-48 truncate">{evidence?.name ?? t("tasks.attachEvidence")}</span>
-          <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => pickEvidence(takePickedFile(e.target))} />
-        </label>
-      )}
-      {actionable && (
-        <button
-          type="button"
-          disabled={!COMPLETE_API_READY || missingEvidence}
-          title={!COMPLETE_API_READY ? t("tasks.markDoneDisabled") : missingEvidence ? t("tasks.evidenceFirst") : undefined}
-          className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {t("tasks.markDone")}
-        </button>
-      )}
-      {actionable && !COMPLETE_API_READY && <p className="w-full text-end text-xs text-warning-ink">{t("tasks.markDoneDisabled")}</p>}
-    </div>
-  );
+const SLA_STAGE_TONE: Record<Exclude<SlaStage, 0>, StatusTone> = { 1: "warning", 2: "escalated", 3: "danger" };
+
+/** DESIGN §5: 50% reminder (yellow), 100% overdue (orange), 150% escalated (red). */
+function SlaStageBadge({ ratio }: { ratio: number | null }) {
+  const t = useTranslate();
+  const stage = slaStage(ratio);
+  if (stage === 0) return null;
+  return <StatusBadge tone={SLA_STAGE_TONE[stage]}>{t(`tasks.slaStage${stage}`)}</StatusBadge>;
 }

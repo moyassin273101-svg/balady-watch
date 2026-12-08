@@ -378,6 +378,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Document
+         * @description PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415. At most 10 MB
+         *     (plus the multipart envelope) is read into memory per request.
+         */
+        post: operations["upload_document_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/licenses": {
         parameters: {
             query?: never;
@@ -675,6 +696,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/task-links/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Task Link
+         * @description The task of an email link, for its recipient only, once, before it expires
+         *     (404 unknown, 403 someone else's, 410 used or expired).
+         */
+        post: operations["resolve_task_link_task_links_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Task
+         * @description "تم": a human step becomes `submitted` (agent_check verifies it) or `done` when the
+         *     step has no check; a handed-off task is closed as a human decision (note required).
+         */
+        post: operations["complete_task_tasks__task_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Task
+         * @description Approve, or reject with a reason (the task then goes to the licensing manager).
+         */
+        post: operations["decide_task_tasks__task_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks/{task_id}/robot-run": {
         parameters: {
             query?: never;
@@ -875,6 +958,18 @@ export interface components {
             meta: string;
             /** Screenshot */
             screenshot?: string | null;
+        };
+        /** Body_upload_document_documents_post */
+        Body_upload_document_documents_post: {
+            /** Case Id */
+            case_id: number;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Kind */
+            kind?: string | null;
         };
         /** Body_upload_license_licenses_upload_post */
         Body_upload_license_licenses_upload_post: {
@@ -1217,6 +1312,26 @@ export interface components {
             provider: string;
             /** Step Key */
             step_key: string;
+        };
+        /** DocumentOut */
+        DocumentOut: {
+            /** Case Id */
+            case_id: number;
+            /** Content Type */
+            content_type: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Size */
+            size: number;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
         };
         /** GrantCreate */
         GrantCreate: {
@@ -1815,6 +1930,47 @@ export interface components {
             name: string;
             /** Permissions */
             permissions: string[];
+        };
+        /** TaskComplete */
+        TaskComplete: {
+            /**
+             * Evidence File Id
+             * @description A document of the same case (POST /documents); required when the step requires_evidence
+             */
+            evidence_file_id?: number | null;
+            /**
+             * Note
+             * @description Optional; mandatory (the reason) when closing a handed-off task
+             */
+            note?: string | null;
+        };
+        /** TaskDecide */
+        TaskDecide: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "reject";
+            /**
+             * Note
+             * @description Required to reject (the reason)
+             */
+            note?: string | null;
+        };
+        /** TaskLinkOut */
+        TaskLinkOut: {
+            /** Case Id */
+            case_id: number;
+            /** Task Id */
+            task_id: number;
+        };
+        /** TaskLinkResolve */
+        TaskLinkResolve: {
+            /**
+             * Token
+             * @description The `token` query parameter of the email link
+             */
+            token: string;
         };
         /** TaskOut */
         TaskOut: {
@@ -2599,6 +2755,39 @@ export interface operations {
             };
         };
     };
+    upload_document_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_licenses_licenses_get: {
         parameters: {
             query?: {
@@ -3151,6 +3340,109 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_task_link_task_links_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskLinkResolve"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_task_tasks__task_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskComplete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_task_tasks__task_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskDecide"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
             };
             /** @description Validation Error */
             422: {

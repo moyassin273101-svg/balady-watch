@@ -70,7 +70,7 @@ async function listMyTasks(pagination?: { currentPage?: number; pageSize?: numbe
 /**
  * Refine data provider that calls the real API for contract-backed resources
  * (`assets`, `cases`, `branches`, `tasks` = GET /me/tasks, dashboard summary).
- * Nothing is written yet: task completion arrives with POST /tasks/{id}/complete (P2.5).
+ * Writes (task completion, decisions, evidence) go through lib/human-tasks.ts, not Refine.
  */
 export const dataProvider: DataProvider = {
   getApiUrl: () => API_URL,
@@ -119,7 +119,6 @@ export const dataProvider: DataProvider = {
   },
 
   update: async () => {
-    // Task completion waits for POST /tasks/{id}/complete (P2.5): never fake server state.
     throw new Error("update is not supported");
   },
 

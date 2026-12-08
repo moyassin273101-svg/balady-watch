@@ -60,6 +60,10 @@ Do not report style preferences that are not on this list as blockers.
 1. Type hints on every function signature (params and return).
 2. User-facing messages (alerts, API `detail`, end-user CLI output, emails) are in Arabic;
    code, identifiers, comments, docstrings and commit messages are in English.
+   **User text is in Modern Standard Arabic (نصوص المستخدم بالعربي الفصيح)**, never
+   colloquial (ده، دي، مش، عشان، اتـ، بتاع، لسه، إزاي، هيـ): API `detail`, email subject/body/
+   buttons, `agent_steps` summaries, escalation/hand-off reasons, CLI output for users.
+   `tests/test_arabic_copy.py` catches common colloquial words; flag any it misses.
 3. Functions that depend on "today" accept `today: date | None`.
 4. Extractor failures raise `ExtractorError(message, kind=..., detail=...)`, classified in
    `classify_error()` only.

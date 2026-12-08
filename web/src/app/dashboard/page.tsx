@@ -1,8 +1,9 @@
 "use client";
 
-import { useCustom, useTranslate } from "@refinedev/core";
 import { AlarmClock, Files, SquareKanban, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+
+import { useCustom, useTranslate } from "@refinedev/core";
 
 import type { DashboardSummary } from "@/types";
 
@@ -73,26 +74,27 @@ export default function DashboardPage() {
 
       {query.isSuccess && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {cards.map(({ href, labelKey, hintKey, icon: Icon, value, iconClass }) => (
-            <Link
-              key={labelKey}
-              href={href}
-              className="rounded-xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-brand"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium text-muted">{t(labelKey)}</p>
-                  <p className="mt-2 text-3xl font-bold tabular-nums">{value}</p>
-                </div>
-                <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${iconClass}`}>
-                  <Icon className="size-5" aria-hidden />
-                </span>
-              </div>
-              <p className="mt-3 text-xs text-muted">{t(hintKey)}</p>
-            </Link>
-          ))}
+          {cards.map((card) => <KpiCard key={card.labelKey} {...card} />)}
         </div>
       )}
     </section>
+  );
+}
+
+function KpiCard({ href, labelKey, hintKey, icon: Icon, value, iconClass }: Kpi) {
+  const t = useTranslate();
+  return (
+    <Link href={href} className="rounded-xl border border-line bg-surface p-5 shadow-sm transition-colors hover:border-brand">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-muted">{t(labelKey)}</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums">{value}</p>
+        </div>
+        <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${iconClass}`}>
+          <Icon className="size-5" aria-hidden />
+        </span>
+      </div>
+      <p className="mt-3 text-xs text-muted">{t(hintKey)}</p>
+    </Link>
   );
 }

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -149,7 +150,30 @@ def _waits_or_checks(session: Session, task: Task, at: datetime) -> Next:
 def step_case(session: Session, tenant_id: str, case_id: int,
               now: datetime | None = None) -> Next:
     """Advance the case as far as the database allows and say what it waits for.
-    Idempotent: a second call with nothing changed changes nothing. Commits."""
+    Idempotent: a second call with nothing changed changes nothing. Commits. When another
+    attempt started the same step first (uq_tasks_open_step), it re-reads and goes on from
+    that task instead of failing."""
+    try:
+        return _step(session, tenant_id, case_id, now)
+    except IntegrityError as e:
+        if not _is_open_step_conflict(e):
+            raise                          # FK/CHECK failures are bugs, not a lost race
+        session.rollback()
+        # One re-read. A second conflict in a row is raised on purpose: the step_case
+        # activity retries it (STEP_RETRY lists no non-retryable error types).
+        return _step(session, tenant_id, case_id, now)
+
+
+def _is_open_step_conflict(error: IntegrityError) -> bool:
+    """True only for uq_tasks_open_step (Postgres names the index; SQLite names the
+    columns in "UNIQUE constraint failed: tasks.case_id, tasks.step_id")."""
+    diag = getattr(error.orig, "diag", None)
+    if diag is not None and getattr(diag, "constraint_name", None):
+        return diag.constraint_name == "uq_tasks_open_step"
+    return "UNIQUE constraint failed: tasks.case_id, tasks.step_id" in str(error.orig)
+
+
+def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) -> Next:
     at = now or datetime.utcnow()
     case = _case(session, tenant_id, case_id)
     if case is None or case.state not in ACTIVE_CASE_STATES:

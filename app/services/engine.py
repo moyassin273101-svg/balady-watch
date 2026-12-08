@@ -16,7 +16,7 @@ database alone can decide, idempotently, and answers what the case waits for:
 
 Nothing here talks to Temporal, so the rules are unit-tested on SQLite.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -33,6 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
+from app.services import nafath, notify, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -85,8 +86,9 @@ def start_task(session: Session, case: Case, step: TemplateStep, at: datetime) -
     branch (unassigned when nobody holds it); the SLA sets the due date. Flushes."""
     task = Task(tenant_id=case.tenant_id, case_id=case.id, step_id=step.id, state="pending")
     if step.type in PERSON_STEPS:
-        person = (default_assignee(session, case.tenant_id, [step.default_role],
-                                   case.asset.branch) if step.default_role else None)
+        person = nafath.owner_for(session, case, step) or (
+            default_assignee(session, case.tenant_id, [step.default_role], case.asset.branch)
+            if step.default_role else None)
         task.state, task.assigned_at = "assigned", at
         task.assignee_id = person.id if person is not None else None
     if step.sla_minutes:
@@ -94,6 +96,8 @@ def start_task(session: Session, case: Case, step: TemplateStep, at: datetime) -
     session.add(task)
     case.tasks.append(task)
     touch(session, task)
+    if step.type in PERSON_STEPS:
+        notify.assigned(session, task, at)
     set_case_state(session, case, "waiting_human" if step.type in PERSON_STEPS
                    else "in_progress")
     return task
@@ -191,5 +195,16 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
         _hand_rejected(session, task, at)
         session.commit()
         return Next("wait", task.id)
+    sla_wait = _apply_sla(session, case, at)
     session.commit()
-    return _waits_or_checks(session, task, at)
+    nxt = _waits_or_checks(session, task, at)
+    if nxt.action == "wait" and sla_wait is not None:
+        return replace(nxt, wait_seconds=min(sla_wait, nxt.wait_seconds or sla_wait))
+    return nxt
+
+
+def _apply_sla(session: Session, case: Case, at: datetime) -> int | None:
+    """SLA reminders/escalation of every open person task; seconds to the next stage."""
+    waits = [sla.apply_sla(session, t, at) for t in case.tasks
+             if t.state in OPEN_TASK_STATES]
+    return min((w for w in waits if w is not None), default=None)

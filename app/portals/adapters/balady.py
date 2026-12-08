@@ -18,7 +18,7 @@ BALADY_RENEWAL = TemplateDef(
                 default_role="branch_officer", sla_minutes=5 * DAY, requires_evidence=True,
                 check_strategy="document_llm"),
         StepDef(3, "submit_renewal", "الدخول وتقديم طلب التجديد", "robot", sla_minutes=DAY),
-        # Assigned to the portal account's Nafath owner (P2.2); this role is the fallback.
+        # The account's Nafath owner (nafath_step below); this role is the fallback.
         StepDef(4, "nafath_approval", "موافقة نفاذ", "human",
                 default_role="licensing_manager", sla_minutes=5),
         StepDef(5, "approve_fees", "اعتماد الرسوم", "approval",
@@ -63,4 +63,5 @@ ADAPTER = PortalAdapter(
                   "ورقم الرخصة هو \"رقم الرخصة\" وليس رقم السجل التجاري."),
         import_aliases=("بلدي", "رخصة بلدي", "رخصة بلدية"),
     ),
+    nafath_step="nafath_approval",
 )

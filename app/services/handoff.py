@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Asset, Case, Document, Task
-from app.services import audit
+from app.services import audit, notify
 from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -62,8 +62,10 @@ def hand_to_human(session: Session, task: Task, reason: str, confidence: float,
     task.due_at = at + timedelta(minutes=task.step.sla_minutes or HANDOFF_SLA_MINUTES)
     task.check_result = {"ok": False, "reason": reason, "handoff": True,
                          "confidence": confidence}
+    task.sla_stage = 0                       # a new assignment: its SLA starts again
     set_case_state(session, task.case, "waiting_human")
     touch(session, task)
+    notify.assigned(session, task, at)
     return task
 
 
@@ -92,7 +94,7 @@ def _handed_task(session: Session, principal: Principal, task_id: int) -> Task:
     return task
 
 
-def _evidence(session: Session, task: Task, evidence_file_id: int | None) -> int | None:
+def check_evidence(session: Session, task: Task, evidence_file_id: int | None) -> int | None:
     file_id = evidence_file_id or task.evidence_file_id
     if file_id is None:
         if task.step.requires_evidence:
@@ -118,7 +120,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
         raise HandoffError("اكتب سبب القرار أو ملاحظة", 422)
     if len(reason) > MAX_NOTE:
         raise HandoffError("الملاحظة أطول من المسموح", 422)
-    file_id = _evidence(session, task, evidence_file_id)
+    file_id = check_evidence(session, task, evidence_file_id)
     before = {"state": task.state, "check_result": task.check_result}
     # Shown to every viewer of the case: a name, never the email address.
     name = (principal.display_name or "").strip() or f"مستخدم رقم {principal.user_id}"

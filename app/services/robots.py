@@ -46,7 +46,7 @@ from app.models import (
     UserRole,
     case_ref,
 )
-from app.services import audit
+from app.services import audit, nafath
 from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.events import emit
@@ -495,10 +495,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
         get_storage().put(key, data, content_type)
         step.screenshot_key = key
     emit(session, run.tenant_id, run.case_id, "robot_step", {"run_id": run.id, "seq": seq})
-    if name == "login_nafath_requested" and status == "running":
-        # The Nafath human task for the account's owner lands with human tasks (P2.5).
-        log.info("robot run %s waits for Nafath (owner user %s)", run.id,
-                 run.account.nafath_owner_user_id)
+    nafath.on_robot_step(session, run, step, at)        # the Nafath owner's task
     session.commit()
     return step
 

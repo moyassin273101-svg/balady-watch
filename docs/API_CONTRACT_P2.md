@@ -48,6 +48,7 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 | `expiry_date` | the asset's current expiry date (updated by step 9 when the new license is issued) |
 | `sla_ratio` | `(now − assigned_at) / (due_at − assigned_at)`; `null` if either is missing. Colors: ≥ 0.5 reminder, ≥ 1.0 overdue, ≥ 1.5 escalated (red) — DESIGN §5 |
 | `overdue` | `sla_ratio >= 1` and the task is open (`assigned`, `rejected`, `escalated`) |
+| `sla_stage` | the SLA stage `sla_ratio` has reached, from the server's own limits (`app/services/sla.py`): `0` none yet, `1` reminder (≥ 0.5), `2` overdue (≥ 1.0), `3` escalated (≥ 1.5); `null` without an SLA. Screens color by it instead of copying the limits (web #33) |
 | `return_reason` | `check_result.reason` when the task is `rejected`, else `null` |
 
 ## Shared shapes
@@ -214,7 +215,7 @@ Until P2.5 assigns tasks, only seeded tasks are listed.
 Open tasks assigned to the current user (`assigned`, `rejected`, `escalated`; `submitted`
 and `checking` are shown as waiting for verification). Order: **overdue first**, then by
 `due_at` ascending. `limit`/`offset`, `X-Total-Count`. Each item: Task fields plus
-`case_id, case_ref, branch_code, branch_name, asset_kind, expiry_date, days_left, sla_ratio, overdue`.
+`case_id, case_ref, branch_code, branch_name, asset_kind, expiry_date, days_left, sla_ratio, sla_stage, overdue`.
 
 ### `POST /tasks/{id}/complete` · `tasks:complete`
 Body (both optional): `{ "note": string|null (max 2000), "evidence_file_id": int|null }`.

@@ -35,6 +35,9 @@ class MyTaskOut(TaskOut):
     days_left: int
     sla_ratio: float | None = Field(description="(now - assigned_at) / (due_at - assigned_at); "
                                                 ">= 0.5 reminder, >= 1 overdue, >= 1.5 escalated")
+    sla_stage: int | None = Field(ge=0, le=3, description=(
+        "SLA stage of sla_ratio (app/services/sla.py STAGES): 0 none yet, 1 reminder "
+        "(>= 0.5), 2 overdue (>= 1), 3 escalated (>= 1.5); null without an SLA"))
     overdue: bool = Field(description="sla_ratio >= 1 and the task waits for the assignee")
 
 

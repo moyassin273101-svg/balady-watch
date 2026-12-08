@@ -1,7 +1,8 @@
 # Review: feat/web-cleanup
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: gemini (gemini/gemini-3.5-flash-lite)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: gemini (gemini/gemini-3.5-flash-lite); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -58,3 +59,19 @@ None.
 - The PR cleanly extracts components to respect the file-size rule (functions ≤ 60 lines, file size limits).
 - Frontend changes (`web/`) fall under OpenCode's ownership as specified in `AGENTS.md`.
 - Imports and filtering logic have been cleanly refactored without breaking existing behavior.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...983486e45e28 on 2026-12-08 12:44._
+
+### Verdict
+owner approval
+
+### Reason
+Merge origin/main into feat/web-cleanup 983486e: app-shell conflict resolved (keep #25 split + #28 nav exact flag); checks pass; reviewed by owner
+
+### Approved commits
+- 983486e Merge remote-tracking branch 'origin/main' into feat/web-cleanup
+
+### Findings
+None.

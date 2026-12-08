@@ -1,7 +1,7 @@
 """Task email content (DESIGN §5): subject `[BW-CASE-000123] مطلوب: <step> — <branch>`,
 the branch, the license and its expiry, what is required, the due date, and two buttons
-("فتح المهمة", "تم التنفيذ") that carry the one-time link token. Jinja2 with autoescape;
-Arabic, right to left. Times are shown in Riyadh time (UTC+3, no daylight saving).
+("فتح المهمة", "تم التنفيذ") that carry the one-time link token. Jinja2: the HTML part is
+autoescaped, the plain-text part is not (it is never parsed as HTML); Arabic, right to left. Times are shown in Riyadh time (UTC+3, no daylight saving).
 """
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -15,18 +15,18 @@ RIYADH = timedelta(hours=3)
 PREFIX = {"assigned": "مطلوب", "reminder": "تذكير", "overdue": "متأخرة",
           "escalated": "تصعيد", "returned": "مرتجعة للتعديل", "nafath": "عاجل — موافقة نفاذ"}
 LEAD = {
-    "assigned": "اتعيّنت لك مهمة جديدة.",
-    "reminder": "تذكير: عدّى نص وقت المهمة.",
-    "overdue": "المهمة عدّت آخر موعد ليها.",
-    "escalated": "المهمة اتصعّدت ومحتاجة تدخّلك.",
-    "returned": "المهمة رجعت لك عشان تتعدّل — السبب تحت.",
-    "nafath": "الروبوت طالب موافقة نفاذ دلوقتي: افتح تطبيق نفاذ ووافق على الرقم.",
+    "assigned": "أُسندت إليك مهمة جديدة.",
+    "reminder": "تذكير: انقضى نصف الوقت المحدد للمهمة.",
+    "overdue": "تجاوزت المهمة موعدها النهائي.",
+    "escalated": "صُعِّدت المهمة وتتطلب تدخلك.",
+    "returned": "أُعيدت إليك المهمة لتعديلها — السبب أدناه.",
+    "nafath": "يطلب الروبوت موافقة نفاذ الآن: افتح تطبيق نفاذ ووافق على الرقم.",
 }
 
 _env = Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True)
 _HTML = _env.from_string("""<!DOCTYPE html>
 <html lang="ar" dir="rtl"><body style="font-family:Tahoma,Arial,sans-serif;direction:rtl">
-<p>أهلًا {{ name }}،</p>
+<p>مرحبًا {{ name }}،</p>
 <p><strong>{{ lead }}</strong></p>
 <table cellpadding="6" style="border-collapse:collapse">
 {% for label, value in rows %}<tr><td><strong>{{ label }}</strong></td><td>{{ value }}</td></tr>
@@ -36,14 +36,18 @@ _HTML = _env.from_string("""<!DOCTYPE html>
 &nbsp;
 <a href="{{ done_url }}" style="background:#15803d;color:#fff;padding:10px 18px;text-decoration:none">تم التنفيذ</a>
 </p>
-<p style="color:#666;font-size:12px">اللينك ليك انت بس، ويشتغل مرة واحدة لحد {{ expires }}، وبعد تسجيل الدخول.</p>
+<p style="color:#666;font-size:12px">هذا الرابط خاص بك، ويُستخدم مرة واحدة حتى {{ expires }} بعد تسجيل الدخول.</p>
 </body></html>""")
-_TEXT = _env.from_string("""أهلًا {{ name }}،
+# Plain text is not HTML: escaping would turn the link's "&action=complete" into "&amp;...".
+_text_env = Environment(autoescape=False, trim_blocks=True, lstrip_blocks=True)
+_TEXT = _text_env.from_string("""مرحبًا {{ name }}،
 {{ lead }}
 {% for label, value in rows %}{{ label }}: {{ value }}
 {% endfor %}
 فتح المهمة: {{ open_url }}
 تم التنفيذ: {{ done_url }}
+
+هذا الرابط خاص بك، ويُستخدم مرة واحدة حتى {{ expires }} بعد تسجيل الدخول.
 """)
 
 
@@ -72,7 +76,7 @@ def render(note: Notification, open_url: str, done_url: str, expires: datetime,
             ("المطلوب", task.step.name),
             ("آخر موعد", local(task.due_at))]
     if task.step.requires_evidence:
-        rows.append(("الإثبات", "لازم ترفع إثبات (PDF أو صورة) قبل ما تضغط تم"))
+        rows.append(("الإثبات", "يجب رفع إثبات (PDF أو صورة) قبل الضغط على «تم التنفيذ»"))
     reason = (task.check_result or {}).get("reason")
     if reason and note.kind in ("returned", "escalated"):
         rows.append(("السبب", reason))

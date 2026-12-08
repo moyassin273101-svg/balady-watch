@@ -1,8 +1,8 @@
 # Review: feat/backend-security-scans
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Round 2 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: usage/rate limit reached
 
 ## Round 1
 
@@ -29,3 +29,25 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - A PR that adds semgrep `# nosemgrep` markers must list them in its description (AGENTS.md); this PR adds none.
 - Trivy's `fs` scan skips npm devDependencies by default; `npm audit` covers them and also blocks on dev-only advisories. That is a design choice worth keeping in mind.
 - The tests cover the parsers and the exit codes well. They do not cover `security.ps1` or the workflow YAML, so the first CI run is the real test.
+
+## Round 2
+
+_Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: usage/rate limit reached) - origin/main...2dfa43b06448 on 2026-12-09 01:03._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** scripts/security.ps1:79-141 — rule "a tool that failed is never a pass" (the round-1 fix, SECURITY.md "Reading the results"): `Invoke-Bandit`, `Invoke-Deps` and `Invoke-Infra` run bandit, pip-audit, `npm audit`, trivy and checkov without checking `$LASTEXITCODE` or deleting the old report first. `.security\` persists between runs, so if a tool crashes, `security_report.py` reads the report from the previous run and can report a pass. CI starts from a fresh checkout, so it is not affected. Fix: `Remove-Item` each report file before running its tool, or check the exit code (bandit exits 0 or 1 on success, so treat anything above 1 as a failure). Add the tool name to `$script:failed` when it fails.
+
+2. **[minor]** .github/workflows/security-weekly.yml:76-84 — the redaction step runs `grep -rlF "$SCAN_TOKEN"` and then `grep -rqF`. If `SCAN_TOKEN` were ever empty, `grep -F ""` matches every file. The loop would then rewrite all of them, and the final check would always fail. The token step uses `curl -sf`, so this is unlikely, but the step can be made safe cheaply. Fix: start the step with `[ -n "$SCAN_TOKEN" ] && [ "$SCAN_TOKEN" != null ] || { echo "::error::no token"; exit 1; }`.
+
+3. **[nit]** tests/test_security_report.py — the Trivy parser has no test for a HIGH or CRITICAL vulnerability blocking, or for a `Misconfigurations` result. Trivy is the main gate for dependencies and `infra/`. Fix: add a case for each (HIGH vulnerability → exit 1; misconfiguration → exit 1).
+
+4. **[nit]** scripts/security.ps1:98-103 — `semgrep --baseline-commit` makes semgrep check out the baseline inside the mounted working tree. The script's header only says "commit first". Fix: say in the `.DESCRIPTION` that the tree must be clean, so a user does not run it with uncommitted work.
+
+### Notes
+- Every `|| true` in `security.yml` is followed by a `security_report.py` call that exits 2 on a missing report. That matches the AGENTS.md rule against `|| true` on a gate.
+- `tests/` is now out of semgrep (`.semgrepignore` and the hook's `exclude`). The deviation is documented, and gitleaks still covers it. The owner should be aware of this reduced coverage.
+- semgrep registry rulesets are unpinned. SECURITY.md documents this and the policy for a PR that fails on a newly added rule.
+- This review was done from the attached diff. I did not run the workflows, the scripts or the tests.

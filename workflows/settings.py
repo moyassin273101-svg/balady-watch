@@ -1,7 +1,8 @@
 """Engine settings from the environment (documented in .env.example)."""
 import os
 
-TASK_QUEUE = "balady-cases"
+TASK_QUEUE = "balady-cases"            # the workflows and step_case
+CHECK_QUEUE = "balady-agent-checks"     # agent_check only (LLM calls, up to 15 minutes)
 
 
 def _num(name: str, default: int) -> int:

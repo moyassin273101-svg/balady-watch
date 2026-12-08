@@ -9,7 +9,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Case, CaseEvent
@@ -50,7 +50,7 @@ def changed_since(session: Session, after: int, since: datetime | None = None,
     if not keys:
         return Batch(cursor, {}, [])
     states = {(c.tenant_id, c.id): c.state for c in session.scalars(
-        select(Case).where(Case.id.in_({cid for _, cid in keys})))}
+        select(Case).where(tuple_(Case.tenant_id, Case.id).in_(keys)))}
     return Batch(cursor, {r.id: r.at for r in rows},
                  [ChangedCase(t, c, states.get((t, c)) in ACTIVE_CASE_STATES)
                   for t, c in keys if (t, c) in states])

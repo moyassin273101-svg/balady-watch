@@ -44,4 +44,6 @@ def agent_check(check: CheckInput) -> str | None:
     return outcome.decision if outcome is not None else None
 
 
-ACTIVITIES = [step_case, agent_check]
+STEP_ACTIVITIES = [step_case]
+CHECK_ACTIVITIES = [agent_check]
+ACTIVITIES = [*STEP_ACTIVITIES, *CHECK_ACTIVITIES]

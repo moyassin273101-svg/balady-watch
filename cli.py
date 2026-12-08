@@ -155,7 +155,7 @@ def worker_cmd() -> None:
     the relay that wakes them from case_events. Needs Temporal (infra.ps1 up)."""
     import asyncio
 
-    from workflows.worker import run
+    from workflows.worker import TemporalUnavailable, run
     _init_db_or_exit()
     logging.basicConfig(level=logging.INFO)
     con.print("[green]محرك الحالات شغال (Ctrl+C للإيقاف)[/]")
@@ -163,7 +163,7 @@ def worker_cmd() -> None:
         asyncio.run(run())
     except KeyboardInterrupt:
         con.print("[yellow]وقف محرك الحالات[/]")
-    except OSError as e:
+    except (TemporalUnavailable, OSError) as e:
         con.print(f"[red]✘ مش قادر يوصل لـ Temporal: {e}[/]")
         raise typer.Exit(code=1) from None
 

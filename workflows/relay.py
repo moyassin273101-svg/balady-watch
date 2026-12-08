@@ -27,7 +27,7 @@ from app.db import SessionLocal
 from app.services import case_feed
 from workflows import settings
 from workflows.case import CaseWorkflow
-from workflows.types import CaseInput, workflow_id
+from workflows.types import CaseRun, workflow_id
 
 log = logging.getLogger("balady_watch.engine")
 
@@ -39,8 +39,10 @@ TRANSIENT = (RPCStatusCode.UNAVAILABLE, RPCStatusCode.DEADLINE_EXCEEDED,
 
 class Relay:
     def __init__(self, client: Client, sessions: Callable[[], Session] = SessionLocal,
-                 task_queue: str = settings.TASK_QUEUE) -> None:
+                 task_queue: str = settings.TASK_QUEUE, check_queue: str | None = None
+                 ) -> None:
         self.client, self.sessions, self.task_queue = client, sessions, task_queue
+        self.check_queue = check_queue
         self.cursor = 0
         self.known: set[str] = set()               # workflow ids already stored on a case
         self.seen: dict[int, datetime] = {}        # event ids signalled in the look-back
@@ -51,14 +53,17 @@ class Relay:
 
     async def _start(self, case: case_feed.ChangedCase, wid: str) -> None:
         await self.client.start_workflow(
-            CaseWorkflow.run, args=[CaseInput(case.tenant_id, case.case_id),
-                                    settings.poll_seconds()],
+            CaseWorkflow.run, CaseRun(case.tenant_id, case.case_id, settings.poll_seconds(),
+                                      self.check_queue),
             id=wid, task_queue=self.task_queue, start_signal="changed",
             id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY)
         if wid not in self.known:
-            await asyncio.to_thread(self._db, case_feed.set_workflow_id, case.tenant_id,
-                                    case.case_id, wid)
-            self.known.add(wid)
+            try:
+                await asyncio.to_thread(self._db, case_feed.set_workflow_id,
+                                        case.tenant_id, case.case_id, wid)
+                self.known.add(wid)
+            except Exception:              # the signal went out; store the id next time
+                log.exception("could not store workflow id %s", wid)
 
     async def signal(self, case: case_feed.ChangedCase) -> None:
         """Wake the case's workflow; start it first when the case runs and has none. A
@@ -68,6 +73,7 @@ class Relay:
             if case.active:
                 await self._start(case, wid)
             else:
+                self.known.discard(wid)
                 await self.client.get_workflow_handle(wid).signal(CaseWorkflow.changed)
         except WorkflowAlreadyStartedError:
             log.warning("workflow %s already completed but its case still runs", wid)
@@ -75,6 +81,8 @@ class Relay:
             if e.status in TRANSIENT:
                 raise
             log.debug("signal to %s not delivered: %s", wid, e)
+        except Exception:                  # one bad case must not hold up the others
+            log.exception("signal to %s failed", wid)
 
     async def start(self, now: datetime | None = None) -> None:
         """Take the cursor at the end of the outbox and wake every running case once (the

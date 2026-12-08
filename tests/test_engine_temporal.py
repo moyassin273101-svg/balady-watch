@@ -30,7 +30,7 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from workflows import activities
 from workflows.case import CaseWorkflow
 from workflows.relay import Relay
-from workflows.types import CaseInput, CheckInput, StepResult
+from workflows.types import CaseInput, CaseRun, CheckInput, StepResult
 
 pytestmark = pytest.mark.integration
 
@@ -76,7 +76,7 @@ def scripted(*answers: StepResult) -> tuple[list, list]:
 
 
 async def start(client: Client, queue: str, poll: int = 3600):
-    return await client.start_workflow(CaseWorkflow.run, args=[CaseInput(T, 1), poll],
+    return await client.start_workflow(CaseWorkflow.run, CaseRun(T, 1, poll),
                                        id=f"case-test-{uuid.uuid4().hex}", task_queue=queue)
 
 
@@ -138,6 +138,25 @@ def test_a_check_that_did_not_run_waits_instead_of_looping() -> None:
         assert asyncio.get_running_loop().time() - began >= 3.5   # two 2 s waits
     run(test, [step_case, agent_check])
     assert len(calls) == 3
+
+
+def test_agent_checks_run_on_their_own_task_queue() -> None:
+    acts, checks = scripted(StepResult("check", 9), StepResult("closed"))
+    step_only = [a for a in acts if activity._Definition.must_from_callable(a).name
+                 == "step_case"]
+    check_only = [a for a in acts if a not in step_only]
+
+    async def test(client: Client, queue: str) -> None:
+        check_queue = f"{queue}-checks"
+        with ThreadPoolExecutor(2) as pool:
+            async with Worker(client, task_queue=check_queue, activities=check_only,
+                              activity_executor=pool):
+                handle = await client.start_workflow(
+                    CaseWorkflow.run, CaseRun(T, 1, check_queue=check_queue),
+                    id=f"case-test-{uuid.uuid4().hex}", task_queue=queue)
+                assert await handle.result() == "closed"
+    run(test, step_only)
+    assert checks == [9]
 
 
 # --- End to end: relay + real step_case on Postgres ----------------------------------------

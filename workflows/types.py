@@ -10,6 +10,20 @@ class CaseInput:
 
 
 @dataclass(frozen=True)
+class CaseRun:
+    """The workflow's single input (one dataclass: optional fields can be added later
+    without breaking running workflows)."""
+    tenant_id: str
+    case_id: int
+    poll_seconds: int = 3600
+    check_queue: str | None = None   # agent checks' task queue; None = the workflow's
+
+    @property
+    def case(self) -> CaseInput:
+        return CaseInput(self.tenant_id, self.case_id)
+
+
+@dataclass(frozen=True)
 class CheckInput:
     tenant_id: str
     task_id: int

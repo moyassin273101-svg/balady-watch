@@ -18,7 +18,7 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
-    from workflows.types import CaseInput, CheckInput, StepResult
+    from workflows.types import CaseRun, CheckInput, StepResult
 
 STEP_TIMEOUT = timedelta(minutes=2)
 CHECK_TIMEOUT = timedelta(minutes=15)          # one LLM run, tools included
@@ -32,6 +32,7 @@ MAX_HISTORY = 2000
 class CaseWorkflow:
     def __init__(self) -> None:
         self._changed = False
+        self._check_queue: str | None = None    # agent checks' own queue (CaseRun)
 
     @workflow.signal
     def changed(self) -> None:
@@ -39,10 +40,13 @@ class CaseWorkflow:
         self._changed = True
 
     @workflow.run
-    async def run(self, case: CaseInput, poll_seconds: int = 3600) -> str:
+    async def run(self, run: CaseRun) -> str:
+        """`run.check_queue`: the agent checks' task queue (their own worker slots, so a
+        slow LLM never holds up the steps of other cases)."""
+        self._check_queue, case, poll_seconds = run.check_queue, run.case, run.poll_seconds
         while True:
             if self._too_long():
-                workflow.continue_as_new(args=[case, poll_seconds])
+                workflow.continue_as_new(run)
             self._changed = False          # a signal during the activity wakes the next wait
             nxt: StepResult = await workflow.execute_activity(
                 "step_case", case, result_type=StepResult,
@@ -62,7 +66,7 @@ class CaseWorkflow:
         moved on): then wait for a change or the timer, never loop."""
         try:
             decision = await workflow.execute_activity(
-                "agent_check", check, result_type=str | None,
+                "agent_check", check, result_type=str | None, task_queue=self._check_queue,
                 start_to_close_timeout=CHECK_TIMEOUT, retry_policy=CHECK_RETRY)
         except ActivityError as e:
             workflow.logger.warning("agent check of task %s failed: %s", check.task_id, e)

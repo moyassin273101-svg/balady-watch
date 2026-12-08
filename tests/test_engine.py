@@ -233,6 +233,18 @@ def test_a_failing_case_does_not_cost_the_others_their_signal(
     assert client.calls == [("start+changed", workflow_id(T, other.id))]
 
 
+def test_a_failed_workflow_id_write_does_not_stop_the_relay(
+        session: Session, session_factory, case: Case, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: Any) -> None:
+        raise RuntimeError("db down")
+    monkeypatch.setattr(case_feed, "set_workflow_id", broken)
+    client = FakeClient()
+    relay = Relay(client, session_factory)               # type: ignore[arg-type]
+    asyncio.run(relay.start())
+    assert client.calls == [("start+changed", workflow_id(T, case.id))]
+    assert relay.known == set()                          # stored at the next signal
+
+
 def test_a_temporal_outage_keeps_the_cursor_for_the_next_poll(
         session: Session, session_factory, case: Case) -> None:
     client = FakeClient()

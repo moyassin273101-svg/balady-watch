@@ -1,0 +1,175 @@
+# Static security checks on every PR and on main (docs/SECURITY.md, AGENTS.md "Review gate").
+# High/Critical findings fail the job; everything else goes to the job summary. No code leaves
+# the runner: every tool runs locally from a pinned image or package (semgrep CE without login
+# or metrics, checkov with --skip-download). The owner never merges a PR whose Security job is red.
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Pinned by digest: a tag can be moved (Trivy's own actions were hijacked in March 2026).
+  SEMGREP_IMAGE: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  CHECKOV_IMAGE: bridgecrew/checkov:3.4.14@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511
+  PIP_AUDIT_VERSION: "2.10.1"
+  BANDIT_VERSION: "1.9.4"           # == the pre-commit hook's
+  SEMGREP_RULES: >-
+    --config p/python --config p/typescript --config p/owasp-top-ten
+    --config p/docker-compose --config p/github-actions
+
+jobs:
+  code:
+    name: "Security - code (semgrep, bandit)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0              # the baseline commit for "new findings only"
+          persist-credentials: false
+      - name: Baseline (PR - merge base with the target; main - the previous head)
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            base=$(git merge-base "origin/$BASE_REF" HEAD)
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base=$BEFORE
+          else
+            base=""
+          fi
+          echo "BASELINE=$base" >> "$GITHUB_ENV"
+          echo "Baseline: ${base:-none (whole repo blocks)}"
+          mkdir -p .security
+          if [ -n "$base" ]; then git diff --name-only "$base" HEAD > .security/changed.txt; fi
+      - name: Scan (whole repo, then only what this change adds)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e BASELINE -e SEMGREP_RULES "$SEMGREP_IMAGE" sh -c '
+            git config --global --add safe.directory /src &&
+            semgrep scan --metrics=off --disable-version-check --quiet $SEMGREP_RULES \
+              --json --output .security/semgrep-all.json &&
+            if [ -n "$BASELINE" ]; then
+              semgrep scan --metrics=off --disable-version-check --quiet $SEMGREP_RULES \
+                --baseline-commit "$BASELINE" --json --output .security/semgrep-new.json
+            else
+              cp .security/semgrep-all.json .security/semgrep-new.json
+            fi'
+      - name: Report (whole repo)
+        run: python3 scripts/security_report.py semgrep .security/semgrep-all.json --title "semgrep - whole repo (report)"
+      - name: Gate (ERROR findings this change adds)
+        run: python3 scripts/security_report.py semgrep .security/semgrep-new.json --gate --title "semgrep - new findings (blocking)"
+      - name: bandit (own venv; Medium+ severity with Medium+ confidence blocks in changed files)
+        # Same threshold as the hook (-ll -ii) and, like it, only in the files the change
+        # touches; every finding in app/ api/ agents/ workflows/ is reported.
+        run: |
+          python3 -m venv .security/tools
+          .security/tools/bin/pip install --quiet "bandit==$BANDIT_VERSION"
+          .security/tools/bin/bandit -q -r app api agents workflows -f json \
+            -o .security/bandit.json || rc=$?
+          # 1 = found something; above 1 = bandit itself failed (as Test-Ran in security.ps1)
+          if [ "${rc:-0}" -gt 1 ]; then echo "::error::bandit did not run (exit $rc)"; exit 1; fi
+          if [ -f .security/changed.txt ]; then only="--only-paths .security/changed.txt"; fi
+          python3 scripts/security_report.py bandit .security/bandit.json --gate $only --title "bandit"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          include-hidden-files: true   # the reports live in .security/ (a dot folder)
+          name: code
+          path: |
+            .security/semgrep-*.json
+            .security/bandit.json
+          if-no-files-found: warn
+
+  dependencies:
+    name: "Security - dependencies (pip-audit, npm audit, trivy fs)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "22"
+      - name: The platform's Python dependencies, as installed (no scanner in this list)
+        run: |
+          pip install -e ".[dev]"
+          mkdir -p .security/deps/python .security/deps/web
+          pip freeze --exclude-editable > .security/deps/python/requirements.txt
+          cp web/package.json web/package-lock.json .security/deps/web/
+      - name: pip-audit (own environment; PyPI advisories carry no severity, report only)
+        run: |
+          python -m venv .security/tools
+          .security/tools/bin/pip install --quiet "pip-audit==$PIP_AUDIT_VERSION"
+          .security/tools/bin/pip-audit -r .security/deps/python/requirements.txt --no-deps \
+            --disable-pip --progress-spinner off -f json -o .security/pip-audit.json || rc=$?
+          if [ "${rc:-0}" -gt 1 ]; then echo "::error::pip-audit did not run (exit $rc)"; exit 1; fi
+          python3 scripts/security_report.py pip-audit .security/pip-audit.json --title "pip-audit (report)"
+      - name: npm audit (web/; high and critical block)
+        working-directory: web
+        run: |
+          npm audit --json > ../.security/npm-audit.json || true
+          python3 ../scripts/security_report.py npm ../.security/npm-audit.json --gate --title "npm audit (web/)"
+      - name: trivy fs (Python + npm; HIGH and CRITICAL block)
+        run: |
+          docker run --rm -v "$PWD/.security:/scan" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
+            --format json --output /scan/trivy-deps.json /scan/deps
+          python3 scripts/security_report.py trivy .security/trivy-deps.json --gate --title "trivy fs (dependencies)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          include-hidden-files: true   # the reports live in .security/ (a dot folder)
+          name: dependencies
+          path: |
+            .security/*.json
+            .security/deps/python/requirements.txt
+          if-no-files-found: warn
+
+  infra:
+    name: "Security - infra (trivy config, checkov)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: trivy config (infra/; HIGH and CRITICAL block)
+        # Trivy reads Dockerfiles, Kubernetes, Helm and Terraform, not docker-compose: the
+        # compose file is checked by semgrep's p/docker-compose in the semgrep job.
+        run: |
+          mkdir -p .security
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --quiet --format json \
+            --output /src/.security/trivy-config.json /src/infra
+          python3 scripts/security_report.py trivy .security/trivy-config.json --gate --title "trivy config (infra/)"
+      - name: checkov (infra/; no severity offline, report only)
+        # Today infra/ holds no format checkov reads (no Dockerfile, Kubernetes or Terraform):
+        # it reports 0 resources until one is added. Workflows: semgrep's p/github-actions.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$CHECKOV_IMAGE" -d infra \
+            --skip-download --compact --quiet -o json > .security/checkov.json || rc=$?
+          if [ "${rc:-0}" -gt 1 ]; then echo "::error::checkov did not run (exit $rc)"; exit 1; fi
+          python3 scripts/security_report.py checkov .security/checkov.json --title "checkov (report)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          include-hidden-files: true   # the reports live in .security/ (a dot folder)
+          name: infra
+          path: .security/*.json
+          if-no-files-found: warn

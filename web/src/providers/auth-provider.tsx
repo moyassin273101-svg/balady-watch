@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { getMe, SERVER_DOWN_MESSAGE } from "@/lib/api";
 import { getUserManager } from "@/lib/oidc";
-import { isAuthRoute } from "@/lib/oidc-routes";
+import { isAuthRoute, returnPath } from "@/lib/oidc-routes";
 import type { MeOut } from "@/types";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -94,8 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async () => {
     const userManager = getUserManager();
     if (!userManager) return;
-    // Keep the query (the email link's ?token=…) so /tasks/open resolves it after sign-in.
-    await userManager.signinRedirect({ state: window.location.pathname + window.location.search });
+    await userManager.signinRedirect({ state: returnPath(window.location) });
   }, []);
 
   const logout = useCallback(async () => {

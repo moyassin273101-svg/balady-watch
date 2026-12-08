@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
+from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
 from app.models import AgentStep, Case, CaseEvent, RobotRun
@@ -204,15 +205,49 @@ def test_the_feed_lists_each_changed_case_once_with_its_state(session: Session,
     start = case_feed.last_event_id(session)
     finish(session, case, "check_requirements")
     step(session, case)
-    cursor, changed = case_feed.changed_since(session, start)
-    assert cursor == case_feed.last_event_id(session) > start
-    assert changed == [case_feed.ChangedCase(T, case.id, True)]
-    assert case_feed.changed_since(session, cursor) == (cursor, [])
+    batch = case_feed.changed_since(session, start)
+    assert batch.cursor == case_feed.last_event_id(session) > start
+    assert batch.cases == [case_feed.ChangedCase(T, case.id, True)]
+    assert case_feed.changed_since(session, batch.cursor) == case_feed.Batch(
+        batch.cursor, {}, [])
+    # Written below the cursor but recently: read again, unless already handled.
+    late = case_feed.changed_since(session, batch.cursor, NOW - timedelta(days=9999))
+    assert late.cases == batch.cases and late.cursor == batch.cursor
+    assert case_feed.changed_since(session, batch.cursor, NOW - timedelta(days=9999),
+                                   skip=set(late.events)).cases == []
     assert case_feed.running_cases(session) == [case_feed.ChangedCase(T, case.id, True)]
     case_feed.set_workflow_id(session, T, case.id, "case-x")
     case_feed.set_workflow_id(session, T, case.id, "case-y")
     session.refresh(case)
     assert case.temporal_workflow_id == "case-x"
+
+
+def test_a_failing_case_does_not_cost_the_others_their_signal(
+        session: Session, session_factory, branch, case: Case) -> None:
+    _asset(session, branch.id, "balady", 40, number="LIC-2")
+    [other] = open_due_cases(session, today=TODAY)
+    client = FakeClient()
+    client.already.add(workflow_id(T, case.id))
+    relay = Relay(client, session_factory)               # type: ignore[arg-type]
+    asyncio.run(relay.start())
+    assert client.calls == [("start+changed", workflow_id(T, other.id))]
+
+
+def test_a_temporal_outage_keeps_the_cursor_for_the_next_poll(
+        session: Session, session_factory, case: Case) -> None:
+    client = FakeClient()
+    relay = Relay(client, session_factory)               # type: ignore[arg-type]
+    asyncio.run(relay.start())
+    before = relay.cursor
+    emit(session, T, case.id, "case")
+    session.commit()
+    client.down = True
+    with pytest.raises(RPCError):
+        asyncio.run(relay.poll_once())
+    assert relay.cursor == before
+    client.down = False
+    assert asyncio.run(relay.poll_once()) == 1 and relay.cursor > before
+    assert asyncio.run(relay.poll_once()) == 0            # the look-back does not repeat it
 
 
 class FakeHandle:
@@ -229,8 +264,14 @@ class FakeClient:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
         self.gone: set[str] = set()
+        self.already: set[str] = set()
+        self.down = False
 
     async def start_workflow(self, *_: Any, id: str, start_signal: str, **__: Any) -> None:
+        if self.down:
+            raise RPCError("unavailable", RPCStatusCode.UNAVAILABLE, b"")
+        if id in self.already:
+            raise WorkflowAlreadyStartedError(id, "CaseWorkflow")
         self.calls.append((f"start+{start_signal}", id))
 
     def get_workflow_handle(self, wid: str) -> FakeHandle:

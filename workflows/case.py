@@ -41,6 +41,8 @@ class CaseWorkflow:
     @workflow.run
     async def run(self, case: CaseInput, poll_seconds: int = 3600) -> str:
         while True:
+            if self._too_long():
+                workflow.continue_as_new(args=[case, poll_seconds])
             self._changed = False          # a signal during the activity wakes the next wait
             nxt: StepResult = await workflow.execute_activity(
                 "step_case", case, result_type=StepResult,
@@ -53,19 +55,19 @@ class CaseWorkflow:
                 await self._wait(poll_seconds)
             else:
                 await self._wait(nxt.wait_seconds or poll_seconds)
-            if self._too_long():
-                workflow.continue_as_new(args=[case, poll_seconds])
 
     async def _check(self, check: CheckInput) -> bool:
-        """Run the agent check; False when it kept failing (try again after a wait)."""
+        """Run the agent check. True when the agent decided (step again at once); False
+        when it kept failing, or did not run (another check holds the task, or the task
+        moved on): then wait for a change or the timer, never loop."""
         try:
-            await workflow.execute_activity(
-                "agent_check", check, start_to_close_timeout=CHECK_TIMEOUT,
-                retry_policy=CHECK_RETRY)
+            decision = await workflow.execute_activity(
+                "agent_check", check, result_type=str | None,
+                start_to_close_timeout=CHECK_TIMEOUT, retry_policy=CHECK_RETRY)
         except ActivityError as e:
             workflow.logger.warning("agent check of task %s failed: %s", check.task_id, e)
             return False
-        return True
+        return decision is not None
 
     async def _wait(self, seconds: int) -> None:
         try:

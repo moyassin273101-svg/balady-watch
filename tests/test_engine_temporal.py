@@ -22,7 +22,7 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from app.db import Base, fix_sqlite_transactions
-from app.models import Branch, Case, Company, Task, Tenant
+from app.models import Asset, Branch, Case, Company, Task, Tenant
 from app.services import agent_checks
 from app.services.cases import open_due_cases
 from app.services.events import emit
@@ -117,6 +117,29 @@ def test_a_failing_agent_check_never_fails_the_workflow() -> None:
     assert checks == [-1]
 
 
+def test_a_check_that_did_not_run_waits_instead_of_looping() -> None:
+    """agent_check answers None (another check holds the task): the workflow must wait for
+    a change or the timer, not call the activities again at once."""
+    calls: list[int] = []
+
+    @activity.defn(name="step_case")
+    def step_case(case: CaseInput) -> StepResult:
+        calls.append(1)
+        return StepResult("check", 5) if len(calls) < 3 else StepResult("closed")
+
+    @activity.defn(name="agent_check")
+    def agent_check(check: CheckInput) -> str | None:
+        return None
+
+    async def test(client: Client, queue: str) -> None:
+        handle = await start(client, queue, poll=2)
+        began = asyncio.get_running_loop().time()
+        assert await handle.result() == "closed"
+        assert asyncio.get_running_loop().time() - began >= 3.5   # two 2 s waits
+    run(test, [step_case, agent_check])
+    assert len(calls) == 3
+
+
 # --- End to end: relay + real step_case on Postgres ----------------------------------------
 
 
@@ -129,7 +152,6 @@ def _world(factory: sessionmaker) -> int:
         b = Branch(tenant_id=T, company_id=co.id, code="RYD-001", name="فرع")
         s.add(b)
         s.flush()
-        from app.models import Asset
         s.add(Asset(tenant_id=T, branch_id=b.id, kind="balady", number="LIC-1",
                     expiry_date=date.today() + timedelta(days=30), status="active"))
         s.commit()

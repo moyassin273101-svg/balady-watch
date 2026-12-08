@@ -5,17 +5,23 @@ opened by the daily check) is already written to case_events in the same transac
 the change (app.services.events.emit). The relay reads new events every few seconds and
 signals each changed case's workflow, starting it when it is missing (signal-with-start),
 so nothing in the API or the services talks to Temporal, and a signal is only sent after
-the change is committed. At start-up it signals every running case once: events written
-while no worker ran are not lost, and the workflows' poll timer covers the rest.
+the change is committed.
+
+Nothing is lost: the cursor moves only after a whole batch was handled (a Temporal outage
+retries the batch), events of the last LOOK_BACK_SECONDS are read again because two writers
+may commit out of id order (as in the SSE stream), and at start-up every running case is
+signalled once. Signals are idempotent, so repeating one costs a workflow wake-up.
 """
 import asyncio
 import logging
 from collections.abc import Callable
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
-from temporalio.service import RPCError
+from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.service import RPCError, RPCStatusCode
 
 from app.db import SessionLocal
 from app.services import case_feed
@@ -25,57 +31,91 @@ from workflows.types import CaseInput, workflow_id
 
 log = logging.getLogger("balady_watch.engine")
 
+LOOK_BACK_SECONDS = 30
+# Temporal is unreachable or overloaded: keep the cursor and retry the batch.
+TRANSIENT = (RPCStatusCode.UNAVAILABLE, RPCStatusCode.DEADLINE_EXCEEDED,
+             RPCStatusCode.RESOURCE_EXHAUSTED, RPCStatusCode.CANCELLED)
+
 
 class Relay:
     def __init__(self, client: Client, sessions: Callable[[], Session] = SessionLocal,
                  task_queue: str = settings.TASK_QUEUE) -> None:
         self.client, self.sessions, self.task_queue = client, sessions, task_queue
         self.cursor = 0
+        self.known: set[str] = set()               # workflow ids already stored on a case
+        self.seen: dict[int, datetime] = {}        # event ids signalled in the look-back
 
     def _db(self, fn: Callable[..., object], *args: object) -> object:
         with self.sessions() as session:
             return fn(session, *args)
 
+    async def _start(self, case: case_feed.ChangedCase, wid: str) -> None:
+        await self.client.start_workflow(
+            CaseWorkflow.run, args=[CaseInput(case.tenant_id, case.case_id),
+                                    settings.poll_seconds()],
+            id=wid, task_queue=self.task_queue, start_signal="changed",
+            id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY)
+        if wid not in self.known:
+            await asyncio.to_thread(self._db, case_feed.set_workflow_id, case.tenant_id,
+                                    case.case_id, wid)
+            self.known.add(wid)
+
     async def signal(self, case: case_feed.ChangedCase) -> None:
-        """Wake the case's workflow; start it first when the case runs and has none.
-        A finished workflow of a closed case is left alone."""
+        """Wake the case's workflow; start it first when the case runs and has none. A
+        finished workflow is left alone. Raises only when Temporal is unreachable."""
         wid = workflow_id(case.tenant_id, case.case_id)
         try:
             if case.active:
-                await self.client.start_workflow(
-                    CaseWorkflow.run, args=[CaseInput(case.tenant_id, case.case_id),
-                                            settings.poll_seconds()],
-                    id=wid, task_queue=self.task_queue, start_signal="changed",
-                    id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY)
-                await asyncio.to_thread(self._db, case_feed.set_workflow_id, case.tenant_id,
-                                        case.case_id, wid)
+                await self._start(case, wid)
             else:
                 await self.client.get_workflow_handle(wid).signal(CaseWorkflow.changed)
-        except RPCError as e:          # e.g. finished, or never started for a closed case
+        except WorkflowAlreadyStartedError:
+            log.warning("workflow %s already completed but its case still runs", wid)
+        except RPCError as e:
+            if e.status in TRANSIENT:
+                raise
             log.debug("signal to %s not delivered: %s", wid, e)
 
-    async def start(self) -> None:
-        """Take the cursor at the end of the outbox and wake every running case once."""
-        self.cursor = await asyncio.to_thread(self._db, case_feed.last_event_id)
+    async def start(self, now: datetime | None = None) -> None:
+        """Take the cursor at the end of the outbox and wake every running case once (the
+        recent events count as handled: their cases were just signalled)."""
+        cursor = await asyncio.to_thread(self._db, case_feed.last_event_id)
+        recent = await asyncio.to_thread(self._db, case_feed.changed_since, cursor,
+                                         self._since(now))
         for case in await asyncio.to_thread(self._db, case_feed.running_cases):
             await self.signal(case)
+        self.cursor, self.seen = cursor, dict(recent.events)
 
-    async def poll_once(self) -> int:
-        """Signal the cases changed since the cursor; returns how many."""
-        self.cursor, cases = await asyncio.to_thread(self._db, case_feed.changed_since,
-                                                     self.cursor)
-        for case in cases:
+    @staticmethod
+    def _since(now: datetime | None) -> datetime:
+        return (now or datetime.utcnow()) - timedelta(seconds=LOOK_BACK_SECONDS)
+
+    async def poll_once(self, now: datetime | None = None) -> int:
+        """Signal the cases changed since the cursor (and in the look-back window); the
+        cursor moves only once all were handled. Returns how many cases."""
+        since = self._since(now)
+        batch = await asyncio.to_thread(self._db, case_feed.changed_since, self.cursor,
+                                        since, set(self.seen))
+        for case in batch.cases:
             await self.signal(case)
-        return len(cases)
+        self.cursor = batch.cursor
+        self.seen = {i: at for i, at in {**self.seen, **batch.events}.items() if at >= since}
+        return len(batch.cases)
+
+    async def _sleep(self, stop: asyncio.Event) -> None:
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=settings.relay_seconds())
+        except TimeoutError:
+            pass
 
     async def run(self, stop: asyncio.Event) -> None:
-        await self.start()
+        started = False
         while not stop.is_set():
             try:
+                if not started:
+                    await self.start()
+                    started = True
                 await self.poll_once()
-            except Exception:                # a DB or Temporal hiccup: log, keep relaying
+            except Exception:                # DB or Temporal down: log, retry the batch
                 log.exception("relay poll failed")
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=settings.relay_seconds())
-            except TimeoutError:
-                pass
+            await self._sleep(stop)

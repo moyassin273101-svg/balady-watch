@@ -1,6 +1,6 @@
 # Review: feat/web-cleanup
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: claude (claude/claude-sonnet-5-5); round 3: gemini (gemini/gemini-3.5-flash-lite)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -43,3 +43,18 @@ _Reviewer: claude (claude/claude-sonnet-5-5) - origin/main...8c0ae87b841c on 202
 - The `AppShell` change from `user?.permissions ?? []` to `user.permissions` is safe because the early return already narrows `user`.
 - I did not open `docs/REVIEW_CHECKLIST.md`. The rule references above come from the diff and CLAUDE.md, not from the checklist's own numbering.
 - No tests cover the page-reset behavior. A small test for finding 1 would stop it regressing.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.5-flash-lite) - origin/main...451c8e0bfcf2 on 2026-12-08 12:15._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- The PR cleanly extracts components to respect the file-size rule (functions ≤ 60 lines, file size limits).
+- Frontend changes (`web/`) fall under OpenCode's ownership as specified in `AGENTS.md`.
+- Imports and filtering logic have been cleanly refactored without breaking existing behavior.

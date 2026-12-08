@@ -264,6 +264,7 @@
       "noDefinitions": "لا توجد تعريفات روبوتات بعد.",
       "refresh": "تحديث",
       "back": "العودة",
+      "close": "إغلاق",
       "addRobot": "إضافة روبوت",
       "notAuthorized": "غير مسموح لك بإدارة الروبوتات. هذه الصفحة للأدمن فقط.",
       "edit": "تعديل",
@@ -271,6 +272,7 @@
       "inactive": "موقف",
       "contractWarning": "تحذير العقد",
       "columns": {
+        "key": "المفتاح",
         "name": "الاسم",
         "process": "العملية",
         "action": "الإجراء",
@@ -278,7 +280,8 @@
         "account": "الحساب",
         "lastRobotVersion": "آخر نسخة روبوت",
         "lastContractVersion": "آخر نسخة عقد",
-        "status": "الحالة"
+        "status": "الحالة",
+        "edit": "تعديل"
       },
       "form": {
         "title": "إضافة روبوت جديد",

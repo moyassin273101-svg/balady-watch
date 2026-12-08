@@ -1,52 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useTranslate } from "@refinedev/core";
-import { Plus } from "lucide-react";
-
-import { apiFetch } from "@/lib/api";
-import { useAuth } from "@/providers/auth-provider";
-import type { RobotDefinitionOut, RobotStepOut } from "@/types";
+import { Plus, Settings } from "lucide-react";
 
 import { RobotDefinitionsTable } from "@/components/robot/robot-definitions-table";
 import { RobotDefinitionForm } from "@/components/robot/robot-definition-form";
+import { useRobotsManagePage } from "./use-robots-manage-page";
 
 export default function RobotsManagePage() {
-  const t = useTranslate();
-  const { status, user } = useAuth();
-  const [definitions, setDefinitions] = useState<RobotDefinitionOut[]>([]);
-  const [steps, setSteps] = useState<RobotStepOut[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [defsRes, stepsRes] = await Promise.all([
-          apiFetch<RobotDefinitionOut[]>("/admin/robot-definitions"),
-          apiFetch<RobotStepOut[]>("/admin/robot-steps"),
-        ]);
-        if (!cancelled) {
-          setDefinitions(defsRes.data);
-          setSteps(stepsRes.data);
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : t("app.error"));
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
-
-  const canManage = user?.permissions.includes("robots:manage") ?? false;
+  const {
+    t,
+    status,
+    canManage,
+    definitions,
+    steps,
+    loading,
+    error,
+    processNames,
+    robotJsAvailable,
+    showForm,
+    setShowForm,
+    setEditingKey,
+    onSave,
+    onCancel,
+    editing,
+  } = useRobotsManagePage();
 
   if (status === "loading") {
     return (
@@ -67,17 +44,12 @@ export default function RobotsManagePage() {
     );
   }
 
-  const editing = definitions.find((d) => d.key === editingKey);
-
   return (
     <section className="space-y-6">
       <header className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
-            <Plus className="size-5" aria-hidden />
-            {t("robot.manage.title")}
-          </h1>
-          <p className="mt-1 text-sm text-muted">{t("robot.manage.subtitle")}</p>
+        <div className="inline-flex items-center gap-2">
+          <Settings className="size-5" aria-hidden />
+          <h1 className="text-2xl font-bold">{t("robot.manage.title")}</h1>
         </div>
         <button
           type="button"
@@ -85,9 +57,9 @@ export default function RobotsManagePage() {
             setEditingKey(null);
             setShowForm(true);
           }}
-          className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
-          <Plus className="size-4 mr-2" aria-hidden />
+          <Plus className="size-4" aria-hidden />
           {t("robot.manage.addRobot")}
         </button>
       </header>
@@ -100,34 +72,21 @@ export default function RobotsManagePage() {
       )}
 
       {!loading && (
-        <>
-          <RobotDefinitionsTable
-            definitions={definitions}
-          />
-        </>
+        <RobotDefinitionsTable
+          definitions={definitions}
+          onEdit={setEditingKey}
+          onRefresh={() => {}}
+        />
       )}
 
       {showForm && (
         <RobotDefinitionForm
           definition={editing}
           steps={steps}
-          onSave={(saved) => {
-            setDefinitions((current) => {
-              const idx = current.findIndex((d) => d.key === saved.key);
-              if (idx >= 0) {
-                const next = [...current];
-                next[idx] = saved;
-                return next;
-              }
-              return [...current, saved];
-            });
-            setShowForm(false);
-            setEditingKey(null);
-          }}
-          onCancel={() => {
-            setShowForm(false);
-            setEditingKey(null);
-          }}
+          processNames={processNames}
+          robotJsAvailable={robotJsAvailable}
+          onSave={onSave}
+          onCancel={onCancel}
         />
       )}
     </section>

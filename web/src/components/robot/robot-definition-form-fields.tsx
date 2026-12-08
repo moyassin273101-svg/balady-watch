@@ -3,7 +3,7 @@
 import { useTranslate } from "@refinedev/core";
 
 import type { RobotStepOut } from "@/types";
-import type { FormErrors } from "./robot-definition-form";
+import type { FormErrors } from "@/app/admin/robots/use-robot-form";
 
 interface RobotDefinitionFormFieldsProps {
   form: {
@@ -45,9 +45,9 @@ export function RobotDefinitionFormFields({
         processNames={processNames}
         robotJsAvailable={robotJsAvailable}
       />
-      <StepField form={form} errors={errors} onChange={onChange} steps={steps} />
-      <ActionField form={form} errors={errors} onChange={onChange} />
-      <AccountField form={form} errors={errors} onChange={onChange} />
+      <StepField form={form} errors={errors} onChange={onChange} steps={steps} isEdit={isEdit} />
+      <ActionField form={form} errors={errors} onChange={onChange} isEdit={isEdit} />
+      <AccountField form={form} errors={errors} onChange={onChange} isEdit={isEdit} />
       {isEdit && <IsActiveField form={form} onToggle={onToggleIsActive} />}
     </>
   );
@@ -162,11 +162,13 @@ function StepField({
   errors,
   onChange,
   steps,
+  isEdit,
 }: {
   form: { step_key: string };
   errors: FormErrors;
   onChange: (field: string, value: string) => void;
   steps: RobotStepOut[];
+  isEdit: boolean;
 }) {
   const t = useTranslate();
   return (
@@ -175,6 +177,7 @@ function StepField({
       <select
         value={form.step_key}
         onChange={(e) => onChange("step_key", e.target.value)}
+        disabled={isEdit}
         className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
       >
         <option value="">{t("robot.manage.form.stepHint")}</option>
@@ -193,10 +196,12 @@ function ActionField({
   form,
   errors,
   onChange,
+  isEdit,
 }: {
   form: { action: string };
   errors: FormErrors;
   onChange: (field: string, value: string) => void;
+  isEdit: boolean;
 }) {
   const t = useTranslate();
   return (
@@ -205,6 +210,7 @@ function ActionField({
       <select
         value={form.action}
         onChange={(e) => onChange("action", e.target.value)}
+        disabled={isEdit}
         className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
       >
         <option value="">{t("robot.manage.form.actionHint")}</option>
@@ -222,10 +228,12 @@ function AccountField({
   form,
   errors,
   onChange,
+  isEdit,
 }: {
   form: { account_key: string };
   errors: FormErrors;
   onChange: (field: string, value: string) => void;
+  isEdit: boolean;
 }) {
   const t = useTranslate();
   return (
@@ -235,6 +243,7 @@ function AccountField({
         type="text"
         value={form.account_key}
         onChange={(e) => onChange("account_key", e.target.value)}
+        disabled={isEdit}
         placeholder={t("robot.manage.form.accountHint")}
         className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
       />

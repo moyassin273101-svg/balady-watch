@@ -52,7 +52,7 @@ ENGINE_TOOL = "workflow"
 # After a failed model call the agent check is tried again this much later (not at once:
 # the failure's own event would wake the workflow straight away).
 MODEL_RETRY_SECONDS = 5 * 60
-REJECTED_AR = "رفض الـ Agent هذه الخطوة: {reason}. تلزم مراجعة وقرار من شخص"
+REJECTED_AR = "رفض الوكيل هذه الخطوة: {reason}. تلزم مراجعة وقرار من شخص"
 
 
 @dataclass(frozen=True)

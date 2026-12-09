@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCANNED = ["app", "api", "workflows", "agents", "orchestrator", "cli.py"]
+SCANNED = ["app", "api", "workflows", "agents", "orchestrator", "cli.py", "cli_demo.py"]
 
 DIACRITICS = re.compile(r"[ً-ْـ]")
 WORD = re.compile(r"[ء-ي]+")
@@ -63,6 +63,17 @@ def colloquial_words(text: str) -> list[str]:
         elif PREFIXES.match(bare) and bare not in STANDARD_WORDS:
             hits.append(word)
     return hits
+
+
+# One name per thing in user text (#51 note 7: "أحال الوكيل ... رفض الـ Agent" on one
+# screen). The web says "الوكيل" (web/src/i18n/ar.json); so does the backend.
+MIXED_TERMS = {"الـ Agent": "الوكيل", "الAgent": "الوكيل", "الـAgent": "الوكيل"}
+
+
+def test_the_agent_is_called_alwakeel_in_user_text() -> None:
+    bad = [f"{f}:{line}: {term} → {MIXED_TERMS[term]}" for f, line, text in arabic_literals()
+           for term in MIXED_TERMS if term in text]
+    assert not bad, "Use one term for the agent in user text:\n" + "\n".join(bad)
 
 
 def test_no_colloquial_arabic_in_user_text() -> None:

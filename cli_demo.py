@@ -20,7 +20,7 @@ from app.tenancy import current_tenant
 from workflows.cleanup import stop_case_workflows
 
 OUTCOMES = {"closed": "[green]✔ أُغلقت الحالة[/]",
-            "handoff": "[yellow]الحالة بانتظار قرار شخص (تحويل من الـ Agent)[/]",
+            "handoff": "[yellow]الحالة بانتظار قرار شخص (تحويل من الوكيل)[/]",
             "timeout": "[yellow]انتهت المهلة قبل إغلاق الحالة — تأكد أن محرك الحالات يعمل[/]"}
 REFUSED = (DemoError, ProductionRefusedError, SchemaStateError, StorageConfigError)
 

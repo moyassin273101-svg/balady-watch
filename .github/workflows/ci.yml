@@ -194,7 +194,7 @@ jobs:
         if: hashFiles('web/package.json') == ''
         working-directory: .
         run: echo "web/package.json not found; skipping web checks."
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: hashFiles('web/package.json') != ''
         with:
           node-version: "22"

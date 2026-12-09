@@ -186,3 +186,10 @@ schemathesis masks the `Authorization` header in its output (`--output-sanitize 
 then redacts any remaining copy of the token, and refuses to upload if one is left.
 
 It never runs on PRs and never blocks one.
+
+**Locally:** `powershell -File scripts/security.ps1 -Only schemathesis` (needs `infra.ps1 up`
+and Docker; about 5 minutes) runs the same image and options against an API started on its
+own SQLite file (`.security/schemathesis/scan.db`, rebuilt with the demo) on port 8765, so
+your database is never touched. That API gets no LLM or Langfuse keys, so fuzzed uploads never
+leave the machine. The token and the demo password are redacted from the output; the
+failures per check are in `.security/schemathesis/summary.md`.

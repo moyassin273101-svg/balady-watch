@@ -11,8 +11,15 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 
 ## Conventions
 
-- JSON, UTF-8. Dates `YYYY-MM-DD`, timestamps ISO-8601 UTC.
-- Every error has an Arabic `detail` (FastAPI `{"detail": "..."}`).
+- JSON, UTF-8. Dates `YYYY-MM-DD`; timestamps RFC 3339 in UTC with their offset
+  (`2026-12-08T23:54:45.231456Z`). "Today" (`days_left`, SLA days, the 90-day opening) is
+  the date in Riyadh (UTC+3): web/ shows times in Riyadh time.
+- Every error has an Arabic `detail` (`ErrorOut`: `{"detail": "..."}`), except FastAPI's
+  request validation, whose `detail` is a list of `{loc, msg, type}` (`ValidationErrors`): a
+  **422** is either shape. openapi.json lists every status an operation can return: 401/403
+  (and 503 when Keycloak is unreachable) on every operation with a token, 400 on every body
+  that cannot be parsed, and 404/409/410/413/415/429/502 where they are raised
+  (`api/errors.py`).
 - Lists: `limit` (default 50, max 200) and `offset` (default 0); the total number of
   matching rows is returned in the **`X-Total-Count`** response header (exposed via CORS).
 - Authentication: Keycloak bearer access token (P1). Authorization is the platform's

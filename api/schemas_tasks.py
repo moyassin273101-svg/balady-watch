@@ -1,8 +1,9 @@
 """Request/response shapes of the human-task endpoints (P2.5, docs/API_CONTRACT_P2.md)."""
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from .schemas_common import UtcDateTime
 
 
 class TaskComplete(BaseModel):
@@ -36,4 +37,4 @@ class DocumentOut(BaseModel):
     filename: str
     content_type: str
     size: int
-    uploaded_at: datetime
+    uploaded_at: UtcDateTime

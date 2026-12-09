@@ -1,11 +1,12 @@
 """Response models of the P2.3 read API: agent steps, my tasks and the events of the case
 stream (docs/API_CONTRACT_P2.md). The shared case/task/robot models are in api.schemas."""
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from .schemas import CaseState, CurrentStep, TaskOut, TaskState
+from .schemas_common import UtcDateTime
 from .schemas_robots import RobotRunItem, RobotRunStepOut
 
 AgentDecision = Literal["approved", "rejected", "retry", "info", "handoff_human"]
@@ -13,7 +14,7 @@ AgentDecision = Literal["approved", "rejected", "retry", "info", "handoff_human"
 
 class AgentStepOut(BaseModel):
     id: int
-    at: datetime
+    at: UtcDateTime
     task_id: int | None
     tool: str = Field(description="Short display label of the tool the agent used")
     summary: str = Field(description="One or two Arabic lines, ready to display (a summary "

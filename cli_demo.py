@@ -11,10 +11,11 @@ from rich.console import Console
 from app.migrations import SchemaStateError
 from app.models import SessionLocal
 from app.runtime import ProductionRefusedError, refuse_production
-from app.services.demo import DemoError, demo_seed, demo_target
+from app.services.demo import DemoError, check_seed, demo_seed, demo_target, old_workflow_ids
 from app.services.demo_driver import case_of_branch, run_live
 from app.services.storage import StorageConfigError
 from app.tenancy import current_tenant
+from workflows.cleanup import stop_case_workflows
 
 OUTCOMES = {"closed": "[green]✔ أُغلقت الحالة[/]",
             "handoff": "[yellow]الحالة بانتظار قرار شخص (تحويل من الـ Agent)[/]",
@@ -39,12 +40,23 @@ def register(cli: typer.Typer, con: Console) -> None:
                 if not yes:
                     con.print("[yellow]لم يُحذف شيء — أعد التشغيل مع --yes للتأكيد[/]")
                     raise typer.Exit(code=1)
+                check_seed(s)
+                _stop_old_workflows(old_workflow_ids(s))
                 staged = demo_seed(s)
             except REFUSED as e:
                 raise fail(e) from None
         con.print("[green]✔ بيانات العرض جاهزة[/]")
         for code, case_id in staged.items():
             con.print(f"  {code}: الحالة {case_id}")
+
+    def _stop_old_workflows(ids: list[str]) -> None:
+        """The old cases' workflows stop before their ids meet new cases (Temporal)."""
+        stopped = stop_case_workflows(ids)
+        if stopped is None:
+            con.print("[yellow]تعذّر الاتصال بـ Temporal لإيقاف مسارات الحالات القديمة — "
+                      "لن تؤثر في الحالات الجديدة، فلكل قاعدة معرّفات مسارات خاصة بها[/]")
+        elif stopped:
+            con.print(f"أُوقف {stopped} من مسارات الحالات القديمة في Temporal")
 
     @cli.command("demo-run")
     def demo_run_cmd(branch: str = typer.Option("RYD-003", help="Branch code of the case"),

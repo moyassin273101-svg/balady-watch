@@ -79,10 +79,13 @@ app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
 
 
 def _openapi() -> dict:
-    """The generated schema, with the case stream's events as a clean union."""
+    """The generated schema: every error status documented (api/errors.py), the case
+    stream's events as a clean union."""
+    from .errors import document_errors
     from .stream import event_stream_schema
     if app.openapi_schema is None:
-        app.openapi_schema = event_stream_schema(_generate_openapi())
+        app.openapi_schema = event_stream_schema(document_errors(_generate_openapi(),
+                                                                 app.routes))
     return app.openapi_schema
 
 

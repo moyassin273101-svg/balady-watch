@@ -43,7 +43,8 @@ def _datetimes(value: Any) -> Iterator[str]:
 
 
 @pytest.fixture
-def demo_ids(session: Session) -> dict[str, int]:
+def demo_ids(session: Session, memory_storage: object) -> dict[str, int]:
+    """The demo, with its documents in memory (no S3)."""
     return demo_seed(session)
 
 

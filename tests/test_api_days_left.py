@@ -37,6 +37,7 @@ def _with_days_left(value: Any) -> Iterator[dict]:
     (datetime(2026, 12, 8, 20, 59), date(2026, 12, 8)),      # 23:59 in Riyadh: the same day
 ], ids=["21:30-utc", "20:59-utc"])
 def test_days_left_counts_from_the_riyadh_date(api_client: TestClient, session: Session,
+                                               memory_storage: object,
                                                monkeypatch: pytest.MonkeyPatch, utc: datetime,
                                                riyadh_day: date) -> None:
     ids = demo_seed(session, now=utc)

@@ -1,5 +1,6 @@
 """The demo's CLI commands (P2.6, docs/DEMO_SCRIPT.md), registered on cli.py's app:
 
+  python cli.py demo-users --yes              # the demo's people in the local Keycloak
   python cli.py demo-seed --yes               # rebuild the local DB with the demo
   python cli.py demo-run [--branch RYD-003]   # play the people's parts beside the worker
 
@@ -13,6 +14,7 @@ from app.models import SessionLocal
 from app.runtime import ProductionRefusedError, refuse_production
 from app.services.demo import DemoError, check_seed, demo_seed, demo_target, old_workflow_ids
 from app.services.demo_driver import case_of_branch, run_live
+from app.services.demo_keycloak import DemoUsersError, demo_people, ensure_demo_users
 from app.services.storage import StorageConfigError
 from app.tenancy import current_tenant
 from workflows.cleanup import stop_case_workflows
@@ -23,7 +25,32 @@ OUTCOMES = {"closed": "[green]✔ أُغلقت الحالة[/]",
 REFUSED = (DemoError, ProductionRefusedError, SchemaStateError, StorageConfigError)
 
 
+def _register_users(cli: typer.Typer, con: Console) -> None:
+    def fail(error: Exception) -> typer.Exit:
+        con.print(f"[red]✘ {error}[/]")
+        return typer.Exit(code=1)
+
+    @cli.command("demo-users")
+    def demo_users_cmd(yes: bool = typer.Option(
+            False, "--yes", help="Confirm: the demo users' passwords become KC_DEMO_PASSWORD")
+                       ) -> None:
+        """Make every @deraah.test user of the realm import exist in the local Keycloak and
+        sign in with KC_DEMO_PASSWORD (never printed)."""
+        con.print("مستخدمو العرض: " + "، ".join(p["username"] for p in demo_people()))
+        if not yes:
+            con.print("[yellow]لم يتغير شيء — أعد التشغيل مع --yes للتأكيد[/]")
+            raise typer.Exit(code=1)
+        try:
+            result = ensure_demo_users()
+        except (DemoUsersError, ProductionRefusedError) as e:
+            raise fail(e) from None
+        con.print(f"[green]✔ مستخدمو العرض جاهزون[/] (أُنشئ {len(result.created)}، "
+                  f"وحُدّث {len(result.updated)}؛ كلمة المرور من KC_DEMO_PASSWORD)")
+
+
 def register(cli: typer.Typer, con: Console) -> None:
+    _register_users(cli, con)
+
     def fail(error: Exception) -> typer.Exit:
         con.print(f"[red]✘ {error}[/]")
         return typer.Exit(code=1)

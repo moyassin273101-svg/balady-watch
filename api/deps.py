@@ -89,16 +89,23 @@ def get_verifier() -> TokenVerifier:
     return _default_verifier()
 
 
-def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
-                  verifier: TokenVerifier = Depends(get_verifier),
-                  db: Session = Depends(get_db)) -> Principal:
+def verified_claims(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+                    verifier: TokenVerifier = Depends(get_verifier)) -> dict[str, Any]:
+    """The claims of the caller's access token, verified by TokenVerifier (signature, issuer,
+    audience, expiry): 401 without a token or for a bad one, 503 when Keycloak's keys cannot
+    be fetched. FastAPI runs a dependency once per request, so get_principal and
+    token_expiry share one verification."""
     if creds is None or creds.scheme.lower() != "bearer":
         raise HTTPException(401, detail=UNAUTHENTICATED, headers={"WWW-Authenticate": "Bearer"})
     try:
-        claims = verifier.verify(creds.credentials)
+        return verifier.verify(creds.credentials)
     except TokenError as e:
         headers = {"WWW-Authenticate": "Bearer"} if e.status == 401 else None
         raise HTTPException(e.status, detail=str(e), headers=headers) from None
+
+
+def get_principal(claims: dict[str, Any] = Depends(verified_claims),
+                  db: Session = Depends(get_db)) -> Principal:
     try:
         # One Keycloak realm per deployment for now: its users belong to DEFAULT_TENANT.
         user = sync_login(db, current_tenant(), claims)
@@ -112,17 +119,15 @@ def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     return load_principal(db, user)
 
 
-def token_expiry(creds: HTTPAuthorizationCredentials | None = Depends(bearer)
-                 ) -> datetime | None:
-    """When the caller's access token expires (UTC), for long responses that must not outlive
-    it. Use only next to require()/get_principal, which verify the token: this reads `exp`
-    from the already verified token without checking it again."""
-    if creds is None:
+def token_expiry(claims: dict[str, Any] | None = Depends(verified_claims)) -> datetime | None:
+    """When the caller's access token expires (naive UTC), for long responses that must not
+    outlive it. Read from the claims TokenVerifier verified (verified_claims), never from an
+    unverified token: no claims or no usable `exp` gives None."""
+    if claims is None:
         return None
     try:
-        claims = jwt.decode(creds.credentials, options={"verify_signature": False})
         return datetime.fromtimestamp(float(claims["exp"]), tz=UTC).replace(tzinfo=None)
-    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError, OverflowError, OSError):
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return None
 
 

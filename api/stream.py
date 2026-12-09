@@ -26,6 +26,7 @@ from app.services.stream import LOOK_BACK_IDS, Batch, StreamEvent, read_events
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
 from .schemas import TaskOut
+from .schemas_common import INT32_MAX, DbId
 from .schemas_live import AgentStepOut, CaseStateEvent, CaseStreamEvent, RobotStepEvent
 from .schemas_robots import RobotRunItem
 
@@ -88,9 +89,9 @@ def _read(factory: sessionmaker, principal: Principal, case_id: int, after_id: i
                              "model": CaseStreamEvent},
                        404: {"description": "Not found or outside the caller's scope"}})
 async def stream_case_events(
-        case_id: int, request: Request,
+        case_id: DbId, request: Request,
         last_event_id: Annotated[int | None, Header(
-            alias="Last-Event-ID", ge=0,
+            alias="Last-Event-ID", ge=0, le=INT32_MAX,
             description="Send only the events after this id. Without it the case's whole "
                         "history is sent first.")] = None,
         principal: Principal = Depends(require("cases", "read")),

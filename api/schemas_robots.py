@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .schemas import Person, RobotRef
-from .schemas_common import UtcDateTime
+from .schemas_common import DbId, UtcDateTime
 
 RobotRunStatus = Literal["queued", "ready", "running", "done", "failed", "expired",
                          "cancelled"]
@@ -134,8 +134,8 @@ class RobotDiagnostics(BaseModel):
 
 
 class PortalAccountPeople(BaseModel):
-    nafath_owner_user_id: int | None
-    robot_operator_user_id: int | None = Field(description="Must hold the robot_operator role")
+    nafath_owner_user_id: DbId | None
+    robot_operator_user_id: DbId | None = Field(description="Must hold the robot_operator role")
 
 
 class PortalAccountOut(BaseModel):

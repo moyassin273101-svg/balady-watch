@@ -440,6 +440,8 @@
       "Body_upload_document_documents_post": {
         "properties": {
           "case_id": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
             "title": "Case Id",
             "type": "integer"
           },
@@ -2002,6 +2004,8 @@
           "nafath_owner_user_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2013,6 +2017,8 @@
           "robot_operator_user_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -3125,6 +3131,8 @@
           "evidence_file_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -3986,6 +3994,8 @@
             "name": "user_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "User Id",
               "type": "integer"
             }
@@ -4043,6 +4053,8 @@
             "name": "user_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "User Id",
               "type": "integer"
             }
@@ -4052,6 +4064,8 @@
             "name": "grant_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Grant Id",
               "type": "integer"
             }
@@ -4266,6 +4280,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -4431,6 +4446,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483647,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -4477,6 +4494,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -4530,6 +4548,8 @@
             "name": "case_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Case Id",
               "type": "integer"
             }
@@ -4581,6 +4601,8 @@
             "name": "case_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Case Id",
               "type": "integer"
             }
@@ -4605,6 +4627,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -4661,6 +4684,8 @@
             "name": "case_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Case Id",
               "type": "integer"
             }
@@ -4673,6 +4698,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483647,
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -4758,6 +4784,8 @@
             "name": "case_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Case Id",
               "type": "integer"
             }
@@ -5056,6 +5084,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -5243,6 +5272,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5321,6 +5352,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5368,6 +5401,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5415,6 +5450,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5496,6 +5533,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5573,6 +5612,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5643,6 +5684,8 @@
             "name": "run_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Run Id",
               "type": "integer"
             }
@@ -5767,6 +5810,8 @@
             "name": "task_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Task Id",
               "type": "integer"
             }
@@ -5825,6 +5870,8 @@
             "name": "task_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Task Id",
               "type": "integer"
             }
@@ -5883,6 +5930,8 @@
             "name": "task_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Task Id",
               "type": "integer"
             }

@@ -3,13 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .schemas_common import UtcDateTime
+from .schemas_common import DbId, UtcDateTime
 
 
 class TaskComplete(BaseModel):
     note: str | None = Field(default=None, max_length=2000, description=(
         "Optional; mandatory (the reason) when closing a handed-off task"))
-    evidence_file_id: int | None = Field(default=None, description=(
+    evidence_file_id: DbId | None = Field(default=None, description=(
         "A document of the same case (POST /documents); required when the step "
         "requires_evidence"))
 

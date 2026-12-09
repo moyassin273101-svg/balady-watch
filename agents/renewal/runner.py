@@ -35,6 +35,7 @@ from app.services import agent_checks as checks
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import REVIEW_ROLES
 from app.tenancy import current_tenant
+from app.timeutil import riyadh_today
 
 log = logging.getLogger(__name__)
 VERDICT_TOOL = "verdict"
@@ -176,7 +177,7 @@ def run_check(session: Session, task_id: int, *, model: Model | None = None,
     if not checks.claim_check(session, task, at, lease):
         log.info("agent check of task %s skipped: another check holds it", task_id)
         return None
-    deps = CheckDeps(session=session, task=task, now=at, today=today or date.today())
+    deps = CheckDeps(session=session, task=task, now=at, today=today or riyadh_today(at))
     meta = {"case_id": task.case_id, "task_id": task.id, "step": task.step.key}
     try:
         with tracing.trace("renewal_check", meta) as trace_id:

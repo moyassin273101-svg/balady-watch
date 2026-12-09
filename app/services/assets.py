@@ -11,6 +11,7 @@ from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Region
 from app.services.cases import case_counts
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
+from app.timeutil import riyadh_today
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,7 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
     """(page of asset items, total matching), soonest expiry first. branch_ids=None means
     every branch of the tenant."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     f = filters or AssetFilters()
     running = aliased(Case)
     q = (select(Asset, running.id)
@@ -89,7 +90,7 @@ def summary(session: Session, asset_branches: Collection[int] | None,
     """Dashboard KPIs. Asset counts use the caller's assets scope, case/task counts the
     cases scope (None = every branch)."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     at = now or datetime.utcnow()
     q = (select(func.count()).select_from(Asset).join(Branch, Asset.branch_id == Branch.id)
          .where(Asset.tenant_id == tid, Branch.tenant_id == tid))

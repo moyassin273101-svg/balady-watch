@@ -2,6 +2,7 @@
 production, over real data and on a database that is not local; the CLI shows the target and
 needs --yes."""
 from collections.abc import Iterator
+from datetime import datetime
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -25,6 +26,7 @@ from app.runtime import ProductionRefusedError
 from app.services import demo
 from app.services.demo import DemoError, demo_seed
 from app.services.storage import MemoryStorage, set_storage
+from app.timeutil import riyadh_date
 
 
 @pytest.fixture(autouse=True)
@@ -46,12 +48,16 @@ def _open_task(session: Session, case_id: int) -> Task:
                            .order_by(Task.id.desc())).first()
 
 
-def test_the_demo_cases_are_at_their_stages(session: Session) -> None:
-    staged = demo_seed(session)
+@pytest.mark.parametrize("now", [None, datetime(2026, 12, 8, 22, 30)],
+                         ids=["now", "after-midnight-in-riyadh"])
+def test_the_demo_cases_are_at_their_stages(session: Session, now: datetime | None) -> None:
+    """Also at 01:30 in Riyadh (22:30 UTC the day before): days are counted from the Riyadh
+    date, so the case opened at 90 days is at 90 days."""
+    staged = demo_seed(session, now=now)
     assert set(staged) == set(demo.STAGES)
     new = session.get(Case, staged["RYD-003"])
     assert [(t.step.key, t.state) for t in new.tasks] == [("check_requirements", "pending")]
-    assert new.asset.days_left(new.opened_at.date()) == 90
+    assert new.asset.days_left(riyadh_date(new.opened_at)) == 90
     paying = _open_task(session, staged["BRD-006"])
     assert (paying.step.key, paying.state, paying.assignee.email) == (
         "pay_sadad", "assigned", "accountant@deraah.test")
@@ -59,7 +65,7 @@ def test_the_demo_cases_are_at_their_stages(session: Session) -> None:
     assert (late.step.key, late.state, late.assignee.email) == (
         "complete_documents", "escalated", "licensing.manager@deraah.test")
     closed = session.get(Case, staged["JBL-003"])
-    assert closed.state == "closed" and closed.asset.days_left(closed.closed_at.date()) == 365
+    assert closed.state == "closed" and closed.asset.days_left(riyadh_date(closed.closed_at)) == 365
     handed = session.scalars(select(Task).where(Task.case_id == staged["JED-014"])).one()
     assert handed.check_result["handoff"] and "الدفاع المدني" in handed.check_result["reason"]
     officer = session.scalars(select(User).where(User.email == demo.OFFICER)).one()

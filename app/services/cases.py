@@ -27,6 +27,7 @@ from app.services.events import emit
 from app.services.templates import ensure_templates
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
+from app.timeutil import riyadh_date, riyadh_today, utc_now
 
 # --- Opening cases -------------------------------------------------------------------
 
@@ -65,7 +66,7 @@ def open_due_cases(session: Session, today: date | None = None,
     left (expired included) and no running case. Safe to re-run and to run in parallel.
     Commits unless commit=False (the caller commits)."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     opened: list[Case] = []
     for tpl in ensure_templates(session, tid):
         running = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
@@ -205,7 +206,7 @@ def list_cases(session: Session, branch_ids: Collection[int] | None,
     """(page of CaseItems, total matching). branch_ids=None means every branch of the
     tenant. Order: overdue first, then fewest days left."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     at = now or datetime.utcnow()
     f = filters or CaseFilters()
     q = _scoped_cases(session, tid, branch_ids)
@@ -243,7 +244,7 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     """CaseItem + timeline (every template step in seq order) + documents, or None when the
     case is not in the tenant or outside branch_ids."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     at = now or datetime.utcnow()
     c = scoped_case(session, tid, branch_ids, case_id)
     if c is None:
@@ -268,7 +269,8 @@ def case_brief(session: Session, c: Case, now: datetime | None = None,
                today: date | None = None) -> dict[str, Any]:
     """The `case` event of the live stream: { id, state, current_step }."""
     tasks = _open_tasks(session, c.tenant_id, [c.id])[c.id]
-    item = _case_item(c, tasks, today or date.today(), now or datetime.utcnow())
+    at = now or utc_now()
+    item = _case_item(c, tasks, today or riyadh_date(at), at)
     return {"id": c.id, "state": c.state, "current_step": item["current_step"]}
 
 

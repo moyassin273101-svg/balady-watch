@@ -6,6 +6,7 @@ from sqlalchemy.orm import relationship, synonym
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.timeutil import riyadh_today
 
 # Asset kinds. Government licenses for now; contracts/documents arrive with P7.
 # Asset kinds are not fixed here: app.portals.asset_kinds() lists them (one per Portal
@@ -30,7 +31,7 @@ class Asset(TenantScoped, Base):
     type = synonym("kind")  # pre-v2 name (licenses.type)
 
     def days_left(self, today: date | None = None) -> int:
-        return (self.expiry_date - (today or date.today())).days
+        return (self.expiry_date - (today or riyadh_today())).days
 
 
 # The Streamlit dashboard and the MVP services still say "License".

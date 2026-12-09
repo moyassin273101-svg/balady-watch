@@ -1,10 +1,10 @@
 "use client";
 
+import { API_URL } from "./endpoints";
 import { getAccessToken, getUserManager, renewSilently } from "./oidc";
 import type { MeOut } from "@/types";
 
-/** The FastAPI base URL; the API contract is ../openapi.json. */
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+export { API_URL };
 
 /** An API failure carrying the HTTP status (0 = the server was not reached). */
 export class ApiError extends Error {

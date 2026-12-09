@@ -14,3 +14,6 @@ npm run gen:api    # regenerate src/types/api.d.ts from ../openapi.json
 
 The API contract is `../openapi.json` (read-only for this folder). Pages currently run on
 mock data in `src/mocks/`.
+
+Security headers and the CSP: `docs/SECURITY_HEADERS.md`. They are fixed at
+`npm run build`, so a change to a `NEXT_PUBLIC_*` URL needs a new build.

@@ -2,6 +2,7 @@
 
 import { UserManager, WebStorageStateStore } from "oidc-client-ts";
 
+import { KEYCLOAK_URL } from "./endpoints";
 import { singleFlight } from "./single-flight";
 
 /**
@@ -9,7 +10,6 @@ import { singleFlight } from "./single-flight";
  * oidc-client-ts). Tokens live in sessionStorage so they are gone when the tab closes,
  * and are renewed silently in a hidden iframe while the Keycloak SSO session is alive.
  */
-const KEYCLOAK_URL = process.env.NEXT_PUBLIC_KEYCLOAK_URL ?? "http://localhost:8180";
 const KEYCLOAK_REALM = process.env.NEXT_PUBLIC_KEYCLOAK_REALM ?? "deraah";
 const KEYCLOAK_CLIENT_ID = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID ?? "balady-web";
 

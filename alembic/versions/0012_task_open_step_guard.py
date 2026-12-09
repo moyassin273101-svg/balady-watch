@@ -33,6 +33,7 @@ OPEN = "state IN ({})".format(", ".join(repr(s) for s in OPEN_TASK_STATES))
 
 
 def upgrade() -> None:
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text - built only from the frozen constant OPEN_TASK_STATES, no input
     op.execute(sa.text(
         f"UPDATE tasks SET state = 'cancelled', check_claimed_at = NULL, "
         f"note = COALESCE(note || ' | ', '') || 'duplicate open task of the step (migration 0012)' "
@@ -40,6 +41,7 @@ def upgrade() -> None:
         f"AND older.step_id = tasks.step_id AND older.id < tasks.id "
         f"AND older.{OPEN})"))
     op.create_index(INDEX, "tasks", ["case_id", "step_id"], unique=True,
+                    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text - OPEN is the frozen constant above, no input
                     sqlite_where=sa.text(OPEN), postgresql_where=sa.text(OPEN))
 
 

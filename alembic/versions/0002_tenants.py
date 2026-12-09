@@ -33,6 +33,7 @@ def upgrade() -> None:
     for table in SCOPED_TABLES:
         with op.batch_alter_table(table) as batch:
             batch.add_column(sa.Column("tenant_id", sa.String(64), nullable=True))
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text - `table` comes from the constant SCOPED_TABLES, the value is a bind
         op.execute(sa.text(f"UPDATE {table} SET tenant_id = :t").bindparams(t=TENANT_ID))
         with op.batch_alter_table(table) as batch:
             batch.alter_column("tenant_id", existing_type=sa.String(64), nullable=False)

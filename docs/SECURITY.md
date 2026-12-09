@@ -54,7 +54,12 @@ Notes:
   `.github/workflows`, and `package-lock.json` when **every** package in it resolves to
   `https://registry.npmjs.org/<its own name>/-/…` with a `sha512-` integrity (against
   lockfile injection: a tarball from another host, git or `file:`, a link, another package
-  under a known name, a missing or sha1 hash). No added, deleted or renamed file. Anything
+  under a known name, a missing or sha1 hash). **Bundled packages** (`"inBundle": true`, no
+  `resolved`/`integrity`, e.g. `@emnapi/core` inside `@tailwindcss/oxide-wasm32-wasi`) ship
+  inside their bundler's tarball and have no URL or hash of their own, by npm's design: they
+  pass when the bundler (the nearest package above them that is not itself bundled) declares
+  `bundleDependencies` and passes the full check, since its sha512 covers the bundle. An
+  entry with no `resolved` and no `inBundle` is still refused. No added, deleted or renamed file. Anything
   else falls back to the normal gate, which refuses it without an independent review.
 - **Two steps, no waiting job.** The CI "Review gate" job checks the rules above in seconds
   (`dependabot_gate.py eligible`). `.github/workflows/dependabot-gate.yml` runs on

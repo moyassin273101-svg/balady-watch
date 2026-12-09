@@ -19,3 +19,6 @@ uploads/
 
 # Personal tool settings
 .claude/settings.local.json
+
+# Security scan reports and tools (scripts/security.ps1, security.yml)
+.security/

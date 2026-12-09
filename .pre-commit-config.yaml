@@ -6,6 +6,30 @@ repos:
     hooks:
       - id: gitleaks            # secrets in staged changes (config: .gitleaks.toml)
 
+  # Static security analysis (docs/SECURITY.md). Both run in pre-commit's own environments,
+  # never in .venv (their dependencies are not the platform's). Only the staged files.
+  # Revs are commit SHAs (a tag can be moved); `# frozen:` names the version.
+  - repo: https://github.com/semgrep/semgrep
+    rev: 009c04115dde67c5ebc25d35e19a00507067b7f2  # frozen: v1.188.0
+    hooks:
+      - id: semgrep             # local CE: no login, no Semgrep Cloud, metrics off
+        exclude: ^tests/        # as in .semgrepignore (explicit file targets bypass it)
+        args: [--metrics=off, --disable-version-check, --quiet, --skip-unknown-extensions,
+               --config, p/python, --config, p/typescript, --config, p/owasp-top-ten,
+               --severity, ERROR, --error]
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 92ae8b82fb422a639f0ed8d99e96cea769594e08  # frozen: 1.9.4
+    hooks:
+      - id: bandit              # blocks: Medium+ severity AND Medium+ confidence (-ll -ii)
+        args: [-q, -ll, -ii]
+        files: ^(app|api|agents|workflows)/.*\.py$
+      - id: bandit
+        name: bandit (low severity or confidence, printed only)
+        args: [-q, --exit-zero]
+        files: ^(app|api|agents|workflows)/.*\.py$
+        verbose: true
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:

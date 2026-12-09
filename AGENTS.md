@@ -57,9 +57,9 @@ Small files keep reviews and agent edits reliable. Reviewers reject a violation.
 Every commit that reaches GitHub has been reviewed by a model **other than the one that wrote
 it**, or explicitly approved by the owner (owner approval, labelled as such on the PR). Enforced by git hooks (enable once per clone: `powershell -File scripts/setup-dev.ps1`):
 
-- **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), ruff (`[tool.ruff]` in
-  `pyproject.toml`), eslint on staged `web/` files with `web/`'s own config, and the file
-  size rule ("File size" above).
+- **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), semgrep and bandit
+  (security, see below), ruff (`[tool.ruff]` in `pyproject.toml`), eslint on staged `web/`
+  files with `web/`'s own config, and the file size rule ("File size" above).
 - **pre-push** (`scripts/review_gate.py`): refused unless `reviews/<branch>.md` is committed,
   its last round is by an independent reviewer (opencode, gemini, claude, codex; never an
   author "self-check") or is a signed owner approval, every code commit after the reviewed one is reviewed, and the last
@@ -102,6 +102,29 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   write or edit an `owner` round. They tell the owner the exact command instead.
 - **PR-Agent** (GitHub Action, Gemini, `.pr_agent.toml`) adds `/describe`, `/review`,
   `/improve` on every PR push. It is a second opinion; it does not replace the local review.
+
+### Security checks (part of the gate)
+
+Static security analysis is part of the review gate, next to the AI review (which stays as it
+is). The tools, what they check and how to read them: `docs/SECURITY.md`.
+
+- **pre-commit:** semgrep (`p/python`, `p/typescript`, `p/owasp-top-ten`; ERROR blocks) and
+  bandit on `app/ api/ agents/ workflows/` (Medium+ severity with Medium+ confidence blocks,
+  `-ll -ii`; the rest is printed) on the staged files.
+- **CI:** `.github/workflows/security.yml` on every PR and on `main`: semgrep (new findings
+  block), bandit (same threshold, in the files the change touches), pip-audit, npm audit,
+  trivy fs/config, checkov. High/Critical fails the job; so does a tool that did not run.
+  Locally: `powershell -File scripts/security.ps1`.
+- **The owner does not merge a PR whose Security job is red.** (GitHub Free gives a private
+  repo no branch protection, so this is a rule, not a setting.)
+- The security checks are never disabled, skipped or weakened (no removed hook, no lowered
+  severity, no `|| true` on a gate) to get a change through.
+- A false positive is marked where it is, with the reason on the same line:
+  `# nosemgrep: <rule-id> - <why>` or `# nosec <BXXX> - <why>` (TypeScript: `// nosemgrep`).
+  A bare marker without a reason is rejected in review. Every new marker is listed in the PR
+  description.
+- No tool sends code to an outside service: semgrep CE runs without login or metrics, and
+  checkov runs with `--skip-download`.
 
 ### Codex reviews still owed
 

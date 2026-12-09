@@ -1,0 +1,22 @@
+# Paths semgrep never scans (the pre-commit hook, security.yml, scripts/security.ps1).
+# A custom .semgrepignore replaces semgrep's built-in defaults, so they are listed here.
+:include .gitignore
+.git/
+.venv/
+venv/
+node_modules/
+web/.next/
+build/
+dist/
+vendor/
+.security/
+*.min.js
+# Generated files: the API contract and its TypeScript types.
+openapi.json
+web/src/types/api.d.ts
+# Review records (prose, not code).
+reviews/
+# Tests: fixtures hold fake secrets and unsigned tokens on purpose (gitleaks still scans
+# them for real secrets). Production code under app/ api/ agents/ workflows/ web/src/ is
+# scanned in full.
+tests/

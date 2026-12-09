@@ -1,0 +1,55 @@
+# Weekly dependency updates (docs/SECURITY.md), one grouped PR per ecosystem. Security updates
+# (Dependabot alerts) are separate and come as soon as an advisory is published. Every
+# Dependabot PR goes through CI, the Security workflow and the review gate like any other PR.
+#
+# cooldown: a version update waits until the release is 7 days old, so a hijacked package that
+# is pulled within days never reaches a PR. GitHub applies cooldown to version updates only,
+# never to security updates (Dependabot options reference, "cooldown"), so a fix for a
+# published advisory is not delayed.
+version: 2
+updates:
+  - package-ecosystem: pip               # pyproject.toml
+    directory: /
+    schedule:
+      interval: weekly
+      day: sunday
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm               # web/ (owner of web/: OpenCode reviews these)
+    directory: /web
+    schedule:
+      interval: weekly
+      day: sunday
+    cooldown:
+      default-days: 7
+    groups:
+      web:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions    # SHA pins in .github/workflows
+    directory: /
+    schedule:
+      interval: weekly
+      day: sunday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose    # image tags in infra/docker-compose.yml
+    directory: /infra
+    schedule:
+      interval: weekly
+      day: sunday
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]

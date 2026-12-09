@@ -1,0 +1,161 @@
+# Weekly dynamic scans (docs/SECURITY.md): schemathesis fuzzes the API from openapi.json, and
+# ZAP's baseline (passive) scan crawls the web app. Both run against a throwaway stack inside the
+# runner; nothing is sent to an outside service. Results are artifacts; this workflow never runs
+# on PRs and never blocks one.
+#
+# Secret (Settings > Secrets and variables > Actions): SCAN_USER_PASSWORD, the password of the
+# demo users in the runner's own Keycloak (KC_DEMO_PASSWORD). The scan logs in as the demo admin.
+name: Security (weekly)
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"           # Sundays 03:00 UTC (06:00 Riyadh)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SCHEMATHESIS_IMAGE: schemathesis/schemathesis:v4.35.2@sha256:fc4e3d58b969cb60c3e143c0399a5c51b6827c17c5ed1b39042b233cfb6b6be1
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+
+jobs:
+  api-fuzz:
+    name: "API fuzzing (schemathesis on openapi.json)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: .env with the scan user's password (the other secrets are generated)
+        env:
+          SCAN_USER_PASSWORD: ${{ secrets.SCAN_USER_PASSWORD }}
+        run: |
+          if [ -z "$SCAN_USER_PASSWORD" ]; then
+            echo "::error::Secret SCAN_USER_PASSWORD is not set (docs/SECURITY.md)"; exit 1
+          fi
+          python - <<'PY'
+          import os, re
+          text = open(".env.example", encoding="utf-8").read()
+          text = re.sub(r"(?m)^KC_DEMO_PASSWORD=.*$",
+                        lambda _: "KC_DEMO_PASSWORD=" + os.environ["SCAN_USER_PASSWORD"], text)
+          open(".env", "w", encoding="utf-8").write(text)
+          PY
+      - name: Start infrastructure (fresh volumes)
+        shell: pwsh
+        run: ./scripts/infra.ps1 up
+      - name: Demo data and the API
+        run: |
+          python cli.py demo-seed --yes
+          nohup uvicorn api.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8000/openapi.json > /dev/null && exit 0; sleep 2; done
+          cat api.log; exit 1
+      - name: Token of the demo admin (local Keycloak; masked)
+        env:
+          SCAN_USER_PASSWORD: ${{ secrets.SCAN_USER_PASSWORD }}
+        run: |
+          curl -sf -o "$RUNNER_TEMP/token.json" \
+            http://localhost:8180/realms/deraah/protocol/openid-connect/token \
+            -d grant_type=password -d client_id=balady-dev -d scope=openid \
+            -d username=admin@deraah.test --data-urlencode "password=$SCAN_USER_PASSWORD"
+          token=$(jq -r .access_token "$RUNNER_TEMP/token.json")
+          rm "$RUNNER_TEMP/token.json"
+          if [ -z "$token" ] || [ "$token" = null ]; then
+            echo "::error::Keycloak returned no access token"; exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "SCAN_TOKEN=$token" >> "$GITHUB_ENV"
+      - name: schemathesis (the token lives 15 minutes; examples are capped to fit)
+        run: |
+          mkdir -p .security/schemathesis && chmod 777 .security/schemathesis
+          set +e                      # keep going: the exit code is judged in the last step
+          docker run --rm --network host -v "$PWD:/src" -e SCAN_TOKEN "$SCHEMATHESIS_IMAGE" \
+            run /src/openapi.json --url http://127.0.0.1:8000 \
+            -H "Authorization: Bearer $SCAN_TOKEN" --max-examples 20 --continue-on-failure \
+            --request-timeout 10 --output-sanitize true --report junit \
+            --report-dir /src/.security/schemathesis \
+            | tee .security/schemathesis/output.txt
+          # 0 = no failure, 1 = failures found (the result); above 1 = the scan itself broke.
+          echo "SCHEMATHESIS_EXIT=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
+      - name: Redact the token from the reports (schemathesis already masks Authorization)
+        run: |
+          # An empty token would match every file (grep -F ""): refuse instead.
+          if [ -z "$SCAN_TOKEN" ] || [ "$SCAN_TOKEN" = null ]; then
+            echo "::error::no access token"; exit 1
+          fi
+          targets=""
+          for t in .security/schemathesis api.log; do [ -e "$t" ] && targets="$targets $t"; done
+          [ -n "$targets" ] || { echo "::error::no schemathesis output at all"; exit 1; }
+          for f in $(grep -rlF -- "$SCAN_TOKEN" $targets); do
+            python3 -c "import os, sys; p = sys.argv[1]; t = open(p, encoding='utf-8', errors='replace').read(); open(p, 'w', encoding='utf-8').write(t.replace(os.environ['SCAN_TOKEN'], '[REDACTED]'))" "$f"
+            echo "::warning::redacted the access token in $f"
+          done
+          # grep: 0 = found (refuse), 1 = not found (upload), 2 = could not read (refuse)
+          rc=0; grep -rqF -- "$SCAN_TOKEN" $targets || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            echo "::error::the token may still be in a report (grep exit $rc); not uploading"; exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: success()
+        with:
+          include-hidden-files: true   # the reports live in .security/ (a dot folder)
+          name: schemathesis
+          path: |
+            .security/schemathesis
+            api.log
+      - name: The scan ran to the end (an empty report is not a clean API)
+        run: |
+          if [ "${SCHEMATHESIS_EXIT:-99}" -gt 1 ]; then
+            echo "::error::schemathesis did not complete (exit $SCHEMATHESIS_EXIT)"; exit 1
+          fi
+      - name: Stop
+        if: always()
+        run: docker compose -f infra/docker-compose.yml --env-file .env down -v
+
+  web-baseline:
+    name: "Web baseline (ZAP passive scan)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and start the web app (public settings from web/.env.example)
+        run: |
+          npm ci
+          cp .env.example .env.local
+          npm run build
+          nohup npm start -- -p 3000 > ../web.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:3000 > /dev/null && exit 0; sleep 2; done
+          cat ../web.log; exit 1
+      - name: ZAP baseline (passive; -I keeps warnings from failing the step)
+        working-directory: .
+        run: |
+          mkdir -p .security/zap && chmod 777 .security/zap
+          docker run --rm --network host -v "$PWD/.security/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t http://127.0.0.1:3000 -r zap.html -J zap.json -I || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          include-hidden-files: true   # the reports live in .security/ (a dot folder)
+          name: zap
+          path: |
+            .security/zap
+            web.log
+          if-no-files-found: warn

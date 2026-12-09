@@ -29,6 +29,11 @@ describe("parseApiDateTime", () => {
     expect(parseApiDateTime("2026-12-05T21:00:00.123456+00:00")?.toISOString()).toBe("2026-12-05T21:00:00.123Z");
   });
 
+  it("normalizes a lowercase z and an offset without a colon", () => {
+    expect(parseApiDateTime("2026-12-05T21:00:00z")?.toISOString()).toBe("2026-12-05T21:00:00.000Z");
+    expect(parseApiDateTime("2026-12-06T00:00:00+0300")?.toISOString()).toBe("2026-12-05T21:00:00.000Z");
+  });
+
   it("returns null for missing or invalid values without throwing", () => {
     for (const value of [null, undefined, "", "  ", "not a date", "2026-12-05", "2026-13-40T25:00:00", "05/12/2026 21:00"]) {
       expect(parseApiDateTime(value)).toBeNull();

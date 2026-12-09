@@ -3,6 +3,8 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+// Belt and braces next to the eslint no-restricted-syntax rule: this fails in `npm test`
+// even when lint is skipped. Line based on purpose: a call split over lines is lint's job.
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ALLOWED = ["lib/datetime.ts"];
 // `new Date(<anything>)` or `Date.parse(`; `new Date()` (now) is allowed.

@@ -15,7 +15,7 @@ const LOCALE = "ar-SA-u-ca-gregory-nu-latn";
 const RIYADH = "Asia/Riyadh";
 const NO_VALUE = "—";
 
-const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:(Z)|([+-]\d{2}):?(\d{2}))?$/i;
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const dateFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
@@ -32,7 +32,9 @@ export function parseApiDateTime(value: string | null | undefined): Date | null 
   const text = value?.trim();
   const match = text ? DATE_TIME.exec(text) : null;
   if (!text || !match) return null;
-  const date = new Date(match[1] ? text : `${text}Z`);
+  // Only "Z" and "+HH:MM" are guaranteed by ECMAScript: normalize "z" and "+HHMM".
+  const offset = match[3] ? `${match[3]}:${match[4]}` : "Z";
+  const date = new Date(`${match[1]}${offset}`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

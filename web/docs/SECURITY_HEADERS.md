@@ -11,6 +11,21 @@ Every page gets these headers from `next.config.ts` → `src/lib/security-header
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
 
+`X-Powered-By` is not sent (`poweredByHeader: false` in `next.config.ts`; found by the
+weekly ZAP scan). Tests: `src/lib/next-config.test.ts`.
+
+## Not set on purpose: `Cross-Origin-Embedder-Policy`
+
+COEP (`require-corp` or `credentialless`) is **not** sent. With COEP, every cross-origin
+iframe must itself answer with a matching `Cross-Origin-Embedder-Policy` (and
+`Cross-Origin-Resource-Policy`) header, and `credentialless` does not relax that for
+iframes. The silent renew loads Keycloak's authorize endpoint in a hidden iframe;
+Keycloak does not send those headers, so the browser would block the frame, the token
+would stop renewing and users would be signed out when the access token expires
+(15 minutes). Cross-origin resources such as presigned S3 screenshots would also need
+CORP. COEP only matters for cross-origin isolation (`SharedArrayBuffer`, precise
+timers), which the web does not use. A test fails if the header is added.
+
 ## Headers are fixed at build time
 
 `next.config.ts` `headers()` is written into the build, and `NEXT_PUBLIC_*` values are

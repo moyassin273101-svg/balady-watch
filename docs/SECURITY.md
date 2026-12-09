@@ -193,3 +193,8 @@ own SQLite file (`.security/schemathesis/scan.db`, rebuilt with the demo) on por
 your database is never touched. That API gets no LLM or Langfuse keys, so fuzzed uploads never
 leave the machine. The token and the demo password are redacted from the output; the
 failures per check are in `.security/schemathesis/summary.md`.
+
+**Expected finding (owner, 2026-12-09):** ST101 on `POST /licenses/upload` with **502**. The
+scan has no LLM key, so certificate extraction fails ("not configured") and the API answers
+502, as it does whenever the LLM provider is down. That is an outside dependency, documented
+in openapi.json, not a server bug. Any other ST101 is a bug.

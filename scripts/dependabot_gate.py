@@ -29,6 +29,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 BOT = "dependabot[bot]"
+BOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 STATUS = "Dependabot gate (CI + Security green)"
 REGISTRY = "https://registry.npmjs.org/"
 PASSED = {"success", "skipped", "neutral"}
@@ -70,26 +71,58 @@ def rule_for(path: str) -> tuple[bool, re.Pattern[str] | None]:
 
 
 def changed_lines(patch: str) -> list[str]:
-    """The added and removed lines of a unified diff (headers excluded)."""
-    return [line[1:] for line in patch.splitlines()
-            if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    """The added and removed lines of a unified diff, with their sign. Headers end at the
+    first hunk (`@@`): after it every +/- line is content, even `+++x` or `---x`."""
+    lines, in_hunks = [], False
+    for line in patch.splitlines():
+        if line.startswith("diff --git "):
+            in_hunks = False
+        elif line.startswith("@@"):
+            in_hunks = True
+        elif in_hunks and line[:1] in "+-":
+            lines.append(line)
+    return lines
 
 
-def lockfile_problems(text: str) -> list[str]:
-    """Every package of an npm lockfile (v2/v3) comes from the npm registry under its own
-    name, with a sha512 integrity. Anything else (git, file:, a tarball URL, another
-    registry, a link, a missing hash) is refused."""
+def new_keys(lines: list[str]) -> set[str]:
+    """package.json keys added or removed (not just given a new value): a new or dropped
+    dependency is not a version bump."""
+    keys: dict[str, set[str]] = {"+": set(), "-": set()}
+    for line in lines:
+        key = re.match(r'^\s*"([^"]+)"', line[1:])
+        if key:
+            keys[line[0]].add(key.group(1))
+    return keys["+"] ^ keys["-"]
+
+
+def _packages(text: str) -> dict | None:
     try:
         packages = json.loads(text).get("packages")
     except (ValueError, AttributeError):
-        return ["not a JSON lockfile"]
-    if not isinstance(packages, dict):
-        return ["no `packages` map (lockfileVersion 2 or 3 expected)"]
+        return None
+    return packages if isinstance(packages, dict) else None
+
+
+def lockfile_problems(text: str, base_text: str = "") -> list[str]:
+    """Every package of an npm lockfile (v2/v3) comes from the npm registry under the name of
+    its `node_modules/` path, with a sha512 integrity. An alias (`name` other than the path)
+    passes only if the base lockfile already had the same alias at the same path. Anything
+    else (git, file:, a tarball URL, another registry, a link, a missing hash) is refused."""
+    packages = _packages(text)
+    if packages is None:
+        return ["not a JSON lockfile with a `packages` map (lockfileVersion 2 or 3 expected)"]
+    base = _packages(base_text) or {}
     problems = []
     for key, entry in packages.items():
         if key == "":
             continue                                     # the project itself
-        name = entry.get("name") or key.rsplit("node_modules/", 1)[-1]
+        name = key.rsplit("node_modules/", 1)[-1]
+        alias = entry.get("name")
+        if alias and alias != name:
+            if (base.get(key) or {}).get("name") != alias:
+                problems.append(f"{key}: new alias to {alias}")
+                continue
+            name = alias
         resolved, integrity = entry.get("resolved", ""), entry.get("integrity", "")
         if not resolved.startswith(f"{REGISTRY}{name}/-/"):
             problems.append(f"{key}: resolved {resolved or '(none)'} is not {REGISTRY}{name}/")
@@ -99,9 +132,10 @@ def lockfile_problems(text: str) -> list[str]:
 
 
 def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
-              content_of: Callable[[str], str]) -> list[str]:
+              content_of: Callable[[str], str],
+              base_of: Callable[[str], str] = lambda _: "") -> list[str]:
     """Why the change is not dependency-only (empty: it is). `status` = (code, path) pairs;
-    `patch_of(path)` = its -U0 diff, `content_of(path)` = the file at the head."""
+    `patch_of(path)` = its diff, `content_of` / `base_of` = the file at the head / base."""
     reasons: list[str] = []
     for code, path in status:
         allowed, rule = rule_for(path)
@@ -110,24 +144,29 @@ def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
         elif not allowed:
             reasons.append(f"{path}: not a dependency file")
         elif rule is None:
-            reasons += [f"{path}: {p}" for p in lockfile_problems(content_of(path))[:5]]
+            problems = lockfile_problems(content_of(path), base_of(path))
+            reasons += [f"{path}: {p}" for p in problems[:5]]
         else:
-            bad = [line for line in changed_lines(patch_of(path))
-                   if line.strip() and not rule.match(line)]
+            lines = changed_lines(patch_of(path))
+            bad = [line[1:] for line in lines if line[1:].strip() and not rule.match(line[1:])]
             if bad:
                 reasons.append(f"{path}: not a dependency line: {bad[0].strip()[:120]}")
+            elif rule is _NPM and (keys := new_keys(lines)):
+                reasons.append(f"{path}: adds or removes {', '.join(sorted(keys))}")
     return reasons
 
 
 def bot_only(authors: Iterable[str]) -> bool:
+    """Every commit is Dependabot's (`name <email>`). Git identities are free text, so this only
+    catches a person's push to the branch; the PR author login (GitHub API) is the real check."""
     names = list(authors)
-    return bool(names) and all(name == BOT for name in names)
+    return bool(names) and all(name == f"{BOT} <{BOT_EMAIL}>" for name in names)
 
 
 def eligible(base: str, head: str, cwd: Path | None = None) -> list[str]:
     """Reasons the PR is not eligible (empty: dependency-only and authored by Dependabot)."""
     base = git("merge-base", base, head, cwd=cwd).strip()
-    authors = [a for a in git("log", "--format=%an", f"{base}..{head}", cwd=cwd).split("\n") if a]
+    authors = [a for a in git("log", "--format=%an <%ae>", f"{base}..{head}", cwd=cwd).split("\n") if a]
     if not bot_only(authors):
         return [f"a commit in {base[:12]}..{head[:12]} is not authored by {BOT}"]
     status = []
@@ -137,7 +176,8 @@ def eligible(base: str, head: str, cwd: Path | None = None) -> list[str]:
     if not status:
         return ["empty diff"]
     return offending(status, lambda p: git("diff", "-U0", base, head, "--", p, cwd=cwd),
-                     lambda p: git("show", f"{head}:{p}", cwd=cwd))
+                     lambda p: git("show", f"{head}:{p}", cwd=cwd),
+                     lambda p: git("show", f"{base}:{p}", cwd=cwd))
 
 
 def verdict(runs: list[dict]) -> tuple[str, list[str]]:

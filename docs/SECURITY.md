@@ -70,6 +70,15 @@ Notes:
   not added: the same checks are ~20 lines of the script, with no new npm package in the
   gate. The first Dependabot PR after merge confirms the `statuses: write` token on
   `workflow_run`.
+- **What the rules cannot see.** In `package.json` only the version of a key that is
+  already there may change (a new, dropped or renamed dependency is refused), but the value
+  of any existing key passes, `version` and `engines` included. Commit authorship
+  (`dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>`) is free text in
+  git: it only catches a person's push to the branch; the real check is the PR's author login
+  from the GitHub API. The "Review gate" check is green on an eligible PR even while the
+  Dependabot status is pending or red: that status is the merge criterion (GitHub Free has
+  no required checks on a private repo). CI and Security have no path filters, so both
+  always run and the status cannot stay pending for a missing workflow.
 - **The owner reads the diff and merges by hand.** There is no auto-merge. Look at what the
   gate cannot judge: a version going *down* (Dependabot's grouping can pick an older
   release than the one pinned), a `uses:` moving to another owner, a new registry in the

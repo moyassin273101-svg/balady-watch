@@ -1,0 +1,52 @@
+# The last part of the Dependabot review gate (docs/SECURITY.md "Dependabot"): when CI or
+# Security finishes on a Dependabot PR, set the commit status "Dependabot gate (CI + Security
+# green)" on its head: success only if the PR is dependency-only (scripts/dependabot_gate.py)
+# and every CI and Security check is green; pending while one still runs; failure otherwise.
+#
+# Why workflow_run and not a waiting job: a job that polls until the other checks finish bills
+# runner minutes for the whole wait (up to an hour per push; a private repo has 2000 minutes a
+# month). This runs twice per push (once per workflow) for well under a minute each.
+# check_suite cannot be used: it never fires for suites created by GitHub Actions.
+#
+# Safe with a write token: workflow_run runs this file and the scripts from the default
+# branch, never the PR's code; the PR's commits are only read by git (diff, show).
+name: Dependabot gate
+
+on:
+  workflow_run:
+    workflows: [CI, Security]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    name: Dependabot gate (commit status)
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read     # find the PR of the head commit
+      checks: read            # the CI and Security check runs
+      statuses: write         # the gate's commit status
+    concurrency:
+      group: dependabot-gate-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0              # origin/main and the dependabot/* branches
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Set the commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python scripts/dependabot_gate.py status "$HEAD_SHA"

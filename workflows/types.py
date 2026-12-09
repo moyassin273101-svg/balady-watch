@@ -36,7 +36,3 @@ class StepResult:
     task_id: int | None = None
     wait_seconds: int | None = None
 
-
-def workflow_id(tenant_id: str, case_id: int) -> str:
-    """One workflow per case; the id is stored in cases.temporal_workflow_id."""
-    return f"case-{tenant_id}-{case_id}"

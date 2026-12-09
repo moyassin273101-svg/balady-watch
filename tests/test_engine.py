@@ -20,7 +20,7 @@ from app.services.robot_registry import ensure_robot_setup
 from app.tenancy import DEFAULT_TENANT_ID as T
 from workflows import activities
 from workflows.relay import Relay
-from workflows.types import CaseInput, CheckInput, StepResult, workflow_id
+from workflows.types import CaseInput, CheckInput, StepResult
 
 from .conftest import TODAY
 from .test_cases import _asset
@@ -207,7 +207,7 @@ def test_the_feed_lists_each_changed_case_once_with_its_state(session: Session,
     step(session, case)
     batch = case_feed.changed_since(session, start)
     assert batch.cursor == case_feed.last_event_id(session) > start
-    assert batch.cases == [case_feed.ChangedCase(T, case.id, True)]
+    assert batch.cases == [case_feed.ChangedCase(T, case.id, True, wid_of(session, case.id))]
     assert case_feed.changed_since(session, batch.cursor) == case_feed.Batch(
         batch.cursor, {}, [])
     # Written below the cursor but recently: read again, unless already handled.
@@ -215,7 +215,7 @@ def test_the_feed_lists_each_changed_case_once_with_its_state(session: Session,
     assert late.cases == batch.cases and late.cursor == batch.cursor
     assert case_feed.changed_since(session, batch.cursor, NOW - timedelta(days=9999),
                                    skip=set(late.events)).cases == []
-    assert case_feed.running_cases(session) == [case_feed.ChangedCase(T, case.id, True)]
+    assert case_feed.running_cases(session) == [case_feed.ChangedCase(T, case.id, True, wid_of(session, case.id))]
     case_feed.set_workflow_id(session, T, case.id, "case-x")
     case_feed.set_workflow_id(session, T, case.id, "case-y")
     session.refresh(case)
@@ -227,10 +227,10 @@ def test_a_failing_case_does_not_cost_the_others_their_signal(
     _asset(session, branch.id, "balady", 40, number="LIC-2")
     [other] = open_due_cases(session, today=TODAY)
     client = FakeClient()
-    client.already.add(workflow_id(T, case.id))
+    client.already.add(wid_of(session, case.id))
     relay = Relay(client, session_factory)               # type: ignore[arg-type]
     asyncio.run(relay.start())
-    assert client.calls == [("start+changed", workflow_id(T, other.id))]
+    assert client.calls == [("start+changed", wid_of(session, other.id))]
 
 
 def test_a_failed_workflow_id_write_does_not_stop_the_relay(
@@ -241,7 +241,7 @@ def test_a_failed_workflow_id_write_does_not_stop_the_relay(
     client = FakeClient()
     relay = Relay(client, session_factory)               # type: ignore[arg-type]
     asyncio.run(relay.start())
-    assert client.calls == [("start+changed", workflow_id(T, case.id))]
+    assert client.calls == [("start+changed", wid_of(session, case.id))]
     assert relay.known == set()                          # stored at the next signal
 
 
@@ -260,6 +260,12 @@ def test_a_temporal_outage_keeps_the_cursor_for_the_next_poll(
     client.down = False
     assert asyncio.run(relay.poll_once()) == 1 and relay.cursor > before
     assert asyncio.run(relay.poll_once()) == 0            # the look-back does not repeat it
+
+
+def wid_of(session: Session, case_id: int) -> str:
+    wid = case_feed.workflow_id_of(session, T, case_id)
+    assert wid is not None
+    return wid
 
 
 class FakeHandle:
@@ -294,7 +300,7 @@ def test_the_relay_starts_running_cases_and_only_signals_closed_ones(
         session: Session, session_factory, case: Case) -> None:
     client = FakeClient()
     relay = Relay(client, session_factory)               # type: ignore[arg-type]
-    wid = workflow_id(T, case.id)
+    wid = wid_of(session, case.id)
     asyncio.run(relay.start())
     assert client.calls == [("start+changed", wid)]
     session.refresh(case)

@@ -27,7 +27,7 @@ from app.db import SessionLocal
 from app.services import case_feed
 from workflows import settings
 from workflows.case import CaseWorkflow
-from workflows.types import CaseRun, workflow_id
+from workflows.types import CaseRun
 
 log = logging.getLogger("balady_watch.engine")
 
@@ -68,7 +68,7 @@ class Relay:
     async def signal(self, case: case_feed.ChangedCase) -> None:
         """Wake the case's workflow; start it first when the case runs and has none. A
         finished workflow is left alone. Raises only when Temporal is unreachable."""
-        wid = workflow_id(case.tenant_id, case.case_id)
+        wid = case.workflow_id
         try:
             if case.active:
                 await self._start(case, wid)

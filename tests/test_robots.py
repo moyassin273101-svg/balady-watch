@@ -32,7 +32,7 @@ from app.services.cases import open_due_cases
 from app.services.robot_registry import ensure_robot_setup
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
-from orchestrator.contract import ERROR_CODES, OUTPUT_KEYS, STEPS, steps_for
+from orchestrator.contract import ERROR_CODES, OUTPUT_KEYS, STEP_NAMES_AR, STEPS, steps_for
 
 from .conftest import TODAY, auth
 from .test_cases import _asset
@@ -415,6 +415,7 @@ def test_mock_robot_runs_server_side(api_client: TestClient, session: Session, w
     assert (run["status"], run["error_code"]) == (status, code)
     if scenario == "ok":
         assert [s["name"] for s in run["steps"]] == [s.name for s in steps_for("submit_renewal")]
+        assert [s["name_ar"] for s in run["steps"]] == [STEP_NAMES_AR[s["name"]] for s in run["steps"]]
         nafath = next(s for s in run["steps"] if s["name"] == "login_nafath_requested")
         assert nafath["screenshot_url"] is None                 # ID on screen: no screenshot
     # The account is free again.

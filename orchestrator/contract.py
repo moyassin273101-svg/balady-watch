@@ -35,6 +35,16 @@ STEPS: tuple[RobotStep, ...] = (
     RobotStep(110, "logout", (), False),
 )
 STEP_BY_SEQ = {s.seq: s for s in STEPS}
+# What people see for each step (the live panel). Platform-side only: the robot never sends
+# these, so they are not part of the robot's arguments or of ROBOT_CONTRACT_VERSION.
+STEP_NAMES_AR: dict[str, str] = {
+    "open_portal": "فتح بوابة بلدي", "login_nafath_requested": "طلب الدخول عبر نفاذ",
+    "login_done": "اكتمال تسجيل الدخول", "open_license": "فتح الرخصة",
+    "check_existing_request": "التحقق من وجود طلب سابق",
+    "fill_renewal_form": "تعبئة نموذج التجديد", "submit_request": "تقديم الطلب",
+    "read_bill": "قراءة فاتورة السداد", "read_status": "قراءة حالة الطلب",
+    "download_license": "تنزيل الرخصة", "logout": "تسجيل الخروج",
+}
 
 # §4: output keys per action (all values are strings).
 OUTPUT_KEYS: dict[str, tuple[str, ...]] = {

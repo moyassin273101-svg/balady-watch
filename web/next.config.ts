@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // No X-Powered-By: Next.js (OWASP: do not advertise the framework; flagged by ZAP).
+  poweredByHeader: false,
   turbopack: {
     rules: {
       "*.css": {

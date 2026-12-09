@@ -18,7 +18,7 @@ tools only download vulnerability databases.
 | checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
 | schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
 | ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |
-| Dependabot | weekly grouped update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
+| Dependabot | weekly update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images; patch + minor grouped per ecosystem, each major in its own PR; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
 
 Notes:
 
@@ -37,6 +37,32 @@ Notes:
   frozen: <version>`), GitHub Actions by commit SHA, Docker images by digest (a tag can be moved: Trivy's own GitHub Actions were hijacked this way in
   March 2026). Dependabot bumps the actions and the compose images; the scanner images in
   `security.yml`, `security-weekly.yml` and `security.ps1` are bumped by hand, together.
+
+## Dependabot
+
+- **Grouping:** patch and minor updates of an ecosystem come in one PR; a semver-major
+  update always comes in a PR of its own, so it is reviewed and reverted on its own.
+- **Ignored majors** (`.github/dependabot.yml`): `postgres` (needs a data migration), `redis`
+  (Redis 8 is AGPL: a licence decision), `langfuse/*` and `clickhouse/*` (observability
+  stack), `typescript` and `@types/node` (must match the Node version `web/` runs on). These
+  are upgraded by a decision and a plan, not by Dependabot (`docs/DECISIONS.md` 2026-12-09).
+  Their patch and minor updates still come.
+- **Review gate:** a PR opened by `dependabot[bot]` whose commits are all its own and that only
+  modifies dependency lines passes the gate without `reviews/<branch>.md`, once every CI and
+  Security check on its head is green: the gate job waits for them (up to an hour) and fails
+  if any is red. Allowed lines: version strings in `package.json`, any change in
+  `package-lock.json`, requirement strings in `pyproject.toml`, `image:` lines in
+  docker-compose files, `uses:` lines in `.github/workflows`. No added, deleted or renamed
+  file. CI runs `scripts/dependabot_gate.py` from the **base** branch, so a PR cannot loosen
+  its own rules. Anything else falls back to the normal gate, which refuses it without an
+  independent review.
+- **The owner reads the diff and merges by hand.** There is no auto-merge. Look at what the
+  gate cannot judge: a version going *down* (Dependabot's grouping can pick an older
+  release than the one pinned), a `uses:` moving to another owner, a new registry in the
+  lock file.
+- A check re-run after a fix does not re-run the gate: re-run the gate job too (or comment
+  `@dependabot rebase`). A Dependabot PR opened before the gate existed on `main` needs a
+  rebase for the same reason (the gate reads the base commit of the PR's event).
 
 ## semgrep rules are not pinned
 

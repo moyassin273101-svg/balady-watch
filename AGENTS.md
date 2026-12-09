@@ -89,6 +89,14 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (edit, bash, web and `.env`
   reads denied); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
   Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
+- **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]`, every
+  commit is authored by it, and it only modifies dependency lines (`package.json` version
+  strings, `package-lock.json`, `pyproject.toml` requirement strings, `image:` lines in
+  docker-compose files, `uses:` lines in `.github/workflows`). The CI gate then waits for every
+  CI and Security check and passes only if all are green (`scripts/dependabot_gate.py`, run
+  from the base branch's copy). Any other file or line, or a person's commit on the branch:
+  the normal gate, which refuses it without an independent review. The owner reads the diff
+  and merges by hand; nothing is auto-merged (`docs/SECURITY.md` "Dependabot").
 - CI runs the same check on the PR head (`review_gate.py --ci`), so a push that skipped the
   hook still fails the PR. A hand-edited review file is not prevented by tooling: the owner's
   merge review is the last check.

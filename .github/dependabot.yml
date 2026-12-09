@@ -1,11 +1,18 @@
-# Weekly dependency updates (docs/SECURITY.md), one grouped PR per ecosystem. Security updates
-# (Dependabot alerts) are separate and come as soon as an advisory is published. Every
-# Dependabot PR goes through CI, the Security workflow and the review gate like any other PR.
+# Weekly dependency updates (docs/SECURITY.md "Dependabot"). Security updates (Dependabot
+# alerts) are separate and come as soon as an advisory is published.
+#
+# groups: patch and minor updates of an ecosystem come in one grouped PR; a semver-major
+# update is never grouped, it comes in a PR of its own. Majors of databases, infra and the
+# toolchain are ignored here: they are done by a decision and a plan (docs/DECISIONS.md
+# 2026-12-09), not by Dependabot.
 #
 # cooldown: a version update waits until the release is 7 days old, so a hijacked package that
 # is pulled within days never reaches a PR. GitHub applies cooldown to version updates only,
-# never to security updates (Dependabot options reference, "cooldown"), so a fix for a
-# published advisory is not delayed.
+# never to security updates (Dependabot options reference, "cooldown").
+#
+# A Dependabot PR that only changes dependency lines passes the review gate without a review
+# file once CI and Security are green (scripts/dependabot_gate.py); the owner reads the diff
+# and merges by hand. Nothing is auto-merged.
 version: 2
 updates:
   - package-ecosystem: pip               # pyproject.toml
@@ -17,7 +24,7 @@ updates:
       default-days: 7
     groups:
       python:
-        patterns: ["*"]
+        update-types: [minor, patch]
     open-pull-requests-limit: 5
 
   - package-ecosystem: npm               # web/ (owner of web/: OpenCode reviews these)
@@ -29,10 +36,17 @@ updates:
       default-days: 7
     groups:
       web:
-        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # typescript: a major changes the compiler for the whole of web/ (a planned upgrade).
+      # @types/node must match the Node version web/ runs on, not the newest Node.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
 
-  - package-ecosystem: github-actions    # SHA pins in .github/workflows
+  - package-ecosystem: github-actions    # .github/workflows
     directory: /
     schedule:
       interval: weekly
@@ -41,7 +55,7 @@ updates:
       default-days: 7
     groups:
       actions:
-        patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: docker-compose    # image tags in infra/docker-compose.yml
     directory: /infra
@@ -52,4 +66,16 @@ updates:
       default-days: 7
     groups:
       images:
-        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # postgres: a major needs a data migration (pg_upgrade or dump/restore).
+      # redis: Redis 8 is AGPL-licensed; a major needs a licence decision.
+      # langfuse, clickhouse: the observability stack; a major is a planned upgrade.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "langfuse/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "clickhouse/*"
+        update-types: ["version-update:semver-major"]

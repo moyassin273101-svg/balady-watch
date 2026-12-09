@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -48,7 +48,7 @@ jobs:
           # The next step runs the PR's own review_gate.py: keep the (pull-requests: write)
           # token out of .git/config; only the fixed "Label" step below gets it.
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Dependabot PR that only bumps dependencies (no review file)
@@ -139,7 +139,7 @@ jobs:
       DATABASE_URL: postgresql+psycopg://balady:balady@127.0.0.1:5432/balady
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -162,7 +162,7 @@ jobs:
     needs: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip

@@ -2,7 +2,7 @@
 
 import { useTranslate } from "@refinedev/core";
 
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/datetime";
 import type { DiagnosticsAccount, DiagnosticsRobot, RobotRunItem } from "@/types";
 
 import { Card } from "./diagnostics-card";

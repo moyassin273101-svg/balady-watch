@@ -4,7 +4,7 @@ import { useTranslate } from "@refinedev/core";
 import { Check, Circle, Loader2, X, type LucideIcon } from "lucide-react";
 
 import { useRobotAction } from "@/hooks/use-robot-action";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/datetime";
 import { cancelRobotRun, relaunchRobotRun } from "@/lib/robot";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
 

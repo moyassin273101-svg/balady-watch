@@ -8,7 +8,7 @@ import { useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
-import { formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/datetime";
 import { toneFromDaysLeft, type StatusTone } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
 import type { CaseItem, CaseState } from "@/types";

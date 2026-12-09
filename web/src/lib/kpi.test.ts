@@ -48,6 +48,14 @@ describe("countOverdueTasks", () => {
     ];
     expect(countOverdueTasks(tasks, now)).toBe(2);
   });
+
+  it("reads due times without an offset as UTC", () => {
+    const tasks = [
+      { state: "assigned" as const, due_at: "2026-12-06T11:00:00" },
+      { state: "assigned" as const, due_at: "2026-12-06T13:00:00" },
+    ];
+    expect(countOverdueTasks(tasks, now)).toBe(1);
+  });
 });
 
 describe("countWaitingOnHumans", () => {

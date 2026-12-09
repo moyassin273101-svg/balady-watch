@@ -1,10 +1,11 @@
+import { apiTime } from "@/lib/datetime";
 import type { AgentStepOut } from "@/types";
 
 /** Steps the agent panel keeps (the API pages agent steps by 50 by default). */
 export const AGENT_STEPS_LIMIT = 50;
 
 function newestFirst(a: AgentStepOut, b: AgentStepOut): number {
-  return new Date(b.at).getTime() - new Date(a.at).getTime() || b.id - a.id;
+  return (apiTime(b.at) ?? 0) - (apiTime(a.at) ?? 0) || b.id - a.id;
 }
 
 /**

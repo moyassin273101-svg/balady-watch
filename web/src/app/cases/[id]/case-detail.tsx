@@ -9,7 +9,7 @@ import { CaseTaskPanel } from "@/components/tasks/case-task-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/datetime";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
 import type { CaseDetail as CaseDetailData, TaskOut, TimelineStepView, TimelineUiState } from "@/types";

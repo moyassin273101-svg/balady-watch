@@ -76,7 +76,7 @@ def test_agent_steps_api_newest_first_with_the_contract_shape(
 
     assert r.status_code == 200 and r.headers["X-Total-Count"] == "3"
     first, second = r.json()
-    assert first == {"id": last.id, "at": "2026-01-01T12:00:00", "task_id": None,
+    assert first == {"id": last.id, "at": "2026-01-01T12:00:00Z", "task_id": None,
                      "tool": "my_new_tool", "summary": "الثقة قليلة: محتاج مراجعة بشرية",
                      "decision": "handoff_human", "confidence": 0.4}
     assert second["tool"] == "فحص الاعتماديات" and second["id"] < first["id"]

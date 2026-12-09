@@ -446,12 +446,17 @@ def test_every_stream_event_type_is_a_schema_in_the_contract() -> None:
     spec = app.openapi()
     ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
     schema = ok["content"]["text/event-stream"]["schema"]
-    mapping = schema["discriminator"]["mapping"]
+    # One wire variant per event type: data is the event's JSON as a string (SSE is text).
+    variants = {v["properties"]["event"]["const"]: v["properties"] for v in schema["oneOf"]}
     assert "type" not in schema and len(schema["oneOf"]) == len(EVENT_TYPES)
-    assert set(mapping) == set(EVENT_TYPES) == set(EVENT_MODELS)
+    assert set(variants) == set(EVENT_TYPES) == set(EVENT_MODELS)
     components = spec["components"]["schemas"]
-    for event, ref in mapping.items():
-        envelope = components[ref.rsplit("/", 1)[1]]
-        assert envelope["properties"]["event"]["const"] == event
-        data = envelope["properties"]["data"]["$ref"].rsplit("/", 1)[1]
+    for event, wire in variants.items():
+        assert wire["data"]["type"] == "string"
+        assert wire["data"]["contentMediaType"] == "application/json"
+        data = wire["data"]["contentSchema"]["$ref"].rsplit("/", 1)[1]
         assert data == EVENT_MODELS[event].__name__ and data in components
+    # The typed envelopes stay in the components for code generators.
+    typed = [c for name, c in components.items() if name.endswith("StreamEvent")
+             or name == "CaseStreamStateEvent"]
+    assert {c["properties"]["event"]["const"] for c in typed} == set(EVENT_TYPES)

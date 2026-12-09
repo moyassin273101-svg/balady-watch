@@ -1,0 +1,63 @@
+/**
+ * The only place that turns API date strings into Date objects (eslint and
+ * datetime-guard.test.ts refuse `new Date(value)` elsewhere).
+ *
+ * - datetime fields are UTC instants. Before the backend sends an offset they arrive
+ *   without one ("2026-12-05T23:54:28.657"); that text is read as UTC, never as the
+ *   device's local time. With "Z" or "+03:00" the text is read as it is.
+ * - date fields ("2026-12-13") are calendar dates with no time zone; they are read and
+ *   shown as the same day on every device.
+ * - Times are shown in Riyadh time, whatever the device's time zone.
+ */
+
+/** Gregorian calendar with Latin digits, so branch codes and dates read consistently. */
+const LOCALE = "ar-SA-u-ca-gregory-nu-latn";
+const RIYADH = "Asia/Riyadh";
+const NO_VALUE = "—";
+
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i;
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const dateFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+const dateTimeFmt = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: RIYADH,
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** An API datetime as an instant; text without an offset is UTC. Null when missing or invalid. */
+export function parseApiDateTime(value: string | null | undefined): Date | null {
+  const text = value?.trim();
+  const match = text ? DATE_TIME.exec(text) : null;
+  if (!text || !match) return null;
+  const date = new Date(match[1] ? text : `${text}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** An API date ("YYYY-MM-DD") as UTC midnight of that day, no time zone shift. Null when invalid. */
+export function parseApiDate(value: string | null | undefined): Date | null {
+  const match = value ? DATE_ONLY.exec(value.trim()) : null;
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
+}
+
+/** Milliseconds since the epoch of an API datetime, or null. */
+export function apiTime(value: string | null | undefined): number | null {
+  return parseApiDateTime(value)?.getTime() ?? null;
+}
+
+/** "13 ديسمبر 2026" for an API date; "—" when invalid. */
+export function formatDate(value: string): string {
+  const date = parseApiDate(value);
+  return date ? dateFmt.format(date) : NO_VALUE;
+}
+
+/** Day, month and time in Riyadh for an API datetime; "—" when invalid. */
+export function formatDateTime(value: string): string {
+  const date = parseApiDateTime(value);
+  return date ? dateTimeFmt.format(date) : NO_VALUE;
+}

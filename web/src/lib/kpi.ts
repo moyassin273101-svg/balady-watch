@@ -1,3 +1,4 @@
+import { apiTime } from "@/lib/datetime";
 import type { StatusTone } from "@/lib/status";
 import type { CaseState, TaskState } from "@/types";
 
@@ -25,7 +26,8 @@ export function countActiveCases(cases: { state: CaseState }[]): number {
 const OVERDUE_TASK_STATES: readonly TaskState[] = ["assigned", "rejected", "escalated"];
 
 export function isOverdueTask(task: { due_at: string; state: TaskState }, now: Date): boolean {
-  return OVERDUE_TASK_STATES.includes(task.state) && new Date(task.due_at).getTime() < now.getTime();
+  const due = apiTime(task.due_at);
+  return OVERDUE_TASK_STATES.includes(task.state) && due !== null && due < now.getTime();
 }
 
 export function countOverdueTasks(tasks: { due_at: string; state: TaskState }[], now: Date): number {

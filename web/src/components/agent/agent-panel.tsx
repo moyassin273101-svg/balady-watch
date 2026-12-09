@@ -5,7 +5,7 @@ import { Cpu } from "lucide-react";
 
 import { TONE_CLASSES } from "@/components/ui/status-badge";
 import type { CaseLive } from "@/hooks/use-case-live";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/datetime";
 import { confidenceTone } from "@/lib/kpi";
 import type { AgentDecision, AgentStepOut } from "@/types";
 

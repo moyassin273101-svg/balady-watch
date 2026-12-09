@@ -1,3 +1,5 @@
+import { apiTime } from "@/lib/datetime";
+
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const MINUTE_MS = 60 * 1000;
@@ -35,9 +37,11 @@ export function durationText(ms: number, t: Translate): string {
   return countText("plural.days", Math.round(abs / DAY_MS), t);
 }
 
-/** "المتبقي على الموعد 5 ساعات" or "التأخير يومان". */
+/** "المتبقي على الموعد 5 ساعات" or "التأخير يومان"; "—" when dueAt is invalid. */
 export function dueText(dueAt: string, now: Date, t: Translate): string {
-  const diff = new Date(dueAt).getTime() - now.getTime();
+  const due = apiTime(dueAt);
+  if (due === null) return "—";
+  const diff = due - now.getTime();
   return diff >= 0
     ? t("time.dueIn", { value: durationText(diff, t) })
     : t("time.overdueBy", { value: durationText(diff, t) });

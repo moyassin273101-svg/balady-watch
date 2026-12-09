@@ -68,4 +68,13 @@ describe("dueText", () => {
     expect(dueText("2026-12-05T17:00:00Z", now, translate)).toBe("المتبقي على الموعد 5 ساعات");
     expect(dueText("2026-12-04T12:00:00Z", now, translate)).toBe("التأخير يوم واحد");
   });
+
+  it("reads a due time without an offset as UTC (API before the backend adds Z)", () => {
+    expect(dueText("2026-12-05T17:00:00", now, translate)).toBe("المتبقي على الموعد 5 ساعات");
+    expect(dueText("2026-12-05T11:00:00", now, translate)).toBe("التأخير ساعة واحدة");
+  });
+
+  it("shows a dash for an invalid due time", () => {
+    expect(dueText("garbage", now, translate)).toBe("—");
+  });
 });

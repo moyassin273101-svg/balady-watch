@@ -7,7 +7,7 @@ import Link from "next/link";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { TaskActionForm } from "@/components/tasks/task-action-form";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/datetime";
 import { slaStageBadge, taskTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
 import type { MyTaskOut } from "@/types";

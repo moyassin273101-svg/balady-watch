@@ -225,7 +225,7 @@ services:
 
   clickhouse:
     profiles: ["observability"]
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:25.12
     restart: unless-stopped
     user: "101:101"
     environment:

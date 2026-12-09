@@ -18,7 +18,7 @@ tools only download vulnerability databases.
 | checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
 | schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
 | ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |
-| Dependabot | weekly grouped update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
+| Dependabot | weekly update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images; patch + minor grouped per ecosystem, each major in its own PR; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
 
 Notes:
 
@@ -37,6 +37,55 @@ Notes:
   frozen: <version>`), GitHub Actions by commit SHA, Docker images by digest (a tag can be moved: Trivy's own GitHub Actions were hijacked this way in
   March 2026). Dependabot bumps the actions and the compose images; the scanner images in
   `security.yml`, `security-weekly.yml` and `security.ps1` are bumped by hand, together.
+
+## Dependabot
+
+- **Grouping:** patch and minor updates of an ecosystem come in one PR; a semver-major
+  update always comes in a PR of its own, so it is reviewed and reverted on its own.
+- **Ignored majors** (`.github/dependabot.yml`): `postgres` (needs a data migration), `redis`
+  (Redis 8 is AGPL: a licence decision), `langfuse/*` and `clickhouse/*` (observability
+  stack), `typescript` and `@types/node` (must match the Node version `web/` runs on). These
+  are upgraded by a decision and a plan, not by Dependabot (`docs/DECISIONS.md` 2026-12-09).
+  Their patch and minor updates still come.
+- **Review gate:** a PR opened by `dependabot[bot]` whose commits are all its own and that only
+  modifies dependency lines needs no `reviews/<branch>.md`. Allowed: version strings in
+  `package.json` (no `npm:` alias, git, `file:` or URL), requirement strings in
+  `pyproject.toml`, `image:` lines in docker-compose files, `uses:` lines in
+  `.github/workflows`, and `package-lock.json` when **every** package in it resolves to
+  `https://registry.npmjs.org/<its own name>/-/…` with a `sha512-` integrity (against
+  lockfile injection: a tarball from another host, git or `file:`, a link, another package
+  under a known name, a missing or sha1 hash). No added, deleted or renamed file. Anything
+  else falls back to the normal gate, which refuses it without an independent review.
+- **Two steps, no waiting job.** The CI "Review gate" job checks the rules above in seconds
+  (`dependabot_gate.py eligible`). `.github/workflows/dependabot-gate.yml` runs on
+  `workflow_run` each time CI or Security completes on a `dependabot/*` branch and sets the
+  commit status **"Dependabot gate (CI + Security green)"** on the PR head: pending while a
+  check runs, failure if one is red or the PR is not dependency-only, success when all are
+  green. **Merge only when that status is green.** Both steps run the default branch's copy
+  of the script (CI reads it from the base commit; `workflow_run` always runs the default
+  branch's files), so a PR cannot loosen its own rules, and the PR's code is only read by
+  git, never run, next to the write token. Why not a job that waits: it bills runner minutes
+  for the whole wait (up to an hour per push against the private repo's 2000 a month);
+  `check_suite` never fires for suites created by GitHub Actions. lockfile-lint (MIT) was
+  not added: the same checks are ~20 lines of the script, with no new npm package in the
+  gate. The first Dependabot PR after merge confirms the `statuses: write` token on
+  `workflow_run`.
+- **What the rules cannot see.** In `package.json` only the version of a key that is
+  already there may change (a new, dropped or renamed dependency is refused), but the value
+  of any existing key passes, `version` and `engines` included. Commit authorship
+  (`dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>`) is free text in
+  git: it only catches a person's push to the branch; the real check is the PR's author login
+  from the GitHub API. The "Review gate" check is green on an eligible PR even while the
+  Dependabot status is pending or red: that status is the merge criterion (GitHub Free has
+  no required checks on a private repo). CI and Security have no path filters, so both
+  always run and the status cannot stay pending for a missing workflow.
+- **The owner reads the diff and merges by hand.** There is no auto-merge. Look at what the
+  gate cannot judge: a version going *down* (Dependabot's grouping can pick an older
+  release than the one pinned), a `uses:` moving to another owner, a new registry in the
+  lock file.
+- A re-run check updates the status when its workflow completes. A Dependabot PR opened
+  before the gate existed on `main` needs `@dependabot recreate` (its CI event carries the
+  old base commit, which has no gate).
 
 ## semgrep rules are not pinned
 

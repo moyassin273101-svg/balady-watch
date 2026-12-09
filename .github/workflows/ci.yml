@@ -51,7 +51,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Dependabot PR that only bumps dependencies (no review file)
+        # Runs the BASE branch's dependabot_gate.py, never the PR's copy, so a PR cannot loosen
+        # its own rules. Exit 3 = not eligible: the normal gate below decides. No waiting here:
+        # .github/workflows/dependabot-gate.yml sets the commit status "Dependabot gate (CI +
+        # Security green)" when CI and Security finish. The owner merges by hand once it is green.
+        id: dependabot
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gate="$RUNNER_TEMP/dependabot_gate.py"
+          if ! git show "$BASE_SHA:scripts/dependabot_gate.py" > "$gate"; then
+            echo "eligible=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          set +e
+          python "$gate" eligible "$BASE_SHA" "$HEAD_SHA"
+          code=$?
+          if [ "$code" -eq 3 ]; then echo "eligible=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "eligible=yes" >> "$GITHUB_OUTPUT"
+          exit "$code"
       - name: Check reviews/<branch>.md (same rules as the pre-push hook)
+        if: steps.dependabot.outputs.eligible != 'yes'
         env:                            # via env, never interpolated into the script
           BRANCH: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -62,6 +84,7 @@ jobs:
         # AI review covers the head again, the comment says the approval was superseded. The
         # gate step above decides pass/fail; a GitHub API hiccup here must not fail the job
         # (the gate's ::warning:: and the job summary still show the owner approval).
+        if: steps.dependabot.outputs.eligible != 'yes'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

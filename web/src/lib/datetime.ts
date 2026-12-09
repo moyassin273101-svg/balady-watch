@@ -15,7 +15,7 @@ const LOCALE = "ar-SA-u-ca-gregory-nu-latn";
 const RIYADH = "Asia/Riyadh";
 const NO_VALUE = "—";
 
-const DATE_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:(Z)|([+-]\d{2}):?(\d{2}))?$/i;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:(Z)|([+-]\d{2}):?(\d{2}))?$/i;
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const dateFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
@@ -32,9 +32,12 @@ export function parseApiDateTime(value: string | null | undefined): Date | null 
   const text = value?.trim();
   const match = text ? DATE_TIME.exec(text) : null;
   if (!text || !match) return null;
-  // Only "Z" and "+HH:MM" are guaranteed by ECMAScript: normalize "z" and "+HHMM".
-  const offset = match[3] ? `${match[3]}:${match[4]}` : "Z";
-  const date = new Date(`${match[1]}${offset}`);
+  // ECMAScript guarantees only ".sss" (3 digits), "Z" and "+HH:MM": the API sends 6 fraction
+  // digits, so cut them to 3 (no rounding), and normalize "z" and "+HHMM".
+  const [, upToMinutes, seconds = "00", fraction = "", , offsetHours, offsetMinutes] = match;
+  const millis = fraction.slice(0, 3).padEnd(3, "0");
+  const offset = offsetHours ? `${offsetHours}:${offsetMinutes}` : "Z";
+  const date = new Date(`${upToMinutes}:${seconds}.${millis}${offset}`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

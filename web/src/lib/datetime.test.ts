@@ -29,13 +29,21 @@ describe("parseApiDateTime", () => {
     expect(parseApiDateTime("2026-12-05T21:00:00.123456+00:00")?.toISOString()).toBe("2026-12-05T21:00:00.123Z");
   });
 
+  it("cuts fractional seconds to milliseconds without rounding", () => {
+    expect(parseApiDateTime("2026-12-05T23:54:28.657164")?.toISOString()).toBe("2026-12-05T23:54:28.657Z");
+    expect(parseApiDateTime("2026-12-05T23:54:28.999999Z")?.toISOString()).toBe("2026-12-05T23:54:28.999Z");
+    expect(parseApiDateTime("2026-12-05T23:54:28.6")?.toISOString()).toBe("2026-12-05T23:54:28.600Z");
+    expect(parseApiDateTime("2026-12-05T23:54:28")?.toISOString()).toBe("2026-12-05T23:54:28.000Z");
+    expect(parseApiDateTime("2026-12-05T23:54:28.657164+00:00")?.toISOString()).toBe("2026-12-05T23:54:28.657Z");
+  });
+
   it("normalizes a lowercase z and an offset without a colon", () => {
     expect(parseApiDateTime("2026-12-05T21:00:00z")?.toISOString()).toBe("2026-12-05T21:00:00.000Z");
     expect(parseApiDateTime("2026-12-06T00:00:00+0300")?.toISOString()).toBe("2026-12-05T21:00:00.000Z");
   });
 
   it("returns null for missing or invalid values without throwing", () => {
-    for (const value of [null, undefined, "", "  ", "not a date", "2026-12-05", "2026-13-40T25:00:00", "05/12/2026 21:00"]) {
+    for (const value of [null, undefined, "", "  ", "not a date", "2026-12-05", "2026-13-40T25:00:00", "05/12/2026 21:00", "2026-12-05T21:00.5"]) {
       expect(parseApiDateTime(value)).toBeNull();
     }
     expect(apiTime(null)).toBeNull();

@@ -5477,34 +5477,138 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "agent_step": "#/components/schemas/AgentStepStreamEvent",
-                      "case": "#/components/schemas/CaseStreamStateEvent",
-                      "robot_run": "#/components/schemas/RobotRunStreamEvent",
-                      "robot_step": "#/components/schemas/RobotStepStreamEvent",
-                      "task": "#/components/schemas/TaskStreamEvent"
-                    },
-                    "propertyName": "event"
-                  },
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/AgentStepStreamEvent"
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/AgentStepOut"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "agent_step",
+                          "type": "string"
+                        },
+                        "id": {
+                          "pattern": "^[0-9]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "event",
+                        "data"
+                      ],
+                      "title": "agent_step event",
+                      "type": "object"
                     },
                     {
-                      "$ref": "#/components/schemas/RobotStepStreamEvent"
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/RobotStepEvent"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "robot_step",
+                          "type": "string"
+                        },
+                        "id": {
+                          "pattern": "^[0-9]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "event",
+                        "data"
+                      ],
+                      "title": "robot_step event",
+                      "type": "object"
                     },
                     {
-                      "$ref": "#/components/schemas/RobotRunStreamEvent"
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/RobotRunItem"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "robot_run",
+                          "type": "string"
+                        },
+                        "id": {
+                          "pattern": "^[0-9]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "event",
+                        "data"
+                      ],
+                      "title": "robot_run event",
+                      "type": "object"
                     },
                     {
-                      "$ref": "#/components/schemas/TaskStreamEvent"
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/TaskOut"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "task",
+                          "type": "string"
+                        },
+                        "id": {
+                          "pattern": "^[0-9]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "event",
+                        "data"
+                      ],
+                      "title": "task event",
+                      "type": "object"
                     },
                     {
-                      "$ref": "#/components/schemas/CaseStreamStateEvent"
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/CaseStateEvent"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "case",
+                          "type": "string"
+                        },
+                        "id": {
+                          "pattern": "^[0-9]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "event",
+                        "data"
+                      ],
+                      "title": "case event",
+                      "type": "object"
                     }
-                  ],
-                  "title": "Response 200 Stream Case Events Cases  Case Id  Events Stream Get"
+                  ]
                 }
               }
             },

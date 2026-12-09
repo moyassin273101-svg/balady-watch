@@ -46,10 +46,20 @@ class EventStreamResponse(StreamingResponse):
 
 
 def event_stream_schema(spec: dict) -> dict:
-    """FastAPI marks a non-JSON body `type: string` next to our `oneOf`; drop the marker so
-    code generators read the event union."""
+    """Each message as it is on the wire: SSE fields are text, so `id` is a string of digits
+    and `data` a string holding the event's JSON (`contentMediaType` + `contentSchema`, the
+    OpenAPI 3.2 way to describe an event stream). Validators that read the stream (schemathesis
+    ST108) then check what is really sent. The typed `*StreamEvent` components stay for code
+    generators."""
     ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
-    ok["content"]["text/event-stream"]["schema"].pop("type", None)
+    ok["content"]["text/event-stream"]["schema"] = {"oneOf": [
+        {"title": f"{event} event", "type": "object", "required": ["id", "event", "data"],
+         "properties": {
+             "id": {"type": "string", "pattern": "^[0-9]+$"},
+             "event": {"type": "string", "const": event},
+             "data": {"type": "string", "contentMediaType": "application/json",
+                      "contentSchema": {"$ref": f"#/components/schemas/{model.__name__}"}}}}
+        for event, model in EVENT_MODELS.items()]}
     return spec
 
 

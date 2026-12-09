@@ -90,6 +90,34 @@ def test_the_live_stream_sends_datetimes_with_an_offset(api_client: TestClient,
     assert values and all(AWARE.search(v) for v in values), values
 
 
+def test_every_stream_message_matches_the_wire_schema(api_client: TestClient,
+                                                      demo_ids: dict[str, int],
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """openapi.json describes each SSE message as sent (schemathesis ST108): `id` digits,
+    `event` one of the variants, `data` a JSON string of that variant's model."""
+    from api.main import app
+    from api.stream import EVENT_MODELS
+    monkeypatch.setenv("SSE_MAX_SECONDS", "0.3")
+    monkeypatch.setenv("SSE_POLL_SECONDS", "0.1")
+    schema = app.openapi()["paths"]["/cases/{case_id}/events/stream"]["get"]
+    variants = {v["properties"]["event"]["const"]: v["properties"]
+                for v in schema["responses"]["200"]["content"]["text/event-stream"]["schema"]
+                ["oneOf"]}
+    assert set(variants) == set(EVENT_MODELS)
+    with api_client.stream("GET", f"/cases/{demo_ids['RYD-001']}/events/stream",
+                           headers=auth(demo.DEMO_ADMIN)) as r:
+        text = "".join(r.iter_text())
+    messages = [dict(line.split(": ", 1) for line in block.splitlines())
+                for block in text.split("\n\n") if block.startswith("id: ")]
+    assert len({m["event"] for m in messages}) >= 3, messages
+    for message in messages:
+        wire = variants[message["event"]]
+        assert re.fullmatch(wire["id"]["pattern"].strip("^$"), message["id"])
+        model = wire["data"]["contentSchema"]["$ref"].rsplit("/", 1)[-1]
+        assert model == EVENT_MODELS[message["event"]].__name__
+        EVENT_MODELS[message["event"]].model_validate_json(message["data"])
+
+
 def _models() -> Iterator[type[BaseModel]]:
     for module in (api.schemas, api.schemas_live, api.schemas_registry, api.schemas_robots,
                    api.schemas_tasks):

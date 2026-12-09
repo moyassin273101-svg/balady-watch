@@ -48,21 +48,35 @@ Notes:
   are upgraded by a decision and a plan, not by Dependabot (`docs/DECISIONS.md` 2026-12-09).
   Their patch and minor updates still come.
 - **Review gate:** a PR opened by `dependabot[bot]` whose commits are all its own and that only
-  modifies dependency lines passes the gate without `reviews/<branch>.md`, once every CI and
-  Security check on its head is green: the gate job waits for them (up to an hour) and fails
-  if any is red. Allowed lines: version strings in `package.json`, any change in
-  `package-lock.json`, requirement strings in `pyproject.toml`, `image:` lines in
-  docker-compose files, `uses:` lines in `.github/workflows`. No added, deleted or renamed
-  file. CI runs `scripts/dependabot_gate.py` from the **base** branch, so a PR cannot loosen
-  its own rules. Anything else falls back to the normal gate, which refuses it without an
-  independent review.
+  modifies dependency lines needs no `reviews/<branch>.md`. Allowed: version strings in
+  `package.json` (no `npm:` alias, git, `file:` or URL), requirement strings in
+  `pyproject.toml`, `image:` lines in docker-compose files, `uses:` lines in
+  `.github/workflows`, and `package-lock.json` when **every** package in it resolves to
+  `https://registry.npmjs.org/<its own name>/-/…` with a `sha512-` integrity (against
+  lockfile injection: a tarball from another host, git or `file:`, a link, another package
+  under a known name, a missing or sha1 hash). No added, deleted or renamed file. Anything
+  else falls back to the normal gate, which refuses it without an independent review.
+- **Two steps, no waiting job.** The CI "Review gate" job checks the rules above in seconds
+  (`dependabot_gate.py eligible`). `.github/workflows/dependabot-gate.yml` runs on
+  `workflow_run` each time CI or Security completes on a `dependabot/*` branch and sets the
+  commit status **"Dependabot gate (CI + Security green)"** on the PR head: pending while a
+  check runs, failure if one is red or the PR is not dependency-only, success when all are
+  green. **Merge only when that status is green.** Both steps run the default branch's copy
+  of the script (CI reads it from the base commit; `workflow_run` always runs the default
+  branch's files), so a PR cannot loosen its own rules, and the PR's code is only read by
+  git, never run, next to the write token. Why not a job that waits: it bills runner minutes
+  for the whole wait (up to an hour per push against the private repo's 2000 a month);
+  `check_suite` never fires for suites created by GitHub Actions. lockfile-lint (MIT) was
+  not added: the same checks are ~20 lines of the script, with no new npm package in the
+  gate. The first Dependabot PR after merge confirms the `statuses: write` token on
+  `workflow_run`.
 - **The owner reads the diff and merges by hand.** There is no auto-merge. Look at what the
   gate cannot judge: a version going *down* (Dependabot's grouping can pick an older
   release than the one pinned), a `uses:` moving to another owner, a new registry in the
   lock file.
-- A check re-run after a fix does not re-run the gate: re-run the gate job too (or comment
-  `@dependabot rebase`). A Dependabot PR opened before the gate existed on `main` needs a
-  rebase for the same reason (the gate reads the base commit of the PR's event).
+- A re-run check updates the status when its workflow completes. A Dependabot PR opened
+  before the gate existed on `main` needs `@dependabot recreate` (its CI event carries the
+  old base commit, which has no gate).
 
 ## semgrep rules are not pinned
 

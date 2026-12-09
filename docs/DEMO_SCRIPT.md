@@ -8,13 +8,34 @@
 
 ## 1. التجهيز (قبل العرض بساعة)
 
-```powershell
-cd C:\Users\pc\Downloads\balady-watch
-.\.venv\Scripts\Activate.ps1
-powershell -File scripts/infra.ps1 up -Observability   # Postgres, Keycloak, Temporal, S3, Mailpit, Langfuse
-powershell -File scripts/infra.ps1 smoke
-python cli.py demo-seed --yes                          # يعيد بناء قاعدة البيانات المحلية ببيانات العرض
-```
+### قائمة التحقق قبل العرض
+
+نفّذها بالترتيب على جهاز نظيف أو على جهاز سبق عليه العرض؛ كل خطوة تُعاد بلا ضرر.
+
+- [ ] **ملف `.env`** موجود (`Copy-Item .env.example .env` أول مرة) وفيه القيم في الجدول
+  أدناه، و`S3_ENDPOINT` و`S3_ACCESS_KEY` و`S3_SECRET_KEY` (يملأ `infra.ps1 up` الأسرار الناقصة).
+- [ ] **البنية:**
+  ```powershell
+  cd C:\Users\pc\Downloads\balady-watch
+  .\.venv\Scripts\Activate.ps1
+  powershell -File scripts/infra.ps1 up -Observability   # Postgres, Keycloak, Temporal, S3, Mailpit, Langfuse
+  powershell -File scripts/infra.ps1 smoke               # كل الخدمات خضراء
+  ```
+- [ ] **مستخدمو العرض في Keycloak:** `python cli.py demo-users --yes` — ينشئ أي مستخدم ناقص
+  من ملف الـ realm (مثل `robot.operator` و`accountant`) ويضبط كلمة مروره من `KC_DEMO_PASSWORD`
+  دون طباعتها. لا حاجة إلى `infra.ps1 reset`. يرفض `production` وأي Keycloak غير محلي.
+- [ ] **بيانات العرض:** أوقف الـ worker إن كان يعمل، ثم `python cli.py demo-seed --yes`. يوقف
+  مسارات Temporal الخاصة بحالات القاعدة القديمة، ثم يعيد بناء القاعدة. لكل قاعدة معرّفات
+  مسارات جديدة (`case-deraah-<مفتاح القاعدة>-<رقم الحالة>`)، فلا يؤثر مسار قديم في حالة جديدة.
+- [ ] **الواجهة:** في `balady-watch-web\web\.env.local` **قبل** `npm run build`:
+  `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000` و`NEXT_PUBLIC_S3_URL=http://localhost:8333`
+  (بدونه تمنع سياسة CSP صور الروبوت). القيم تُثبَّت وقت البناء، فأي تغيير يحتاج بناءً جديدًا.
+- [ ] **التشغيل:** النوافذ الثلاث أدناه (الـ API، ثم الـ worker، ثم الواجهة).
+- [ ] **التحقق:**
+  - الدخول إلى الواجهة بكل مستخدم في الجدول (§2)، وخاصةً `accountant` و`robot.operator`؛
+  - «مهامي» للمحاسب تعرض مهمة BRD-006؛
+  - صور خطوات الروبوت تظهر في حالة JBL-003 المغلقة، وأسماء الخطوات بالعربية؛
+  - الحالة الحيّة RYD-003 تتحرك بعد أول إجراء (أو `python cli.py demo-run` في نافذة رابعة).
 
 في `.env` على جهاز العرض:
 
@@ -32,7 +53,7 @@ python cli.py demo-seed --yes                          # يعيد بناء قا�
 ```powershell
 uvicorn api.main:app                 # النافذة 1: الـ API
 python cli.py worker                 # النافذة 2: محرك الحالات (Temporal) + إرسال الإيميلات
-cd ..\balady-watch-web; npm run dev  # النافذة 3: الواجهة على http://localhost:3000
+cd ..\balady-watch-web\web; npm run build; npm run start   # النافذة 3: الواجهة على http://localhost:3000
 ```
 
 افتح في المتصفح مسبقًا: الواجهة `http://localhost:3000`، و Mailpit `http://localhost:8025`،
@@ -40,7 +61,7 @@ cd ..\balady-watch-web; npm run dev  # النافذة 3: الواجهة على h
 `LANGFUSE_ADMIN_PASSWORD` في `.env`).
 
 **مهم:** شغّل `demo-seed` قبل تشغيل الـ worker. إذا شغّلته والـ worker يعمل، فأوقف الـ worker
-(Ctrl+C) ثم شغّله من جديد.
+(Ctrl+C) ثم شغّله من جديد: الـ worker يقرأ أحداث الحالات من موضعه في القاعدة القديمة.
 
 ## 2. ما يجهّزه `demo-seed`
 
@@ -108,9 +129,9 @@ python cli.py demo-run --branch RYD-003
 |---|---|
 | Gemini بطيء أو يرجع 503 | أوقف الـ worker، اجعل `AGENT_MODEL=scripted` في `.env`، وشغّل الـ worker من جديد. الـ Agent يعمل بنفس الأدوات والقواعد بدون LLM. الفحص الذي فشل يُعاد بعد 5 دقائق تلقائيًا |
 | زر في الواجهة لا يعمل | `python cli.py demo-run --branch RYD-003` (§4) |
-| الحالة لا تتحرك | تأكد أن نافذة الـ worker تعمل؛ Temporal UI على `http://localhost:8088` يوضح الـ workflow `case-deraah-<id>` |
+| الحالة لا تتحرك | تأكد أن نافذة الـ worker تعمل؛ Temporal UI على `http://localhost:8088` يوضح الـ workflow `case-deraah-<مفتاح القاعدة>-<id>` (المعرّف مخزّن في `cases.temporal_workflow_id`) |
 | الإيميل لم يصل | Mailpit `http://localhost:8025`؛ الإيميلات يرسلها الـ worker كل 10 ثوانٍ |
-| تسجيل الدخول فشل | تأكد من `KC_DEMO_PASSWORD` في `.env`؛ إذا استُورد الـ realm قبل إضافة المستخدمين: `infra.ps1 reset` ثم `up` (يمسح بيانات البنية المحلية) |
+| تسجيل الدخول فشل | تأكد من `KC_DEMO_PASSWORD` في `.env`، ثم `python cli.py demo-users --yes` (ينشئ الناقص ويضبط كلمات المرور، دون مسح أي بيانات) |
 | Langfuse لا يعمل | لا يؤثر على العرض: الـ Agent يعمل بدونه. تخطَّ الخطوة 10 |
 | كل شيء تعطّل | `python cli.py demo-seed --yes` يعيد البيانات لحالة البداية (أوقف الـ worker قبله وشغّله بعده)، وحالة JBL-003 المغلقة تعرض المسار كاملًا كبديل |
 | لا يوجد اتصال بالإنترنت | `AGENT_MODEL=scripted`؛ كل شيء آخر محلي |

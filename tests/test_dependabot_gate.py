@@ -290,3 +290,54 @@ def test_main_exit_codes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(dg, "eligible", lambda base, head: ["web/x.ts: not a dependency file"])
     assert dg.main(["eligible", "b", "h"]) == 3
     assert dg.main(["nonsense"]) == 2
+
+
+WASI = "node_modules/@tailwindcss/oxide-wasm32-wasi"
+BUNDLED = {"version": "1.0.0", "dev": True, "optional": True, "inBundle": True}
+
+
+def _bundle_lock(bundler: dict | None = None, **extra: dict) -> str:
+    """The shape of #45/#46: oxide-wasm32-wasi ships its dependencies in its own tarball."""
+    wasi = bundler if bundler is not None else {
+        **_pkg("@tailwindcss/oxide-wasm32-wasi"),
+        "bundleDependencies": ["@napi-rs/wasm-runtime", "@emnapi/core", "tslib"]}
+    return _lock(**{WASI: wasi,
+                    f"{WASI}/node_modules/@emnapi/core": BUNDLED,
+                    f"{WASI}/node_modules/@napi-rs/wasm-runtime": BUNDLED,
+                    f"{WASI}/node_modules/tslib": {**BUNDLED, "version": "2.8.1"},
+                    "node_modules/tslib": _pkg("tslib", "2.9.1"), **extra})
+
+
+def test_bundled_entries_pass_through_their_bundler() -> None:
+    nested = {f"{WASI}/node_modules/@napi-rs/wasm-runtime/node_modules/x": BUNDLED}
+    assert dg.lockfile_problems(_bundle_lock(**nested)) == []
+
+
+@pytest.mark.parametrize(("bundler", "why"), [
+    ({**_pkg("@tailwindcss/oxide-wasm32-wasi")}, "declares no bundleDependencies"),
+    ({"resolved": "https://evil.example/wasi.tgz", "integrity": "sha512-x",
+      "bundleDependencies": ["tslib"]}, "which fails: "),
+    ({**_pkg("@tailwindcss/oxide-wasm32-wasi"), "integrity": "",
+      "bundleDependencies": ["tslib"]}, "no sha512 integrity"),
+])
+def test_bundled_entries_fail_with_a_bad_bundler(bundler: dict, why: str) -> None:
+    problems = dg.lockfile_problems(_bundle_lock(bundler))
+    bundled = [p for p in problems if "/node_modules/" in p.split(":")[0]]
+    assert len(bundled) == 3 and all(why in p for p in bundled), problems
+
+
+@pytest.mark.parametrize(("key", "entry", "why"), [
+    ("node_modules/evil", {"version": "1.0.0"}, "resolved (none)"),          # no inBundle
+    (f"{WASI}/node_modules/evil", {"version": "1.0.0"}, "resolved (none)"),
+    ("node_modules/evil", BUNDLED, "no package above it bundles it"),        # top level
+    ("node_modules/ghost/node_modules/evil", BUNDLED, "ghost is not in the lockfile"),
+    (f"{WASI}/node_modules/evil", {**BUNDLED, "resolved": "https://evil.example/e.tgz"},
+     "is not https://registry.npmjs.org/evil/"),                             # own URL: checked
+    (f"{WASI}/node_modules/evil", {**BUNDLED, "integrity": "sha1-x"}, "resolved (none)"),
+    (f"{WASI}/node_modules/evil", {**BUNDLED, "link": True}, "resolved (none)"),
+    (f"{WASI}/node_modules/evil", {**BUNDLED, "inBundle": "true"}, "resolved (none)"),
+])
+def test_an_entry_without_resolved_is_refused_unless_bundled(key: str, entry: dict,
+                                                            why: str) -> None:
+    problems = dg.lockfile_problems(_bundle_lock(**{key: entry}))
+    assert len(problems) == 1 and problems[0].startswith(f"{key}:") and why in problems[0]

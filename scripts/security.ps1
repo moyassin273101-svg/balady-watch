@@ -9,6 +9,8 @@
              changes over -Baseline (the hook's -ll -ii)
     deps     pip-audit (report), npm audit (high blocks), trivy fs (HIGH/CRITICAL block)
     infra    trivy config (HIGH/CRITICAL block), checkov (report)
+    schemathesis  only with -Only: the weekly API fuzzing against a local API on its own
+             SQLite file and port (scripts/schemathesis_local.py; your database is untouched)
   Tools that are not Python run from official Docker images pinned by digest (nothing to install
   on Windows); pip-audit and bandit get their own venv in .security\tools (never .venv).
   No code leaves the machine. Reports land in .security\ (git-ignored); each run deletes
@@ -26,7 +28,7 @@ param(
     [string]$Baseline = "origin/main"
 )
 $steps = @($Only -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$unknown = $steps | Where-Object { $_ -notin @("semgrep", "bandit", "deps", "infra") }
+$unknown = $steps | Where-Object { $_ -notin @("semgrep", "bandit", "deps", "infra", "schemathesis") }
 if ($unknown) { Write-Error "Unknown -Only value(s): $($unknown -join ', ')"; exit 2 }
 # Continue, not Stop: Windows PowerShell 5.1 turns a native tool's stderr (pip-audit's
 # warnings) into a terminating error. Native exit codes are checked where they matter.
@@ -169,6 +171,11 @@ if ($steps -contains "semgrep") { Invoke-Semgrep }
 if ($steps -contains "bandit") { Invoke-Bandit }
 if ($steps -contains "deps") { Invoke-Deps }
 if ($steps -contains "infra") { Invoke-Infra }
+if ($steps -contains "schemathesis") {
+    # Not in the default set: needs the local infra up and Docker, and takes minutes.
+    & $python scripts/schemathesis_local.py
+    if ($LASTEXITCODE -ne 0) { $script:failed += "schemathesis" }
+}
 $took = [int]((Get-Date) - $started).TotalSeconds
 
 if ($script:failed.Count) {

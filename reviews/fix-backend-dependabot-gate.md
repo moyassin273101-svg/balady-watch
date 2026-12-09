@@ -1,8 +1,7 @@
 # Review: fix/backend-dependabot-gate
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -28,3 +27,18 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - The CI "Review gate" job goes green on an eligible PR even when the Dependabot status is red. Merge safety depends on the owner, or on making that status a required check in branch protection.
 - I could not verify the pinned SHAs for `actions/checkout` v7.0.1 and `actions/setup-python` v7.1.0. The other workflows in the diff context still use tags such as `@v4`.
 - I did not open `AGENTS.md` or `docs/REVIEW_CHECKLIST.md`, so the findings above do not cite checklist section numbers.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...965c5a27dd94 on 2026-12-09 13:56._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- `scripts/dependabot_gate.py` (248 lines) and `tests/test_dependabot_gate.py` (292 lines) strictly observe the file and function size limits (all functions under 25 lines).
+- Verification of lockfile packages against `https://registry.npmjs.org/<name>/-/` with `sha512` and alias comparison against the base commit cleanly prevents lockfile injection.
+- Running the base branch's copy of `dependabot_gate.py` in CI and default branch in `workflow_run` prevents PR branches from modifying their own review rules.

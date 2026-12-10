@@ -168,6 +168,16 @@ The evidence goes in the PR's "MCP verification" section.
     - check the RTL Arabic text;
     - save screenshots (git-ignored) and describe them in the PR.
   - For backend changes that affect the web: run the affected flow end to end in the UI once.
+- **Chrome DevTools MCP** (`web/` changes): on each changed screen, list console messages
+  and network requests; any error, failed request or CSP violation is fixed or explained in
+  the PR. For a screen that loads lists or charts, record a performance trace and give its
+  LCP. Local origins only; never paste tokens or storage values it shows.
+- **semgrep CLI** (no Semgrep MCP server, see `docs/MCP.md`): the pre-commit hook scans
+  staged files; before the review round, with everything committed or stashed (the script
+  refuses a dirty tree), also run
+  `powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main`. It reports on
+  the whole repo and fails only on ERROR findings the branch adds over `origin/main`: fix
+  them, or explain a false positive as `docs/SECURITY.md` describes.
 - **k6 CLI** (no k6 MCP server, see `docs/MCP.md`): when a change touches a list, search or
   dashboard endpoint, or a query on a large table, run the load test before and after the
   change. It runs locally only, against `127.0.0.1:8000`. Put p95 and error rate (before →

@@ -1,6 +1,6 @@
 # MCP servers for the coding agents
 
-`.mcp.json` (project scope, committed) gives Claude Code four MCP servers. Every server is
+`.mcp.json` (project scope, committed) gives Claude Code five MCP servers. Every server is
 pinned, least-privilege and local where possible. The config holds **variable names only**:
 Claude Code expands `${VAR}` from **its own process environment** (your user environment
 variables), not from `.env`. When and how agents must use these servers is in
@@ -16,13 +16,26 @@ The first time you start `claude` in the repo, it asks you to approve the projec
 | Server | Package / endpoint | Version | License | What leaves this machine |
 |---|---|---|---|---|
 | `playwright` | `@playwright/mcp` (Microsoft, npm) | 0.0.86 | Apache-2.0 | Nothing from the server itself. The browser loads only the allowed local origins. The npm download happens once. |
+| `chrome-devtools` | `chrome-devtools-mcp` (Google Chrome DevTools team, npm) | 1.16.0 | Apache-2.0 | Nothing: usage statistics, CrUX lookups and the daily npm update check are off (`--no-usage-statistics`, `--no-performance-crux`, `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`, `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1`). The browser loads only the allowed local origins. The npm download happens once. |
 | `github` | `https://api.githubcopilot.com/mcp/` (GitHub-hosted `github/github-mcp-server`) | hosted, not pinnable (v2.3.0 is the latest release) | MIT | Requests and the token go to GitHub, and repository data comes back. Nothing goes to any third party. |
 | `postgres` | `crystaldba/postgres-mcp` (git, via `uvx`) | commit `03c9b31` | MIT | Nothing (it connects to `127.0.0.1:5432` only). The package and Python 3.12 are downloaded once. |
 | `context7` | `@upstash/context7-mcp` (Upstash, npm) | 4.9.8 | MIT | The library name and query text, a random session id and the API key if set, sent to `context7.com`. |
 
-**Not added: the Grafana k6 MCP server** (`grafana/mcp-k6`). Its LICENSE file is AGPL-3.0
-while its README says MIT, and on Windows it ships only as a zip binary or a Docker image.
-Agents use the **k6 CLI** instead (below). See `docs/DECISIONS.md` 2026-12-10.
+Servers we looked at and did not add (k6 MCP, Semgrep MCP, Sentry, Grafana, Filesystem,
+Google Developer Knowledge) are under [Considered and rejected](#considered-and-rejected).
+
+## Which tool verifies what
+
+A summary of AGENTS.md "MCP workflow (mandatory)"; where they differ, AGENTS.md wins.
+
+| Change | Before coding | After coding, before the review round | After push |
+|---|---|---|---|
+| Any library or API use | Context7 | | |
+| Query, migration, data-bug fix | Postgres MCP | | |
+| `web/` screen or flow | | Playwright MCP (flows, roles, screenshots), Chrome DevTools MCP (console, network, performance) | GitHub MCP |
+| Backend change seen in the web | | Playwright MCP (the flow once end to end) | GitHub MCP |
+| List, search or dashboard endpoint | | k6 CLI (p95 before → after) | GitHub MCP |
+| Any code change | | semgrep: new findings over `origin/main` (CLI, no MCP server, see below) | GitHub MCP (code scanning) |
 
 ## Playwright (`playwright`)
 
@@ -48,6 +61,30 @@ console, and take screenshots.
 - Screenshots, snapshots and console logs go to `.playwright-mcp/`, which git ignores.
 - Never put a password, token or `.env` value in a screenshot or in the PR. Demo users sign
   in with `KC_DEMO_PASSWORD`: the agent types it from the environment and never prints it.
+
+## Chrome DevTools (`chrome-devtools`)
+
+For what Playwright does not show well: console errors with their stack, failed or slow
+network requests (status, headers, timing), CSP violations, and a performance trace or a
+Lighthouse audit of a screen. Playwright stays the tool for flows and screenshots.
+
+- `--isolated` gives Chrome a temporary profile that is deleted when the browser closes; it
+  never uses your Chrome profile. `--headless` is on.
+- **Telemetry off:** `--no-usage-statistics` plus `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`
+  (Google's usage statistics are on by default otherwise). `--no-performance-crux` stops
+  performance traces from sending page URLs to Google's CrUX API.
+  `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1` stops the once-a-day version check against
+  `registry.npmjs.org` (the version is pinned; Dependabot does not see `.mcp.json`, so bump it
+  by hand in a PR).
+- **Allowed URLs** (`--allowedUrlPattern`, one per origin; the server's `--help` says it
+  "Requires Chrome 149+"): the same local
+  origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088).
+  Any other navigation fails with "blocked by blocklist/allowlist rules". Like Playwright's
+  list, it is a guard against mistakes, not a security boundary.
+- It can run JavaScript in the page (`evaluate_script`) and read everything the page holds,
+  tokens in storage included. Never paste such values into the PR or the chat.
+- Verified 2026-12-10 with Chrome 158: `https://example.com` was blocked, the local API
+  loaded, and the server logged "turning off usage statistics".
 
 ## GitHub (`github`)
 
@@ -147,6 +184,29 @@ For checking the latency of list, search and dashboard endpoints before and afte
   ```powershell
   k6 run --no-usage-report --summary-export tests/load/results/smoke.json tests/load/smoke.js
   ```
+
+## semgrep (CLI, no MCP server)
+
+The pre-commit hook already runs semgrep 1.188.0 on the staged files (local, no login,
+metrics off; ERROR findings block). Before the review round, also run the Security
+workflow's semgrep (Docker image 1.188.0, wider rule set) on what the branch adds. Commit
+or stash first: the script refuses a dirty tracked tree, because its baseline pass checks
+out `origin/main` inside the working tree.
+
+```powershell
+powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main
+```
+
+## Considered and rejected
+
+| Server | Why not (2026-12-10) |
+|---|---|
+| Grafana k6 MCP (`grafana/mcp-k6`) | Its LICENSE file is AGPL-3.0 while its README says MIT, and on Windows it ships only as a zip binary or a Docker image. The k6 CLI does the job (above). |
+| Semgrep MCP (`semgrep mcp`, semgrep 1.188.0; the standalone `semgrep-mcp` package is deprecated) | With metrics off and no login, its main tool `semgrep_scan` refuses to run ("Cannot run scan with auto config when metrics are off"): the tool takes no rules parameter. `semgrep_scan_with_custom_rule` hung without output on Windows even for a two-line file, while the CLI scanned in seconds. `semgrep_findings` and the supply-chain scan need a Semgrep account. The semgrep CLI (above) is used instead. |
+| Sentry MCP | We do not run Sentry. DESIGN.md plans GlitchTip for error tracking, which is not deployed yet. |
+| Grafana MCP | No Grafana or Prometheus runs yet (DESIGN.md plans them). Reconsider when they are deployed. |
+| Filesystem MCP | The agents already read and write repository files with their own tools. It would add a second file-access path with its own allowed directories and nothing new. |
+| Google Developer Knowledge | We do not build on Google's developer platforms, and Context7 covers our libraries. It would be one more service our queries go to. |
 
 ## Disabling a server
 

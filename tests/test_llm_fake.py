@@ -1,6 +1,7 @@
 """A missing LLM configuration never surfaces as a per-request 5xx: production refuses to
 start without a provider, and LLM_PROVIDER=fake (local/test only) extracts offline."""
 import socket
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -66,6 +67,9 @@ def test_the_api_itself_does_not_start(env, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("WEB_ORIGINS", "https://watch.example")       # HTTPS check passes
     monkeypatch.setenv("RPA_CALLBACK_BASE_URL", "https://api.watch.example")
     import api.main as api_main
+    # A Postgres engine as in production: on SQLite refuse_sqlite() (#56) would stop it first.
+    monkeypatch.setattr(api_main, "engine",
+                        SimpleNamespace(dialect=SimpleNamespace(name="postgresql")))
     with pytest.raises(LLMStartupError, match="GEMINI_API_KEY"), TestClient(api_main.app):
         pass
 

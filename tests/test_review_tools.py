@@ -53,6 +53,7 @@ def test_api_key_comes_from_env_then_dotenv(monkeypatch: pytest.MonkeyPatch,
                                             tmp_path: Path) -> None:
     monkeypatch.setattr(review_gemini, "ROOT", tmp_path)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(review_gemini, "user_env", lambda name: None)
     assert review_gemini.api_key() is None
     (tmp_path / ".env").write_text('OTHER=1\nGEMINI_API_KEY="from-dotenv"\n', encoding="utf-8")
     assert review_gemini.api_key() == "from-dotenv"
@@ -131,3 +132,20 @@ def test_owner_round_format_matches_the_gate_tests() -> None:
                   "### Verdict`nowner approval", "### Reason`n$why",
                   "### Approved commits`n$list", "### Findings`nNone."):
         assert piece in ps1, piece
+
+
+def test_api_key_falls_back_to_the_windows_user_environment(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A User variable set after the shell started: neither process env nor .env has it."""
+    monkeypatch.setattr(review_gemini, "ROOT", tmp_path)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(review_gemini, "user_env",
+                        lambda name: "from-user-env" if name == "GEMINI_API_KEY" else None)
+    assert review_gemini.api_key() == "from-user-env"
+    (tmp_path / ".env").write_text("GEMINI_API_KEY=from-dotenv\n", encoding="utf-8")
+    assert review_gemini.api_key() == "from-dotenv"           # the worktree .env still wins
+
+
+def test_user_env_reads_nothing_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(review_gemini.sys, "platform", "linux")
+    assert review_gemini.user_env("GEMINI_API_KEY") is None

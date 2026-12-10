@@ -3,8 +3,10 @@
   Create <Root>/.playwright-mcp/secrets.env for the Playwright MCP server (--secrets) if missing.
 
 .DESCRIPTION
-  The file holds KC_DEMO_PASSWORD from <Root>/.env and nothing else, read with dotenv rules
-  (one pair of surrounding quotes stripped; an unquoted " #" starts a comment). Without a
+  The file holds KC_DEMO_PASSWORD from <Root>/.env and nothing else. .env is read as the app
+  reads it (python-dotenv: one pair of surrounding quotes stripped; an unquoted " #" starts a
+  comment); the value is written single-quoted (double-quoted if it holds a single quote), so
+  Playwright's dotenv parser reads back exactly the same characters, # and spaces included. Without a
   value it is created empty, with a warning: the server does not start without the file
   (docs/MCP.md "Secrets"). An existing file is left alone. The value is never printed.
   Called by scripts/setup-dev.ps1; delete the file and re-run to refresh it.
@@ -38,7 +40,12 @@ if (Test-Path $envFile) {
     }
 }
 
-$line = if ($value) { "KC_DEMO_PASSWORD=$value`n" } else { "" }
+$line = ""
+if ($value) {
+    if (-not $value.Contains("'")) { $line = "KC_DEMO_PASSWORD='$value'`n" }
+    elseif (-not $value.Contains('"')) { $line = "KC_DEMO_PASSWORD=`"$value`"`n" }
+    else { Write-Warning "KC_DEMO_PASSWORD holds both quote characters: not copied." }
+}
 [IO.File]::WriteAllText($secrets, $line)      # UTF-8 without BOM
 $value = $null; $line = $null; $m = $null
 Write-Host "Created .playwright-mcp/secrets.env (git-ignored; restart Claude Code to load it)."

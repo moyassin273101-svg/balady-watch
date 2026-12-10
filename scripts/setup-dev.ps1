@@ -28,9 +28,10 @@ if ($configured -ne ".githooks") {
 }
 
 # Playwright MCP --secrets file: KC_DEMO_PASSWORD only, never printed (docs/MCP.md "Secrets").
+# Checked before the file is written: a secret never lands in a path git would commit.
+git check-ignore -q --no-index (Join-Path $root ".playwright-mcp/secrets.env")
+if ($LASTEXITCODE -ne 0) { Write-Error ".playwright-mcp/ is not git-ignored: secrets file not written." }
 & (Join-Path $PSScriptRoot "playwright_secrets.ps1") -Root $root
-git check-ignore -q (Join-Path $root ".playwright-mcp/secrets.env")
-if ($LASTEXITCODE -ne 0) { Write-Error ".playwright-mcp/ is not git-ignored." }
 
 $preCommit = Join-Path $root ".venv/Scripts/pre-commit.exe"
 if (-not (Test-Path $preCommit)) {

@@ -46,22 +46,27 @@ def make_secrets(root: Path, dotenv: str | None) -> tuple[subprocess.CompletedPr
         (root / ".env").write_text(dotenv, encoding="utf-8")
     result = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-File", str(HELPER),
                              "-Root", str(root)], capture_output=True, text=True, check=False)
-    return result, (root / ".playwright-mcp" / "secrets.env").read_bytes()
+    secrets = root / ".playwright-mcp" / "secrets.env"
+    assert result.returncode == 0, result.stderr
+    assert secrets.is_file(), "the helper wrote no secrets file"
+    return result, secrets.read_bytes()
 
 
 @pytest.mark.skipif(SHELL is None, reason="PowerShell not installed")
 @pytest.mark.parametrize(("dotenv", "expected"), [
-    ("A=1\nKC_DEMO_PASSWORD=dummy-Value_1\nB=2\n", b"KC_DEMO_PASSWORD=dummy-Value_1\n"),
-    ('KC_DEMO_PASSWORD="quoted pass"\n', b"KC_DEMO_PASSWORD=quoted pass\n"),
-    ("KC_DEMO_PASSWORD='single'\n", b"KC_DEMO_PASSWORD=single\n"),
-    ("KC_DEMO_PASSWORD=plain # a comment\n", b"KC_DEMO_PASSWORD=plain\n"),
+    ("A=1\nKC_DEMO_PASSWORD=dummy-Value_1\nB=2\n", b"KC_DEMO_PASSWORD='dummy-Value_1'\n"),
+    ('KC_DEMO_PASSWORD="quoted pass"\n', b"KC_DEMO_PASSWORD='quoted pass'\n"),
+    ("KC_DEMO_PASSWORD='single'\n", b"KC_DEMO_PASSWORD='single'\n"),
+    ("KC_DEMO_PASSWORD=plain # a comment\n", b"KC_DEMO_PASSWORD='plain'\n"),
+    ("KC_DEMO_PASSWORD=ab#cd\n", b"KC_DEMO_PASSWORD='ab#cd'\n"),
+    ('KC_DEMO_PASSWORD="it\'s"\n', b'KC_DEMO_PASSWORD="it\'s"\n'),
 ])
 def test_helper_copies_only_the_demo_password(tmp_path: Path, dotenv: str,
                                               expected: bytes) -> None:
+    """Written quoted, so Playwright's dotenv parser reads back the same characters."""
     result, content = make_secrets(tmp_path, dotenv)
-    assert result.returncode == 0, result.stderr
     assert content == expected                      # nothing else from .env, no BOM
-    value = expected.split(b"=", 1)[1].strip().decode()
+    value = expected.split(b"=", 1)[1].strip()[1:-1].decode()
     assert value not in result.stdout + result.stderr  # never printed
 
 

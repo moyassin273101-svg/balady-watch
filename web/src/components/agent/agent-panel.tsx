@@ -5,6 +5,7 @@ import { Cpu } from "lucide-react";
 
 import { TONE_CLASSES } from "@/components/ui/status-badge";
 import type { CaseLive } from "@/hooks/use-case-live";
+import { agentToolLabel } from "@/lib/agent-steps";
 import { formatDateTime } from "@/lib/datetime";
 import { confidenceTone } from "@/lib/kpi";
 import type { AgentDecision, AgentStepOut } from "@/types";
@@ -80,7 +81,7 @@ function AgentStepRow({ step }: { step: AgentStepOut }) {
       </div>
       <p className="mt-1.5 text-sm text-ink">{step.summary}</p>
       <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="truncate text-xs text-muted">{step.tool}</span>
+        <span className="truncate text-xs text-muted">{agentToolLabel(step.tool, t)}</span>
         <div className="flex shrink-0 items-center gap-2">
           <span className="sr-only">{t("agent.confidence")}</span>
           <div className="h-1.5 w-24 overflow-hidden rounded-full bg-line" aria-hidden>

@@ -27,3 +27,15 @@ export function parseAgentStep(data: string): AgentStepOut | null {
     return null;
   }
 }
+
+/** A raw tool key the API did not label (lowercase identifier, e.g. "workflow"). */
+const TOOL_KEY = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * The Arabic label of an agent step's tool. The API labels the agent's own tools; keys it
+ * sends raw (the case engine's "workflow", "approval", "sla") are labelled from
+ * ar.json `agent.tools`, and anything else is shown as the API sent it.
+ */
+export function agentToolLabel(tool: string, t: (key: string, fallback: string) => string): string {
+  return TOOL_KEY.test(tool) ? t(`agent.tools.${tool}`, tool) : tool;
+}

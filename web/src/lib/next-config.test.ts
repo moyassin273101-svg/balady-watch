@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import nextConfig from "../../next.config";
+import loadConfig, { baseConfig as nextConfig } from "../../next.config";
 
 describe("next.config", () => {
   it("does not send X-Powered-By", () => {
@@ -24,5 +25,28 @@ describe("next.config", () => {
     const rules = (await nextConfig.headers?.()) ?? [];
     const keys = rules.flatMap((r) => r.headers.map((h) => h.key.toLowerCase()));
     expect(keys).not.toContain("cross-origin-embedder-policy");
+  });
+});
+
+describe("next.config build-time env check", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("refuses a production build without NEXT_PUBLIC_S3_URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.com");
+    vi.stubEnv("NEXT_PUBLIC_S3_URL", "");
+    expect(() => loadConfig(PHASE_PRODUCTION_BUILD)).toThrow(/NEXT_PUBLIC_S3_URL is not set/);
+  });
+
+  it("builds when both URLs are set", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.com");
+    vi.stubEnv("NEXT_PUBLIC_S3_URL", "https://s3.example.com");
+    expect(loadConfig(PHASE_PRODUCTION_BUILD)).toBe(nextConfig);
+  });
+
+  it("does not check in development or at `next start` (the URLs are already in the build)", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_S3_URL", "");
+    expect(loadConfig(PHASE_DEVELOPMENT_SERVER)).toBe(nextConfig);
+    expect(loadConfig(PHASE_PRODUCTION_SERVER)).toBe(nextConfig);
   });
 });

@@ -31,7 +31,9 @@ timers), which the web does not use. A test fails if the header is added.
 `next.config.ts` `headers()` is written into the build, and `NEXT_PUBLIC_*` values are
 inlined into the client bundle at build time. **Any change to `NEXT_PUBLIC_API_URL`,
 `NEXT_PUBLIC_KEYCLOAK_URL` or `NEXT_PUBLIC_S3_URL` needs a new `npm run build`**;
-restarting `npm run start` is not enough. A malformed URL fails the build.
+restarting `npm run start` is not enough. A malformed URL fails the build, and so does a
+missing or blank `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_S3_URL` (`src/lib/build-env.ts`):
+without the S3 URL the CSP would block every robot screenshot.
 
 ## Origins the browser talks to
 
@@ -44,7 +46,7 @@ restarting `npm run start` is not enough. A malformed URL fails the build.
 | Our own pages | `'self'` | `/auth/silent-callback` inside the silent renew iframe | `frame-src`, `frame-ancestors` |
 | Robot JS | `http://localhost:*` | `GET http://localhost:2323/GetPort`, then calls on the port the local robot listener returns | `connect-src` |
 | Robot JS | `blob:` | the consent dialog (iframe and stylesheet built from blobs) | `frame-src`, `style-src` |
-| S3 | `NEXT_PUBLIC_S3_URL` (optional) | presigned robot screenshots | `img-src` |
+| S3 | `NEXT_PUBLIC_S3_URL` (required to build) | presigned robot screenshots | `img-src` |
 
 Robot JS facts come from the SDK source (`@uipath/robot` 1.3.3, `dist/utils/constants.js`:
 `DEFAULT_PORT_DISCOVERY_DOMAIN = 'http://localhost'`, `DEFAULT_PORT = 2323`; the invoke

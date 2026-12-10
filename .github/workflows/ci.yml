@@ -208,4 +208,9 @@ jobs:
         run: npm run lint --if-present
       - name: Build
         if: hashFiles('web/package.json') != ''
+        # A production build refuses to run without these (web/src/lib/build-env.ts); the
+        # local-stack values from web/.env.example.
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+          NEXT_PUBLIC_S3_URL: http://localhost:8333
         run: npm run build --if-present

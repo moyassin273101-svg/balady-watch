@@ -30,9 +30,9 @@ async def connect() -> Client:
 
 
 def activity_slots(parallel: int) -> int:
-    """SQLite (APP_ENV=test only: run() refuses it otherwise) takes one writer at a time: parallel
-    activities would only fail with "database is locked" and retry. Postgres runs them
-    in parallel."""
+    """SQLite (APP_ENV=test only: run() refuses it otherwise) takes one writer at a
+    time: parallel activities would only fail with "database is locked" and retry.
+    Postgres runs them in parallel."""
     return 1 if db_engine.dialect.name == "sqlite" else parallel
 
 

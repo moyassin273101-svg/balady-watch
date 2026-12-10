@@ -1,7 +1,8 @@
 """Database engine, session factory and declarative base.
 
 `DATABASE_URL` selects the database: Postgres (docker compose, the normal setup) or
-SQLite (tests, and CLI/dashboard looks; the API and the worker refuse it unless APP_ENV=test). The schema is owned by Alembic (`alembic/`); `init_db()`
+SQLite (tests, and quick CLI/dashboard looks; the API and the worker refuse it unless
+APP_ENV=test). The schema is owned by Alembic (`alembic/`); `init_db()`
 upgrades it to the latest migration.
 """
 import os

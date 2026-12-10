@@ -64,6 +64,7 @@ def test_worker_run_refuses_sqlite_before_connecting(monkeypatch: pytest.MonkeyP
 
 def test_worker_command_prints_arabic_and_exits(monkeypatch: pytest.MonkeyPatch) -> None:
     import app.db
+    import workflows.worker  # noqa: F401  imported first: its db_engine alias stays the real one
     monkeypatch.delenv("APP_ENV", raising=False)
     monkeypatch.setattr(app.db, "engine", fake_engine("sqlite"))
     monkeypatch.setattr(cli, "_init_db_or_exit", lambda: pytest.fail("no migration on SQLite"))

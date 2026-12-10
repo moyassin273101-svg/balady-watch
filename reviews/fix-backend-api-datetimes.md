@@ -1,8 +1,8 @@
 # Review: fix/backend-api-datetimes
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash); round 3: gemini (gemini/gemini-3.8-flash); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash); round 3: gemini (gemini/gemini-3.8-flash); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -81,6 +81,38 @@ rebase on main after #54: DECISIONS.md conflict resolved by keeping both rows
 - 2b53b70 fix: ids from the caller are 1..2147483647 (DbId on path, query, form, body and Last-Event-ID): 422 instead of a 500 from "integer out of range"
 - fa63afa fix: every datetime in the API responses carries its offset (UtcDateTime, RFC 3339 Z), the live stream too
 - 939edcf fix: "today" is the Riyadh date (app/timeutil.py): days left, SLA, case opening, alert day; test_demo_seed no longer fails after midnight in Riyadh
+
+### Findings
+None.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...b7ff7be7df60 on 2026-12-10 11:50._
+
+### Verdict
+owner approval
+
+### Reason
+rebase on main after #55/#56: import-line conflict in api/main.py; b7ff7be test-only fix (Postgres engine stub so refuse_sqlite does not pre-empt the LLM check); 898 tests pass
+
+### Approved commits
+- b7ff7be test: the production-start test uses a Postgres engine, so refuse_sqlite (#56) does not stop it before the LLM check
+- ba73890 fix: demo-seed's clock reaches the case opening and the mock robot's day (test_demo_seed passed only on 2026-12-09)
+- 3a35402 ci: the local and weekly schemathesis scans run the offline extractor, so POST /licenses/upload is exercised; expected scan findings: none
+- c3fbe48 feat: a missing LLM configuration is never a per-request 5xx: production refuses to start without a usable provider, and LLM_PROVIDER=fake extracts offline (development/local/test only)
+- f69d8cf refactor: the test-llm connectivity probe moves to app/llm_probe.py (extractor.py shrinks under its size limit)
+- 7bf232f test: the demo-seeded API tests keep their documents in memory (memory_storage), not on S3
+- 3b024a4 test: unit tests never read the machine's .env (BALADY_DOTENV=0) and drop every .env.example variable per test, so they pass or fail as in CI
+- dfe4664 docs: the 502 of /licenses/upload is the expected ST101 of a scan without an LLM key (owner)
+- 3f53026 test: agent step times carry Z, and the stream contract is checked as wire variants plus the typed envelopes
+- 1d22359 docs: error shapes and statuses, RFC 3339 times and the Riyadh day in the API contract; the local schemathesis scan
+- aa6879c feat: security.ps1 -Only schemathesis runs the weekly API fuzzing locally on its own SQLite file and port, with no LLM keys (nothing leaves the machine), and counts failures per check
+- e6da01d fix: the case stream's schema describes each SSE message as sent (id a string of digits, data a JSON string with contentSchema), so ST108 can check it
+- 704f937 fix: every error status is in openapi.json ÔÇö 401/403/503 on every Keycloak route, 400 on bodies, 404/409/410/413/415/429/502 where raised, 422 as either FastAPI's field list or the platform's message (schemathesis ST103)
+- 8e92068 test: days_left on /assets, /licenses, /dashboard/summary, /cases, /cases/{id} and /me/tasks counts from the Riyadh date at 21:30 and 20:59 UTC
+- 716f9bd fix: ids from the caller are 1..2147483647 (DbId on path, query, form, body and Last-Event-ID): 422 instead of a 500 from "integer out of range"
+- b8a5ba4 fix: every datetime in the API responses carries its offset (UtcDateTime, RFC 3339 Z), the live stream too
+- 8b37976 fix: "today" is the Riyadh date (app/timeutil.py): days left, SLA, case opening, alert day; test_demo_seed no longer fails after midnight in Riyadh
 
 ### Findings
 None.

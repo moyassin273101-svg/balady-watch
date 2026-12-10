@@ -1,0 +1,111 @@
+"""Rule 11 (AGENTS.md "Security non-negotiables"): vet a dependency before adding it.
+
+A PR whose pyproject.toml or web/package.json gains a direct dependency must fill the PR
+body's "## New dependency" section (docs/DEPENDENCIES.md): every new package named there and
+every checklist box ticked. A version bump of an existing package is not a new dependency;
+transitive packages are covered by pip-audit / npm audit (security.yml).
+
+    dependency_gate.py <base_sha> <head_sha>     PR body in the PR_BODY environment variable
+
+Exit 0: nothing new, or vetted. Exit 1: a new dependency without its vetting (listed).
+Run from the base branch's copy in CI (.github/workflows/dependency-vetting.yml).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+
+SECTION = "## New dependency"
+_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+
+def _show(rev: str, path: str) -> str | None:
+    result = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True,  # noqa: S603,S607
+                            text=True, encoding="utf-8", check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def _normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def python_deps(text: str | None) -> set[str]:
+    """Direct requirements of pyproject.toml: [project] dependencies and every extra."""
+    if not text:
+        return set()
+    project = tomllib.loads(text).get("project", {})
+    reqs = list(project.get("dependencies", []))
+    for extra in project.get("optional-dependencies", {}).values():
+        reqs.extend(extra)
+    return {_normalize(m.group(1)) for r in reqs if (m := _NAME.match(r))}
+
+
+def npm_deps(text: str | None) -> set[str]:
+    """Direct packages of package.json (dependencies, devDependencies, optional, peer)."""
+    if not text:
+        return set()
+    data = json.loads(text)
+    return {name.lower() for key in ("dependencies", "devDependencies",
+                                     "optionalDependencies", "peerDependencies")
+            for name in data.get(key, {})}
+
+
+def added(base: str, head: str) -> list[str]:
+    new = {f"pip:{n}" for n in python_deps(_show(head, "pyproject.toml"))
+           - python_deps(_show(base, "pyproject.toml"))}
+    new |= {f"npm:{n}" for n in npm_deps(_show(head, "web/package.json"))
+            - npm_deps(_show(base, "web/package.json"))}
+    return sorted(new)
+
+
+def section(body: str) -> str:
+    """The text of the "## New dependency" section (up to the next ## heading)."""
+    start = body.find(SECTION)
+    if start < 0:
+        return ""
+    rest = body[start + len(SECTION):]
+    end = re.search(r"^## ", rest, re.MULTILINE)
+    return rest[:end.start()] if end else rest
+
+
+def problems(new: list[str], body: str) -> list[str]:
+    if not new:
+        return []
+    text = section(body)
+    if not text.strip():
+        return [f"the PR adds {', '.join(new)} but its body has no '{SECTION}' section "
+                "(docs/DEPENDENCIES.md)"]
+    found = []
+    for dep in new:
+        name = dep.split(":", 1)[1]
+        if not re.search(rf"(?<![\w@/-]){re.escape(name)}(?![\w-])", text, re.IGNORECASE):
+            found.append(f"{dep} is not named in '{SECTION}'")
+    if re.search(r"^\s*[-*] \[ \]", text, re.MULTILINE):
+        found.append(f"'{SECTION}' has unticked checklist boxes")
+    if not re.search(r"^\s*[-*] \[[xX]\]", text, re.MULTILINE):
+        found.append(f"'{SECTION}' has no ticked checklist box")
+    return found
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
+    new = added(argv[1], argv[2])
+    found = problems(new, os.environ.get("PR_BODY", ""))
+    if not new:
+        print("No new direct dependency.")
+    for p in found:
+        print(f"::error::{p}")
+    if new and not found:
+        print(f"New dependencies vetted in the PR body: {', '.join(new)}")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

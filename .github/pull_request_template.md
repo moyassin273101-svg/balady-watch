@@ -18,6 +18,35 @@ pytest
 - [ ] API changed and `openapi.json` regenerated (`python cli.py export-openapi`)
 - [ ] Breaking change for `web/` (describe below)
 
+## Security non-negotiables
+<!-- AGENTS.md "Security non-negotiables": tick each rule the PR keeps, or write "N/A: <why>".
+     A PR that breaks one is blocked (docs/REVIEW_CHECKLIST.md). -->
+- [ ] 1. User input validated (Pydantic limits, content checks), never trusted
+- [ ] 2. No authorization by hiding a button: the backend refuses
+- [ ] 3. Every new/changed route has `require()`/`require_global()`/`get_principal` and narrows by `branch_scope` (`tests/test_route_guards.py`)
+- [ ] 4. No database superuser used by the app
+- [ ] 5. No password/token stored in plain text (SHA-256 for tokens)
+- [ ] 6. No secret in the diff, logs or output (gitleaks green)
+- [ ] 7. TLS for every new URL outside localhost
+- [ ] 8. Rate limits kept on public/expensive endpoints
+- [ ] 9. No stack trace, path or SQL in a response
+- [ ] 10. Sensitive operations write `audit_log`
+- [ ] 11. New dependencies vetted (section below), or no new dependency
+- [ ] 12. Unauthorized-access tests for new routes/roles (`tests/test_authz_*.py`)
+
+## New dependency
+<!-- docs/DEPENDENCIES.md. Delete the boxes and write "None." if the PR adds no package to
+     pyproject.toml or web/package.json. Otherwise name each package and tick every box: the
+     "Dependency vetting" check fails on a new package missing here or an unticked box. -->
+- Package(s): <!-- name, version, pip or npm, why it is needed -->
+- [ ] Maintained (release in the last 12 months, more than one maintainer or an organization)
+- [ ] License compatible (MIT/BSD/Apache-2.0/ISC/MPL-2.0; no GPL/AGPL/SSPL/unknown)
+- [ ] No known vulnerability (`pip-audit` / `npm audit`, GitHub advisories)
+- [ ] Popular and the real package (name checked for typosquatting, publisher verified)
+- [ ] No install scripts / telemetry, or they are disabled and documented
+- [ ] Version pinned or bounded; lockfile updated
+- [ ] No existing dependency or the standard library already does it
+
 ## MCP verification
 <!-- AGENTS.md "MCP workflow (mandatory)". Give evidence (what was checked, numbers,
      screenshots described), or N/A with the reason. Name any server that was unavailable. -->

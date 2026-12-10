@@ -1,0 +1,41 @@
+# Vetting a dependency (rule 11)
+
+AGENTS.md "Security non-negotiables", rule 11: **vet a dependency before adding it.** A new
+package runs with the API's rights, on the robot operator's machine or in every user's
+browser; one compromised or abandoned package is a supply-chain incident.
+
+## When this applies
+Any PR that adds a **direct** dependency: a new requirement in `pyproject.toml`
+(`dependencies` or any extra) or a new package in `web/package.json` (any dependency kind).
+A version bump of an existing package is not a new dependency (Dependabot, `scripts/
+dependabot_gate.py`). Transitive packages are checked by `pip-audit` and `npm audit` in the
+Security workflow (`docs/SECURITY.md`).
+
+## The checklist (copy into the PR body under `## New dependency`)
+For each package: name, version, `pip` or `npm`, and why it is needed. Then:
+
+1. **Maintained**: a release in the last 12 months; more than one maintainer, or an
+   organization behind it. Open issues are answered.
+2. **License**: MIT, BSD, Apache-2.0, ISC or MPL-2.0. No GPL/AGPL/SSPL, no unknown license.
+   Ask the owner for anything else.
+3. **No known vulnerability**: `pip-audit` / `npm audit` clean for the version; GitHub
+   advisories checked (`mcp__github__check_dependency_vulnerabilities` or the advisory page).
+4. **The real package**: the exact name checked against typosquats (`reqeusts`,
+   `python-dotenv` vs `dotenv`), the publisher verified on PyPI/npm, reasonable download count.
+5. **No surprise at install or run time**: no `postinstall` scripts doing more than building;
+   telemetry off by default or disabled and documented (as for `@uipath/robot`).
+6. **Pinned or bounded**: a lower and upper bound in `pyproject.toml` when the API matters
+   (see `fastapi`), the lockfile (`web/package-lock.json`) committed; npm packages resolve to
+   `https://registry.npmjs.org/` with a `sha512` integrity.
+7. **Needed**: no existing dependency or the standard library already does it. Prefer a small
+   focused package to a framework.
+
+Docs for the package come from Context7 (AGENTS.md "MCP workflow").
+
+## Enforcement
+- `.github/workflows/dependency-vetting.yml` runs `scripts/dependency_gate.py` (the base
+  branch's copy) on every PR, also when the body is edited: a new direct dependency that is
+  not named in `## New dependency`, or an unticked box there, fails the check.
+- Reviewers block a PR that adds a dependency without the section (`docs/REVIEW_CHECKLIST.md`).
+- Dependabot PRs only bump versions; a Dependabot PR that adds a package fails the check and
+  the owner vets it by hand.

@@ -1,8 +1,7 @@
 # Review: chore/backend-playwright-secrets
 
-**Reviewed by:** round 1: opencode (opencode/mimo-v2.6-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to opencode/mimo-v2.6-flash-free:** opencode/deepseek-v4.1-flash-free: no answer within 900 s
+**Reviewed by:** round 1: opencode (opencode/mimo-v2.6-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -39,3 +38,26 @@ approve with nits
 - No secret value appears anywhere in the diff; `KC_DEMO_PASSWORD` is only referenced by name, and the copy path never prints it (checklist 3.2 satisfied). `.gitignore:27` already covers `.playwright-mcp/`.
 - All changed files (`.mcp.json`, `AGENTS.md`, `docs/`, `scripts/`, `tests/`) are inside the Claude ownership area; file sizes are well within limits; commits follow conventional prefixes in English.
 - The claims about `--secrets` (flag exists in the pinned `@playwright/mcp@0.0.86`, secret-by-name in `browser_type`, `<secret>name</secret>` masking, "convenience not a security feature") were verified against upstream docs in round 1 and match `docs/MCP.md`.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...428483085a9d on 2026-12-10 16:05._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** `scripts/playwright_secrets.ps1:18` (with `.mcp.json:16-17`) — rule 3.2 / AGENTS.md "Review gate": the change duplicates `KC_DEMO_PASSWORD` into `.playwright-mcp/secrets.env`, but the reviewer sandboxes only deny `.env`. The Claude reviewer's deny list in `scripts/review.ps1:306` is `./.env`, `./.env.*`, `**/.env`, `**/.env.*` — none match `.playwright-mcp/secrets.env` — and `claude -p` runs with `Read,Grep,Glob`, so it can read the new file. A prompt-injected instruction inside a diff could make the reviewer include the value in its answer, which is then written to `reviews/<branch>.md`, committed and pushed, defeating the "secrets never reach an external reviewer model" control. Fix: add `Read(**/.playwright-mcp/**)` and/or `Read(**/secrets.env)` to the Claude deny list, make the opencode `read` rule in `.opencode/agents/reviewer.md:10-14` explicitly deny `.playwright-mcp/**` too, and extend the "never read `.env`" line in `scripts/review_prompt.md:8`.
+
+2. **[nit]** `tests/test_mcp_config.py:49` — rule 1.2: `make_secrets()` calls `.read_bytes()` before the test asserts `returncode == 0`, so a helper regression that fails before writing the file raises `FileNotFoundError` (a test *error*) instead of a clear assertion. Fix: check `result.returncode` / `Path.exists()` first, then read.
+
+3. **[nit]** `scripts/playwright_secrets.ps1:35-37` — rule 1.1: the helper strips an inline comment only at `" #"`, but Playwright MCP loads `--secrets` with `dotenv.parse`, which starts an unquoted comment at the first `#` and trims unquoted whitespace. A user-set password such as `ab#cd` (or one with leading/trailing spaces) is written unquoted and then read back truncated/trimmed, so the browser types a different password. Impact is low because `infra.ps1` generates `[A-Za-z0-9]` passwords. Fix: write the parsed value quoted/escaped (dotenv accepts quotes), or cut unquoted values at the first `#`.
+
+4. **[nit]** `scripts/setup-dev.ps1:31-33` — rule 3.2 / 1.2: the `git check-ignore` guard runs *after* the helper writes the secret, so if `.gitignore` ever loses `.playwright-mcp/`, the script errors but leaves the plaintext secret in a path git no longer ignores. Fix: check `git check-ignore` before writing, or delete the file on failure.
+
+### Notes
+- Round-2 findings are addressed: the copy logic is now a standalone tested helper, the empty-file case warns, and surrounding quotes are stripped.
+- The helper is exercised locally only (PowerShell + git subprocesses, skipped when absent), no network/DB; `test_mcp_config.py` is 84 lines and the script 48, both well under the limits.
+- No real secret appears in the diff; tests use dummy values and `.gitignore:27` already covers `.playwright-mcp/`.
+- Commit prefixes/language are compliant, and the change is within the backend ownership area.
+- The diff does not include the PR description: remember the mandatory "MCP verification" section (checklist 9.1) when opening the PR.

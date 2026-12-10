@@ -225,7 +225,7 @@ def agent_check(task_id: int) -> None:
 @cli.command("test-llm")
 def test_llm() -> None:
     """Send a tiny request to the configured LLM provider and report the result."""
-    from app.extractor import check_provider
+    from app.llm_probe import check_provider
 
     with con.status("جاري اختبار الاتصال بالمزوّد..."):
         r = check_provider()

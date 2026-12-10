@@ -10,7 +10,8 @@ from typer.testing import CliRunner
 
 import cli
 from app import extractor
-from app.extractor import ExtractorError, check_provider, classify_error, extract
+from app.extractor import ExtractorError, classify_error, extract
+from app.llm_probe import PROBE_PROMPT, check_provider
 
 PROVIDER_ENV = ("LLM_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY",
                 "CLAUDE_MODEL", "OLLAMA_HOST", "OLLAMA_MODEL")
@@ -161,7 +162,7 @@ def test_check_provider_ok(monkeypatch):
     r = check_provider()
     assert r.ok and r.provider == "gemini" and r.model == "gemini-3.8-flash"
     assert seen["mime"] == "image/png" and seen["data"].startswith(b"\x89PNG")
-    assert seen["prompt"] == extractor.PROBE_PROMPT
+    assert seen["prompt"] == PROBE_PROMPT
 
 
 def test_check_provider_failure(monkeypatch):

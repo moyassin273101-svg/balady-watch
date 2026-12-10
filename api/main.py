@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import extractor
 from app.db import engine
+from app.llm_startup import check_llm_config
 from app.models import Branch, License, Region, RenewalJob, init_db
 from app.runtime import refuse_sqlite
 from app.services.access import Principal
@@ -60,6 +61,7 @@ LicenseStatus = Literal["active", "renewing", "expired"]
 async def lifespan(_app: FastAPI):
     refuse_sqlite(engine.dialect.name)
     check_https()
+    check_llm_config()          # production without an LLM, or the offline fake outside local/test
     init_db()
     yield
 
@@ -79,10 +81,13 @@ app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
 
 
 def _openapi() -> dict:
-    """The generated schema, with the case stream's events as a clean union."""
+    """The generated schema: every error status documented (api/errors.py), the case
+    stream's events as a clean union."""
+    from .errors import document_errors
     from .stream import event_stream_schema
     if app.openapi_schema is None:
-        app.openapi_schema = event_stream_schema(_generate_openapi())
+        app.openapi_schema = event_stream_schema(document_errors(_generate_openapi(),
+                                                                 app.routes))
     return app.openapi_schema
 
 

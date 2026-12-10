@@ -53,6 +53,11 @@ jobs:
         shell: pwsh
         run: ./scripts/infra.ps1 up
       - name: Demo data and the API
+        env:
+          # Offline extractor (app/extractor_fake.py): uploads get a fixed, valid extraction,
+          # so /licenses/upload is really exercised; no LLM key, nothing leaves the runner.
+          LLM_PROVIDER: fake
+          APP_ENV: test
         run: |
           python cli.py demo-seed --yes
           nohup uvicorn api.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &

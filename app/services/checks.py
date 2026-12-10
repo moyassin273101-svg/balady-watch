@@ -1,5 +1,5 @@
 """Run the rules engine over stored licenses and persist alerts + renewal jobs."""
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 from sqlalchemy.orm import Session
 
@@ -9,18 +9,18 @@ from app.services.cases import open_due_cases
 from app.services.robot_registry import ensure_robot_setup
 from app.services.robots import sweep
 from app.tenancy import current_tenant
+from app.timeutil import riyadh_date, riyadh_day_bounds, riyadh_today, utc_now
 
 
 def _alert_timestamp(day: date) -> datetime:
     """Timestamp for an alert raised on `day` (real time if `day` is today)."""
-    now = datetime.utcnow()
-    return now if now.date() == day else datetime.combine(day, time.min)
+    now = utc_now()
+    return now if riyadh_date(now) == day else datetime.combine(day, time.min)
 
 
 def _already_alerted(session: Session, tenant_id: str, license_id: int, level: str,
                      day: date) -> bool:
-    start = datetime.combine(day, time.min)
-    end = start + timedelta(days=1)
+    start, end = riyadh_day_bounds(day)
     return session.query(Alert.id).filter(
         Alert.tenant_id == tenant_id,
         Alert.license_id == license_id,
@@ -38,7 +38,7 @@ def run_checks(session: Session, today: date | None = None,
     Re-running on the same day does not duplicate an alert of the same level
     for the same license.
     """
-    day = today or date.today()
+    day = today or riyadh_today()
     created: list[Alert] = []
     tid = current_tenant(tenant_id)
     for lic in session.query(License).filter(License.tenant_id == tid).all():

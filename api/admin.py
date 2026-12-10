@@ -16,6 +16,7 @@ from app.services.audit import Actor
 
 from .deps import get_db, require_global
 from .schemas import AuditEntryOut, GrantCreate, GrantOut, RoleOut, UserCreate, UserOut
+from .schemas_common import DbId
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -75,7 +76,7 @@ def create_user(body: UserCreate, principal: Principal = Depends(admin_only),
 
 
 @router.post("/users/{user_id}/roles", response_model=GrantOut, status_code=201)
-def grant_role(user_id: int, body: GrantCreate, principal: Principal = Depends(admin_only),
+def grant_role(user_id: DbId, body: GrantCreate, principal: Principal = Depends(admin_only),
                db: Session = Depends(get_db)) -> GrantOut:
     try:
         grant = user_svc.grant_role(db, principal.tenant_id, user_id, body.role,
@@ -87,7 +88,7 @@ def grant_role(user_id: int, body: GrantCreate, principal: Principal = Depends(a
 
 
 @router.delete("/users/{user_id}/roles/{grant_id}", status_code=204)
-def revoke_role(user_id: int, grant_id: int, principal: Principal = Depends(admin_only),
+def revoke_role(user_id: DbId, grant_id: DbId, principal: Principal = Depends(admin_only),
                 db: Session = Depends(get_db)) -> Response:
     try:
         user_svc.revoke_role(db, principal.tenant_id, user_id, grant_id, _actor(principal))

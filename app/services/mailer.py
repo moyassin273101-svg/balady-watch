@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.models import OPEN_TASK_STATES, Notification
 from app.services.email_render import Email, render
+from app.timeutil import riyadh_date
 
 MAX_ATTEMPTS = 5
 BATCH = 50
@@ -82,7 +83,7 @@ def send_pending(session: Session, now: datetime | None = None, send: Sender | N
         if not claimed:
             continue                      # another mailer pass took it
         row = session.get(Notification, row_id)
-        sent += _send_one(session, row, at, send, today or at.date())
+        sent += _send_one(session, row, at, send, today or riyadh_date(at))
         session.commit()
     return sent
 

@@ -1,11 +1,12 @@
 """The agent's model, from the LLM gateway settings the extractor already uses
-(LLM_PROVIDER = gemini | anthropic | ollama, and each provider's key and model variables)."""
+(LLM_PROVIDER = gemini | anthropic | ollama | fake, and each provider's key and model variables)."""
 from pydantic_ai.models import Model
 
 from agents.renewal.settings import SCRIPTED, agent_model
 from app.extractor import PROVIDER_INFO, current_model, current_provider
+from app.extractor_fake import FAKE, refused_reason
 from app.llm_env import env, ollama_host
-from app.runtime import is_production
+from app.runtime import is_local, is_production
 
 
 class LLMConfigError(RuntimeError):
@@ -22,6 +23,11 @@ def build_model() -> Model:
         from agents.renewal.scripted import scripted_model
         return scripted_model()
     provider = current_provider()
+    if provider == FAKE:        # the offline extractor: the agent gets the scripted model too
+        if not is_local():
+            raise LLMConfigError(refused_reason())
+        from agents.renewal.scripted import scripted_model
+        return scripted_model()
     info = PROVIDER_INFO.get(provider)
     if info is None:
         raise LLMConfigError(f"unknown LLM_PROVIDER: {provider}")

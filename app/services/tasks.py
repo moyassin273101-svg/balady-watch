@@ -10,6 +10,7 @@ from app.models import ACTIONABLE_TASK_STATES, Asset, Branch, Case, Task, case_r
 from app.services.cases import is_overdue, task_view
 from app.services.sla import sla_ratio, sla_stage
 from app.tenancy import current_tenant
+from app.timeutil import riyadh_today
 
 # What "my tasks" shows: the ones waiting for me, and the ones I sent that the agent is
 # still verifying (shown as waiting for verification).
@@ -35,7 +36,7 @@ def my_tasks(session: Session, user_id: int, branch_ids: Collection[int] | None,
     branch): a task on a branch the user no longer covers is not shown. Order: overdue
     first, then the nearest due date (tasks without one last)."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     at = now or datetime.utcnow()
     q = (select(Task).join(Case, Task.case_id == Case.id)
          .join(Asset, Case.asset_id == Asset.id).join(Branch, Asset.branch_id == Branch.id)

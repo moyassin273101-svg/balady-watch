@@ -26,6 +26,7 @@ from app.services.stream import LOOK_BACK_IDS, Batch, StreamEvent, read_events
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
 from .schemas import TaskOut
+from .schemas_common import INT32_MAX, DbId
 from .schemas_live import AgentStepOut, CaseStateEvent, CaseStreamEvent, RobotStepEvent
 from .schemas_robots import RobotRunItem
 
@@ -45,10 +46,20 @@ class EventStreamResponse(StreamingResponse):
 
 
 def event_stream_schema(spec: dict) -> dict:
-    """FastAPI marks a non-JSON body `type: string` next to our `oneOf`; drop the marker so
-    code generators read the event union."""
+    """Each message as it is on the wire: SSE fields are text, so `id` is a string of digits
+    and `data` a string holding the event's JSON (`contentMediaType` + `contentSchema`, the
+    OpenAPI 3.2 way to describe an event stream). Validators that read the stream (schemathesis
+    ST108) then check what is really sent. The typed `*StreamEvent` components stay for code
+    generators."""
     ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
-    ok["content"]["text/event-stream"]["schema"].pop("type", None)
+    ok["content"]["text/event-stream"]["schema"] = {"oneOf": [
+        {"title": f"{event} event", "type": "object", "required": ["id", "event", "data"],
+         "properties": {
+             "id": {"type": "string", "pattern": "^[0-9]+$"},
+             "event": {"type": "string", "const": event},
+             "data": {"type": "string", "contentMediaType": "application/json",
+                      "contentSchema": {"$ref": f"#/components/schemas/{model.__name__}"}}}}
+        for event, model in EVENT_MODELS.items()]}
     return spec
 
 
@@ -88,9 +99,9 @@ def _read(factory: sessionmaker, principal: Principal, case_id: int, after_id: i
                              "model": CaseStreamEvent},
                        404: {"description": "Not found or outside the caller's scope"}})
 async def stream_case_events(
-        case_id: int, request: Request,
+        case_id: DbId, request: Request,
         last_event_id: Annotated[int | None, Header(
-            alias="Last-Event-ID", ge=0,
+            alias="Last-Event-ID", ge=0, le=INT32_MAX,
             description="Send only the events after this id. Without it the case's whole "
                         "history is sent first.")] = None,
         principal: Principal = Depends(require("cases", "read")),

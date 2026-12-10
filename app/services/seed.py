@@ -13,6 +13,7 @@ from app.services.robot_registry import ensure_robot_setup
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant
+from app.timeutil import riyadh_today
 
 DEMO_COMPANY = "Demo Retail"
 
@@ -94,7 +95,7 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
     elif session.query(Branch).filter_by(tenant_id=tid).count():
         raise SeedError("قاعدة البيانات تحتوي بيانات بالفعل — استخدم --reset لمسحها وإعادة التعبئة")
 
-    t = today or date.today()
+    t = today or riyadh_today()
     seed_base(session, tid, t)
     cases = open_due_cases(session, today=t, tenant_id=tid)   # the 90-day renewal window
     _seed_case_progress(session, tid, cases, now or datetime.utcnow())

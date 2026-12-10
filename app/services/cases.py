@@ -27,6 +27,7 @@ from app.services.events import emit
 from app.services.templates import ensure_templates
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
+from app.timeutil import riyadh_date, riyadh_today, utc_now
 
 # --- Opening cases -------------------------------------------------------------------
 
@@ -38,12 +39,13 @@ def has_running_case(session: Session, tenant_id: str, asset_id: int) -> bool:
 
 
 def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
-              asset: Asset) -> Case | None:
-    """Open a case for the asset at the template's first step (task `pending`), or None
-    when the asset already has a running case (e.g. a parallel check opened it first and
-    won on the partial unique index). Any other integrity error is re-raised. Flushes."""
+              asset: Asset, now: datetime | None = None) -> Case | None:
+    """Open a case for the asset at the template's first step (task `pending`, opened at
+    `now` or the clock), or None when the asset already has a running case (a parallel check
+    opened it first and won on the partial unique index). Other integrity errors re-raise."""
     first = min(template.steps, key=lambda s: s.seq)
-    new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open")
+    new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open",
+               opened_at=now or datetime.utcnow())
     try:
         with session.begin_nested():
             session.add(new)
@@ -60,12 +62,13 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
 
 
 def open_due_cases(session: Session, today: date | None = None,
-                   tenant_id: str | None = None, commit: bool = True) -> list[Case]:
+                   tenant_id: str | None = None, commit: bool = True,
+                   now: datetime | None = None) -> list[Case]:
     """Open a case for every asset that has a template, has RENEWAL_WINDOW_DAYS or fewer
     left (expired included) and no running case. Safe to re-run and to run in parallel.
     Commits unless commit=False (the caller commits)."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     opened: list[Case] = []
     for tpl in ensure_templates(session, tid):
         running = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
@@ -76,7 +79,7 @@ def open_due_cases(session: Session, today: date | None = None,
                        ~running)
                .order_by(Asset.expiry_date, Asset.id).all())
         for asset in due:
-            new = open_case(session, tid, tpl, asset)
+            new = open_case(session, tid, tpl, asset, now)
             if new is not None:
                 opened.append(new)
     if commit:
@@ -205,7 +208,7 @@ def list_cases(session: Session, branch_ids: Collection[int] | None,
     """(page of CaseItems, total matching). branch_ids=None means every branch of the
     tenant. Order: overdue first, then fewest days left."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     at = now or datetime.utcnow()
     f = filters or CaseFilters()
     q = _scoped_cases(session, tid, branch_ids)
@@ -243,7 +246,7 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     """CaseItem + timeline (every template step in seq order) + documents, or None when the
     case is not in the tenant or outside branch_ids."""
     tid = current_tenant(tenant_id)
-    day = today or date.today()
+    day = today or riyadh_today()
     at = now or datetime.utcnow()
     c = scoped_case(session, tid, branch_ids, case_id)
     if c is None:
@@ -268,7 +271,8 @@ def case_brief(session: Session, c: Case, now: datetime | None = None,
                today: date | None = None) -> dict[str, Any]:
     """The `case` event of the live stream: { id, state, current_step }."""
     tasks = _open_tasks(session, c.tenant_id, [c.id])[c.id]
-    item = _case_item(c, tasks, today or date.today(), now or datetime.utcnow())
+    at = now or utc_now()
+    item = _case_item(c, tasks, today or riyadh_date(at), at)
     return {"id": c.id, "state": c.state, "current_step": item["current_step"]}
 
 

@@ -9,8 +9,21 @@ class ProductionRefusedError(RuntimeError):
     """A development-only feature was called in production (Arabic message)."""
 
 
+# Where offline stand-ins (LLM_PROVIDER=fake) may run: a developer machine, CI, a scan.
+LOCAL_ENVS = frozenset({"development", "local", "test"})
+
+
+def app_env() -> str:
+    return os.getenv("APP_ENV", "development").strip().lower()
+
+
 def is_production() -> bool:
-    return os.getenv("APP_ENV", "development").strip().lower() == "production"
+    return app_env() == "production"
+
+
+def is_local() -> bool:
+    """APP_ENV is development, local or test (not production, not anything else)."""
+    return app_env() in LOCAL_ENVS
 
 
 def refuse_production() -> None:

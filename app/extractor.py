@@ -16,13 +16,13 @@ import json
 import logging
 import mimetypes
 import re
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 
+from app.extractor_fake import call_fake
 from app.llm_env import env as _env
 from app.llm_env import ollama_host as _ollama_host
 
@@ -55,9 +55,7 @@ def build_prompt() -> str:
     portals = ("أنواع الشهادات:\n" + "\n".join(lines) + "\n") if lines else ""
     return _PROMPT_TEMPLATE.format(types=" | ".join(asset_kinds()), portals=portals)
 
-PROBE_PROMPT = 'This is a connectivity test. Reply with exactly this JSON and nothing else: {"ok": true}'
-
-PROVIDERS: tuple[str, ...] = ("gemini", "anthropic", "ollama")
+PROVIDERS: tuple[str, ...] = ("gemini", "anthropic", "ollama", "fake")
 DEFAULT_PROVIDER = "gemini"
 SUPPORTED_MIME: frozenset[str] = frozenset(
     {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"})
@@ -79,6 +77,7 @@ PROVIDER_INFO: dict[str, ProviderInfo] = {
     "gemini": ProviderInfo("GEMINI_API_KEY", "GEMINI_MODEL", "gemini-3.8-flash", 20 * MB, 20 * MB),
     "anthropic": ProviderInfo("ANTHROPIC_API_KEY", "CLAUDE_MODEL", "claude-sonnet-5-5", 32 * MB, 5 * MB),
     "ollama": ProviderInfo(None, "OLLAMA_MODEL", "qwen2.5vl", 20 * MB, 20 * MB),
+    "fake": ProviderInfo(None, "", "offline", 20 * MB, 20 * MB),     # app/extractor_fake.py
 }
 
 ERROR_KINDS: tuple[str, ...] = (
@@ -196,6 +195,7 @@ _PROVIDER_FUNCS: dict[str, Callable[[bytes, str, str], str]] = {
     "gemini": _call_gemini,
     "anthropic": _call_anthropic,
     "ollama": _call_ollama,
+    "fake": call_fake,
 }
 
 
@@ -332,39 +332,3 @@ def extract(file_path: str) -> dict:
     except ExtractorError as e:
         _log_failure(f"extract({path.name})", provider, e)
         raise
-
-
-# --- connectivity check (python cli.py test-llm) ----------------------------------
-
-@dataclass(frozen=True)
-class ProviderCheck:
-    ok: bool
-    provider: str
-    model: str
-    seconds: float
-    message: str
-    kind: str = ""
-    detail: str = ""
-
-
-def _probe_png() -> bytes:
-    from PIL import Image
-
-    buf = io.BytesIO()
-    Image.new("RGB", (64, 64), "white").save(buf, format="PNG")
-    return buf.getvalue()
-
-
-def check_provider() -> ProviderCheck:
-    """Send a tiny image + prompt to the configured provider and report the result."""
-    provider = current_provider()
-    model = current_model(provider)
-    start = time.perf_counter()
-    try:
-        parse_json(_run(provider, _probe_png(), "image/png", PROBE_PROMPT))
-    except ExtractorError as e:
-        _log_failure("test-llm", provider, e)
-        return ProviderCheck(False, provider, model, time.perf_counter() - start,
-                             str(e), e.kind, e.detail)
-    return ProviderCheck(True, provider, model, time.perf_counter() - start,
-                         f"{provider} يعمل بالنموذج {model}")

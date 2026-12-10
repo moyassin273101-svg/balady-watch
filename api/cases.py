@@ -24,6 +24,7 @@ from .schemas import (
     CaseState,
     DashboardSummary,
 )
+from .schemas_common import INT32_MAX, DbId
 from .schemas_live import AgentStepOut
 
 router = APIRouter()
@@ -31,7 +32,7 @@ router = APIRouter()
 TOTAL_HEADER = "X-Total-Count"
 CASE_NOT_FOUND = "هذه الحالة غير موجودة"
 Limit = Annotated[int, Query(ge=1, le=200, description="Page size")]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=INT32_MAX)]
 AssetKind = Annotated[str | None, Query(max_length=64, description="Asset kind key "
                                                                    "(GET /asset-kinds)")]
 
@@ -95,7 +96,7 @@ def get_cases(response: Response,
               region: Annotated[str | None, Query(max_length=32,
                                                   description="Region code")] = None,
               asset_kind: AssetKind = None,
-              assignee_id: int | None = Query(None, description="Assignee of an open step"),
+              assignee_id: DbId | None = Query(None, description="Assignee of an open step"),
               overdue: bool | None = None,
               limit: Limit = 50, offset: Offset = 0,
               principal: Principal = Depends(require("cases", "read")),
@@ -112,7 +113,7 @@ def get_cases(response: Response,
 
 @router.get("/cases/{case_id}", response_model=CaseDetail, tags=["cases"],
             responses={404: {"description": "Not found or outside the caller's scope"}})
-def get_case_detail(case_id: int,
+def get_case_detail(case_id: DbId,
                     principal: Principal = Depends(require("cases", "read")),
                     db: Session = Depends(get_db)) -> dict:
     """A case with its timeline (every template step) and documents."""
@@ -125,7 +126,7 @@ def get_case_detail(case_id: int,
 
 @router.get("/cases/{case_id}/agent-steps", response_model=list[AgentStepOut], tags=["cases"],
             responses={404: {"description": "Not found or outside the caller's scope"}})
-def get_case_agent_steps(case_id: int, response: Response,
+def get_case_agent_steps(case_id: DbId, response: Response,
                          limit: Limit = 50, offset: Offset = 0,
                          principal: Principal = Depends(require("cases", "read")),
                          db: Session = Depends(get_db)) -> list[dict]:

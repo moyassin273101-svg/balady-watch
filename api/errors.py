@@ -1,0 +1,150 @@
+"""Error responses in the API contract (openapi.json): every status an endpoint can return.
+
+Security weekly #1 (schemathesis ST103) found 401/403 on every protected endpoint, and
+400/404/409/413/415/502 on some, missing from openapi.json; web/ types its error handling
+from it. Every error body is `{"detail": "<Arabic message>"}` (ErrorOut), except FastAPI's
+own request validation, `{"detail": [{loc, msg, type}, ...]}`, so a 422 is documented as
+either shape.
+
+document_errors(app) runs once, before the schema is generated:
+  - a route that depends on get_principal (require(), require_global()): 401 (no or bad
+    token), 403 (role, scope, suspended account), 503 (Keycloak unreachable);
+  - a route with a body: 400 (the body could not be parsed);
+  - a route with parameters or a body: 422 in both shapes;
+  - ROUTE_ERRORS: what the endpoint itself or its service raises.
+A status the route already documents keeps its own description.
+"""
+import json
+from collections.abc import Iterable, Iterator, Sequence
+from typing import Any
+
+from fastapi import routing
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
+from pydantic import BaseModel
+from starlette.routing import BaseRoute
+
+from api.deps import get_principal
+
+
+class ErrorOut(BaseModel):
+    """Every error the platform raises: one Arabic message for the user."""
+    detail: str
+
+
+class ValidationIssue(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
+class ValidationErrors(BaseModel):
+    """FastAPI's request validation error (a parameter or body field is invalid)."""
+    detail: list[ValidationIssue]
+
+
+DESCRIPTIONS = {
+    400: "The request body could not be parsed (or the uploaded file is empty)",
+    401: "Missing, invalid or expired token",
+    403: "Not allowed: role, scope or a suspended account",
+    404: "Not found, or outside the caller's scope",
+    409: "Conflicts with the current state",
+    410: "The link has expired or was already used",
+    413: "The request body or file is too large",
+    415: "Unsupported file type",
+    422: "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)",
+    429: "The LLM provider's rate limit; try again later",
+    500: "The stored workflow template differs from the code",
+    502: "The LLM provider failed to read the certificate",
+    503: "A dependency is unavailable (Keycloak, or file storage misconfigured)",
+}
+LOGIN = (401, 403, 503)
+CALLBACK = (401, 409, 413, 422, 503)        # robot callbacks: run token, not Keycloak
+
+# endpoint function name -> statuses it (or its service) raises, besides LOGIN/400/422.
+ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
+    "create_user": (409,),
+    "grant_role": (404, 409),
+    "revoke_role": (404, 409),
+    "create_robot_definition": (409,),
+    "update_robot_definition": (404, 409),
+    "get_case_detail": (404,),
+    "get_case_agent_steps": (404,),
+    "get_case_robot_runs": (404,),
+    "stream_case_events": (404,),
+    "upload_license": (404, 413, 415, 429, 502),
+    "check": (500,),
+    "start_robot_run": (404, 409),
+    "launch_robot_run": (404, 409),
+    "cancel_robot_run": (404, 409),
+    "robot_run_heartbeat": (404, 409),
+    "abandon_robot_run": (403, 413),
+    "get_account_queue": (404,),
+    "set_portal_account_people": (404,),
+    "robot_step": CALLBACK,
+    "robot_file": CALLBACK,
+    "robot_result": CALLBACK,
+    "complete_task": (404, 409),
+    "decide_task": (404, 409),
+    "resolve_task_link": (404, 410),
+    "upload_document": (404, 409, 413, 415),
+}
+
+
+def _calls(dependant: Dependant, target: Any) -> bool:
+    return any(d.call is target or _calls(d, target) for d in dependant.dependencies)
+
+
+def route_statuses(route: APIRoute) -> list[int]:
+    """The error statuses `route` documents (sorted)."""
+    statuses: set[int] = set(ROUTE_ERRORS.get(route.name, ()))
+    if _calls(route.dependant, get_principal):
+        statuses.update(LOGIN)
+    if route.body_field is not None:
+        statuses.update((400, 422))
+    params = route.dependant
+    if params.path_params or params.query_params or params.header_params:
+        statuses.add(422)
+    return sorted(statuses)
+
+
+def _ref(name: str) -> dict[str, str]:
+    return {"$ref": f"#/components/schemas/{name}"}
+
+
+def api_routes(routes: Sequence[BaseRoute]) -> Iterator[tuple[str, APIRoute]]:
+    """(path with the router prefix, route) of every route in the schema. FastAPI 0.16x keeps
+    included routers lazily (app.routes holds `_IncludedRouter`s); iter_route_contexts is
+    what its own OpenAPI generator walks."""
+    contexts = getattr(routing, "iter_route_contexts", None)
+    if contexts is None:                                   # older FastAPI: routes are flat
+        pairs: Iterable[tuple[Any, Any]] = ((r, r) for r in routes)
+    else:
+        pairs = ((c.original_route, c) for c in contexts(routes))
+    for route, effective in pairs:
+        if isinstance(route, APIRoute) and getattr(effective, "include_in_schema", False):
+            yield effective.path_format, route
+
+
+def document_errors(schema: dict, routes: Sequence[BaseRoute]) -> dict:
+    """Add every route's error responses to the generated `schema` (in place; returned)."""
+    components = schema.setdefault("components", {}).setdefault("schemas", {})
+    for model in (ErrorOut, ValidationErrors):
+        defs = model.model_json_schema(ref_template="#/components/schemas/{model}")
+        components.update(defs.pop("$defs", {}))
+        components[model.__name__] = defs
+    either = {"anyOf": [_ref("ValidationErrors"), _ref("ErrorOut")]}
+    for path, route in api_routes(routes):
+        for method in route.methods:
+            operation = schema["paths"][path][method.lower()]
+            responses = operation.setdefault("responses", {})
+            for status in route_statuses(route):
+                own = responses.get(str(status), {}).get("description")
+                responses[str(status)] = {
+                    "description": own if own and status != 422 else DESCRIPTIONS[status],
+                    "content": {"application/json": {
+                        "schema": either if status == 422 else _ref("ErrorOut")}}}
+    for name in ("HTTPValidationError", "ValidationError"):      # FastAPI's, now replaced
+        if f'"#/components/schemas/{name}"' not in json.dumps(schema):
+            components.pop(name, None)
+    return schema

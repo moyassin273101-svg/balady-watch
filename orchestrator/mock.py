@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Protocol
 
+from app.timeutil import riyadh_today
 from orchestrator.contract import OUTPUT_KEYS, ROBOT_CONTRACT_VERSION, steps_for
 
 SCENARIOS: tuple[str, ...] = (
@@ -72,7 +73,7 @@ class MockRobot:
                    "error_message": message, **VERSIONS})
 
     def _output(self, action: str, inputs: dict[str, str], cb: Callbacks) -> dict[str, str]:
-        day = self.today or date.today()
+        day = self.today or riyadh_today()
         request = inputs.get("request_number") or "REQ-MOCK-0001"
         values: dict[str, str] = {
             "request_number": request, "already_submitted":

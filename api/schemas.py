@@ -1,8 +1,10 @@
 """Pydantic response models for the API."""
-from datetime import date, datetime
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .schemas_common import UtcDateTime
 
 
 class BranchOut(BaseModel):
@@ -36,7 +38,7 @@ class AlertOut(BaseModel):
     license_id: int
     level: str
     message: str
-    created_at: datetime
+    created_at: UtcDateTime
 
 
 class CheckResult(BaseModel):
@@ -53,7 +55,7 @@ class RenewalJobOut(BaseModel):
     branch_code: str
     license_type: str
     status: str
-    created_at: datetime
+    created_at: UtcDateTime
 
 
 class UploadResult(BaseModel):
@@ -100,7 +102,7 @@ class UserOut(BaseModel):
     display_name: str | None
     is_active: bool
     linked: bool = Field(description="True once the user has signed in with Keycloak")
-    last_login_at: datetime | None
+    last_login_at: UtcDateTime | None
     roles: list[GrantOut]
 
 
@@ -126,7 +128,7 @@ class AuditEntryOut(BaseModel):
     entity_id: str | None
     before: dict | None
     after: dict | None
-    at: datetime
+    at: UtcDateTime
 
 
 # --- P2 renewal cases (docs/API_CONTRACT_P2.md) ---------------------------------------
@@ -169,7 +171,7 @@ class CurrentStep(BaseModel):
     name: str
     type: StepType
     assignee: Person | None
-    due_at: datetime | None
+    due_at: UtcDateTime | None
     overdue: bool
 
 
@@ -186,8 +188,8 @@ class CaseItem(BaseModel):
     template_id: int
     template_kind: str
     state: CaseState
-    opened_at: datetime
-    closed_at: datetime | None
+    opened_at: UtcDateTime
+    closed_at: UtcDateTime | None
     expiry_date: date
     days_left: int
     current_step: CurrentStep | None = Field(description="null when closed or cancelled")
@@ -207,10 +209,10 @@ class TaskOut(BaseModel):
     requires_evidence: bool
     assignee: Person | None
     state: TimelineState
-    assigned_at: datetime | None
-    due_at: datetime | None
+    assigned_at: UtcDateTime | None
+    due_at: UtcDateTime | None
     completed_by: Person | None
-    completed_at: datetime | None
+    completed_at: UtcDateTime | None
     note: str | None
     evidence_file_id: int | None
     check_result: dict | None = Field(description="Last agent_check verdict: ok, reason, ...")
@@ -224,7 +226,7 @@ class CaseDocument(BaseModel):
     id: int
     kind: str | None
     filename: str
-    uploaded_at: datetime
+    uploaded_at: UtcDateTime
     uploaded_by: Person | None
 
 
@@ -241,4 +243,4 @@ class DashboardSummary(BaseModel):
     cases_by_state: dict[str, int]
     tasks_overdue: int
     tasks_waiting_human: int = Field(description="assigned, rejected or escalated")
-    generated_at: datetime
+    generated_at: UtcDateTime

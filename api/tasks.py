@@ -1,6 +1,8 @@
 """Tasks for the signed-in user (docs/API_CONTRACT_P2.md, "My Tasks"; P2.5 human tasks):
 the task list, "تم", approval decisions, email links and evidence uploads. Thin layer over
 app.services.human_tasks, task_links and documents."""
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,7 @@ from app.services.tasks import my_tasks
 from .cases import TOTAL_HEADER, Limit, Offset
 from .deps import get_db, get_principal, require
 from .schemas import TaskOut
+from .schemas_common import DbId
 from .schemas_live import MyTaskOut
 from .schemas_tasks import DocumentOut, TaskComplete, TaskDecide, TaskLinkOut, TaskLinkResolve
 
@@ -46,7 +49,7 @@ def _fail(db: Session, status: int, message: str) -> HTTPException:
 
 
 @router.post("/tasks/{task_id}/complete", response_model=TaskOut)
-def complete_task(task_id: int, body: TaskComplete,
+def complete_task(task_id: DbId, body: TaskComplete,
                   principal: Principal = Depends(require("tasks", "complete")),
                   db: Session = Depends(get_db)) -> dict:
     """"تم": a human step becomes `submitted` (agent_check verifies it) or `done` when the
@@ -60,7 +63,7 @@ def complete_task(task_id: int, body: TaskComplete,
 
 
 @router.post("/tasks/{task_id}/decide", response_model=TaskOut)
-def decide_task(task_id: int, body: TaskDecide,
+def decide_task(task_id: DbId, body: TaskDecide,
                 principal: Principal = Depends(require("approvals", "decide")),
                 db: Session = Depends(get_db)) -> dict:
     """Approve, or reject with a reason (the task then goes to the licensing manager)."""
@@ -84,7 +87,7 @@ def resolve_task_link(body: TaskLinkResolve, principal: Principal = Depends(get_
 
 
 @router.post("/documents", response_model=DocumentOut, status_code=201, tags=["documents"])
-def upload_document(request: Request, case_id: int = Form(...),
+def upload_document(request: Request, case_id: Annotated[DbId, Form()],
                     kind: str | None = Form(None), file: UploadFile = File(...),
                     principal: Principal = Depends(require("documents", "create")),
                     db: Session = Depends(get_db)) -> DocumentOut:

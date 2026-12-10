@@ -32,6 +32,7 @@ from app.services.seed import DEMO_COMPANY, seed_base
 from app.services.storage import get_storage
 from app.services.users import create_admin, grant_role
 from app.tenancy import DEFAULT_TENANT_ID
+from app.timeutil import riyadh_today, utc_now
 
 DEMO_ADMIN = "admin@deraah.test"
 OFFICER = "officer.ryd001@deraah.test"
@@ -179,10 +180,11 @@ def demo_seed(session: Session, today: date | None = None, now: datetime | None 
     bind = session.get_bind()
     session.close()
     reset_schema(bind)
-    t, at = today or date.today(), now or datetime.utcnow()
+    at = now or utc_now()
+    t = today or riyadh_today(at)
     seed_base(session, tid, t)
     _people(session, tid, t)
-    cases = open_due_cases(session, today=t, tenant_id=tid)
+    cases = open_due_cases(session, today=t, tenant_id=tid, now=at)
     staged: dict[str, int] = {}
     for case in sorted(cases, key=lambda c: c.id):
         code = case.asset.branch.code

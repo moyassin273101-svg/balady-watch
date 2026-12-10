@@ -1,11 +1,11 @@
 """Response and request models of the robot endpoints (docs/API_CONTRACT_P2.md "Endpoints —
 robot runs" and "robot callbacks"). The shared models are in api.schemas."""
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from .schemas import Person, RobotRef
+from .schemas_common import DbId, UtcDateTime
 
 RobotRunStatus = Literal["queued", "ready", "running", "done", "failed", "expired",
                          "cancelled"]
@@ -28,7 +28,7 @@ class RobotRunStarted(BaseModel):
     run_id: int
     status: Literal["ready", "queued"]
     queue_position: int | None
-    start_before: datetime | None
+    start_before: UtcDateTime | None
     launch: RobotLaunch | None = Field(description="null while queued")
 
 
@@ -38,7 +38,7 @@ class RobotRunStepOut(BaseModel):
     name_ar: str = Field(description="The step's Arabic label, for people")
     status: RobotStepStatus
     message: str | None
-    at: datetime
+    at: UtcDateTime
     screenshot_url: str | None = Field(description="Pre-signed GET URL, 15 minutes")
 
 
@@ -56,9 +56,9 @@ class RobotRunItem(BaseModel):
     requested_by: Person | None
     status: RobotRunStatus
     queue_position: int | None
-    ready_at: datetime | None
-    started_at: datetime | None
-    finished_at: datetime | None
+    ready_at: UtcDateTime | None
+    started_at: UtcDateTime | None
+    finished_at: UtcDateTime | None
     error_code: str | None
     error: str | None = Field(description="Arabic")
     can_cancel: bool = Field(description="The caller may cancel it now: the run is queued or "
@@ -134,8 +134,8 @@ class RobotDiagnostics(BaseModel):
 
 
 class PortalAccountPeople(BaseModel):
-    nafath_owner_user_id: int | None
-    robot_operator_user_id: int | None = Field(description="Must hold the robot_operator role")
+    nafath_owner_user_id: DbId | None
+    robot_operator_user_id: DbId | None = Field(description="Must hold the robot_operator role")
 
 
 class PortalAccountOut(BaseModel):

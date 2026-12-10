@@ -30,6 +30,7 @@ from app.services.audit import Actor
 from app.services.robot_mock import run_mock
 
 from .deps import get_db, require, require_global
+from .schemas_common import DbId
 from .schemas_robots import (
     AbandonBody,
     AccountQueue,
@@ -80,7 +81,7 @@ def _mock(factory: sessionmaker, tenant_id: str, run_id: int, body: dict[str, An
              responses={**NOT_FOUND, 403: {"description": "Not the account's robot operator"},
                         409: {"description": "Not an open robot step, or a run is active "
                                              "(X-Run-Id)"}})
-def start_robot_run(task_id: int, tasks: BackgroundTasks,
+def start_robot_run(task_id: DbId, tasks: BackgroundTasks,
                     principal: Principal = Depends(require("robots", "run")),
                     db: Session = Depends(get_db)) -> dict:
     """The "تشغيل الروبوت" button: a run `ready` (with the launch block) or `queued`."""
@@ -93,7 +94,7 @@ def start_robot_run(task_id: int, tasks: BackgroundTasks,
 
 @router.post("/robot-runs/{run_id}/launch", response_model=RobotRunStarted,
              responses={**NOT_FOUND, 409: {"description": "The run is not ready"}})
-def launch_robot_run(run_id: int, tasks: BackgroundTasks,
+def launch_robot_run(run_id: DbId, tasks: BackgroundTasks,
                      principal: Principal = Depends(require("robots", "run")),
                      db: Session = Depends(get_db)) -> dict:
     """Launch block of a `ready` run again, with new tokens (the old ones stop working)."""
@@ -106,7 +107,7 @@ def launch_robot_run(run_id: int, tasks: BackgroundTasks,
 
 @router.post("/robot-runs/{run_id}/cancel", status_code=204,
              responses={**NOT_FOUND, 409: {"description": "Running or already finished"}})
-def cancel_robot_run(run_id: int, principal: Principal = Depends(require("robots", "read")),
+def cancel_robot_run(run_id: DbId, principal: Principal = Depends(require("robots", "read")),
                      db: Session = Depends(get_db)) -> Response:
     """Cancel a queued/ready run (operator, licensing manager or admin); frees the account."""
     try:
@@ -118,7 +119,7 @@ def cancel_robot_run(run_id: int, principal: Principal = Depends(require("robots
 
 @router.post("/robot-runs/{run_id}/heartbeat", status_code=204,
              responses={**NOT_FOUND, 409: {"description": "The run is not active"}})
-def robot_run_heartbeat(run_id: int, principal: Principal = Depends(require("robots", "run")),
+def robot_run_heartbeat(run_id: DbId, principal: Principal = Depends(require("robots", "run")),
                         db: Session = Depends(get_db)) -> Response:
     """The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED."""
     try:
@@ -133,7 +134,7 @@ def robot_run_heartbeat(run_id: int, principal: Principal = Depends(require("rob
                  "text/plain": {"schema": AbandonBody.model_json_schema()},
                  "application/json": {"schema": AbandonBody.model_json_schema()}}}},
              responses={403: {"description": "Wrong launch token"}})
-async def abandon_robot_run(run_id: int, request: Request,
+async def abandon_robot_run(run_id: DbId, request: Request,
                             db: Session = Depends(get_db)) -> Response:
     """navigator.sendBeacon on pagehide: fails the run with TAB_CLOSED. No Authorization
     header (a beacon cannot send one): the body's launch token proves the tab. Send it as
@@ -163,7 +164,7 @@ def get_account_queue(key: str, principal: Principal = Depends(require("robots",
 
 @router.get("/cases/{case_id}/robot-runs", response_model=list[RobotRunDetail],
             responses=NOT_FOUND)
-def get_case_robot_runs(case_id: int, principal: Principal = Depends(require("cases", "read")),
+def get_case_robot_runs(case_id: DbId, principal: Principal = Depends(require("cases", "read")),
                         db: Session = Depends(get_db)) -> list[dict]:
     """The case's robot runs, newest first, with steps and screenshot URLs (15 minutes)."""
     runs = views.list_case_runs(db, principal, case_id)
@@ -214,7 +215,7 @@ def _token(authorization: str | None) -> str | None:
 @callbacks.post("/runs/{run_id}/steps", response_model=CallbackStepOut,
                 responses={401: {"description": "Bad token"},
                            409: {"description": "Run finished"}})
-async def robot_step(run_id: int,
+async def robot_step(run_id: DbId,
                      meta: Annotated[str, Form(max_length=8000, description="JSON step")],
                      screenshot: Annotated[UploadFile | None, File()] = None,
                      authorization: Authorization = None,
@@ -239,7 +240,7 @@ async def robot_step(run_id: int,
 @callbacks.post("/runs/{run_id}/files", response_model=CallbackFileOut,
                 responses={401: {"description": "Bad token"},
                            409: {"description": "Run finished"}})
-async def robot_file(run_id: int, kind: Annotated[str, Form()],
+async def robot_file(run_id: DbId, kind: Annotated[str, Form()],
                      file: Annotated[UploadFile, File(description="PDF ≤ 10 MB")],
                      authorization: Authorization = None,
                      db: Session = Depends(get_db)) -> dict:
@@ -257,7 +258,7 @@ async def robot_file(run_id: int, kind: Annotated[str, Form()],
 @callbacks.post("/runs/{run_id}/result", status_code=204,
                 responses={401: {"description": "Bad token"},
                            409: {"description": "A different result was already recorded"}})
-def robot_result(run_id: int, body: CallbackResult, authorization: Authorization = None,
+def robot_result(run_id: DbId, body: CallbackResult, authorization: Authorization = None,
                  db: Session = Depends(get_db)) -> Response:
     """Robot contract §5.3: the end of the run. Idempotent."""
     try:

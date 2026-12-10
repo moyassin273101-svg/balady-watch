@@ -1,5 +1,12 @@
-"""Shared fixtures: isolated in-memory SQLite per test, fixed 'today'."""
+"""Shared fixtures: isolated in-memory SQLite per test, fixed 'today', a clean environment.
+
+The machine's .env is never read (BALADY_DOTENV=0, set before `app` is imported), and every
+variable documented in .env.example is removed for each test (clean_env), so a test passes
+or fails the same here and in CI. Integration tests keep what CI passes them on purpose
+(KEPT)."""
 import os
+
+os.environ["BALADY_DOTENV"] = "0"       # before any `app` import: never load the real .env
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
@@ -17,6 +24,8 @@ from app.tenancy import DEFAULT_TENANT_ID
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
+
+    from app.services.storage import MemoryStorage
 
 TODAY = date(2026, 1, 1)
 
@@ -155,6 +164,31 @@ def api_client(session_factory: sessionmaker, monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setattr(api_main, "UPLOAD_DIR", tmp_path / "uploads")
     yield TestClient(api_main.app)
     api_main.app.dependency_overrides.clear()
+
+
+ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
+KEPT = {"DATABASE_URL", "TEMPORAL_TEST_ADDRESS", "TEMPORAL_NAMESPACE"}   # integration, from CI
+DOCUMENTED = sorted({line.split("=", 1)[0].strip()
+                     for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
+                     if "=" in line and not line.lstrip().startswith("#")} - KEPT)
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test sees the machine's settings or secrets (S3_*, LLM keys, SMTP...): a test
+    that needs one sets it with monkeypatch."""
+    for var in DOCUMENTED:
+        monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture
+def memory_storage() -> Iterator["MemoryStorage"]:
+    """Documents and screenshots in memory (no S3, no S3_* variables)."""
+    from app.services.storage import MemoryStorage, set_storage
+    store = MemoryStorage()
+    set_storage(store)
+    yield store
+    set_storage(None)
 
 
 @pytest.fixture(autouse=True)

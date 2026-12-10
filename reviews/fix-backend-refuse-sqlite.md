@@ -1,6 +1,6 @@
 # Review: fix/backend-refuse-sqlite
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -42,3 +42,22 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...d4c1d269
 - `openapi.json` does not change: `export-openapi` never runs the lifespan.
 - Per checklist 9.1 the PR still needs its "MCP verification" section (Context7 for the FastAPI lifespan usage); it is not visible in the diff.
 - Minor test-hygiene: if `tests/test_refuse_sqlite.py::test_worker_command_prints_arabic_and_exits` is run alone, importing `workflows.worker` while `app.db.engine` is monkeypatched leaves the module-level `worker.db_engine` alias pointing at the fake after monkeypatch restores `app.db.engine`. Harmless today (no other test uses it), but patching `workflows.worker.db_engine` as well would remove the trap.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...f15238bba721 on 2026-12-10 11:09._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** app/runtime.py:1-2 — rule 1.1 (docs match the code): the module docstring still says the module only holds development-only features that "refuse production", but it now also holds `SQLITE_AR`, `SqliteRefusedError` and `refuse_sqlite()`. Fix: extend the docstring one line so a reader of the module knows the API/worker refuse SQLite outside `APP_ENV=test`.
+
+2. **[nit]** tests/test_refuse_sqlite.py:37-49 — rule 8.1: the test is named "before_touching_the_db" and stubs `init_db` (and the worker test stubs `connect`), but the DECISIONS entry claims refusal also happens before the HTTPS check, which is not exercised (`check_https` returns early anyway with `APP_ENV` unset, so the test cannot tell whether it ran first). Fix: also `monkeypatch.setattr(main, "check_https", lambda: pytest.fail(...))` to pin the documented order, or narrow the DECISIONS wording.
+
+### Notes
+- Round 2's findings are all addressed: the DECISIONS scan wording is now accurate (weekly scan runs on Postgres), README explains the dashboard/CLI still take SQLite, `.env.example` mentions the frozen dashboard, and both docstrings are wrapped.
+- Code order verifies the claim: `refuse_sqlite` precedes `init_db()`/`check_https()` in `api/main.py`, precedes `connect()` in `workflows/worker.run()`, and precedes `_init_db_or_exit()` in `cli.py worker`; the failing stubs prove the migration/connection ordering.
+- `openapi.json` does not change: `export-openapi` never runs the lifespan, so no regeneration is needed.
+- Per checklist 9.1 the PR still needs its "MCP verification" section (Context7 for the FastAPI lifespan startup). k6 is N/A (no list/search/large-table query); Playwright is N/A (no web flow touched).
+- `cli.py worker` and `workflows/worker.run()` both call `refuse_sqlite`; this is intentional (the CLI needs the clean Arabic message before `_init_db_or_exit()`), not duplicated business logic.

@@ -10,6 +10,9 @@
   status  Show services and health.
   logs    Follow logs (optionally of one service: -Service keycloak).
   smoke   Functional checks of every service (scripts/smoke_infra.py).
+  mcp-role  Create or update the read-only Postgres role bw_mcp_readonly used by the
+          Postgres MCP server (scripts/mcp_readonly_role.sql, docs/MCP.md). Generates
+          MCP_DB_PASSWORD in .env if missing. Needs the stack running; changes nothing else.
 
   -Observability (with up): also start Langfuse (profile "observability", agent traces on
           http://localhost:3001) and generate its secrets and the agent's LANGFUSE_* keys.
@@ -21,7 +24,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("up", "down", "reset", "status", "logs", "smoke")]
+    [ValidateSet("up", "down", "reset", "status", "logs", "smoke", "mcp-role")]
     [string]$Command = "up",
     [string]$Service = "",
     [switch]$Observability
@@ -38,7 +41,8 @@ $upCompose = if ($Observability) { $withLangfuse } else { $compose }
 
 # Secrets that may be generated locally when missing or empty in .env.
 $generated = @("POSTGRES_PASSWORD", "KEYCLOAK_DB_PASSWORD", "TEMPORAL_DB_PASSWORD",
-               "KC_ADMIN_PASSWORD", "KC_DEMO_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY")
+               "KC_ADMIN_PASSWORD", "KC_DEMO_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY",
+               "MCP_DB_PASSWORD")
 if ($Observability) {
     $generated += @("LANGFUSE_DB_PASSWORD", "LANGFUSE_SALT", "LANGFUSE_ENCRYPTION_KEY",
                     "LANGFUSE_NEXTAUTH_SECRET", "LANGFUSE_ADMIN_PASSWORD", "CLICKHOUSE_PASSWORD",
@@ -67,14 +71,14 @@ function New-Value([string]$Name) {
     }
 }
 
-function Initialize-EnvFile {
+function Initialize-EnvFile([string[]]$Names = $generated) {
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     if (-not (Test-Path $envFile)) {
         Copy-Item (Join-Path $root ".env.example") $envFile
     }
     $text = [IO.File]::ReadAllText($envFile, $utf8)
     $added = @()
-    foreach ($name in $generated) {
+    foreach ($name in $Names) {
         $m = [regex]::Match($text, "(?m)^$name=(.*)$")
         if ($m.Success -and $m.Groups[1].Value.Trim()) { continue }
         $line = "$name=$(New-Value $name)"
@@ -100,6 +104,12 @@ function Initialize-EnvFile {
         [IO.File]::WriteAllText($envFile, $text, $utf8)
         Write-Host "Generated in .env: $($added -join ', ')"
     }
+}
+
+function Get-EnvValue([string]$Name, [string]$Default = "") {
+    $m = [regex]::Match([IO.File]::ReadAllText($envFile), "(?m)^$Name=(.*)$")
+    if ($m.Success -and $m.Groups[1].Value.Trim()) { return $m.Groups[1].Value.Trim() }
+    return $Default
 }
 
 # One-shot init jobs: must exit 0. Every other service must be running and healthy
@@ -165,6 +175,18 @@ switch ($Command) {
         $py = if (Test-Path $venvPy) { $venvPy } else { "python" }
         & $py (Join-Path $root "scripts/smoke_infra.py")
         if ($LASTEXITCODE -ne 0) { Write-Error "Smoke checks failed." }
+    }
+    "mcp-role" {
+        Initialize-EnvFile -Names @("MCP_DB_PASSWORD")
+        $user = Get-EnvValue "POSTGRES_USER" "balady"
+        $db = Get-EnvValue "POSTGRES_DB" "balady"
+        # The password goes in over stdin as a psql variable, never on a command line; terse
+        # errors without context so a failing statement is not echoed with it.
+        $vars = "\set VERBOSITY terse`n\set SHOW_CONTEXT never`n" +
+            "\set pw '$(Get-EnvValue "MCP_DB_PASSWORD")'`n\set db '$db'`n\set owner '$user'`n"
+        $sql = [IO.File]::ReadAllText((Join-Path $root "scripts/mcp_readonly_role.sql"))
+        ($vars + $sql) | & docker @compose exec -T postgres psql -q -X -U $user -d $db -f -
+        if ($LASTEXITCODE -ne 0) { Write-Error "mcp-role failed (is the stack up? scripts/infra.ps1 status)." }
     }
     "logs" {
         if ($Service) { & docker @withLangfuse logs -f --tail 200 $Service }

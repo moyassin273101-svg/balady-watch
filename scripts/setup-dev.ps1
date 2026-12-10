@@ -8,10 +8,10 @@
     pre-push    blocks pushes to main and any code commit without an independent review
                 committed in reviews/<branch>.md (scripts/review_gate.py)
   Needs the dev dependencies in .venv (pip install -e ".[dev]"). Never use --no-verify.
-  Also creates .playwright-mcp/secrets.env (git-ignored) when it is missing: the Playwright MCP
-  server does not start without it (docs/MCP.md "Secrets"). It holds KC_DEMO_PASSWORD from .env
-  only, or nothing when .env has none; the value is never printed. Delete the file and re-run
-  to refresh it after the password changes.
+  Also creates .playwright-mcp/secrets.env (git-ignored) when it is missing, through
+  scripts/playwright_secrets.ps1: the Playwright MCP server does not start without it
+  (docs/MCP.md "Secrets"). It holds KC_DEMO_PASSWORD from .env only (empty, with a warning,
+  when .env has none); the value is never printed. Delete it and re-run to refresh it.
 
 .EXAMPLE
   powershell -File scripts/setup-dev.ps1
@@ -28,21 +28,9 @@ if ($configured -ne ".githooks") {
 }
 
 # Playwright MCP --secrets file: KC_DEMO_PASSWORD only, never printed (docs/MCP.md "Secrets").
-$secrets = Join-Path $root ".playwright-mcp/secrets.env"
-if (-not (Test-Path $secrets)) {
-    New-Item -ItemType Directory -Force (Split-Path $secrets) | Out-Null
-    $line = ""
-    $envFile = Join-Path $root ".env"
-    if (Test-Path $envFile) {
-        $m = Select-String -Path $envFile -Pattern '^KC_DEMO_PASSWORD=(.+)$' | Select-Object -First 1
-        if ($m) { $line = "KC_DEMO_PASSWORD=$($m.Matches[0].Groups[1].Value.Trim())`n" }
-    }
-    [IO.File]::WriteAllText($secrets, $line)      # UTF-8 without BOM
-    $m = $null; $line = $null
-    git check-ignore -q $secrets
-    if ($LASTEXITCODE -ne 0) { Write-Error ".playwright-mcp/ is not git-ignored." }
-    Write-Host "Created .playwright-mcp/secrets.env (git-ignored; restart Claude Code to load it)."
-}
+& (Join-Path $PSScriptRoot "playwright_secrets.ps1") -Root $root
+git check-ignore -q (Join-Path $root ".playwright-mcp/secrets.env")
+if ($LASTEXITCODE -ne 0) { Write-Error ".playwright-mcp/ is not git-ignored." }
 
 $preCommit = Join-Path $root ".venv/Scripts/pre-commit.exe"
 if (-not (Test-Path $preCommit)) {

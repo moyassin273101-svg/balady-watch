@@ -16,7 +16,7 @@ The first time you start `claude` in the repo, it asks you to approve the projec
 | Server | Package / endpoint | Version | License | What leaves this machine |
 |---|---|---|---|---|
 | `playwright` | `@playwright/mcp` (Microsoft, npm) | 0.0.86 | Apache-2.0 | Nothing from the server itself. The browser loads only the allowed local origins. The npm download happens once. |
-| `chrome-devtools` | `chrome-devtools-mcp` (Google Chrome DevTools team, npm) | 1.16.0 | Apache-2.0 | Nothing: usage statistics and CrUX lookups are off (`--no-usage-statistics`, `--no-performance-crux`, `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`). The browser loads only the allowed local origins. The npm download happens once. |
+| `chrome-devtools` | `chrome-devtools-mcp` (Google Chrome DevTools team, npm) | 1.16.0 | Apache-2.0 | Nothing: usage statistics, CrUX lookups and the daily npm update check are off (`--no-usage-statistics`, `--no-performance-crux`, `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`, `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1`). The browser loads only the allowed local origins. The npm download happens once. |
 | `github` | `https://api.githubcopilot.com/mcp/` (GitHub-hosted `github/github-mcp-server`) | hosted, not pinnable (v2.3.0 is the latest release) | MIT | Requests and the token go to GitHub, and repository data comes back. Nothing goes to any third party. |
 | `postgres` | `crystaldba/postgres-mcp` (git, via `uvx`) | commit `03c9b31` | MIT | Nothing (it connects to `127.0.0.1:5432` only). The package and Python 3.12 are downloaded once. |
 | `context7` | `@upstash/context7-mcp` (Upstash, npm) | 4.9.8 | MIT | The library name and query text, a random session id and the API key if set, sent to `context7.com`. |
@@ -26,14 +26,16 @@ Google Developer Knowledge) are under [Considered and rejected](#considered-and-
 
 ## Which tool verifies what
 
+A summary of AGENTS.md "MCP workflow (mandatory)"; where they differ, AGENTS.md wins.
+
 | Change | Before coding | After coding, before the review round | After push |
 |---|---|---|---|
 | Any library or API use | Context7 | | |
 | Query, migration, data-bug fix | Postgres MCP | | |
-| `web/` screen or flow | Context7 | Playwright MCP (flows, roles, screenshots), Chrome DevTools MCP (console, network, performance) | GitHub MCP |
+| `web/` screen or flow | | Playwright MCP (flows, roles, screenshots), Chrome DevTools MCP (console, network, performance) | GitHub MCP |
 | Backend change seen in the web | | Playwright MCP (the flow once end to end) | GitHub MCP |
 | List, search or dashboard endpoint | | k6 CLI (p95 before → after) | GitHub MCP |
-| Any code change | | semgrep CLI on the changed files (no MCP server, see below) | GitHub MCP (code scanning) |
+| Any code change | | semgrep: new findings over `origin/main` (CLI, no MCP server, see below) | GitHub MCP (code scanning) |
 
 ## Playwright (`playwright`)
 
@@ -71,6 +73,9 @@ Lighthouse audit of a screen. Playwright stays the tool for flows and screenshot
 - **Telemetry off:** `--no-usage-statistics` plus `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`
   (Google's usage statistics are on by default otherwise). `--no-performance-crux` stops
   performance traces from sending page URLs to Google's CrUX API.
+  `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1` stops the once-a-day version check against
+  `registry.npmjs.org` (the version is pinned; Dependabot does not see `.mcp.json`, so bump it
+  by hand in a PR).
 - **Allowed URLs** (`--allowedUrlPattern`, one per origin, Chrome 149+): the same local
   origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088).
   Any other navigation fails with "blocked by blocklist/allowlist rules". Like Playwright's

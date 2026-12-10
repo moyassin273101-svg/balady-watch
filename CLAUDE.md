@@ -194,8 +194,8 @@ pytest tests/test_rules.py -q        # one file
 ## Workflow (see AGENTS.md)
 - Work on `feat/backend-<topic>` branches. Never push to `main`, **never `--no-verify`**,
   never merge a PR yourself.
-- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + ruff + eslint (web/) + the
-  file size rule; pre-push
+- Hooks (`scripts/setup-dev.ps1`): pre-commit runs gitleaks + semgrep + bandit + ruff +
+  eslint (web/) + the file size rule; pre-push
   refuses any code commit not covered by an independent round (or a signed owner approval:
   `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
@@ -208,7 +208,8 @@ pytest tests/test_rules.py -q        # one file
 - PRs touching auth/permissions/tokens owe a Codex round after 2026-12-22 (AGENTS.md table).
 - Open PRs with `gh pr create`; the body follows `.github/pull_request_template.md`.
 - MCP use is part of done: follow AGENTS.md "MCP workflow (mandatory)" (Context7, Postgres,
-  Playwright, Chrome DevTools, k6, semgrep, GitHub) and fill the PR's "MCP verification" section (`docs/MCP.md`).
+  Playwright, Chrome DevTools, k6, semgrep, GitHub) and fill the PR's "MCP verification"
+  section (`docs/MCP.md`).
 
 ## Code rules
 - Type hints on every function signature (params and return).

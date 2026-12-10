@@ -174,8 +174,9 @@ The evidence goes in the PR's "MCP verification" section.
   LCP. Local origins only; never paste tokens or storage values it shows.
 - **semgrep CLI** (no Semgrep MCP server, see `docs/MCP.md`): the pre-commit hook scans
   staged files; before the review round also run
-  `powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main` and fix any
-  ERROR, or explain a false positive as `docs/SECURITY.md` describes.
+  `powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main`. It reports on
+  the whole repo and fails only on ERROR findings the branch adds over `origin/main`: fix
+  them, or explain a false positive as `docs/SECURITY.md` describes.
 - **k6 CLI** (no k6 MCP server, see `docs/MCP.md`): when a change touches a list, search or
   dashboard endpoint, or a query on a large table, run the load test before and after the
   change. It runs locally only, against `127.0.0.1:8000`. Put p95 and error rate (before →

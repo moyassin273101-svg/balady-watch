@@ -42,6 +42,7 @@
 | المتغير | القيمة | لماذا |
 |---|---|---|
 | `APP_ENV` | `development` | أوامر العرض ترفض `production` |
+| `DATABASE_URL` | `postgresql+psycopg://...@127.0.0.1:5432/...` (كما في `.env.example`) | الـ API والـ worker يرفضان `sqlite://` إلا مع `APP_ENV=test` |
 | `RPA_PROVIDER_DEFAULT` | `mock` | الروبوت التجريبي |
 | `RPA_MOCK_SCENARIO` | `ok` | المسار السعيد |
 | `RPA_MOCK_STEP_SECONDS` | `2` | لتظهر خطوات الروبوت واحدة واحدة على اللوحة |

@@ -26,7 +26,8 @@ app/
   db.py              engine, SessionLocal, Base (naming convention), init_db() = alembic upgrade
   tenancy.py         current_tenant(): tenant slug for queries/new rows (default "deraah")
   runtime.py         is_production(), refuse_production() (APP_ENV): development-only
-                     features refuse production
+                     features refuse production; refuse_sqlite(): API + worker need Postgres
+                     (SQLite only with APP_ENV=test)
   authz.py           Casbin: ROLES and the role -> (resource, action) POLICY (code, not DB)
   migrations.py      upgrade_to_head / reset_schema / adopt pre-Alembic MVP SQLite DBs
   models/            tenancy (tenants, TenantScoped), org (companies, regions, branches),

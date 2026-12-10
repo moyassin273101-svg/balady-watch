@@ -59,8 +59,27 @@ console, and take screenshots.
 - The origins are set through an env var rather than a flag, because `npx` on Windows is a
   batch file and splits arguments on `;`.
 - Screenshots, snapshots and console logs go to `.playwright-mcp/`, which git ignores.
-- Never put a password, token or `.env` value in a screenshot or in the PR. Demo users sign
-  in with `KC_DEMO_PASSWORD`: the agent types it from the environment and never prints it.
+- Never put a password, token or `.env` value in a screenshot or in the PR.
+- **Secrets** (`--secrets .playwright-mcp/secrets.env`, dotenv format). The demo users'
+  password reaches the browser without the agent ever seeing it:
+  - **The owner creates the file once**, with `KC_DEMO_PASSWORD` only, copied from `.env`
+    without printing it:
+    ```powershell
+    New-Item -ItemType Directory -Force .playwright-mcp | Out-Null
+    $v = (Select-String -Path .env -Pattern '^KC_DEMO_PASSWORD=(.+)$').Matches[0].Groups[1].Value
+    [IO.File]::WriteAllText("$PWD\.playwright-mcp\secrets.env", "KC_DEMO_PASSWORD=$v`n")
+    Remove-Variable v
+    ```
+    Then restart Claude Code. **Playwright MCP does not start without this file** (ENOENT).
+    Without a demo password, create it empty (`New-Item .playwright-mcp\secrets.env`).
+  - The file is git-ignored with the rest of `.playwright-mcp/`
+    (`tests/test_mcp_config.py` fails if that changes). Never commit, print or paste it.
+  - **Agents use the secret by name only:** to sign in, they call `browser_type` with the text
+    `KC_DEMO_PASSWORD`. Playwright types the real value and never echoes it.
+  - **Playwright masks it:** any occurrence of the value in a tool response (snapshot, console,
+    network) comes back as `<secret>KC_DEMO_PASSWORD</secret>`. Upstream calls this "a
+    convenience and not a security feature": a screenshot can still show what the page shows.
+  - To change the password: update `.env`, re-run the command above, and restart Claude Code.
 
 ## Chrome DevTools (`chrome-devtools`)
 

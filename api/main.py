@@ -15,7 +15,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import extractor
+from app.db import engine
 from app.models import Branch, License, Region, RenewalJob, init_db
+from app.runtime import refuse_sqlite
 from app.services.access import Principal
 from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
@@ -56,6 +58,7 @@ LicenseStatus = Literal["active", "renewing", "expired"]
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    refuse_sqlite(engine.dialect.name)
     check_https()
     init_db()
     yield

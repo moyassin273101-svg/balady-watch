@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import extractor
 from app.db import engine
+from app.llm_startup import check_llm_config
 from app.models import Branch, License, Region, RenewalJob, init_db
 from app.runtime import refuse_sqlite
 from app.services.access import Principal
@@ -60,6 +61,7 @@ LicenseStatus = Literal["active", "renewing", "expired"]
 async def lifespan(_app: FastAPI):
     refuse_sqlite(engine.dialect.name)
     check_https()
+    check_llm_config()          # production without an LLM, or the offline fake outside local/test
     init_db()
     yield
 

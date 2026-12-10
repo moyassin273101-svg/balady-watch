@@ -9,6 +9,7 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from app.db import engine as db_engine
+from app.runtime import refuse_sqlite
 from workflows import mail, settings
 from workflows.activities import CHECK_ACTIVITIES, STEP_ACTIVITIES
 from workflows.case import CaseWorkflow
@@ -46,7 +47,8 @@ def build_workers(client: Client, executor: ThreadPoolExecutor) -> list[Worker]:
 
 
 async def run(stop: asyncio.Event | None = None) -> None:
-    """Run until `stop` is set (or forever)."""
+    """Run until `stop` is set (or forever). Refuses SQLite outside APP_ENV=test."""
+    refuse_sqlite(db_engine.dialect.name)
     stop = stop or asyncio.Event()
     client = await connect()
     log.info("engine worker on %s (namespace %s, queue %s)", settings.address(),

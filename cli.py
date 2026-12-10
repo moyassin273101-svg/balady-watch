@@ -160,7 +160,14 @@ def worker_cmd() -> None:
     the relay that wakes them from case_events. Needs Temporal (infra.ps1 up)."""
     import asyncio
 
+    from app.db import engine
+    from app.runtime import SqliteRefusedError, refuse_sqlite
     from workflows.worker import TemporalUnavailable, run
+    try:
+        refuse_sqlite(engine.dialect.name)
+    except SqliteRefusedError as e:
+        con.print(f"[red]✘ {e}[/]")
+        raise typer.Exit(code=1) from None
     _init_db_or_exit()
     logging.basicConfig(level=logging.INFO)
     con.print("[green]محرك الحالات يعمل (Ctrl+C للإيقاف)[/]")

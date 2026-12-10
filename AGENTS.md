@@ -24,7 +24,8 @@ Ignore `docs/archive/` (superseded design).
 - **`--no-verify` is forbidden** for every agent and human, on `git commit` and `git push`
   (also `-n`, `core.hooksPath` changes, or deleting hooks). If a hook blocks you, fix the cause
   or stop and ask the owner.
-- One-time setup per clone: `powershell -File scripts/setup-dev.ps1`.
+- One-time setup per clone: `powershell -File scripts/setup-dev.ps1` (git hooks, and the
+  Playwright MCP secrets file `.playwright-mcp/secrets.env`, see `docs/MCP.md`).
 - **One working tree per agent.** Claude works in `balady-watch/`, OpenCode in the worktree
   `balady-watch-web/`. Never run `git checkout`/`switch`/`worktree add` from another
   agent's folder: it changes that agent's branch under it. Create worktrees from your own

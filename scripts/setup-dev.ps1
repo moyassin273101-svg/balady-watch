@@ -8,6 +8,10 @@
     pre-push    blocks pushes to main and any code commit without an independent review
                 committed in reviews/<branch>.md (scripts/review_gate.py)
   Needs the dev dependencies in .venv (pip install -e ".[dev]"). Never use --no-verify.
+  Also creates .playwright-mcp/secrets.env (git-ignored) when it is missing, through
+  scripts/playwright_secrets.ps1: the Playwright MCP server does not start without it
+  (docs/MCP.md "Secrets"). It holds KC_DEMO_PASSWORD from .env only (empty, with a warning,
+  when .env has none); the value is never printed. Delete it and re-run to refresh it.
 
 .EXAMPLE
   powershell -File scripts/setup-dev.ps1
@@ -22,6 +26,12 @@ $configured = (git config core.hooksPath).Trim()
 if ($configured -ne ".githooks") {
     Write-Error "core.hooksPath is '$configured', expected '.githooks'."
 }
+
+# Playwright MCP --secrets file: KC_DEMO_PASSWORD only, never printed (docs/MCP.md "Secrets").
+# Checked before the file is written: a secret never lands in a path git would commit.
+git check-ignore -q --no-index (Join-Path $root ".playwright-mcp/secrets.env")
+if ($LASTEXITCODE -ne 0) { Write-Error ".playwright-mcp/ is not git-ignored: secrets file not written." }
+& (Join-Path $PSScriptRoot "playwright_secrets.ps1") -Root $root
 
 $preCommit = Join-Path $root ".venv/Scripts/pre-commit.exe"
 if (-not (Test-Path $preCommit)) {

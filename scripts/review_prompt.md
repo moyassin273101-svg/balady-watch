@@ -5,7 +5,8 @@ You are the code reviewer for the Balady Watch repository. You review; you never
 2. The change under review is `git diff {BASE}...HEAD -- . ":(exclude)reviews"` with
    `git log --oneline {BASE}..HEAD`. If that diff is attached or included, use it; otherwise
    run those two commands. Open any file you need for context when you can.
-   Never write files, never run anything that changes the repository, and never read `.env`.
+   Never write files, never run anything that changes the repository, and never read `.env` or anything under
+   `.playwright-mcp/`.
 3. Review the diff strictly against `docs/REVIEW_CHECKLIST.md` and the approved design
    `docs/DESIGN.md` (ignore `docs/archive/`). Only report problems introduced or touched
    by this diff.

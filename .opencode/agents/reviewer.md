@@ -12,6 +12,7 @@ permission:
     "*.env": deny
     "*.env.*": deny
     "*.env.example": allow
+    "*.playwright-mcp/*": deny      # the Playwright secrets file, screenshots and snapshots
 ---
 
 You are a code reviewer. You read files and the attached diff; you never edit, write or

@@ -1,7 +1,15 @@
 "use client";
 
 import { API_URL, ApiError, apiFetch } from "./api";
-import type { CaseDetail, RobotDiagnostics, RobotRunDetail, RobotRunStarted, RobotRunStatus, RobotRunStepOut, TaskOut } from "@/types";
+import type {
+  CaseDetail,
+  RobotDiagnostics,
+  RobotRunDetail,
+  RobotRunStarted,
+  RobotRunStatus,
+  RobotRunStepOut,
+  TaskOut,
+} from "@/types";
 
 /** Run states that hold or wait for the portal account (the panel keeps polling them). */
 const ACTIVE_STATES: readonly RobotRunStatus[] = ["queued", "ready", "running"];
@@ -75,8 +83,11 @@ export async function getRobotDiagnostics(): Promise<RobotDiagnostics> {
   return data;
 }
 
-/** The label people read for a robot step: its Arabic name, or the contract name if missing. */
-/* name_ar is optional here: a step stored before the API sent it may arrive without one. */
+/**
+ * The label people read for a robot step: its Arabic name, or the contract name if missing.
+ * `name_ar` is required by the API contract; accepting it as optional is only a defensive
+ * fallback (an empty or absent value must never show a blank step).
+ */
 export function robotStepLabel(step: Pick<RobotRunStepOut, "name"> & { name_ar?: string | null }): string {
   return step.name_ar?.trim() || step.name;
 }

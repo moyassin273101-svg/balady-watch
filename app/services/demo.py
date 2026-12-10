@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.migrations import reset_schema
 from app.models import Branch, Case, Company, License, Region, Task, Tenant, User
 from app.runtime import refuse_production
-from app.services import audit, engine
+from app.services import audit, case_feed, engine
 from app.services.cases import open_due_cases
 from app.services.demo_driver import drive
 from app.services.seed import DEMO_COMPANY, seed_base
@@ -107,6 +107,19 @@ def _refuse(session: Session, tid: str) -> None:
     if foreign:
         raise DemoError("قاعدة البيانات تحتوي بيانات غير بيانات العرض ("
                         + "، ".join(foreign[:3]) + ") — لم يُحذف شيء")
+
+
+def check_seed(session: Session, tenant_id: str | None = None) -> None:
+    """What demo_seed refuses, without wiping anything (the CLI checks before it stops the
+    old database's workflows)."""
+    _refuse(session, tenant_id or DEFAULT_TENANT_ID)
+
+
+def old_workflow_ids(session: Session, tenant_id: str | None = None) -> list[str]:
+    """The workflow ids stored on the cases the seed will delete ([] on an empty DB)."""
+    if not inspect(session.get_bind()).has_table("cases"):
+        return []
+    return case_feed.stored_workflow_ids(session, tenant_id or DEFAULT_TENANT_ID)
 
 
 def _people(session: Session, tid: str, t: date) -> None:

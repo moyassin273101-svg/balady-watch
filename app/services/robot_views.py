@@ -37,7 +37,7 @@ from app.services.robots import (
     sweep,
 )
 from app.services.storage import get_storage
-from orchestrator.contract import ROBOT_CONTRACT_VERSION
+from orchestrator.contract import ROBOT_CONTRACT_VERSION, STEP_NAMES_AR
 
 
 def annotate_robot_tasks(session: Session, principal: Principal,
@@ -120,7 +120,8 @@ def run_item(session: Session, principal: Principal, run: RobotRun,
 
 def step_item(step: RobotRunStep) -> dict[str, Any]:
     """A robot step as the API serves it; the screenshot is a fresh pre-signed URL."""
-    return {"seq": step.seq, "name": step.name, "status": step.status,
+    return {"seq": step.seq, "name": step.name,
+            "name_ar": STEP_NAMES_AR.get(step.name, step.name), "status": step.status,
             "message": step.message, "at": step.at,
             "screenshot_url": get_storage().url(step.screenshot_key)
             if step.screenshot_key else None}

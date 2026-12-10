@@ -132,13 +132,55 @@ def test_a_remote_database_is_refused_without_app_env(monkeypatch: pytest.Monkey
     assert "s3cret-pw" not in str(caught.value) and "لم يُحذف شيء" in str(caught.value)
 
 
-def _cli(monkeypatch: pytest.MonkeyPatch, url: str, *args: str) -> tuple[object, list[int]]:
+def _cli(monkeypatch: pytest.MonkeyPatch, url: str, *args: str,
+         stopped: int | None = 0, order: list[str] | None = None) -> tuple[object, list[int]]:
+    """demo-seed with the seed, its checks and Temporal stubbed (no database, no network).
+    `stopped`: what stop_case_workflows answers (None = Temporal unreachable)."""
     import cli
     import cli_demo
     called: list[int] = []
+    steps = order if order is not None else []
     monkeypatch.setattr(cli_demo, "SessionLocal", sessionmaker(bind=create_engine(url)))
-    monkeypatch.setattr(cli_demo, "demo_seed", lambda *a, **k: called.append(1) or {})
+    monkeypatch.setattr(cli_demo, "check_seed", lambda *a, **k: steps.append("check"))
+    monkeypatch.setattr(cli_demo, "old_workflow_ids", lambda *a, **k: ["case-deraah-k-1"])
+    monkeypatch.setattr(cli_demo, "stop_case_workflows",
+                        lambda ids: steps.append(f"stop {ids}") or stopped)
+    monkeypatch.setattr(cli_demo, "demo_seed",
+                        lambda *a, **k: steps.append("seed") or called.append(1) or {})
     return CliRunner().invoke(cli.cli, ["demo-seed", *args]), called
+
+
+def test_the_cli_stops_the_old_workflows_after_the_checks_and_before_the_wipe(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    order: list[str] = []
+    result, _ = _cli(monkeypatch, "sqlite://", "--yes", stopped=1, order=order)
+    assert result.exit_code == 0, result.output
+    assert order == ["check", "stop ['case-deraah-k-1']", "seed"]
+    assert "أُوقف 1" in result.output
+
+
+def test_the_cli_seeds_with_a_warning_when_temporal_is_down(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    result, called = _cli(monkeypatch, "sqlite://", "--yes", stopped=None)
+    assert result.exit_code == 0 and called == [1]
+    assert "تعذّر الاتصال بـ Temporal" in result.output
+
+
+def test_the_cli_stops_nothing_when_the_checks_refuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    import cli
+    import cli_demo
+    monkeypatch.delenv("APP_ENV", raising=False)
+    order: list[str] = []
+    _cli(monkeypatch, "sqlite://", order=order)              # stubs in place, no run
+
+    def refuse(*_: object, **__: object) -> None:
+        raise DemoError("مرفوض")
+    monkeypatch.setattr(cli_demo, "check_seed", refuse)
+    result = CliRunner().invoke(cli.cli, ["demo-seed", "--yes"])
+    assert result.exit_code == 1 and "مرفوض" in result.output
+    assert order == []                                       # no workflow stopped, no seed
 
 
 def test_the_cli_shows_the_target_and_needs_yes(monkeypatch: pytest.MonkeyPatch) -> None:

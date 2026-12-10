@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 VERDICT_TOOL = "verdict"
 MODEL_FAILED_AR = "تعذّر تشغيل نموذج الذكاء الاصطناعي؛ سيُعاد التحقق"
 LLM_OUTAGE_AR = "خدمة الـ LLM غير متاحة"
-NO_DECISION_AR = "لم يتمكن الـ Agent من الوصول إلى قرار (رد غير صالح أو تجاوز حد المحاولات)؛ يلزم قرار يدوي"
+NO_DECISION_AR = "لم يتمكن الوكيل من الوصول إلى قرار (رد غير صالح أو تجاوز حد المحاولات)؛ يلزم قرار يدوي"
 
 
 @dataclass(frozen=True)
@@ -93,10 +93,10 @@ def _conclude(deps: CheckDeps, verdict: Verdict, min_confidence: float) -> Check
         waiting = any(r.status in ACTIVE_RUN_STATUSES for r in checks.task_runs(session, task))
         if waiting:                         # the confidence threshold does not apply to it
             return _step(deps, VERDICT_TOOL, "retry", summary, confidence)
-        return _handoff(deps, f"لم يصل الـ Agent إلى قرار ولا يوجد روبوت قيد التشغيل: {summary}",
+        return _handoff(deps, f"لم يصل الوكيل إلى قرار ولا يوجد روبوت قيد التشغيل: {summary}",
                         confidence, verdict)
     if confidence < min_confidence:
-        reason = (f"ثقة الـ Agent ({confidence:.0%}) أقل من الحد ({min_confidence:.0%})، "
+        reason = (f"ثقة الوكيل ({confidence:.0%}) أقل من الحد ({min_confidence:.0%})، "
                   f"تلزم مراجعة: {summary}")
         return _handoff(deps, reason, confidence, verdict)
     if verdict.decision == "approved":

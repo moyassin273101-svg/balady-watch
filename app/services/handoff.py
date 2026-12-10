@@ -149,7 +149,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
                         "instead_of": "agent"})
     record_agent_step(
         session, task.tenant_id, task.case_id, tool=HUMAN_TOOL, decision="approved",
-        summary_ar=f"قرار بشري بدل الـ Agent — {name}: {reason[:200]}", confidence=1.0,
+        summary_ar=f"قرار بشري بدل الوكيل — {name}: {reason[:200]}", confidence=1.0,
         task_id=task.id, output_json={"user_id": principal.user_id,
                                       "evidence_file_id": file_id}, at=at)
     return task

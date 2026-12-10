@@ -84,6 +84,8 @@ app/
     seed.py          seed_demo(): 20 demo branches; seed_base() without cases
     demo.py          demo_seed(): the management demo, cases staged by the real engine (P2.6)
     demo_driver.py   the demo's people and robot operator through their services; run_live()
+    demo_keycloak.py ensure_demo_users(): the realm import's @deraah.test users in the local
+                     Keycloak (Admin API, KC_DEMO_PASSWORD; refuses production/non-local)
     renewal.py       apply_new_expiry(): a closing case renews its asset (download robot)
     tenants.py       ensure_tenant()
     users.py         users + role grants (audited), create_admin(), sync_login() (first login)
@@ -119,13 +121,14 @@ web/                 Next.js + Refine frontend — owned by OpenCode, do not edi
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
                      set-robot-operator, agent-check, worker, export-openapi); cli_demo.py:
-                     demo-seed, demo-run (docs/DEMO_SCRIPT.md)
+                     demo-users, demo-seed, demo-run (docs/DEMO_SCRIPT.md)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
                      → 0008 robot runs → 0009 agent steps + case events
                      → 0010 tasks.check_claimed_at → 0011 robot registry + run versions
-                     → 0012 one open task per step of a case → 0013 notifications + sla_stage)
+                     → 0012 one open task per step of a case → 0013 notifications + sla_stage
+                     → 0014 tenants.workflow_key: case workflow ids per database)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
@@ -134,7 +137,8 @@ agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the fiv
                      scripted.py (AGENT_MODEL=scripted: deterministic demo/test model)
 workflows/           the case engine on Temporal (P2.4): CaseWorkflow (case.py), activities over
                      app.services.engine and run_check, relay.py (case_events → signals),
-                     mail.py (task emails), worker.py (`python cli.py worker`)
+                     mail.py (task emails), worker.py (`python cli.py worker`), cleanup.py
+                     (demo-seed stops the old database's workflows)
 API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).
@@ -165,6 +169,7 @@ python cli.py test-llm               # check the configured LLM provider
 python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change
 python cli.py worker                 # case engine (Temporal workflows + relay); needs infra up
+python cli.py demo-users --yes       # the demo's users in the local Keycloak (password from KC_DEMO_PASSWORD)
 python cli.py demo-seed --yes        # rebuild the local DB with the management demo (docs/DEMO_SCRIPT.md)
 python cli.py demo-run               # play the demo's people beside the worker
 powershell -File scripts/infra.ps1 up -Observability   # + Langfuse on http://localhost:3001

@@ -34,7 +34,8 @@ class RobotRunStarted(BaseModel):
 
 class RobotRunStepOut(BaseModel):
     seq: int
-    name: str
+    name: str = Field(description="The contract's step name (open_portal...), for code")
+    name_ar: str = Field(description="The step's Arabic label, for people")
     status: RobotStepStatus
     message: str | None
     at: datetime

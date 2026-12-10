@@ -82,7 +82,7 @@ def test_person_closes_a_handoff_with_a_mandatory_note(
     assert case_task.case.state == "in_progress"
     last = steps(session)[-1]
     assert (last.tool, last.decision, last.confidence) == ("human_decision", "approved", 1.0)
-    assert "قرار بشري بدل الـ Agent" in last.summary_ar
+    assert "قرار بشري بدل الوكيل" in last.summary_ar
     assert OFFICER not in last.summary_ar and "@" not in last.summary_ar   # no email on the panel
     audit = session.scalars(select(AuditLog).where(
         AuditLog.action == "task.human_decision")).one()

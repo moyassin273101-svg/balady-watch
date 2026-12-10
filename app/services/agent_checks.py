@@ -49,7 +49,7 @@ def checkable_task(session: Session, tenant_id: str, task_id: int) -> Task:
         raise CheckError("هذه الحالة مغلقة")
     kind = task.step.type
     if kind not in _CHECK_STATES or (kind == "human" and not task.step.check_strategy):
-        raise CheckError("هذه الخطوة لا تخضع لتحقق الـ Agent")
+        raise CheckError("هذه الخطوة لا تخضع لتحقق الوكيل")
     if task.state not in _CHECK_STATES[kind]:
         raise CheckError("هذه المهمة لا تنتظر تحققًا")
     return task
@@ -105,7 +105,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     at = now or datetime.utcnow()
     tid = task.tenant_id
     if not is_agent_step(task):
-        raise CheckError("طلب الروبوت متاح لخطوات تحقق الـ Agent فقط")
+        raise CheckError("طلب الروبوت متاح لخطوات تحقق الوكيل فقط")
     try:        # the same guards as the operator's button (robot_guards)
         definition = next_definition(
             session, task, robots.definitions_by_step(session, tid, task.case.template.kind))

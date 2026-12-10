@@ -227,7 +227,8 @@ def test_the_relay_drives_a_case_through_its_steps(db: Engine, monkeypatch) -> N
             await _until(lambda: _steps(factory, case_id)[-1:] == ["submit_renewal"])
             with factory() as s:
                 case = s.get(Case, case_id)
-                assert case.temporal_workflow_id == f"case-{T}-{case_id}"
+                key = s.get(Tenant, T).workflow_key       # new with each database
+                assert case.temporal_workflow_id == f"case-{T}-{key}-{case_id}"
         finally:
             stop.set()
             await relay

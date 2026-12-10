@@ -68,7 +68,7 @@ def _launch_waiting_run(session: Session, case_id: int, tid: str, at: datetime) 
         return None
     run, body = robots.launch(session, who, run.id, at)
     run_mock(session, tid, run.id, body)
-    return f"مشغّل الروبوت شغّل الروبوت ({run.action}) بطلب من الـ Agent"
+    return f"مشغّل الروبوت شغّل الروبوت ({run.action}) بطلب من الوكيل"
 
 
 def _run_robot_step(session: Session, task: Task, at: datetime) -> str | None:

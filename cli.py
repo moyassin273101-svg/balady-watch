@@ -203,7 +203,7 @@ def agent_check(task_id: int) -> None:
     from app.services.agent_checks import CheckError
 
     _init_db_or_exit()
-    with SessionLocal() as s, con.status("الـ Agent يتحقق من المهمة..."):
+    with SessionLocal() as s, con.status("الوكيل يتحقق من المهمة..."):
         try:
             out = run_check(s, task_id)
         except CheckError as e:

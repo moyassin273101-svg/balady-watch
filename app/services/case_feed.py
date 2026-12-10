@@ -12,7 +12,7 @@ from datetime import datetime
 from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
-from app.models import ACTIVE_CASE_STATES, Case, CaseEvent
+from app.models import ACTIVE_CASE_STATES, Case, CaseEvent, Task, Tenant
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,45 @@ class ChangedCase:
     tenant_id: str
     case_id: int
     active: bool                     # still running (start the workflow if it is missing)
+    workflow_id: str = ""            # the stored one, else the new one (workflow_id_of)
+
+
+def new_workflow_id(tenant_id: str, workflow_key: str, case_id: int) -> str:
+    """case-<tenant>-<key>-<case>: the key is new with each database (tenants.workflow_key),
+    so a workflow left by a wiped database never has the id of a new case."""
+    return f"case-{tenant_id}-{workflow_key}-{case_id}"
+
+
+def _ids(session: Session, cases: list[Case]) -> dict[tuple[str, int], str]:
+    keys = dict(session.execute(select(Tenant.id, Tenant.workflow_key).where(
+        Tenant.id.in_({c.tenant_id for c in cases}))).all()) if cases else {}
+    return {(c.tenant_id, c.id): c.temporal_workflow_id
+            or new_workflow_id(c.tenant_id, keys[c.tenant_id], c.id) for c in cases}
+
+
+def workflow_id_of(session: Session, tenant_id: str, case_id: int) -> str | None:
+    """The case's workflow id: the stored one, else the one the relay will start."""
+    case = session.scalars(select(Case).where(Case.tenant_id == tenant_id,
+                                              Case.id == case_id)).one_or_none()
+    return _ids(session, [case])[(tenant_id, case_id)] if case is not None else None
+
+
+def owns(session: Session, tenant_id: str, case_id: int, workflow_id: str) -> bool:
+    """The workflow runs this case of this database. False for a workflow left on Temporal
+    by a wiped database (demo-seed): it must not move the new case that reuses the id."""
+    return workflow_id_of(session, tenant_id, case_id) == workflow_id
+
+
+def owns_task(session: Session, tenant_id: str, task_id: int, workflow_id: str) -> bool:
+    case_id = session.scalar(select(Task.case_id).where(Task.tenant_id == tenant_id,
+                                                        Task.id == task_id))
+    return case_id is not None and owns(session, tenant_id, case_id, workflow_id)
+
+
+def stored_workflow_ids(session: Session, tenant_id: str) -> list[str]:
+    """Every workflow id stored on the tenant's cases (demo-seed stops them before a wipe)."""
+    return list(session.scalars(select(Case.temporal_workflow_id).where(
+        Case.tenant_id == tenant_id, Case.temporal_workflow_id.is_not(None))))
 
 
 def last_event_id(session: Session) -> int:
@@ -49,17 +88,19 @@ def changed_since(session: Session, after: int, since: datetime | None = None,
     keys = list(dict.fromkeys((r.tenant_id, r.case_id) for r in rows))
     if not keys:
         return Batch(cursor, {}, [])
-    states = {(c.tenant_id, c.id): c.state for c in session.scalars(
-        select(Case).where(tuple_(Case.tenant_id, Case.id).in_(keys)))}
+    cases = list(session.scalars(select(Case).where(tuple_(Case.tenant_id, Case.id).in_(keys))))
+    states, ids = {(c.tenant_id, c.id): c.state for c in cases}, _ids(session, cases)
     return Batch(cursor, {r.id: r.at for r in rows},
-                 [ChangedCase(t, c, states.get((t, c)) in ACTIVE_CASE_STATES)
+                 [ChangedCase(t, c, states[(t, c)] in ACTIVE_CASE_STATES, ids[(t, c)])
                   for t, c in keys if (t, c) in states])
 
 
 def running_cases(session: Session) -> list[ChangedCase]:
     """Every case that still runs, every tenant (the worker's start-up reconcile)."""
-    return [ChangedCase(c.tenant_id, c.id, True) for c in session.scalars(
-        select(Case).where(Case.state.in_(ACTIVE_CASE_STATES)).order_by(Case.id))]
+    cases = list(session.scalars(select(Case).where(Case.state.in_(ACTIVE_CASE_STATES))
+                                 .order_by(Case.id)))
+    ids = _ids(session, cases)
+    return [ChangedCase(c.tenant_id, c.id, True, ids[(c.tenant_id, c.id)]) for c in cases]
 
 
 def set_workflow_id(session: Session, tenant_id: str, case_id: int, workflow_id: str) -> None:

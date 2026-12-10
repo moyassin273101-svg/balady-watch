@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCANNED = ["app", "api", "workflows", "agents", "orchestrator", "cli.py"]
+SCANNED = ["app", "api", "workflows", "agents", "orchestrator", "cli.py", "cli_demo.py"]
 
 DIACRITICS = re.compile(r"[ً-ْـ]")
 WORD = re.compile(r"[ء-ي]+")
@@ -28,6 +28,7 @@ PREFIXES = re.compile(r"^(ات|هيت|هيب|هيق|بيت|بتت|ماا)")
 STANDARD_WORDS = {
     "اتصال", "اتصالات", "اتصل", "اتجاه", "اتجاهات", "اتفاق", "اتفاقية", "اتفاقيات", "اتخاذ",
     "اتحاد", "اتباع", "اتساع", "اتهام", "اتضح", "اتسق", "اتكال", "بيت",
+    "فاتورة", "الفاتورة",   # a leading ف that is part of the word, not the conjunction
 }
 
 
@@ -60,9 +61,20 @@ def colloquial_words(text: str) -> list[str]:
         bare = word[1:] if word[:1] in "وف" and len(word) > 3 else word
         if word in COLLOQUIAL or bare in COLLOQUIAL:
             hits.append(word)
-        elif PREFIXES.match(bare) and bare not in STANDARD_WORDS:
+        elif PREFIXES.match(bare) and not {word, bare} & STANDARD_WORDS:
             hits.append(word)
     return hits
+
+
+# One name per thing in user text (#51 note 7: "أحال الوكيل ... رفض الـ Agent" on one
+# screen). The web says "الوكيل" (web/src/i18n/ar.json); so does the backend.
+MIXED_TERMS = {"الـ Agent": "الوكيل", "الAgent": "الوكيل", "الـAgent": "الوكيل"}
+
+
+def test_the_agent_is_called_alwakeel_in_user_text() -> None:
+    bad = [f"{f}:{line}: {term} → {MIXED_TERMS[term]}" for f, line, text in arabic_literals()
+           for term in MIXED_TERMS if term in text]
+    assert not bad, "Use one term for the agent in user text:\n" + "\n".join(bad)
 
 
 def test_no_colloquial_arabic_in_user_text() -> None:
@@ -84,7 +96,7 @@ def test_checker_catches_colloquial(text: str) -> None:
 @pytest.mark.parametrize("text", [
     "هذه المهمة غير مسندة إليك", "أُسندت إليك مهمة جديدة", "الرابط غير صالح",
     "لا يوجد اتصال بالخدمة", "تجاوزت حد الطلبات", "الملاحظة أطول من الحد المسموح",
-    "هيئة الهلال الأحمر", "يجب اتخاذ القرار",
+    "هيئة الهلال الأحمر", "يجب اتخاذ القرار", "قراءة فاتورة السداد", "رقم الفاتورة",
 ])
 def test_checker_allows_standard(text: str) -> None:
     assert not colloquial_words(text)

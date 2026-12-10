@@ -2920,7 +2920,13 @@
             "title": "Message"
           },
           "name": {
+            "description": "The contract's step name (open_portal...), for code",
             "title": "Name",
+            "type": "string"
+          },
+          "name_ar": {
+            "description": "The step's Arabic label, for people",
+            "title": "Name Ar",
             "type": "string"
           },
           "screenshot_url": {
@@ -2953,6 +2959,7 @@
         "required": [
           "seq",
           "name",
+          "name_ar",
           "status",
           "message",
           "at",

@@ -43,7 +43,8 @@ def s3_config() -> S3Config:
     if missing:
         raise StorageConfigError(
             "إعداد التخزين (S3) غير مكتمل؛ المتغيرات الناقصة: " + "، ".join(missing)
-            + ". اضبطها في ملف .env، ولا يُستخدم AWS إلا بضبط S3_ALLOW_AWS=true صراحةً.")
+            + ". اضبطها في ملف .env (القيم المحلية في .env.example)، ولا يُستخدم AWS إلا بضبط "
+            "S3_ALLOW_AWS=true صراحةً.")
     return S3Config(endpoint=env["S3_ENDPOINT"] or None, access_key=env["S3_ACCESS_KEY"],
                     secret_key=env["S3_SECRET_KEY"],
                     bucket=os.getenv("S3_BUCKET", "").strip() or "documents",

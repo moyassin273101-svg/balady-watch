@@ -39,12 +39,13 @@ def has_running_case(session: Session, tenant_id: str, asset_id: int) -> bool:
 
 
 def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
-              asset: Asset) -> Case | None:
-    """Open a case for the asset at the template's first step (task `pending`), or None
-    when the asset already has a running case (e.g. a parallel check opened it first and
-    won on the partial unique index). Any other integrity error is re-raised. Flushes."""
+              asset: Asset, now: datetime | None = None) -> Case | None:
+    """Open a case for the asset at the template's first step (task `pending`, opened at
+    `now` or the clock), or None when the asset already has a running case (a parallel check
+    opened it first and won on the partial unique index). Other integrity errors re-raise."""
     first = min(template.steps, key=lambda s: s.seq)
-    new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open")
+    new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open",
+               opened_at=now or datetime.utcnow())
     try:
         with session.begin_nested():
             session.add(new)
@@ -61,7 +62,8 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
 
 
 def open_due_cases(session: Session, today: date | None = None,
-                   tenant_id: str | None = None, commit: bool = True) -> list[Case]:
+                   tenant_id: str | None = None, commit: bool = True,
+                   now: datetime | None = None) -> list[Case]:
     """Open a case for every asset that has a template, has RENEWAL_WINDOW_DAYS or fewer
     left (expired included) and no running case. Safe to re-run and to run in parallel.
     Commits unless commit=False (the caller commits)."""
@@ -77,7 +79,7 @@ def open_due_cases(session: Session, today: date | None = None,
                        ~running)
                .order_by(Asset.expiry_date, Asset.id).all())
         for asset in due:
-            new = open_case(session, tid, tpl, asset)
+            new = open_case(session, tid, tpl, asset, now)
             if new is not None:
                 opened.append(new)
     if commit:

@@ -22,6 +22,7 @@ from app.services.handoff import is_handoff
 from app.services.robot_guards import next_definition
 from app.services.robot_mock import run_mock
 from app.services.storage import get_storage
+from app.timeutil import riyadh_date
 from orchestrator.mock import PNG
 
 log = logging.getLogger("balady_watch.demo")
@@ -67,7 +68,7 @@ def _launch_waiting_run(session: Session, case_id: int, tid: str, at: datetime) 
     if who is None:
         return None
     run, body = robots.launch(session, who, run.id, at)
-    run_mock(session, tid, run.id, body)
+    run_mock(session, tid, run.id, body, riyadh_date(at))
     return f"مشغّل الروبوت شغّل الروبوت ({run.action}) بطلب من الوكيل"
 
 
@@ -80,7 +81,7 @@ def _run_robot_step(session: Session, task: Task, at: datetime) -> str | None:
     run, body = robots.request_run(session, who, task.id, at)
     if body is None:                 # queued behind another run of the account
         return None
-    run_mock(session, task.tenant_id, run.id, body)
+    run_mock(session, task.tenant_id, run.id, body, riyadh_date(at))
     return f"مشغّل الروبوت شغّل الروبوت ({run.action})"
 
 

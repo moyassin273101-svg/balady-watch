@@ -184,7 +184,7 @@ def demo_seed(session: Session, today: date | None = None, now: datetime | None 
     t = today or riyadh_today(at)
     seed_base(session, tid, t)
     _people(session, tid, t)
-    cases = open_due_cases(session, today=t, tenant_id=tid)
+    cases = open_due_cases(session, today=t, tenant_id=tid, now=at)
     staged: dict[str, int] = {}
     for case in sorted(cases, key=lambda c: c.id):
         code = case.asset.branch.code

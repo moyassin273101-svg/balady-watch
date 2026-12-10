@@ -2,6 +2,7 @@
 callbacks, without a browser or UiPath."""
 import json
 import logging
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
@@ -34,8 +35,10 @@ class _ServiceCallbacks:
         robot_results.record_result(self.session, self._run(allow_finished=True), body)
 
 
-def run_mock(session: Session, tenant_id: str, run_id: int, launch: dict[str, Any]) -> None:
-    """Run the mock robot for a `ready` mock run (server-side, after the response)."""
+def run_mock(session: Session, tenant_id: str, run_id: int, launch: dict[str, Any],
+             today: date | None = None) -> None:
+    """Run the mock robot for a `ready` mock run (server-side, after the response). `today`
+    pins the robot's day (the demo's clock); default: the Riyadh date."""
     s = robots.rpa_settings()
     inputs = json.loads(launch["input_arguments"]["in_BW_Input"])
     run = session.scalars(select(RobotRun).where(
@@ -44,7 +47,7 @@ def run_mock(session: Session, tenant_id: str, run_id: int, launch: dict[str, An
         log.warning("mock robot run %s not found", run_id)
         return
     try:
-        MockRobot(s.mock_scenario, s.mock_step_seconds).run(
+        MockRobot(s.mock_scenario, s.mock_step_seconds, today=today).run(
             run.action, inputs, _ServiceCallbacks(session, run_id, inputs["callback_token"]))
     except RobotError as e:            # e.g. the run was cancelled meanwhile
         session.rollback()

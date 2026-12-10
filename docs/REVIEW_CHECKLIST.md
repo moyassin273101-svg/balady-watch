@@ -75,3 +75,12 @@ Do not report style preferences that are not on this list as blockers.
 3. Unit tests never call the network (LLM, SMTP, Keycloak, S3 are mocked).
 4. Tests needing Postgres or Temporal are marked `@pytest.mark.integration`.
 5. Tests pin dates (`today=`), not the real clock.
+
+## 9. MCP verification (AGENTS.md "MCP workflow")
+1. Flag (**major**) a PR whose "MCP verification" section is missing or empty. Also flag one
+   that ticks a step as done without evidence: libraries named, tables checked, roles and
+   screens used, p95/error rate numbers, CI state. "N/A" needs a reason.
+2. A change to a list, search or dashboard endpoint (or a query on a large table) without
+   k6 p95 numbers before and after, or with a p95 regression above 20% left unexplained.
+3. A secret value, token, password or customer/license row in the PR, screenshots, k6 output
+   or logs (**blocker**).

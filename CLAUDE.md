@@ -107,6 +107,7 @@ docs/
   DESIGN.md          approved design v2 (the reference)
   REVIEW_CHECKLIST.md  rules the independent reviewers check every PR against
   SECURITY.md        security checks: tools, reading results, marking false positives
+  MCP.md             the agents' MCP servers (.mcp.json): permissions, what leaves the machine
 reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
@@ -114,9 +115,13 @@ scripts/             review.ps1 (independent review chain), review_gate.py (pre-
                      + green checks, no review file), hooks/eslint_web.py, hooks/file_size.py,
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
                      Security workflow's checks locally; docs/SECURITY.md),
-                     infra.ps1 (up/down/reset/status/logs/smoke), smoke_infra.py
+                     infra.ps1 (up/down/reset/status/logs/smoke/mcp-role), smoke_infra.py,
+                     mcp_readonly_role.sql (bw_mcp_readonly for the Postgres MCP server)
 samples/             licenses_sample.xlsx (import template)
-tests/               pytest (unit: in-memory SQLite, no network; `integration` marker)
+tests/               pytest (unit: in-memory SQLite, no network; `integration` marker);
+                     load/ = k6 scripts (local API only; results git-ignored)
+.mcp.json           MCP servers for the agents: playwright, github (read-only), postgres
+                     (read-only role), context7 (docs/MCP.md)
 web/                 Next.js + Refine frontend — owned by OpenCode, do not edit
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
@@ -154,6 +159,8 @@ powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push 
 
 powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets in .env)
 powershell -File scripts/infra.ps1 smoke   # functional checks of every service
+powershell -File scripts/infra.ps1 mcp-role   # read-only DB role for the Postgres MCP server (docs/MCP.md)
+k6 run --no-usage-report tests/load/smoke.js  # local load smoke test (API on 127.0.0.1:8000)
 powershell -File scripts/security.ps1      # semgrep, bandit, pip-audit, npm audit, trivy, checkov (Docker)
 
 alembic upgrade head                 # schema (also run by init/seed/import and API startup)
@@ -198,6 +205,8 @@ pytest tests/test_rules.py -q        # one file
 - If a reviewer CLI asks for an interactive login, stop and tell the owner.
 - PRs touching auth/permissions/tokens owe a Codex round after 2026-12-22 (AGENTS.md table).
 - Open PRs with `gh pr create`; the body follows `.github/pull_request_template.md`.
+- MCP use is part of done: follow AGENTS.md "MCP workflow (mandatory)" (Context7, Postgres,
+  Playwright, k6, GitHub) and fill the PR's "MCP verification" section (`docs/MCP.md`).
 
 ## Code rules
 - Type hints on every function signature (params and return).

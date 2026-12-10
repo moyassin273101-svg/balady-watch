@@ -9,7 +9,7 @@ vi.mock("./api", async () => {
 vi.mock("./oidc", () => ({ getAccessToken: vi.fn(), getUserManager: vi.fn(), renewSilently: vi.fn() }));
 
 import { ApiError } from "./api";
-import { abandonRun, isActiveRun, openRobotTask, sendHeartbeat, startRobotRun } from "./robot";
+import { abandonRun, isActiveRun, openRobotTask, robotStepLabel, sendHeartbeat, startRobotRun } from "./robot";
 import type { TaskOut } from "@/types";
 
 afterEach(() => {
@@ -86,5 +86,17 @@ describe("abandonRun", () => {
   it("returns false without sendBeacon", () => {
     vi.stubGlobal("navigator", {});
     expect(abandonRun(7, "t")).toBe(false);
+  });
+});
+
+describe("robotStepLabel", () => {
+  it("shows the Arabic step name", () => {
+    expect(robotStepLabel({ name: "open_portal", name_ar: "فتح البوابة" })).toBe("فتح البوابة");
+  });
+
+  it("falls back to the contract name when name_ar is missing or blank", () => {
+    expect(robotStepLabel({ name: "open_portal" })).toBe("open_portal");
+    expect(robotStepLabel({ name: "open_portal", name_ar: null })).toBe("open_portal");
+    expect(robotStepLabel({ name: "open_portal", name_ar: "  " })).toBe("open_portal");
   });
 });

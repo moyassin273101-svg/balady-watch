@@ -1855,8 +1855,16 @@ export interface components {
             at: string;
             /** Message */
             message: string | null;
-            /** Name */
+            /**
+             * Name
+             * @description The contract's step name (open_portal...), for code
+             */
             name: string;
+            /**
+             * Name Ar
+             * @description The step's Arabic label, for people
+             */
+            name_ar: string;
             /**
              * Screenshot Url
              * @description Pre-signed GET URL, 15 minutes

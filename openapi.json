@@ -1458,6 +1458,19 @@
           "detail": {
             "title": "Detail",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only on a 500: quote it to support (the trace is in the server log, never in the response)",
+            "title": "Request Id"
           }
         },
         "required": [

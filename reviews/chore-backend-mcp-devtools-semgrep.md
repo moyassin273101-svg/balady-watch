@@ -1,8 +1,7 @@
 # Review: chore/backend-mcp-devtools-semgrep
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: no answer within 900 s; opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: GEMINI_API_KEY not set
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -25,3 +24,22 @@ approve with nits
 - MCP.md says "Nothing leaves this machine". Please confirm that chrome-devtools-mcp 1.16.0 makes no npm update-check request at startup. If it does, disable it or say so in the "What leaves this machine" column. I could not verify this from the diff.
 - I did not check the MCP.md claims "verified with Chrome 158" or "`--allowedUrlPattern` needs Chrome 149+" against anything. The PR's MCP verification section should record that evidence.
 - No code, API, schema or migration changes, so the checklist sections on correctness, tenancy, migrations, openapi and tests don't apply. The `security.ps1` flags `-Only` and `-Baseline` exist as documented.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...a97b2a1e3c91 on 2026-12-10 13:18._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** AGENTS.md:177 and docs/MCP.md:191 — rule 1.1 / 9.1: the new instruction `powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main` omits that `security.ps1` refuses to run on a dirty tracked tree (`git status --porcelain --untracked-files=no` → "semgrep not run", `exit 1`) and that its baseline pass checks out the baseline commit inside the working tree. An agent that follows "before the review round" while still holding uncommitted edits gets a "semgrep not run" failure that is not about findings. Fix: add "commit or stash first (the script needs a clean tree)", as `docs/SECURITY.md` and the script docstring already say.
+
+2. **[nit]** docs/MCP.md:79 — rule 1.1: "one per origin, Chrome 149+" is an unverified factual claim about the requirement for `--allowedUrlPattern`; the allowlist is implemented with the URLPattern API in the MCP server, and round 1 already noted it could not be checked. Fix: name where the "Chrome 149+" requirement comes from, or drop the version parenthetical.
+
+### Notes
+- Checked against current `chrome-devtools-mcp` docs: `--isolated`, `--headless`, `--no-usage-statistics`, `--no-performance-crux`, `--allowedUrlPattern` (camelCase alias of `--allowed-url-pattern`), `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS` and `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS` all exist and disable exactly what the docs say; the "Nothing leaves this machine" claim holds for the server itself.
+- The two fix commits (9423908, a97b2a1) resolve all four round-1 items: the semgrep wording now matches in AGENTS.md / MCP.md / CLAUDE.md, the PR-template checkbox names its evidence, the MCP.md table says AGENTS.md wins, and the CLAUDE.md bullet is re-wrapped.
+- Pre-commit genuinely runs semgrep 1.188.0 (`frozen: v1.188.0`, ERROR + `--error`) and bandit 1.9.4, so the new CLAUDE.md hook list is accurate; `security.ps1` adds `p/docker-compose`/`p/github-actions`, matching the "wider rule set" wording. All changed files (`AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.github/`, `docs/`) are in Claude Code's ownership area.
+- Docs/config only: correctness, tenancy, migrations, openapi and tests sections do not apply. Make sure the PR body's own "MCP verification" section records the 2026-12-10 Chrome run (example.com blocked, local API loaded, "turning off usage statistics") as evidence, since that is what the new checkbox asks submitters for.
+- Minor redundancy, not a finding: usage statistics are disabled twice (`--no-usage-statistics` plus `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`); harmless and consistent with the tool's docs.

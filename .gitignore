@@ -22,3 +22,7 @@ uploads/
 
 # Security scan reports and tools (scripts/security.ps1, security.yml)
 .security/
+
+# MCP servers (docs/MCP.md): Playwright screenshots/traces, k6 results
+.playwright-mcp/
+tests/load/results/

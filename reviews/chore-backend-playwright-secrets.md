@@ -1,7 +1,8 @@
 # Review: chore/backend-playwright-secrets
 
-**Reviewed by:** round 1: opencode (opencode/mimo-v2.6-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: opencode (opencode/mimo-v2.6-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -61,3 +62,20 @@ changes requested
 - No real secret appears in the diff; tests use dummy values and `.gitignore:27` already covers `.playwright-mcp/`.
 - Commit prefixes/language are compliant, and the change is within the backend ownership area.
 - The diff does not include the PR description: remember the mandatory "MCP verification" section (checklist 9.1) when opening the PR.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...ec1509835504 on 2026-12-10 16:14._
+
+### Verdict
+owner approval
+
+### Reason
+round-3 fixes: reviewers denied .playwright-mcp/ (accb710), quoted secrets value + gitignore check first (ec15098); 912 tests pass
+
+### Approved commits
+- ec15098 fix: the secrets file is written quoted (Playwright reads back # and spaces exactly) and only after git-ignore is confirmed; the helper test asserts the file before reading it
+- accb710 fix: the AI reviewers may not read .playwright-mcp/ (the demo password copy, screenshots): Claude deny list, OpenCode read rule, review prompt
+
+### Findings
+None.

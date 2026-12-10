@@ -190,11 +190,15 @@ It never runs on PRs and never blocks one.
 **Locally:** `powershell -File scripts/security.ps1 -Only schemathesis` (needs `infra.ps1 up`
 and Docker; about 5 minutes) runs the same image and options against an API started on its
 own SQLite file (`.security/schemathesis/scan.db`, rebuilt with the demo) on port 8765, so
-your database is never touched. That API gets no LLM or Langfuse keys, so fuzzed uploads never
-leave the machine. The token and the demo password are redacted from the output; the
+your database is never touched. That API gets no LLM or Langfuse keys and runs the offline
+extractor (`LLM_PROVIDER=fake`, `APP_ENV=test`): every upload gets the same valid extraction,
+so `POST /licenses/upload` is really exercised and fuzzed uploads never leave the machine. The token and the demo password are redacted from the output; the
 failures per check are in `.security/schemathesis/summary.md`.
 
-**Expected finding (owner, 2026-12-09):** ST101 on `POST /licenses/upload` with **502**. The
-scan has no LLM key, so certificate extraction fails ("not configured") and the API answers
-502, as it does whenever the LLM provider is down. That is an outside dependency, documented
-in openapi.json, not a server bug. Any other ST101 is a bug.
+**Expected scan results: none.** Any ST101 (server error), ST103 (undocumented status) or
+ST108 (response schema) is a bug. A missing LLM configuration is never a per-request 5xx:
+with `APP_ENV=production` the API refuses to start without a usable provider
+(`app/llm_startup.py`), and scans, CI and local runs use the offline `LLM_PROVIDER=fake`
+(`app/extractor_fake.py`), which is itself refused outside development, local and test.
+Only a real provider outage (down, 5xx, timeout) answers an upload with the documented
+502/503 (`app.extractor.classify_error`).

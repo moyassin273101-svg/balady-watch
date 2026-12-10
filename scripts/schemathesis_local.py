@@ -31,10 +31,12 @@ PORT = 8765
 KEYCLOAK_TOKEN = "http://127.0.0.1:8180/realms/deraah/protocol/openid-connect/token"
 SCAN_USER = "admin@deraah.test"
 # The fuzzed uploads must never reach an outside service: no LLM or tracing keys for the
-# scan's API (an empty variable wins over .env, which is loaded with override=False), so
-# /licenses/upload answers "not configured" as in the weekly job, which has no keys either.
+# scan's API (an empty variable wins over .env, which is loaded with override=False). The
+# offline extractor (LLM_PROVIDER=fake, app/extractor_fake.py) answers every upload with a
+# fixed, valid extraction, so /licenses/upload is really exercised, as in the weekly job.
 OFFLINE = {"GEMINI_API_KEY": "", "ANTHROPIC_API_KEY": "", "OPENROUTER_API_KEY": "",
-           "LANGFUSE_PUBLIC_KEY": "", "LANGFUSE_SECRET_KEY": "", "AGENT_MODEL": "scripted"}
+           "LANGFUSE_PUBLIC_KEY": "", "LANGFUSE_SECRET_KEY": "", "AGENT_MODEL": "scripted",
+           "LLM_PROVIDER": "fake", "APP_ENV": "test"}
 
 
 def failures(text: str) -> dict[str, list[tuple[str, str]]]:

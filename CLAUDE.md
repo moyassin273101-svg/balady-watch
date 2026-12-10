@@ -18,7 +18,8 @@ Current code (MVP, being migrated phase by phase per DESIGN.md §11):
   expire before it),
 - a renewal queue for UiPath (**legacy**: table `legacy_renewal_jobs` since P1, replaced by Cases in P2),
 - license extraction from certificate images/PDFs with a vision LLM
-  (LLM_PROVIDER = gemini | anthropic | ollama, default gemini; Hijri → Gregorian).
+  (LLM_PROVIDER = gemini | anthropic | ollama, default gemini; Hijri → Gregorian;
+  `fake` = offline fixed extraction, local/test only; production refuses to start without a key).
 
 ## Layout
 ```
@@ -43,6 +44,9 @@ app/
   templates.py       StepDef/TemplateDef shape (each template lives in its adapter)
   rules.py           Pure rules: evaluate(), check_dependencies() — no DB writes
   extractor.py       vision-LLM extraction -> dict; providers selected by LLM_PROVIDER
+  extractor_fake.py  LLM_PROVIDER=fake: fixed offline extraction (development/local/test only)
+  llm_startup.py     check_llm_config(): the API refuses to start on an unusable LLM setup
+  llm_probe.py       check_provider() for `python cli.py test-llm`
   services/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
     templates.py     ensure_templates(): code templates -> workflow_templates rows

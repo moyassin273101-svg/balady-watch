@@ -56,3 +56,4 @@ def test_the_scan_api_has_no_outside_keys() -> None:
                 "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"):
         assert st.OFFLINE[key] == ""
     assert st.OFFLINE["AGENT_MODEL"] == "scripted"
+    assert st.OFFLINE["LLM_PROVIDER"] == "fake" and st.OFFLINE["APP_ENV"] == "test"

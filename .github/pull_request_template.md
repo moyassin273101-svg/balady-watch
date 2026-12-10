@@ -24,6 +24,8 @@ pytest
 - [ ] Context7: docs checked for <libraries>
 - [ ] Postgres: schema/data checked (or N/A + why)
 - [ ] Playwright: screens/flows tested, roles used, console clean (or N/A + why)
+- [ ] Chrome DevTools: console/network clean per changed screen, LCP where relevant (or N/A + why)
+- [ ] semgrep: `security.ps1 -Only semgrep -Baseline origin/main` result (new findings: none / listed)
 - [ ] k6: p95/error rate before → after (or N/A + why)
 - [ ] GitHub: CI green, PR-Agent and security alerts handled
 

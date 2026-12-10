@@ -1,6 +1,6 @@
 # Review: chore/backend-mcp-devtools-semgrep
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -43,3 +43,19 @@ approve with nits
 - Pre-commit genuinely runs semgrep 1.188.0 (`frozen: v1.188.0`, ERROR + `--error`) and bandit 1.9.4, so the new CLAUDE.md hook list is accurate; `security.ps1` adds `p/docker-compose`/`p/github-actions`, matching the "wider rule set" wording. All changed files (`AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.github/`, `docs/`) are in Claude Code's ownership area.
 - Docs/config only: correctness, tenancy, migrations, openapi and tests sections do not apply. Make sure the PR body's own "MCP verification" section records the 2026-12-10 Chrome run (example.com blocked, local API loaded, "turning off usage statistics") as evidence, since that is what the new checkbox asks submitters for.
 - Minor redundancy, not a finding: usage statistics are disabled twice (`--no-usage-statistics` plus `CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1`); harmless and consistent with the tool's docs.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...06048f623ec8 on 2026-12-10 13:34._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** docs/MCP.md:195 — rule 1.1: the baseline pass checks out the **merge base** with `origin/main` (`security.ps1` derives it with `git merge-base`), not `origin/main` itself; the wording misleads when `main` has advanced. Fix: say "checks out the merge base with `origin/main` inside the working tree".
+2. **[nit]** AGENTS.md:176-177 — rule 1.1: "the script refuses a dirty tree" is imprecise; `security.ps1` only refuses a dirty **tracked** tree (`git status --porcelain --untracked-files=no`), as docs/MCP.md correctly says. Fix: use "dirty tracked tree" here too.
+
+### Notes
+- Docs/config only: no code, API, schema, migration or test changes, so those checklist sections do not apply. The `-Only`/`-Baseline` flags and the semgrep rule sets in `security.ps1` match the new instructions.
+- The round-1/round-2 nits are addressed: AGENTS.md, CLAUDE.md and docs/MCP.md now agree on the semgrep wording and the pre-commit hook list, the PR checkbox names its evidence, and the clean-tree/Chrome 149+ points are covered.
+- The PR body's "MCP verification" section should record the 2026-12-10 Chrome run (example.com blocked, local API loaded, "turning off usage statistics") and the semgrep result, as the new template checkbox asks.

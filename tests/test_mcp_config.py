@@ -17,6 +17,7 @@ def playwright_args() -> list[str]:
 
 def test_playwright_reads_its_secrets_from_the_ignored_file() -> None:
     args = playwright_args()
+    assert "--secrets" in args, "the playwright server lost --secrets"
     assert args[args.index("--secrets") + 1] == SECRETS
 
 

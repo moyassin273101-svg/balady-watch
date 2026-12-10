@@ -5,7 +5,7 @@ import { Check, Circle, Loader2, X, type LucideIcon } from "lucide-react";
 
 import { useRobotAction } from "@/hooks/use-robot-action";
 import { formatDateTime } from "@/lib/datetime";
-import { cancelRobotRun, relaunchRobotRun } from "@/lib/robot";
+import { cancelRobotRun, relaunchRobotRun, robotStepLabel } from "@/lib/robot";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
 
 const STEP_ICON: Record<RobotRunStepOut["status"], LucideIcon> = {
@@ -62,11 +62,12 @@ function RobotRunSteps({ steps }: { steps: RobotRunStepOut[] }) {
     <ul className="space-y-2">
       {steps.map((step) => {
         const Icon = STEP_ICON[step.status];
+        const label = robotStepLabel(step);
         return (
           <li key={`${step.seq}-${step.status}`} className="text-sm">
             <div className="flex items-center gap-2">
               <Icon className={`size-4 shrink-0 ${STEP_CLASS[step.status]}`} aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{step.name}</span>
+              <span className="min-w-0 flex-1 truncate">{label}</span>
               <span className="text-xs text-muted" title={formatDateTime(step.at)}>
                 {t(`robot.stepStatus.${step.status}`, step.status)}
               </span>
@@ -76,7 +77,7 @@ function RobotRunSteps({ steps }: { steps: RobotRunStepOut[] }) {
               <a href={step.screenshot_url} target="_blank" rel="noreferrer" className="ms-6 mt-1 block w-40">
                 {/* Pre-signed S3 URL on a host next/image does not know; it expires in 15 minutes. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={step.screenshot_url} alt={step.name} loading="lazy" className="rounded border border-line" />
+                <img src={step.screenshot_url} alt={label} loading="lazy" className="rounded border border-line" />
               </a>
             )}
           </li>

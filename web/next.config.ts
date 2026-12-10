@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
+import { assertBuildEnv } from "./src/lib/build-env";
 import { API_URL, KEYCLOAK_URL, S3_URL } from "./src/lib/endpoints";
 import { securityHeaders } from "./src/lib/security-headers";
 
-const nextConfig: NextConfig = {
-  /* config options here */
+export const baseConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // No X-Powered-By: Next.js (OWASP: do not advertise the framework; flagged by ZAP).
@@ -25,4 +26,8 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/** `next build` stops here if a required NEXT_PUBLIC_* URL is missing (src/lib/build-env.ts). */
+export default function nextConfig(phase: string): NextConfig {
+  if (phase === PHASE_PRODUCTION_BUILD) assertBuildEnv(process.env);
+  return baseConfig;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { AGENT_STEPS_LIMIT, mergeAgentSteps, parseAgentStep } from "./agent-steps";
+import { AGENT_STEPS_LIMIT, agentToolLabel, mergeAgentSteps, parseAgentStep } from "./agent-steps";
+import { translate } from "@/i18n/provider";
 import type { AgentStepOut } from "@/types";
 
 function step(id: number, at: string, summary = `s${id}`): AgentStepOut {
@@ -34,5 +35,20 @@ describe("parseAgentStep", () => {
 
   it.each(["not json", "{}", '{"id":"1","at":"x"}', "null"])("rejects %s", (data) => {
     expect(parseAgentStep(data)).toBeNull();
+  });
+});
+
+describe("agentToolLabel", () => {
+  const t = (key: string, fallback: string) => translate(key, fallback);
+
+  it("labels the engine's raw keys in Arabic, never the word workflow", () => {
+    expect(agentToolLabel("workflow", t)).toBe("مسار الحالة");
+    expect(agentToolLabel("approval", t)).toBe("قرار الاعتماد");
+    expect(agentToolLabel("sla", t)).toBe("مهلة التنفيذ");
+  });
+
+  it("keeps labels the API already sent, and unknown keys as they are", () => {
+    expect(agentToolLabel("فحص الاعتماديات", t)).toBe("فحص الاعتماديات");
+    expect(agentToolLabel("new_tool", t)).toBe("new_tool");
   });
 });

@@ -114,7 +114,7 @@
       "email": "accountant@deraah.test",
       "emailVerified": true,
       "firstName": "المحاسب",
-      "lastName": "",
+      "lastName": "العام",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
     },
@@ -131,8 +131,8 @@
       "username": "procurement@deraah.test",
       "email": "procurement@deraah.test",
       "emailVerified": true,
-      "firstName": "المشتريات",
-      "lastName": "",
+      "firstName": "مسؤول",
+      "lastName": "المشتريات",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "${KC_DEMO_PASSWORD}", "temporary": false }]
     },

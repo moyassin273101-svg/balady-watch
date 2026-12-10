@@ -73,6 +73,14 @@ def test_the_import_file_lists_every_demo_user() -> None:
             "officer.ryd001@deraah.test", "robot.operator@deraah.test"} <= set(_people())
 
 
+def test_every_demo_user_has_a_first_and_last_name() -> None:
+    """Keycloak 26's user profile requires both: a user without one is asked to update
+    the profile and cannot sign in ("Account is not fully set up")."""
+    missing = [p["username"] for p in demo_people()
+               if not p["firstName"].strip() or not p["lastName"].strip()]
+    assert missing == []
+
+
 def test_missing_users_are_created_and_existing_ones_reset(env: None) -> None:
     kc = FakeKeycloak(["admin@deraah.test", "someone@company.example"])
     result = ensure_demo_users(kc.client())

@@ -18,6 +18,15 @@ pytest
 - [ ] API changed and `openapi.json` regenerated (`python cli.py export-openapi`)
 - [ ] Breaking change for `web/` (describe below)
 
+## MCP verification
+<!-- AGENTS.md "MCP workflow (mandatory)". Give evidence (what was checked, numbers,
+     screenshots described), or N/A with the reason. Name any server that was unavailable. -->
+- [ ] Context7: docs checked for <libraries>
+- [ ] Postgres: schema/data checked (or N/A + why)
+- [ ] Playwright: screens/flows tested, roles used, console clean (or N/A + why)
+- [ ] k6: p95/error rate before → after (or N/A + why)
+- [ ] GitHub: CI green, PR-Agent and security alerts handled
+
 ## Codex review
 - Review file: `reviews/<branch>.md`
 - Rounds run: <!-- 1-3 (initial review + at most two fix rounds) -->

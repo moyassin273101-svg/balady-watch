@@ -1,6 +1,6 @@
 # Review: docs/web-ux-audit
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -51,3 +51,23 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...fbe79083
 - I spot-checked the factual claims against the code and they hold: admin `/me` = `["*:*","robots:manage"]` (`app/authz.py:119`), nav exact-string filter (`nav.ts:43`), ignored `can_cancel` (`robot_views.py:114` vs `robot-run-card.tsx:53`), dashboard card links (`dashboard/page.tsx:27,35,43,51`), dead `lib/kpi.ts`/`lib/robot.ts` exports, `/admin/users|roles|audit-log`, and the unused `ar.json` strings.
 - This is docs-only and touches no `web/` code, so per-screen Playwright evidence is not strictly due; still make sure the PR description's "MCP verification" section states the screenshots are pending the owner sign-in (REVIEW_CHECKLIST 9.1). The doc does say so.
 - Ownership check (AGENTS.md): `docs/` is Claude's area and `docs/web-ux-audit` is not one of the `feat/web-*` prefixes. Round 1 explicitly accepted the `docs/web/` location; the owner should just confirm the branch/area before merge.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...c9b987a724fe on 2026-12-10 13:05._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** docs/web/UX_AUDIT.md:109,180 — rule 1.1: `?expires_within=90` is not the same set as the dashboard card. `expires_within` includes already-expired assets (`app/services/assets.py:22,57-58`), while the `in_renewal_window` card requires `expiry_date >= today` (`assets.py:101-102`). So the proposed home link (line 109) and `/calendar → /assets?expires_within=90` (line 180) would open a list whose count differs from the card and could show expired items on an "upcoming expiries" view. Fix: specify `?expires_within=90&expired=false` (and add `expired` to the URL params in §2/§3), or add an explicit "renewal window" filter.
+2. **[nit]** docs/web/UX_AUDIT.md:88,177 — rule 1.1: these cite `app/dashboard/page.tsx` and `app/page.tsx`, while the rest of the doc uses `web/src/...`; the repo also has a backend `app/`, so a reader can look in the wrong tree. Fix: write `web/src/app/dashboard/page.tsx:27,35,43,51` and `web/src/app/page.tsx:8`.
+3. **[nit]** docs/web/UX_AUDIT.md:60,68 — rule 1.1: "The only check on a page is the sign-in gate" is contradicted two paragraphs later by "/admin/robots is the only page with a real «not allowed» screen". Fix: say "the only global check is the sign-in gate; the only page-level guard today is `/admin/robots`".
+4. **[nit]** docs/web/UX_AUDIT.md:177,195 — rule 1.1: the loop fix (`remove app/page.tsx`'s redirect and move the dashboard body to `/`) is in §4, but PR 1b (line 195) only says "redirects of §4" and PR 5 (line 199) is the home; if an implementer follows the table literally, PR 1b can add `/dashboard → /` while `/` still redirects to `/dashboard`. Fix: make PR 1b's row repeat that it moves the dashboard body to `/` and drops the old server redirect (or defer the `/dashboard` redirect to PR 5).
+
+### Notes
+- Spot-checked claims hold: admin `/me` = `["*:*","robots:manage"]` (`app/authz.py:119-121`), exact-string nav filter (`nav.ts:42-43`), ignored `can_cancel` (`robot_views.py:114` vs `robot-run-card.tsx:53`), dashboard card links (`web/src/app/dashboard/page.tsx:27,35,43,51`), unused `/admin/users|roles|audit-log`, placeholder pages, and the dead `lib/kpi.ts`/`lib/robot.ts` exports.
+- Ownership/branch: `docs/` is Claude's area in AGENTS.md and `docs/web-ux-audit` is not one of the documented `feat/web-*` / `fix/web-*` prefixes. Round 1 accepted the `docs/web/` location; the owner should confirm the author/area before merge.
+- This is docs-only, so per-screen Playwright is not due; per REVIEW_CHECKLIST 9.1, make sure the PR description's "MCP verification" section says the per-role screenshots are pending the owner and names the Postgres MCP use.
+- The round-2 nits are addressed: the `/dashboard` loop is documented (line 177), `/admin/robots` cites `page.tsx:12-21,50`, and line 147 no longer asks to remove API fields.
+- Next anchors the `has` value regex (`^…$`), so the branch-code allowlist claim at line 165 holds; add a unit test in PR 1b for the rejected `code`.

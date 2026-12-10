@@ -1,8 +1,13 @@
 # Web UX audit and redesign proposal (Phase 1: audit + proposal, no code)
 
 Status: **proposal, waiting for the owner's approval.** No redesign code is written until it is
-approved. Baseline: `main` at `39f4375` (2026-12-10). Scope: `web/` only. Any backend change is
-listed as a request (§7), not implemented.
+approved.
+- **Branch:** `docs/web-ux-audit`, audited against `main` at `39f4375` (2026-12-10).
+- **Scope:** `web/` only. Any backend change is listed as a request (§7), not implemented.
+- **Who executes:** the owner decides who takes the web phases (§5): the web owner (`web/` is
+  OpenCode's area in AGENTS.md) or an agent the owner assigns. Backend requests R2–R4 change the
+  authorization policy (`app/authz.py`, `/me`). They need the owner's approval, their own backend
+  PR (audited, Codex round owed per AGENTS.md), and tests.
 
 How this was built:
 - **Pages and calls:** read from the code under `web/src`.
@@ -21,12 +26,11 @@ Role names below are the platform roles (`app/authz.py`). The demo users who hol
 - `robot.operator@`: robot_operator, global
 - `viewer@`: viewer, global
 
-> **Screenshots: not taken yet.** Signing in to the demo realm needs `KC_DEMO_PASSWORD`. This
-> session's permission rules did not let the agent read it, so only the sign-in screen could be
-> opened (RTL, `lang="ar"`, console clean). The per-page and per-role screenshots
-> (`.playwright-mcp/`, git-ignored) will be added and described here once the owner signs in or
-> allows the agent to type the demo password. Every claim below comes from the code and the API,
-> not from screenshots.
+> **Screenshots: not taken yet.** Only the sign-in screen was opened in Playwright (RTL,
+> `lang="ar"`, console clean); signing in as the demo users is pending the owner. Every claim
+> below comes from the code and the API, with `file:line` references. Claims about what the
+> screen shows at run time are marked **(to confirm by screenshot)**. The per-page and per-role
+> screenshots (`.playwright-mcp/`, git-ignored) will be described here once taken.
 
 ## 1. Inventory
 
@@ -54,29 +58,37 @@ Key to the "who" column: **all** = all 9 roles, through `cases:read`, `assets:re
 ### Findings that are bugs today (fixed in the phases of §5, not now)
 
 1. **No Arabic 403 page and no route guard.** The only check on a page is the sign-in gate
-   (`app-shell.tsx`). A user without permission who types a URL gets one of these:
-   - the generic «تعذّر عرض هذه الصفحة» card with a *retry* button, after the API's 403
+   (`web/src/components/layout/app-shell.tsx:23-25`). A user without permission who types a URL
+   gets one of these **(to confirm by screenshot)**:
+   - the generic «تعذّر عرض هذه الصفحة» card with a *retry* button
+     (`components/ui/screen-state.tsx:29-44`), after the API's 403
      (`/tasks` for viewer and robot_operator, `/robots`, `/dashboard` for a user with no role);
    - a placeholder (`/admin`, `/audit`).
 
-   `/admin/robots` is the only page with a real «not allowed» screen.
+   `/admin/robots` is the only page with a real «not allowed» screen
+   (`app/admin/robots/use-robots-manage-page.ts:21`).
 2. **The admin's links are hidden by mistake.** `/me` returns admin's permissions as the literal
-   `["*:*", "robots:manage"]`, and the nav filter compares strings exactly (`nav.ts`
-   `visibleNavItems`). So admin never sees «تشخيص الروبوتات», although the API allows it. The
-   case page's check for `tasks:complete_escalated` has the same mismatch.
+   `["*:*", "robots:manage"]` (`app/authz.py:119-121`), and the nav filter compares strings
+   exactly (`web/src/components/layout/nav.ts:42-43`). So admin never sees «تشخيص الروبوتات»,
+   although the API allows it. The case page's check for `tasks:complete_escalated` has the same
+   mismatch (`web/src/lib/human-tasks.ts:35`).
 3. **A scoped admin sees the robot registry and then gets an error.** An admin with only a region
    or branch grant still has `robots:manage` in `/me` (permissions ignore scope). They see the
-   link and the form, and every call returns 403. This needs a scope-aware flag (request R2).
+   link and the form, and every call returns 403 (`api/admin_robots.py`, `require_global`). This
+   needs a scope-aware flag (request R2).
 4. **Links shown to people who cannot use them:**
-   - «مهامي» is shown to viewer and robot_operator, who always get a 403;
+   - «مهامي» is shown to viewer and robot_operator, who always get a 403 (`nav.ts:29` has no
+     permission; `tasks:read` is only for `TASK_ROLES`, `app/authz.py:26,42`);
    - five placeholder links (الفروع، التقويم، التقارير، إدارة النظام، سجل الأحداث) are shown to everyone.
-5. **No Cancel button for the licensing manager.** The robot panel ignores the API's
-   `can_cancel` field: a licensing_manager may cancel any queued run (`robots:cancel_any`) but
-   gets no button.
-6. **Dashboard cards point to the wrong lists:**
+5. **No Cancel button for the licensing manager.** The API sends `can_cancel` per run
+   (`app/services/robot_views.py:114`), but no file under `web/src` reads it. The run actions,
+   Cancel included, render only when `canRun` (`components/robot/robot-run-card.tsx:53`), which
+   is the task's `can_run_robot`. So a licensing_manager may cancel any queued run
+   (`robots:cancel_any`) but gets no button **(to confirm by screenshot)**.
+6. **Dashboard cards point to the wrong lists** (`app/dashboard/page.tsx:27,35,43,51`):
    - the overdue and waiting counts are scope-wide but open the personal inbox;
    - the 90-day card does not apply the 90-day filter.
-7. **Evidence upload refused for three task roles.** procurement, regional_manager and
+7. **Evidence upload refused for three task roles** (`app/authz.py:45,51`). procurement, regional_manager and
    finance_approver can complete tasks but lack `documents:create`. A step that needs evidence
    fails at upload for them (request R4).
 8. **The robot operator has no inbox.** robot_operator has no `tasks:read`, so it has no list of
@@ -147,11 +159,24 @@ Implemented in `next.config.ts` `redirects()` with `permanent: false` (307) unti
 stable, so browsers do not cache them. A redirect is not authorization: the target page applies
 its own guard.
 
+Query values:
+- Only one rule carries a user value: `/branches?code=…`. It uses a `has` match:
+  `{ source: "/branches", has: [{ type: "query", key: "code", value: "(?<code>[A-Z]{3}-\\d{3})" }],
+  destination: "/assets?branch=:code" }`. The regex allowlists the branch code format, so any
+  other value falls through to the plain `/branches → /assets` rule. The rule is listed before
+  the plain one.
+- All the other targets are fixed strings.
+- On `/assets`, `branch` and `expires_within` from the URL are validated again before they reach
+  `GET /assets`:
+  - `branch` must be a code from `GET /branches`;
+  - `expires_within` must be one of 7, 30 or 90;
+  - anything else is ignored.
+
 | Old URL | New URL |
 |---|---|
 | `/dashboard` | `/` |
 | `/branches` | `/assets` |
-| `/branches?code=XXX` (if ever linked) | `/assets?branch=XXX` |
+| `/branches?code=RYD-001` (format-checked, see above) | `/assets?branch=RYD-001` |
 | `/calendar` | `/assets?expires_within=90` |
 | `/reports` | `/` |
 | `/admin/robots` | `/robots?tab=definitions` |
@@ -166,14 +191,17 @@ so no backend change is needed for the redirects.
 
 | PR | Content | Tests / evidence |
 |---|---|---|
-| 1 `feat/web-nav-guard` | `lib/page-permissions.ts`, `<RequirePermission>`, Arabic 403 screen, an API 403 → 403 screen, wildcard-aware permission check (`*:*`, fixes finding 2), nav = the 6 pages (placeholders out), logo → `/`, redirects of §4 | Unit: permission matching incl. `*:*`, nav per role. Playwright: viewer and robot_operator on `/tasks` → 403 screen with no API call; admin sees الروبوتات; each old URL redirects |
+| 1a `feat/web-permission-guard` | `lib/page-permissions.ts`, a wildcard-aware permission check (`*:*`, fixes finding 2; replaced by R2's flags when they land), `<RequirePermission>`, the Arabic 403 screen, an API 403 → 403 screen | Unit: permission matching incl. `*:*` and unknown permissions. Playwright: viewer and robot_operator on `/tasks` → 403 screen with no API call. **Touches permissions, so it owes a Codex round** (AGENTS.md "Codex reviews still owed") |
+| 1b `feat/web-nav-redirects` | Nav = the 6 pages (placeholders out), logo → `/`, redirects of §4 | Unit: nav per role, redirect rules (incl. a rejected `code`). Playwright: admin sees الروبوتات; each old URL redirects |
 | 2 `feat/web-tasks` | One inbox, tabs «تحتاج إجراءً» / «أُرسلت للتحقق», «الكل» removed | Unit + Playwright as accountant (allowed) and viewer (403) |
 | 3 `feat/web-assets-filters` | URL-driven filters (`?branch=`, `?expires_within=`), optional grouping by branch, `/branches` and `/calendar` redirects | Unit: URL ↔ filters; Playwright as officer.ryd001 (two branches only) |
 | 4 `feat/web-robots-admin-tabs` | الروبوتات tabs (diagnostics, definitions for G-admin), one Robot JS check; الإدارة tabs: users and roles (existing `/admin/users*`, `/admin/roles`), audit log (read-only). Uses `can_cancel` (finding 5) | Playwright: admin (allowed) vs licensing_manager (definitions tab → 403 screen, no call) and a scoped admin once R2 lands |
-| 5 `feat/web-home` | الرئيسية: my open tasks, KPIs linking to filtered lists, upcoming expiries | Playwright per role; k6 is N/A (no new endpoint) unless R1 adds one |
+| 5 `feat/web-home` | الرئيسية: my open tasks, KPIs linking to filtered lists, upcoming expiries | Playwright per role; k6 smoke, or before → after on `/dashboard/summary` if R1 changes it |
 
 Each PR keeps the CSP and headers unchanged, adds no dependency, uses `lib/datetime.ts` for
-every date, and keeps user text in MSA Arabic.
+every date, and keeps user text in MSA Arabic. It also includes the full MCP evidence of
+AGENTS.md. k6: no PR here adds or changes an endpoint, so it is a smoke run only, unless R1
+changes `/dashboard/summary` (then before → after on that endpoint).
 
 ## 6. Visual direction (low fidelity, RTL)
 
@@ -264,5 +292,5 @@ case. The live panels sit beside it on wide screens and below it on narrow ones.
    as a later read-only page linked from الأصول?
 5. **Calendar view:** is the «الانتهاءات القادمة» list enough, or does management want a month
    grid later? A grid would need a new UI component, not a new dependency.
-6. **Demo password for Playwright:** sign in yourself for the screenshots, or allow the agent to
-   type `KC_DEMO_PASSWORD` from `.env`?
+6. **Screenshots:** the owner signs in as the demo roles so the Playwright screenshots can be
+   taken and described in §1.

@@ -76,7 +76,8 @@ Lighthouse audit of a screen. Playwright stays the tool for flows and screenshot
   `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1` stops the once-a-day version check against
   `registry.npmjs.org` (the version is pinned; Dependabot does not see `.mcp.json`, so bump it
   by hand in a PR).
-- **Allowed URLs** (`--allowedUrlPattern`, one per origin, Chrome 149+): the same local
+- **Allowed URLs** (`--allowedUrlPattern`, one per origin; the server's `--help` says it
+  "Requires Chrome 149+"): the same local
   origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088).
   Any other navigation fails with "blocked by blocklist/allowlist rules". Like Playwright's
   list, it is a guard against mistakes, not a security boundary.
@@ -188,7 +189,9 @@ For checking the latency of list, search and dashboard endpoints before and afte
 
 The pre-commit hook already runs semgrep 1.188.0 on the staged files (local, no login,
 metrics off; ERROR findings block). Before the review round, also run the Security
-workflow's semgrep (Docker image 1.188.0, wider rule set) on what the branch adds:
+workflow's semgrep (Docker image 1.188.0, wider rule set) on what the branch adds. Commit
+or stash first: the script refuses a dirty tracked tree, because its baseline pass checks
+out `origin/main` inside the working tree.
 
 ```powershell
 powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main

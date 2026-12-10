@@ -173,7 +173,8 @@ The evidence goes in the PR's "MCP verification" section.
   the PR. For a screen that loads lists or charts, record a performance trace and give its
   LCP. Local origins only; never paste tokens or storage values it shows.
 - **semgrep CLI** (no Semgrep MCP server, see `docs/MCP.md`): the pre-commit hook scans
-  staged files; before the review round also run
+  staged files; before the review round, with everything committed or stashed (the script
+  refuses a dirty tree), also run
   `powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main`. It reports on
   the whole repo and fails only on ERROR findings the branch adds over `origin/main`: fix
   them, or explain a false positive as `docs/SECURITY.md` describes.

@@ -1,8 +1,7 @@
 # Review: docs/web-ux-audit
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: no answer within 900 s; gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -31,3 +30,24 @@ _Reviewer: claude (claude/claude-sonnet-5-5; after opencode/deepseek-v4.1-flash-
 - I could not open `AGENTS.md`, `docs/REVIEW_CHECKLIST.md` or `docs/DESIGN.md` in this session, so rule numbers are given by topic, not section.item. The Codex-round and k6 claims in findings 3 and 6 follow CLAUDE.md's description of AGENTS.md and should be confirmed against the actual table.
 - No code, API or migration is touched, so the file-size, Arabic-copy and openapi rules do not apply. The doc is Markdown under `docs/`, outside the 300-line limit for code files.
 - The Arabic strings in the proposal (e.g. «ليست لديك صلاحية لعرض هذه الصفحة») are in Modern Standard Arabic, as the project requires.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...fbe79083eac3 on 2026-12-10 12:55._
+
+### Verdict
+`approve with nits`
+
+### Findings
+
+1. **[minor]** docs/web/UX_AUDIT.md:177 — rule 1.1: the redirect plan adds `/dashboard → /`, but the current home `web/src/app/page.tsx:8` still does `redirect("/dashboard")`. If §4 is implemented as written, `/` → `/dashboard` (app router) → `/` (next.config) → `/dashboard` … is an infinite redirect loop. The doc says `/dashboard` "becomes `/`" (§3) but never says the existing server redirect is removed. Fix: state explicitly that `app/page.tsx`'s `redirect("/dashboard")` is dropped (dashboard body moves to `/`), or keep `/dashboard` canonical and drop the config redirect.
+
+2. **[nit]** docs/web/UX_AUDIT.md:68-69 — rule 1.1: the cite `app/admin/robots/use-robots-manage-page.ts:21` points at the `canManage` boolean, not the «not allowed» screen. The actual `NotAuthorized` render is `web/src/app/admin/robots/page.tsx:12-21,50`. Fix: cite `page.tsx` for the screen (keep `:21` only for the flag).
+
+3. **[nit]** docs/web/UX_AUDIT.md:147 — rule 6.1: the remove list says to remove `assets_total` and `generated_at`, but those are `/dashboard/summary` response fields that the page already never displays, so as written it reads as an API contract removal. That is a backend change (`api/schemas.py`, `openapi.json`) outside this web-owned doc's scope. Fix: say "leave unused in the UI" or move any API removal to §7 as a request.
+
+### Notes
+- The round-1 findings are all addressed in `fbe7908` (file:line cites, `has`-match redirect + `/assets` validation, PR 1 split, owner/executor line, open-question 6 reworded, k6 wording, branch line).
+- I spot-checked the factual claims against the code and they hold: admin `/me` = `["*:*","robots:manage"]` (`app/authz.py:119`), nav exact-string filter (`nav.ts:43`), ignored `can_cancel` (`robot_views.py:114` vs `robot-run-card.tsx:53`), dashboard card links (`dashboard/page.tsx:27,35,43,51`), dead `lib/kpi.ts`/`lib/robot.ts` exports, `/admin/users|roles|audit-log`, and the unused `ar.json` strings.
+- This is docs-only and touches no `web/` code, so per-screen Playwright evidence is not strictly due; still make sure the PR description's "MCP verification" section states the screenshots are pending the owner sign-in (REVIEW_CHECKLIST 9.1). The doc does say so.
+- Ownership check (AGENTS.md): `docs/` is Claude's area and `docs/web-ux-audit` is not one of the `feat/web-*` prefixes. Round 1 explicitly accepted the `docs/web/` location; the owner should just confirm the branch/area before merge.

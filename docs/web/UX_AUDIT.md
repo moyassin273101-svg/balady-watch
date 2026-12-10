@@ -66,7 +66,7 @@ Key to the "who" column: **all** = all 9 roles, through `cases:read`, `assets:re
    - a placeholder (`/admin`, `/audit`).
 
    `/admin/robots` is the only page with a real «not allowed» screen
-   (`app/admin/robots/use-robots-manage-page.ts:21`).
+   (`web/src/app/admin/robots/page.tsx:12-21,50`, from the flag in `use-robots-manage-page.ts:21`).
 2. **The admin's links are hidden by mistake.** `/me` returns admin's permissions as the literal
    `["*:*", "robots:manage"]` (`app/authz.py:119-121`), and the nav filter compares strings
    exactly (`web/src/components/layout/nav.ts:42-43`). So admin never sees «تشخيص الروبوتات»,
@@ -144,7 +144,7 @@ The logo goes to `/` for everyone. Today it goes to `/tasks`, which 403s for two
 | Separate `/dashboard` route | `app/dashboard` | Duplicate of the home; becomes `/` |
 | Second «الروبوتات» table and second Robot JS check | `/admin/robots` vs `/robots` | Same robots listed twice; one page, two tabs |
 | Tab «الكل» in المهام | `task-inbox.tsx` | Equals active + submitted (the API returns only open states), so it adds nothing |
-| Unused summary fields | dashboard | `assets_total`, `generated_at`: no task needs them. `expired` and `cases_by_state` **move** to الرئيسية as filters/links instead |
+| Unused summary fields | dashboard | `assets_total` and `generated_at` stay unused in the UI; no task needs them, and the API contract is not changed. `expired` and `cases_by_state` **are shown** on الرئيسية as filters/links |
 | Dead exports | `lib/kpi.ts` `count*` (tests only), `lib/robot.ts` `getCaseRobotRuns`, `getRobotDiagnostics` (pages call `useCustom` on the same URLs) | Two ways to fetch the same thing; keep one |
 | Unused strings | `ar.json` `app.mockNotice` (mock data is gone), `app.empty` | Not referenced |
 | Refine resource `branches` with `list: "/branches"` | `refine-provider.tsx` | Points at a placeholder; keep only the data use (the branch dropdown) |
@@ -174,7 +174,7 @@ Query values:
 
 | Old URL | New URL |
 |---|---|
-| `/dashboard` | `/` |
+| `/dashboard` | `/`: the same PR **removes** `app/page.tsx`'s `redirect("/dashboard")` and moves the dashboard body to `/`, otherwise `/` ↔ `/dashboard` loops |
 | `/branches` | `/assets` |
 | `/branches?code=RYD-001` (format-checked, see above) | `/assets?branch=RYD-001` |
 | `/calendar` | `/assets?expires_within=90` |

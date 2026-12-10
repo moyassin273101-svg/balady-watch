@@ -27,6 +27,13 @@ Do not report style preferences that are not on this list as blockers.
    after it: the changed part moves to a new file.
 
 ## 3. Multi-tenancy and security
+0. **Security non-negotiables (AGENTS.md):** a PR that breaks any of the 12 rules is a
+   **blocker**, whatever else it fixes: input trusted, authorization only in the UI, a route
+   without `require()`/`require_global()`/`get_principal` (outside the `PUBLIC` list in
+   `tests/authz_routes.py`), a superuser DB connection, a plain-text password or token, a
+   secret in git, plain HTTP outside localhost, a rate limit removed, a trace or SQL in a
+   response, a sensitive operation without `audit_log`, an unvetted dependency
+   (`docs/DEPENDENCIES.md`), or a new route/role without unauthorized-access tests.
 1. Every tenant-owned table has `tenant_id`; every query on it filters by tenant.
 2. No secrets, keys or passwords in code, tests, fixtures or logs; new env vars are
    documented in `.env.example`.

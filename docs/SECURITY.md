@@ -6,6 +6,36 @@ service**. semgrep CE runs without login and with `--metrics=off` (it downloads 
 the Semgrep registry; it uploads nothing), checkov runs with `--skip-download`, and the other
 tools only download vulnerability databases.
 
+## The 12 rules
+
+AGENTS.md "Security non-negotiables" defines the rules and who completes each open item.
+Status on `chore/backend-security-rules` (2026-12-10):
+
+| # | Rule | Status | Evidence | Open item |
+|---|------|--------|----------|-----------|
+| 1 | Never trust user input | done | Pydantic limits (`DbId`, `max_length`, `extra="forbid"` on the robot registry); upload content/size checks; body caps on anonymous routes (`api/limits.py`); schemathesis weekly; mass-assignment tests (`tests/test_authz_scope.py`) | none |
+| 2 | Authorization never by hiding buttons | done | every API call checked server-side (rule 3); `web/` hides only for comfort | none |
+| 3 | Authorization in the backend on every operation | done | `tests/test_route_guards.py`: 41 routes, all guarded except the 4 in `PUBLIC` (robot callbacks: run token; tab beacon: launch token), which are tested to refuse without their token | none |
+| 4 | No DB superuser in the app | **open** | the local compose `POSTGRES_USER` is the image's superuser and the app uses it | db-security: app role without superuser/createrole/ownership, migrations as a separate owner role |
+| 5 | No plain-text passwords | done | no password column; the three token columns are SHA-256 (`tests/test_secrets_at_rest.py`, hash behaviour in `test_robots.py`, `test_human_tasks_api.py`); demo password never logged | none |
+| 6 | No secrets in git | done | gitleaks in pre-commit and CI (full history, `fetch-depth: 0`); `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, SSH keys git-ignored and none tracked (`tests/test_secrets_in_git.py`) | none |
+| 7 | TLS | partial | `check_https()` refuses plain HTTP web origins and robot callback URL in production | containers/production: TLS for Postgres (`sslmode=verify-full`), SMTP, Keycloak, S3; HSTS at the proxy |
+| 8 | Rate limits | **open** | body caps only (`api/limits.py`) | api-hardening: per-user/per-IP limits, stricter on uploads, task links and anonymous routes |
+| 9 | No stack traces | done | `api/failsafe.py`: 500 = `{"detail": <Arabic>, "request_id"}`, trace logged once, redacted; `debug=False`; docs off in production (`tests/test_internal_errors.py`) | none |
+| 10 | Log sensitive operations | partial | `audit_log` (append-only) for users/roles, robot registry, portal accounts, decisions, hand-offs, documents, Nafath, renewals | api-hardening: request id in every log line, auth failures and refusals logged, review of remaining operations |
+| 11 | Vet dependencies | done | `docs/DEPENDENCIES.md`; PR template "New dependency"; `dependency-vetting.yml` fails a PR whose new direct dependency is not vetted in its body | none |
+| 12 | Test unauthorized access | done | `tests/test_authz_matrix.py`: 37 routes × 13 callers (9 roles, no role, no token, expired, inactive) = 481 checks; `tests/test_authz_scope.py`: branch scope, tenants, mass assignment | none |
+
+**Out of scope or tenant = 404.** An object of a branch outside the caller's scope, or of
+another tenant, answers 404 with the same Arabic message as a missing one, so its existence
+does not leak. 403 means the caller's role lacks the action altogether (POLICY).
+
+**Interactive docs in production: off.** `/docs`, `/redoc` and `/openapi.json` are not
+served when `APP_ENV=production` unless `API_DOCS=on` (for a staging that needs them).
+`web/` builds from the committed `openapi.json`, not the live endpoint, so nothing depends on
+them. Protecting them behind a sign-in was rejected: the Swagger UI would need its own OIDC
+client, and the contract is already in the repository.
+
 ## Where each check runs
 
 | Tool (version, licence) | Checks | pre-commit | CI on every PR and `main` | Blocks |

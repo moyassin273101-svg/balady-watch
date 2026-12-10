@@ -53,6 +53,32 @@ Small files keep reviews and agent edits reliable. Reviewers reject a violation.
   limit and any file over its limit that the commit makes longer. Function length is checked
   in review.
 
+## Security non-negotiables
+
+The owner's 12 rules. **Not negotiable**: a PR that breaks one is blocked
+(`docs/REVIEW_CHECKLIST.md` §3), whatever else it fixes. Each PR ticks them in its template
+(or writes N/A with the reason). Status, evidence and open items: `docs/SECURITY.md`
+"The 12 rules".
+
+| # | Rule | What it means here | Enforced by | Completed by |
+|---|------|--------------------|-------------|--------------|
+| 1 | Never trust user input | Pydantic models with limits on every body/parameter (`DbId`, `max_length`), uploads checked by content and size, body caps on the anonymous routes, no raw SQL or paths from input | FastAPI 422s, `api/limits.py`, `app/services/documents.py`, semgrep/bandit | this PR |
+| 2 | Never rely on hiding buttons for authorization | `web/` may hide a button, but the API refuses the call on its own | route guard test, authorization matrix | this PR |
+| 3 | Check authorization in the backend on every operation | every route depends on `require()`/`require_global()`/`get_principal` and narrows with `branch_scope`; out-of-scope objects are 404 | `tests/test_route_guards.py` (fails on a new unguarded route), `tests/test_authz_scope.py` | this PR |
+| 4 | Never use a DB superuser in the app | the API and worker connect as a role that owns no database and cannot create roles; migrations run as a separate owner role | — (today the local compose user is the image's superuser) | db-security |
+| 5 | Never store passwords in plain text | no password column at all (Keycloak owns them); tokens stored as SHA-256 only | `tests/test_secrets_at_rest.py` | this PR |
+| 6 | No secrets in git | secrets in env only; `.env`, keys and certificates git-ignored | gitleaks pre-commit + CI full history, `tests/test_secrets_in_git.py` | this PR |
+| 7 | Use TLS | every URL outside localhost is HTTPS (web origins, robot callbacks today; DB, SMTP, Keycloak, S3 next) | `check_https()` at API startup in production | containers/production |
+| 8 | Rate limits | per-user and per-IP limits on the API, stricter on login-adjacent, upload and anonymous routes | — (body caps only today) | api-hardening |
+| 9 | Never expose stack traces | an uncaught error is a 500 with an Arabic message and a request id; the trace goes to the log, redacted; docs off in production | `api/failsafe.py`, `tests/test_internal_errors.py` | this PR |
+| 10 | Log sensitive operations | role/user changes, robot registry, decisions, hand-offs, documents write `audit_log` (append-only) | `app/services/audit.py`, review | api-hardening (request ids, auth failures, remaining operations) |
+| 11 | Vet dependencies before adding them | `docs/DEPENDENCIES.md` checklist in the PR body | "Dependency vetting" workflow (`scripts/dependency_gate.py`) | this PR |
+| 12 | Test unauthorized-access scenarios | every route × every role (+ no token, expired, inactive, no role), branch scope, tenants, mass assignment | `tests/test_authz_matrix.py`, `tests/test_authz_scope.py` | this PR |
+
+When a new route, role or resource is added, the matrix derives its expectations from
+`app/authz.py` POLICY: a new route needs no new test to be covered, but a route that only
+`get_principal` guards must narrow its data itself and gets a scope test.
+
 ## Review gate
 
 Every commit that reaches GitHub has been reviewed by a model **other than the one that wrote

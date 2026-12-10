@@ -69,4 +69,5 @@ def test_worker_command_prints_arabic_and_exits(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(cli, "_init_db_or_exit", lambda: pytest.fail("no migration on SQLite"))
     result = CliRunner().invoke(cli.cli, ["worker"])
     assert result.exit_code == 1
-    assert SQLITE_AR.split(".")[0] in result.output.replace("\n", "")
+    squash = "".join(result.output.split())          # Rich may wrap the line anywhere
+    assert "".join(SQLITE_AR.split()) in squash

@@ -18,7 +18,23 @@ CONTEXT_FILES = ("AGENTS.md", "CLAUDE.md", "docs/REVIEW_CHECKLIST.md")
 LIMIT_MARKERS = ("429", "RESOURCE_EXHAUSTED", "quota", "rate limit", "Rate limit")
 
 
+def user_env(name: str) -> str | None:
+    r"""A Windows User environment variable as stored now (HKCU\Environment), so a key set
+    after this shell started is still found. None elsewhere or when unset."""
+    if sys.platform != "win32":
+        return None
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            value, _ = winreg.QueryValueEx(k, name)
+    except OSError:
+        return None
+    return str(value) or None
+
+
 def api_key() -> str | None:
+    """Process env, then this worktree's .env, then the Windows User environment.
+    Keys are never copied between worktrees."""
     key = os.environ.get("GEMINI_API_KEY")
     if key:
         return key
@@ -28,7 +44,7 @@ def api_key() -> str | None:
             name, sep, value = line.partition("=")
             if sep and name.strip() == "GEMINI_API_KEY" and value.strip():
                 return value.strip().strip('"').strip("'")
-    return None
+    return user_env("GEMINI_API_KEY")
 
 
 def build_prompt(instructions: str, diff: str) -> str:
@@ -50,7 +66,7 @@ def main() -> int:
 
     key = api_key()
     if not key:
-        print("GEMINI_API_KEY is not set (env or .env).", file=sys.stderr)
+        print("GEMINI_API_KEY is not set (env, .env or the Windows User environment).", file=sys.stderr)
         return 4
     prompt = build_prompt(a.prompt.read_text(encoding="utf-8"),
                           a.diff.read_text(encoding="utf-8", errors="replace"))

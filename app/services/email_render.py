@@ -39,7 +39,9 @@ _HTML = _env.from_string("""<!DOCTYPE html>
 <p style="color:#666;font-size:12px">هذا الرابط خاص بك، ويُستخدم مرة واحدة حتى {{ expires }} بعد تسجيل الدخول.</p>
 </body></html>""")
 # Plain text is not HTML: escaping would turn the link's "&action=complete" into "&amp;...".
-_text_env = Environment(autoescape=False, trim_blocks=True, lstrip_blocks=True)
+# The HTML email above keeps autoescape; this environment renders only the text/plain part.
+# nosemgrep: python.jinja2.security.audit.autoescape-disabled-false.incorrect-autoescape-disabled - text/plain email, never rendered as HTML
+_text_env = Environment(autoescape=False, trim_blocks=True, lstrip_blocks=True)  # nosec B701 - text/plain part only; the HTML part autoescapes
 _TEXT = _text_env.from_string("""مرحبًا {{ name }}،
 {{ lead }}
 {% for label, value in rows %}{{ label }}: {{ value }}

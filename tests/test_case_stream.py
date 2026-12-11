@@ -5,11 +5,12 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from api.deps import token_expiry
+from api.deps import INVALID_TOKEN, TokenError, token_expiry, verified_claims
 from app.models import Case, CaseEvent, User
 from app.services import events
 from app.services.access import load_principal
@@ -245,16 +246,50 @@ def test_stream_carries_a_robot_run_with_its_steps(api_client: TestClient, sessi
 # --- The stream never outlives the access token -------------------------------------------
 
 
-def test_token_expiry_reads_exp_and_survives_anything_else() -> None:
-    def creds(token: str) -> HTTPAuthorizationCredentials:
-        return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+class _Verifier:
+    """Verifies only the token "good" (with an exp); anything else is refused."""
 
+    def __init__(self, exp: datetime) -> None:
+        self.exp = exp
+
+    def verify(self, token: str) -> dict[str, object]:
+        if token != "good":
+            raise TokenError(INVALID_TOKEN)
+        return {"sub": "x", "exp": int(self.exp.timestamp())}
+
+
+def _creds(token: str) -> HTTPAuthorizationCredentials:
+    return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+
+
+def test_token_expiry_is_the_exp_of_the_verified_token() -> None:
     at = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
-    token = jwt.encode({"exp": int(at.timestamp())}, "k" * 32, algorithm="HS256")
-    assert token_expiry(creds(token)) == datetime(2030, 1, 1, 12, 0)
-    assert token_expiry(creds(jwt.encode({"sub": "x"}, "k" * 32, algorithm="HS256"))) is None
-    assert token_expiry(creds("t:someone@deraah.test")) is None
-    assert token_expiry(None) is None
+    claims = verified_claims(_creds("good"), _Verifier(at))
+    assert token_expiry(claims) == datetime(2030, 1, 1, 12, 0)
+
+
+def test_token_expiry_never_reads_an_unverified_token() -> None:
+    """An unsigned token with an exp (what the old jwt.decode(verify_signature=False) read)
+    is refused by the verifier before any expiry is taken from it."""
+    at = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
+    unsigned = jwt.encode({"exp": int(at.timestamp())}, "k" * 32, algorithm="HS256")
+    with pytest.raises(HTTPException) as refused:
+        verified_claims(_creds(unsigned), _Verifier(at))
+    assert refused.value.status_code == 401
+    with pytest.raises(HTTPException):
+        verified_claims(None, _Verifier(at))
+    assert token_expiry(None) is None                      # no verified claims: no expiry
+    assert token_expiry({"sub": "x"}) is None              # verified, but no exp
+    assert token_expiry({"exp": "soon"}) is None
+
+
+def test_the_stream_refuses_an_unverified_token(api_client: TestClient, session: Session,
+                                               api_world: dict) -> None:  # noqa: F811
+    at = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
+    unsigned = jwt.encode({"exp": int(at.timestamp())}, "k" * 32, algorithm="HS256")
+    r = api_client.get(f"/cases/{case_of(session, 'RYD-001').id}/events/stream",
+                       headers={"Authorization": f"Bearer {unsigned}"})
+    assert r.status_code == 401
 
 
 def test_stream_closes_when_the_token_expires(api_client: TestClient, session: Session,

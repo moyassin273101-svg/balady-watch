@@ -97,5 +97,5 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=web_origins(),
     allow_methods=["*"], allow_headers=["*"],
-    expose_headers=[TOTAL_HEADER, "Deprecation", "Link"],
+    expose_headers=[TOTAL_HEADER, "Deprecation", "Link", "Retry-After"],
 )

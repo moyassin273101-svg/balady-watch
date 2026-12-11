@@ -101,6 +101,8 @@ api/
   versioning.py      every router under /api/v1 + its old path as a hidden deprecated alias
                      (Deprecation/Link headers; /rpa callbacks unchanged)
   routes_core.py     me, regions, branches, licenses, upload, check, renewal-jobs
+  ratelimit.py       rate limits (`limits`): per tenant+user after sign-in (get_principal),
+                     per client address for anonymous calls; 429 + Retry-After
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps

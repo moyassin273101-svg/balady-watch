@@ -7,7 +7,7 @@ from functools import lru_cache
 from typing import Any
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,8 @@ from app.models import SessionLocal
 from app.services.access import Principal, load_principal
 from app.services.users import IdentityError, sync_login
 from app.tenancy import current_tenant
+
+from .ratelimit import limit_failed_sign_in, limit_signed_in
 
 log = logging.getLogger("balady_watch.api.auth")
 
@@ -89,23 +91,29 @@ def get_verifier() -> TokenVerifier:
     return _default_verifier()
 
 
-def verified_claims(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+def verified_claims(request: Request,
+                    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
                     verifier: TokenVerifier = Depends(get_verifier)) -> dict[str, Any]:
     """The claims of the caller's access token, verified by TokenVerifier (signature, issuer,
     audience, expiry): 401 without a token or for a bad one, 503 when Keycloak's keys cannot
     be fetched. FastAPI runs a dependency once per request, so get_principal and
-    token_expiry share one verification."""
+    token_expiry share one verification. A refused token counts against the client address
+    (api/ratelimit.py): 429 once a caller keeps trying."""
     if creds is None or creds.scheme.lower() != "bearer":
+        limit_failed_sign_in(request)
         raise HTTPException(401, detail=UNAUTHENTICATED, headers={"WWW-Authenticate": "Bearer"})
     try:
         return verifier.verify(creds.credentials)
     except TokenError as e:
+        if e.status == 401:
+            limit_failed_sign_in(request)
         headers = {"WWW-Authenticate": "Bearer"} if e.status == 401 else None
         raise HTTPException(e.status, detail=str(e), headers=headers) from None
 
 
-def get_principal(claims: dict[str, Any] = Depends(verified_claims),
+def get_principal(request: Request, claims: dict[str, Any] = Depends(verified_claims),
                   db: Session = Depends(get_db)) -> Principal:
+    """The signed-in caller (synced from the token), counted against their rate limit."""
     try:
         # One Keycloak realm per deployment for now: its users belong to DEFAULT_TENANT.
         user = sync_login(db, current_tenant(), claims)
@@ -116,7 +124,9 @@ def get_principal(claims: dict[str, Any] = Depends(verified_claims),
         db.rollback()
         raise HTTPException(403, detail="هذا الحساب موقوف — تواصل مع مدير النظام")
     db.commit()
-    return load_principal(db, user)
+    principal = load_principal(db, user)
+    limit_signed_in(request, principal.tenant_id, principal.user_id)
+    return principal
 
 
 def token_expiry(claims: dict[str, Any] | None = Depends(verified_claims)) -> datetime | None:

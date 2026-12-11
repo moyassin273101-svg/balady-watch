@@ -40,6 +40,11 @@ frontend requests in PR #3 and PR #7, and the web mock types in
   (and 503 when Keycloak is unreachable) on every operation with a token, 400 on every body
   that cannot be parsed, and 404/409/410/413/415/429/502 where they are raised
   (`api/errors.py`).
+- **Rate limits** (`api/ratelimit.py`): every operation may answer **429** with
+  `Retry-After` (seconds) and an Arabic `ErrorOut`. A signed-in user counts per user (reads,
+  writes, admin writes and the certificate upload separately; the upload also per tenant
+  per day); a caller without a valid token counts per client address. The web shows the
+  message and retries after `Retry-After`, never in a loop.
 - Lists: `limit` (default 50, max 200) and `offset` (default 0); the total number of
   matching rows is returned in the **`X-Total-Count`** response header (exposed via CORS).
 - Authentication: Keycloak bearer access token (P1). Authorization is the platform's

@@ -201,3 +201,14 @@ def no_model_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "AGENT_MIN_CONFIDENCE",
                 "AGENT_LLM_OUTAGE_HOURS", "AGENT_CHECK_LEASE_MINUTES"):
         monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits() -> Iterator[None]:
+    """Every test starts with empty rate-limit counters and the default limits (a test that
+    changes RATE_LIMIT_* clears settings' cache itself)."""
+    from api.ratelimit import limiter, settings
+    settings.cache_clear()
+    limiter().reset()
+    yield
+    settings.cache_clear()

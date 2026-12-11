@@ -28,6 +28,7 @@ dependencies = [
     "pydantic>=2.14,<2.15",
     "uvicorn[standard]>=0.29",
     "python-multipart>=0.0.9",
+    "limits>=5.8,<6",       # rate limits (api/ratelimit.py): moving window, memory storage
     "streamlit>=1.40",
     "openpyxl>=3.1",
     "boto3>=1.35",          # S3: robot screenshots and case documents (P2.2)

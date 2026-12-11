@@ -55,12 +55,15 @@ DESCRIPTIONS = {
     413: "The request body or file is too large",
     415: "Unsupported file type",
     422: "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)",
-    429: "The LLM provider's rate limit; try again later",
+    429: "Too many requests (the caller's rate limit, or the LLM provider's); retry after "
+         "the Retry-After header's seconds",
     500: "The stored workflow template differs from the code",
     502: "The LLM provider failed to read the certificate",
     503: "A dependency is unavailable (Keycloak, or file storage misconfigured)",
 }
 LOGIN = (401, 403, 503)
+RETRY_AFTER = {"Retry-After": {"description": "Seconds to wait before retrying (rate limit)",
+                               "schema": {"type": "integer", "minimum": 1}}}
 CALLBACK = (401, 409, 413, 422, 503)        # robot callbacks: run token, not Keycloak
 
 # endpoint function name -> statuses it (or its service) raises, besides LOGIN/400/422.
@@ -100,6 +103,7 @@ def _calls(dependant: Dependant, target: Any) -> bool:
 def route_statuses(route: APIRoute) -> list[int]:
     """The error statuses `route` documents (sorted)."""
     statuses: set[int] = set(ROUTE_ERRORS.get(route.name, ()))
+    statuses.add(429)                       # every route is rate limited (api/ratelimit.py)
     if _calls(route.dependant, get_principal):
         statuses.update(LOGIN)
     if route.body_field is not None:
@@ -146,6 +150,8 @@ def document_errors(schema: dict, routes: Sequence[BaseRoute]) -> dict:
                     "description": own if own and status != 422 else DESCRIPTIONS[status],
                     "content": {"application/json": {
                         "schema": either if status == 422 else _ref("ErrorOut")}}}
+                if status == 429:
+                    responses["429"]["headers"] = RETRY_AFTER
     for name in ("HTTPValidationError", "ValidationError"):      # FastAPI's, now replaced
         if f'"#/components/schemas/{name}"' not in json.dumps(schema):
             components.pop(name, None)

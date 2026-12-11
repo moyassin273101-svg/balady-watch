@@ -30,6 +30,7 @@ from app.services.audit import Actor
 from app.services.robot_mock import run_mock
 
 from .deps import get_db, require, require_global
+from .ratelimit import limit_anonymous, limit_robot_callback
 from .schemas_common import DbId
 from .schemas_robots import (
     AbandonBody,
@@ -45,7 +46,8 @@ from .schemas_robots import (
 )
 
 router = APIRouter(tags=["robots"])
-callbacks = APIRouter(prefix="/rpa", tags=["robot callbacks"])
+callbacks = APIRouter(prefix="/rpa", tags=["robot callbacks"],
+                      dependencies=[Depends(limit_robot_callback)])
 
 NOT_FOUND = {404: {"description": "Not found or outside the caller's scope"}}
 
@@ -133,7 +135,8 @@ def robot_run_heartbeat(run_id: DbId, principal: Principal = Depends(require("ro
              openapi_extra={"requestBody": {"required": True, "content": {
                  "text/plain": {"schema": AbandonBody.model_json_schema()},
                  "application/json": {"schema": AbandonBody.model_json_schema()}}}},
-             responses={403: {"description": "Wrong launch token"}})
+             responses={403: {"description": "Wrong launch token"}},
+             dependencies=[Depends(limit_anonymous)])
 async def abandon_robot_run(run_id: DbId, request: Request,
                             db: Session = Depends(get_db)) -> Response:
     """navigator.sendBeacon on pagehide: fails the run with TAB_CLOSED. No Authorization

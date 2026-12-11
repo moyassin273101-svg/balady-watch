@@ -9,6 +9,26 @@ Sources reconciled here: the original Cases & Tasks contract (stash, 2026-12-05)
 frontend requests in PR #3 and PR #7, and the web mock types in
 `web/src/types/provisional.ts` (field-name differences are listed at the end).
 
+## Versioning
+
+- **Every path in this document is under `/api/v1`** (`GET /api/v1/cases`, ...). The
+  headings below keep the short form; `openapi.json` lists the full `/api/v1` paths only.
+- **v1 changes are additive only:** a new endpoint, a new optional request field, a new
+  response field, a new enum value the client must tolerate. Removing or renaming a field or
+  an endpoint, making an optional field required, or changing a type or a status code's
+  meaning is **breaking** and goes to `/api/v2`, with v1 kept for one more release.
+- **Deprecated aliases (since 2026-12-11):** the old unversioned paths (`/cases`, `/me`, ...)
+  run the same handlers with the same permissions for **one release**, hidden from
+  `openapi.json`. Each answer carries `Deprecation: true` and
+  `Link: </api/v1/...>; rel="successor-version"` (RFC 9745; both exposed via CORS). They are
+  removed only with the owner's approval, after `web/` has moved (set its API base to
+  `<API>/api/v1`).
+- **Robot callbacks** (`/rpa/runs/{id}/...`) answer at both `/rpa/...` (unchanged, not
+  marked deprecated) and `/api/v1/rpa/...`. A robot moves by its `callback_base_url` alone
+  (`RPA_CALLBACK_BASE_URL=<API>/api/v1`); the payload does not change
+  (`docs/rpa/BALADY_ROBOT_CONTRACT.md` §5).
+- Not versioned: `/docs`, `/redoc`, `/openapi.json` (off in production, `api/failsafe.py`).
+
 ## Conventions
 
 - JSON, UTF-8. Dates `YYYY-MM-DD`; timestamps RFC 3339 in UTC with their offset

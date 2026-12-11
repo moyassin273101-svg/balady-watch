@@ -150,6 +150,7 @@ def api_client(session_factory: sessionmaker, monkeypatch: pytest.MonkeyPatch,
     from fastapi.testclient import TestClient
 
     import api.main as api_main
+    import api.routes_core as routes_core
     from api.deps import get_db, get_verifier
 
     def _db() -> Iterator[Session]:
@@ -161,7 +162,7 @@ def api_client(session_factory: sessionmaker, monkeypatch: pytest.MonkeyPatch,
 
     api_main.app.dependency_overrides[get_db] = _db
     api_main.app.dependency_overrides[get_verifier] = FakeVerifier
-    monkeypatch.setattr(api_main, "UPLOAD_DIR", tmp_path / "uploads")
+    monkeypatch.setattr(routes_core, "UPLOAD_DIR", tmp_path / "uploads")
     yield TestClient(api_main.app)
     api_main.app.dependency_overrides.clear()
 

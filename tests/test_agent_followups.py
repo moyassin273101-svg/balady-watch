@@ -444,7 +444,7 @@ def test_every_stream_event_type_is_a_schema_in_the_contract() -> None:
     from api.main import app
     from api.stream import EVENT_MODELS
     spec = app.openapi()
-    ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
+    ok = spec["paths"]["/api/v1/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
     schema = ok["content"]["text/event-stream"]["schema"]
     # One wire variant per event type: data is the event's JSON as a string (SSE is text).
     variants = {v["properties"]["event"]["const"]: v["properties"] for v in schema["oneOf"]}

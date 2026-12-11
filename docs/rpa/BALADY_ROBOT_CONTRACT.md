@@ -170,6 +170,12 @@ agent decides (or hands off to a human).
 
 ## 5. Callbacks (robot → platform)
 
+**Paths and API versioning (2026-12-11):** the robot appends `/rpa/runs/...` to
+`callback_base_url`, so the platform decides the version: with `RPA_CALLBACK_BASE_URL` set to
+`<API>/api/v1` the robot calls `/api/v1/rpa/runs/...`; with the bare `<API>` (the default
+today) it calls `/rpa/runs/...`, which keeps working unchanged. Both paths run the same
+handlers, token checks and body caps. No contract version bump: the payload is the same.
+
 All with header `Authorization: Bearer <callback_token>`. Timeout 30 s, 3 attempts with
 5 s / 15 s back-off. **A failed callback never fails the transaction**: log a warning and
 continue. If the result callback never arrives, the run goes stale (`LOCK_TIMEOUT`) and the

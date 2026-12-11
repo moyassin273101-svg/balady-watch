@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from api.errors import ROUTE_ERRORS, ErrorOut, ValidationErrors, api_routes, route_statuses
 from api.main import app
 from api.openapi_export import DEFAULT_PATH
+from api.versioning import API_V1
 from app.services import demo
 from app.services.demo import demo_seed
 from tests.conftest import auth
@@ -24,7 +25,7 @@ PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
 
 def _responses(method: str, template: str) -> dict[str, Any]:
-    return SCHEMA["paths"][template][method.lower()]["responses"]
+    return SCHEMA["paths"][API_V1 + template][method.lower()]["responses"]
 
 
 def test_every_name_in_route_errors_is_a_route() -> None:
@@ -37,9 +38,9 @@ def test_every_protected_route_documents_401_and_403() -> None:
     for path, route in api_routes(app.routes):
         statuses = route_statuses(route)
         for method in route.methods:
-            documented = _responses(method, path)
+            documented = SCHEMA["paths"][path][method.lower()]["responses"]
             assert {str(s) for s in statuses} <= set(documented), (method, path)
-            if 401 in statuses and not path.startswith("/rpa/"):
+            if 401 in statuses and not path.startswith(API_V1 + "/rpa/"):
                 assert "403" in documented, (method, path)
                 protected += 1
     assert protected >= 35

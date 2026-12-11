@@ -427,14 +427,14 @@ def test_cors_exposes_the_total_header(api_client: TestClient,
 def test_check_reports_a_template_mismatch_in_arabic(api_client: TestClient,
                                                       monkeypatch: pytest.MonkeyPatch,
                                                       grant) -> None:
-    import api.main as api_main
+    import api.routes_core as routes_core
     from app.services.templates import TemplateMismatchError
     grant(ADMIN, "admin")
 
     def mismatch(*_args: object, **_kw: object) -> None:
         raise TemplateMismatchError("balady_renewal v1 differs")
 
-    monkeypatch.setattr(api_main, "run_daily", mismatch)
+    monkeypatch.setattr(routes_core, "run_daily", mismatch)
     r = api_client.post("/check", headers=auth(ADMIN))
     assert r.status_code == 500 and "قالب التجديد" in r.json()["detail"]
 

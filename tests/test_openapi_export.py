@@ -12,7 +12,7 @@ def test_render_is_stable_and_contains_paths() -> None:
     first = render_openapi()
     assert first == render_openapi()
     schema = json.loads(first)
-    assert "/licenses" in schema["paths"]
+    assert "/api/v1/licenses" in schema["paths"]
     assert first.endswith("\n")
 
 

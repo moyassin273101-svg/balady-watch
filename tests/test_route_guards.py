@@ -16,8 +16,10 @@ ENDPOINTS = endpoints(app)
 def test_the_route_walk_sees_the_whole_api() -> None:
     """Guards against a FastAPI change that would make the walk below see nothing."""
     assert len(ENDPOINTS) >= 40
-    assert {e.path for e in ENDPOINTS} >= {"/me", "/cases/{case_id}", "/admin/users",
-                                           "/rpa/runs/{run_id}/result"}
+    paths = {e.path for e in ENDPOINTS}
+    assert paths >= {"/me", "/cases/{case_id}", "/admin/users", "/rpa/runs/{run_id}/result"}
+    assert paths >= {f"/api/v1{p}" for p in ("/me", "/cases/{case_id}", "/admin/users",
+                                             "/rpa/runs/{run_id}/result")}
 
 
 @pytest.mark.parametrize("endpoint", ENDPOINTS, ids=lambda e: f"{e.method} {e.path}")
@@ -42,19 +44,26 @@ CALLBACKS = [
 ]
 
 
+PREFIXES = pytest.mark.parametrize("prefix", ["", "/api/v1"], ids=["alias", "v1"])
+
+
+@PREFIXES
 @pytest.mark.parametrize(("step", "body"), CALLBACKS, ids=[c[0] for c in CALLBACKS])
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer not-the-token"}],
                          ids=["no-token", "wrong-token"])
 def test_the_robot_callbacks_refuse_a_caller_without_the_run_token(
-        api_client: TestClient, step: str, body: dict, headers: dict[str, str]) -> None:
-    r = api_client.post(f"/rpa/runs/{MISSING_ID}/{step}", headers=headers, **body)
+        api_client: TestClient, step: str, body: dict, headers: dict[str, str],
+        prefix: str) -> None:
+    r = api_client.post(f"{prefix}/rpa/runs/{MISSING_ID}/{step}", headers=headers, **body)
     assert r.status_code == 401, r.text
 
 
-def test_abandon_refuses_a_caller_without_the_launch_token(api_client: TestClient) -> None:
-    r = api_client.post(f"/robot-runs/{MISSING_ID}/abandon", content=b'{"token": "nope"}',
-                        headers={"Content-Type": "text/plain"})
+@PREFIXES
+def test_abandon_refuses_a_caller_without_the_launch_token(api_client: TestClient,
+                                                           prefix: str) -> None:
+    url = f"{prefix}/robot-runs/{MISSING_ID}/abandon"
+    r = api_client.post(url, content=b'{"token": "nope"}', headers={"Content-Type": "text/plain"})
     assert r.status_code in (403, 404), r.text
-    r = api_client.post(f"/robot-runs/{MISSING_ID}/abandon", content=b"{}",
+    r = api_client.post(url, content=b"{}",
                         headers={"Content-Type": "text/plain"})
     assert r.status_code == 422, r.text

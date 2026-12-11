@@ -100,12 +100,12 @@ def test_every_stream_message_matches_the_wire_schema(api_client: TestClient,
     from api.stream import EVENT_MODELS
     monkeypatch.setenv("SSE_MAX_SECONDS", "0.3")
     monkeypatch.setenv("SSE_POLL_SECONDS", "0.1")
-    schema = app.openapi()["paths"]["/cases/{case_id}/events/stream"]["get"]
+    schema = app.openapi()["paths"]["/api/v1/cases/{case_id}/events/stream"]["get"]
     variants = {v["properties"]["event"]["const"]: v["properties"]
                 for v in schema["responses"]["200"]["content"]["text/event-stream"]["schema"]
                 ["oneOf"]}
     assert set(variants) == set(EVENT_MODELS)
-    with api_client.stream("GET", f"/cases/{demo_ids['RYD-001']}/events/stream",
+    with api_client.stream("GET", f"/api/v1/cases/{demo_ids['RYD-001']}/events/stream",
                            headers=auth(demo.DEMO_ADMIN)) as r:
         text = "".join(r.iter_text())
     messages = [dict(line.split(": ", 1) for line in block.splitlines())

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 
 from api.deps import INVALID_TOKEN, TokenError, token_expiry, verified_claims
 from app.models import Case, CaseEvent, User
@@ -262,9 +263,14 @@ def _creds(token: str) -> HTTPAuthorizationCredentials:
     return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
 
 
+def _req() -> Request:
+    return Request({"type": "http", "method": "GET", "path": "/me", "headers": [],
+                    "client": ("10.0.0.5", 1234), "query_string": b""})
+
+
 def test_token_expiry_is_the_exp_of_the_verified_token() -> None:
     at = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
-    claims = verified_claims(_creds("good"), _Verifier(at))
+    claims = verified_claims(_req(), _creds("good"), _Verifier(at))
     assert token_expiry(claims) == datetime(2030, 1, 1, 12, 0)
 
 
@@ -274,10 +280,10 @@ def test_token_expiry_never_reads_an_unverified_token() -> None:
     at = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
     unsigned = jwt.encode({"exp": int(at.timestamp())}, "k" * 32, algorithm="HS256")
     with pytest.raises(HTTPException) as refused:
-        verified_claims(_creds(unsigned), _Verifier(at))
+        verified_claims(_req(), _creds(unsigned), _Verifier(at))
     assert refused.value.status_code == 401
     with pytest.raises(HTTPException):
-        verified_claims(None, _Verifier(at))
+        verified_claims(_req(), None, _Verifier(at))
     assert token_expiry(None) is None                      # no verified claims: no expiry
     assert token_expiry({"sub": "x"}) is None              # verified, but no exp
     assert token_expiry({"exp": "soon"}) is None

@@ -3705,6 +3705,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -3820,6 +3839,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -3881,6 +3919,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -3982,6 +4039,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -4108,6 +4184,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4169,6 +4264,25 @@
             },
             "description": "Not allowed: role, scope or a suspended account"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4229,6 +4343,25 @@
             },
             "description": "Not allowed: role, scope or a suspended account"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4288,6 +4421,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -4390,6 +4542,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -4517,6 +4688,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4627,6 +4817,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4687,6 +4896,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -4921,6 +5149,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4980,6 +5227,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -5202,6 +5468,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -5298,6 +5583,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -5425,6 +5729,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -5674,6 +5997,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -5775,6 +6117,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -5830,6 +6191,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "content": {
@@ -5894,6 +6274,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -6029,6 +6428,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -6129,6 +6547,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -6258,7 +6695,16 @@
                 }
               }
             },
-            "description": "The LLM provider's rate limit; try again later"
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -6323,6 +6769,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -6430,6 +6895,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -6525,6 +7009,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -6584,6 +7087,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -6677,6 +7199,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -6793,6 +7334,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "summary": "Abandon Robot Run",
@@ -6878,6 +7438,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -6978,6 +7557,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -7086,6 +7684,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -7142,6 +7759,25 @@
               }
             },
             "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -7278,6 +7914,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -7400,6 +8055,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -7531,6 +8205,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -7639,6 +8332,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -7767,6 +8479,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -7894,6 +8625,25 @@
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -8000,6 +8750,25 @@
               }
             },
             "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {

@@ -40,6 +40,9 @@ frontend requests in PR #3 and PR #7, and the web mock types in
   (and 503 when Keycloak is unreachable) on every operation with a token, 400 on every body
   that cannot be parsed, and 404/409/410/413/415/429/502 where they are raised
   (`api/errors.py`).
+- **Request ids:** every response carries `X-Request-ID` (exposed via CORS). A client may
+  send its own (8–64 characters of `A-Z a-z 0-9 . _ -`); anything else is replaced. A 500
+  repeats it as `request_id` in the body: the user quotes it to support.
 - **Rate limits** (`api/ratelimit.py`): every operation may answer **429** with
   `Retry-After` (seconds) and an Arabic `ErrorOut`. A signed-in user counts per user (reads,
   writes, admin writes and the certificate upload separately; the upload also per tenant

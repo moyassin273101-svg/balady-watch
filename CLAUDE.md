@@ -26,6 +26,9 @@ Current code (MVP, being migrated phase by phase per DESIGN.md §11):
 app/
   db.py              engine, SessionLocal, Base (naming convention), init_db() = alembic upgrade
   tenancy.py         current_tenant(): tenant slug for queries/new rows (default "deraah")
+  logging_setup.py   configure_logging(): LOG_FORMAT=json|text, request fields on every line
+  log_context.py     the request's log fields (request_id, tenant, internal user id, run_id)
+  redaction.py       redact(): secrets out of every log line and traceback
   runtime.py         is_production(), refuse_production() (APP_ENV): development-only
                      features refuse production; refuse_sqlite(): API + worker need Postgres
                      (SQLite only with APP_ENV=test)
@@ -112,6 +115,7 @@ api/
                      schemas_registry.py, schemas_tasks.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
+  request_context.py X-Request-ID (validated or new), log fields, one access line per request
   failsafe.py        rule 9: uncaught error = Arabic 500 + request id, redacted trace in the
                      log; docs off in production unless API_DOCS=on
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
@@ -151,7 +155,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0008 robot runs → 0009 agent steps + case events
                      → 0010 tasks.check_claimed_at → 0011 robot registry + run versions
                      → 0012 one open task per step of a case → 0013 notifications + sla_stage
-                     → 0014 tenants.workflow_key: case workflow ids per database)
+                     → 0014 tenants.workflow_key: case workflow ids per database
+                     → 0015 case_events.request_id: the API request id for Temporal)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
@@ -161,7 +166,8 @@ agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the fiv
 workflows/           the case engine on Temporal (P2.4): CaseWorkflow (case.py), activities over
                      app.services.engine and run_check, relay.py (case_events → signals),
                      mail.py (task emails), worker.py (`python cli.py worker`), cleanup.py
-                     (demo-seed stops the old database's workflows)
+                     (demo-seed stops the old database's workflows), context.py (the API
+                     request id as a Temporal header: relay → workflow → activity logs)
 API contract: `docs/API_CONTRACT_P2.md`;
 robot contract: `docs/rpa/BALADY_ROBOT_CONTRACT.md`.
 Business logic lives in `app/rules.py` (pure) and `app/services/` (DB use cases).

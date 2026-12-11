@@ -49,7 +49,9 @@ console, and take screenshots.
   - API `localhost:8000` / `127.0.0.1:8000`;
   - Keycloak `localhost:8180` / `127.0.0.1:8180`;
   - Mailpit `localhost:8025`;
-  - Temporal UI `localhost:8088`.
+  - Temporal UI `localhost:8088`;
+  - S3 (SeaweedFS) `localhost:8333`: robot screenshots and documents the web shows
+    (`NEXT_PUBLIC_S3_URL`).
 
   Every other request fails with `ERR_BLOCKED_BY_CLIENT`.
 - Gaps in the allow-list:
@@ -95,7 +97,8 @@ Lighthouse audit of a screen. Playwright stays the tool for flows and screenshot
   by hand in a PR).
 - **Allowed URLs** (`--allowedUrlPattern`, one per origin; the server's `--help` says it
   "Requires Chrome 149+"): the same local
-  origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088).
+  origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088,
+  S3 8333).
   Any other navigation fails with "blocked by blocklist/allowlist rules". Like Playwright's
   list, it is a guard against mistakes, not a security boundary.
 - It can run JavaScript in the page (`evaluate_script`) and read everything the page holds,

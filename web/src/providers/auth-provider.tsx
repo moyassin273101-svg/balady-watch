@@ -2,7 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { usePathname } from "next/navigation";
+
 import { getMe, SERVER_DOWN_MESSAGE } from "@/lib/api";
+import { watchSession } from "@/lib/auth-session";
 import { getUserManager } from "@/lib/oidc";
 import { isAuthRoute, returnPath } from "@/lib/oidc-routes";
 import type { MeOut } from "@/types";
@@ -47,49 +50,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Re-run when the page moves off /auth/callback (a client-side navigation): see watchSession.
+  const onAuthRoute = isAuthRoute(usePathname());
+
   useEffect(() => {
     const userManager = getUserManager();
     if (!userManager) return;
-    // /auth/* pages (callback, silent-callback iframe) are driven by oidc-client-ts alone:
-    // running loadUser or the session events there could clear the shared session.
-    if (isAuthRoute(window.location.pathname)) return;
-    // Load after the current tick so the effect body does not set state synchronously.
-    const initial = window.setTimeout(() => {
-      void loadUser();
-    }, 0);
-
-    const onUserLoaded = () => {
-      void loadUser();
-    };
-    const onUserUnloaded = () => {
-      setUser(null);
-      setStatus("unauthenticated");
-    };
-    const onSilentRenewError = () => {
-      setUser(null);
-      setError("تعذّر تجديد الجلسة. سجّل الدخول من جديد.");
-      setStatus("unauthenticated");
-    };
-
-    const removeLoaded = userManager.events.addUserLoaded(onUserLoaded);
-    const removeUnloaded = userManager.events.addUserUnloaded(onUserUnloaded);
-    const removeSilentError = userManager.events.addSilentRenewError(onSilentRenewError);
-
-    const onAuthUnauthenticated = () => {
-      setUser(null);
-      setError("انتهت جلستك أو انتهت صلاحيتها. سجّل الدخول من جديد.");
-      setStatus("unauthenticated");
-    };
-    window.addEventListener("auth:unauthenticated", onAuthUnauthenticated);
-
-    return () => {
-      window.clearTimeout(initial);
-      removeLoaded();
-      removeUnloaded();
-      removeSilentError();
-      window.removeEventListener("auth:unauthenticated", onAuthUnauthenticated);
-    };
-  }, [loadUser]);
+    return watchSession(
+      onAuthRoute ? "/auth" : window.location.pathname,
+      userManager.events,
+      {
+        load: () => void loadUser(),
+        unloaded: () => {
+          setUser(null);
+          setStatus("unauthenticated");
+        },
+        silentRenewError: () => {
+          setUser(null);
+          setError("تعذّر تجديد الجلسة. سجّل الدخول من جديد.");
+          setStatus("unauthenticated");
+        },
+        unauthenticated: () => {
+          setUser(null);
+          setError("انتهت جلستك أو انتهت صلاحيتها. سجّل الدخول من جديد.");
+          setStatus("unauthenticated");
+        },
+      },
+      window,
+    );
+  }, [loadUser, onAuthRoute]);
 
   const login = useCallback(async () => {
     const userManager = getUserManager();

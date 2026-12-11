@@ -2,8 +2,8 @@
 
 An exception no handler caught becomes a 500 in the ErrorOut shape: one generic Arabic
 message and a request id the user can quote to support. The traceback goes to the server log
-only, with secrets redacted (credentials in URLs, bearer tokens, the values of secret
-environment variables). It is logged as one message, never via exc_info, so no other
+only, with secrets redacted (credentials in URLs, bearer tokens, JWTs, the values of
+secret environment variables). It is logged as one message, never via exc_info, so no other
 formatter prints an unredacted copy.
 
 The interactive docs (/docs, /redoc, /openapi.json) are off in production unless API_DOCS=on
@@ -36,6 +36,7 @@ _SECRET_NAME = re.compile(r"KEY|SECRET|PASSWORD|TOKEN|DSN|DATABASE_URL", re.IGNO
 _URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@",
                               re.IGNORECASE)
 _BEARER = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+_JWT = re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*")   # any JWT, header first
 
 
 def redact(text: str) -> str:
@@ -44,7 +45,7 @@ def redact(text: str) -> str:
         if _SECRET_NAME.search(name) and len(value) >= 6:
             text = text.replace(value, "***")
     text = _URL_CREDENTIALS.sub(r"\g<scheme>***:***@", text)
-    return _BEARER.sub(r"\1***", text)
+    return _JWT.sub("***", _BEARER.sub(r"\1***", text))
 
 
 def request_id(scope: Scope) -> str:

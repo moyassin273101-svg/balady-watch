@@ -60,10 +60,13 @@ def test_a_well_formed_incoming_request_id_is_kept(client: TestClient) -> None:
     assert r.json()["request_id"] != "<script>alert(1)</script>"
 
 
-def test_the_500_carries_cors_headers_for_the_web_app() -> None:
+def test_the_500_carries_cors_headers_for_the_web_app(client: TestClient) -> None:
     """InternalErrorMiddleware sits inside CORS, or the browser cannot read the 500."""
-    names = [m.cls.__name__ for m in app.user_middleware]
-    assert names.index("CORSMiddleware") < names.index("InternalErrorMiddleware")
+    cors = next(m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware")
+    origin = cors.kwargs["allow_origins"][0]
+    r = client.get("/__boom", headers={**auth("boom@matrix.test"), "Origin": origin})
+    assert r.status_code == 500
+    assert r.headers["access-control-allow-origin"] == origin
 
 
 def test_a_stream_that_already_started_is_not_answered_twice() -> None:
@@ -84,8 +87,11 @@ def test_a_stream_that_already_started_is_not_answered_twice() -> None:
 def test_redact_removes_credentials_tokens_and_secret_values(
         monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaSy-very-secret")
-    text = redact(f"{SECRET_URL} Authorization: Bearer abc.def.ghi key=AIzaSy-very-secret")
+    jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    text = redact(f"{SECRET_URL} Authorization: Bearer abc.def.ghi key=AIzaSy-very-secret "
+                  f"token={jwt} (from a claim)")
     assert "hunter2" not in text and "abc.def.ghi" not in text and "AIzaSy" not in text
+    assert "eyJ" not in text and "c2lnbmF0dXJl" not in text
     assert "postgresql://***:***@10.0.0.5" in text
 
 

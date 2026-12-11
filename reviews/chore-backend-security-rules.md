@@ -1,8 +1,7 @@
 # Review: chore/backend-security-rules
 
-**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to claude/claude-sonnet-5-5:** opencode/deepseek-v4.1-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); opencode/mimo-v2.6-flash-free: answer is not a readable review (needs '### Verdict' and tagged '### Findings'); gemini/gemini-3.8-flash: exited with code 1: gemini failed: ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}
+**Reviewed by:** round 1: claude (claude/claude-sonnet-5-5); round 2: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -25,3 +24,19 @@ approve with nits
 - `tests/test_internal_errors.py` adds a route to the global `app` and removes it afterwards. It does not reset `app.openapi_schema`; this is safe only because nothing generates the schema while the route exists.
 - `tests/authz_routes._guard_of` reads the `resource` and `action` free-variable names from the `require` closures in `api/deps.py`. Renaming them there would break the matrix with a `KeyError`.
 - I did not open any files or run any commands; this review is from the diff only.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...2dc4cf550d7e on 2026-12-11 19:14._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** .github/workflows/dependency-vetting.yml:22 — rule 1.1: `actions/checkout@v7` and `actions/setup-python@v7` (line 27) reference non-existent action major versions (`actions/checkout` is at `v4` and `actions/setup-python` is at `v5`). The workflow will fail on GitHub Actions during job startup with an action resolution error. Fix: update the step declarations to `actions/checkout@v4` and `actions/setup-python@v5`.
+2. **[nit]** tests/test_authz_scope.py:190 — rule 1.1: irregular spacing before `("done", owner.id, owner.id, DEFAULT_TENANT_ID)`. Fix: normalize to a single space.
+
+### Notes
+- Strong coverage for the 12 security non-negotiables: the authorization matrix (37 routes × 13 callers), branch/tenant scope boundaries, and secrets-at-rest assertions are well-designed.
+- `api/failsafe.py` cleanly sits inside CORS so the frontend receives readable 500 payloads while keeping stack traces and tokens safely redacted in server logs.
+- `scripts/dependency_gate.py` correctly parses normalized package identifiers and ignores template comments.

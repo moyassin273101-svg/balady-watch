@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app import log_context
 from app.models import EVENT_TYPES, CaseEvent
 
 
@@ -18,6 +19,6 @@ def emit(session: Session, tenant_id: str, case_id: int, type_: str,
     if type_ not in EVENT_TYPES:
         raise ValueError(f"unknown case event type: {type_}")
     event = CaseEvent(tenant_id=tenant_id, case_id=case_id, type=type_,
-                      payload_json=payload or {})
+                      payload_json=payload or {}, request_id=log_context.request_id())
     session.add(event)
     return event

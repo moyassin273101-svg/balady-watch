@@ -13,6 +13,7 @@ from app.runtime import refuse_sqlite
 from workflows import mail, settings
 from workflows.activities import CHECK_ACTIVITIES, STEP_ACTIVITIES
 from workflows.case import CaseWorkflow
+from workflows.context import RequestIdInterceptor
 from workflows.relay import Relay
 
 log = logging.getLogger("balady_watch.engine")
@@ -24,7 +25,10 @@ class TemporalUnavailable(RuntimeError):
 
 async def connect() -> Client:
     try:
-        return await Client.connect(settings.address(), namespace=settings.namespace())
+        # The API request id travels as a header (workflows/context.py): the relay's
+        # signals carry it, the worker copies it onto activities and into their logs.
+        return await Client.connect(settings.address(), namespace=settings.namespace(),
+                                    interceptors=[RequestIdInterceptor()])
     except RuntimeError as e:          # the SDK's "Failed client connect"
         raise TemporalUnavailable(str(e)) from e
 

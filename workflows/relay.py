@@ -27,6 +27,7 @@ from app.db import SessionLocal
 from app.services import case_feed
 from workflows import settings
 from workflows.case import CaseWorkflow
+from workflows.context import outgoing_request_id
 from workflows.types import CaseRun
 
 log = logging.getLogger("balady_watch.engine")
@@ -70,11 +71,12 @@ class Relay:
         finished workflow is left alone. Raises only when Temporal is unreachable."""
         wid = case.workflow_id
         try:
-            if case.active:
-                await self._start(case, wid)
-            else:
-                self.known.discard(wid)
-                await self.client.get_workflow_handle(wid).signal(CaseWorkflow.changed)
+            with outgoing_request_id(case.request_id):
+                if case.active:
+                    await self._start(case, wid)
+                else:
+                    self.known.discard(wid)
+                    await self.client.get_workflow_handle(wid).signal(CaseWorkflow.changed)
         except WorkflowAlreadyStartedError:
             log.warning("workflow %s already completed but its case still runs", wid)
         except RPCError as e:

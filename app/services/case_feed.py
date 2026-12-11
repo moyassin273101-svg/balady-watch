@@ -21,6 +21,7 @@ class ChangedCase:
     case_id: int
     active: bool                     # still running (start the workflow if it is missing)
     workflow_id: str = ""            # the stored one, else the new one (workflow_id_of)
+    request_id: str = ""             # the newest event's API request id (Temporal header)
 
 
 def new_workflow_id(tenant_id: str, workflow_key: str, case_id: int) -> str:
@@ -77,21 +78,25 @@ def changed_since(session: Session, after: int, since: datetime | None = None,
     """Cases with events after the cursor `after` (at most `limit` read), plus events at
     or below it written since `since` and not in `skip`: two writers may commit out of id
     order, so such an event can appear after the cursor passed it."""
-    rows = list(session.execute(select(CaseEvent.id, CaseEvent.tenant_id, CaseEvent.case_id,
-                                       CaseEvent.at).where(CaseEvent.id > after)
+    columns = (CaseEvent.id, CaseEvent.tenant_id, CaseEvent.case_id, CaseEvent.at,
+               CaseEvent.request_id)
+    rows = list(session.execute(select(*columns).where(CaseEvent.id > after)
                                 .order_by(CaseEvent.id).limit(limit)).all())
     if since is not None:
         rows += [r for r in session.execute(
-            select(CaseEvent.id, CaseEvent.tenant_id, CaseEvent.case_id, CaseEvent.at)
-            .where(CaseEvent.id <= after, CaseEvent.at >= since)).all() if r.id not in skip]
+            select(*columns).where(CaseEvent.id <= after, CaseEvent.at >= since)).all()
+            if r.id not in skip]
     cursor = max([after, *(r.id for r in rows)])
     keys = list(dict.fromkeys((r.tenant_id, r.case_id) for r in rows))
     if not keys:
         return Batch(cursor, {}, [])
     cases = list(session.scalars(select(Case).where(tuple_(Case.tenant_id, Case.id).in_(keys))))
     states, ids = {(c.tenant_id, c.id): c.state for c in cases}, _ids(session, cases)
+    newest = {(r.tenant_id, r.case_id): r.request_id or ""
+              for r in sorted(rows, key=lambda r: r.id)}
     return Batch(cursor, {r.id: r.at for r in rows},
-                 [ChangedCase(t, c, states[(t, c)] in ACTIVE_CASE_STATES, ids[(t, c)])
+                 [ChangedCase(t, c, states[(t, c)] in ACTIVE_CASE_STATES, ids[(t, c)],
+                              newest[(t, c)])
                   for t, c in keys if (t, c) in states])
 
 

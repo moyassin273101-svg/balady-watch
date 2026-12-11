@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from app.logging_setup import ContextFilter, TextFormatter, configure_logging
 from app.migrations import SchemaStateError
 from app.models import Branch, License, RenewalJob, SessionLocal, init_db
 from app.services.checks import run_daily
@@ -37,8 +38,11 @@ LOG_FILE = "balady_watch.log"
 @cli.callback()
 def _setup_logging() -> None:
     # No-op when logging is already configured (e.g. under pytest).
-    logging.basicConfig(filename=LOG_FILE, encoding="utf-8", level=logging.INFO,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(filename=LOG_FILE, encoding="utf-8", level=logging.INFO)
+    for handler in logging.getLogger().handlers:       # the CLI's file log: redacted too
+        if isinstance(handler, logging.FileHandler):
+            handler.setFormatter(TextFormatter())
+            handler.addFilter(ContextFilter())
 
 
 def _print_detail(detail: str) -> None:
@@ -169,7 +173,7 @@ def worker_cmd() -> None:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1) from None
     _init_db_or_exit()
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()             # LOG_FORMAT=json|text on stderr, request ids from the API
     con.print("[green]محرك الحالات يعمل (Ctrl+C للإيقاف)[/]")
     try:
         asyncio.run(run())

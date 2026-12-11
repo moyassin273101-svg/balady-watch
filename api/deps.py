@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app import log_context
 from app.models import SessionLocal
 from app.services.access import Principal, load_principal
 from app.services.users import IdentityError, sync_login
@@ -125,6 +126,7 @@ def get_principal(request: Request, claims: dict[str, Any] = Depends(verified_cl
         raise HTTPException(403, detail="هذا الحساب موقوف — تواصل مع مدير النظام")
     db.commit()
     principal = load_principal(db, user)
+    log_context.bind(tenant_id=principal.tenant_id, user_id=principal.user_id)
     limit_signed_in(request, principal.tenant_id, principal.user_id)
     return principal
 

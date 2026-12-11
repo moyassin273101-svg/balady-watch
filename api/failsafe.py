@@ -12,13 +12,15 @@ The interactive docs (/docs, /redoc, /openapi.json) are off in production unless
 import json
 import logging
 import os
-import re
 import traceback
-import uuid
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
+from app.log_context import REQUEST_ID_HEADER, new_request_id
+from app.redaction import redact
 from app.runtime import is_production
+
+from .request_context import incoming_request_id
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -30,36 +32,15 @@ log = logging.getLogger("balady_watch.api.errors")
 
 INTERNAL_ERROR = "حدث خطأ غير متوقع في الخادم. يُرجى المحاولة لاحقًا، وإن تكرر الخطأ فأبلغ " \
                  "مسؤول النظام برقم الطلب."
-REQUEST_ID_HEADER = "X-Request-ID"
-_INCOMING_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
-_SECRET_NAME = re.compile(r"KEY|SECRET|PASSWORD|TOKEN|DSN|DATABASE_URL", re.IGNORECASE)
-_URL_CREDENTIALS = re.compile(r"(?P<scheme>[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@",
-                              re.IGNORECASE)
-_BEARER = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
-_JWT = re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*")   # any JWT, header first
-
-
-def redact(text: str) -> str:
-    """Remove secrets from a technical text (a traceback) before it is logged."""
-    for name, value in os.environ.items():
-        if _SECRET_NAME.search(name) and len(value) >= 6:
-            text = text.replace(value, "***")
-    text = _URL_CREDENTIALS.sub(r"\g<scheme>***:***@", text)
-    return _JWT.sub("***", _BEARER.sub(r"\1***", text))
 
 
 def request_id(scope: Scope) -> str:
-    """The id api-hardening's middleware put in the scope, a well-formed incoming
+    """The id RequestContextMiddleware put in the scope, a well-formed incoming
     X-Request-ID, or a new one."""
     state = scope.get("state") or {}
     if isinstance(state, dict) and state.get("request_id"):
         return str(state["request_id"])
-    for key, value in scope.get("headers") or ():
-        if key.lower() == REQUEST_ID_HEADER.lower().encode():
-            incoming = value.decode("latin-1")
-            if _INCOMING_ID.match(incoming):
-                return incoming
-    return uuid.uuid4().hex
+    return incoming_request_id(scope) or new_request_id()
 
 
 class InternalErrorMiddleware:

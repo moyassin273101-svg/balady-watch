@@ -1,10 +1,10 @@
 "use client";
 
-import { API_URL } from "./endpoints";
+import { API_BASE, API_URL } from "./endpoints";
 import { getAccessToken, getUserManager, renewSilently } from "./oidc";
 import type { MeOut } from "@/types";
 
-export { API_URL };
+export { API_BASE, API_URL };
 
 /** An API failure carrying the HTTP status (0 = the server was not reached). */
 export class ApiError extends Error {
@@ -79,7 +79,7 @@ async function send(path: string, init: RequestInit | undefined, token: string |
   headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
-    return await fetch(`${API_URL}${path}`, { ...init, headers });
+    return await fetch(`${API_BASE}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(0, SERVER_DOWN_MESSAGE);
   }

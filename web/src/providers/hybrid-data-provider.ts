@@ -1,6 +1,6 @@
 import type { BaseRecord, CrudFilter, DataProvider, GetListResponse } from "@refinedev/core";
 
-import { API_URL, apiFetch, buildQuery } from "@/lib/api";
+import { API_BASE, apiFetch, buildQuery } from "@/lib/api";
 import type { AssetItem, BranchOut, CaseDetail, CaseItem, MyTaskOut } from "@/types";
 
 /**
@@ -73,7 +73,7 @@ async function listMyTasks(pagination?: { currentPage?: number; pageSize?: numbe
  * Writes (task completion, decisions, evidence) go through lib/human-tasks.ts, not Refine.
  */
 export const dataProvider: DataProvider = {
-  getApiUrl: () => API_URL,
+  getApiUrl: () => API_BASE,
 
   getList: async <TData extends BaseRecord = BaseRecord>({
     resource,

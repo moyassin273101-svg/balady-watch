@@ -1,6 +1,6 @@
 "use client";
 
-import { API_URL, ApiError, apiFetch } from "./api";
+import { API_BASE, ApiError, apiFetch } from "./api";
 import type {
   CaseDetail,
   RobotDiagnostics,
@@ -68,7 +68,7 @@ export async function sendHeartbeat(runId: number): Promise<"ok" | "stopped" | "
 export function abandonRun(runId: number, launchToken: string): boolean {
   if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false;
   const body = new Blob([JSON.stringify({ token: launchToken })], { type: "text/plain" });
-  return navigator.sendBeacon(`${API_URL}/robot-runs/${runId}/abandon`, body);
+  return navigator.sendBeacon(`${API_BASE}/robot-runs/${runId}/abandon`, body);
 }
 
 /** GET /cases/{id}/robot-runs: newest first, with steps and screenshot URLs. */

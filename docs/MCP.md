@@ -223,10 +223,10 @@ powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main
 |---|---|
 | Grafana k6 MCP (`grafana/mcp-k6`) | Its LICENSE file is AGPL-3.0 while its README says MIT, and on Windows it ships only as a zip binary or a Docker image. The k6 CLI does the job (above). |
 | Semgrep MCP (`semgrep mcp`, semgrep 1.188.0; the standalone `semgrep-mcp` package is deprecated) | With metrics off and no login, its main tool `semgrep_scan` refuses to run ("Cannot run scan with auto config when metrics are off"): the tool takes no rules parameter. `semgrep_scan_with_custom_rule` hung without output on Windows even for a two-line file, while the CLI scanned in seconds. `semgrep_findings` and the supply-chain scan need a Semgrep account. The semgrep CLI (above) is used instead. |
-| Sentry MCP | We do not run Sentry. DESIGN.md plans GlitchTip for error tracking, which is not deployed yet. |
+| Sentry MCP | Sentry is SaaS: error data (stack traces, request details) would leave KSA. DESIGN.md plans self-hosted GlitchTip for error tracking, which is not deployed yet. |
 | Grafana MCP | No Grafana or Prometheus runs yet (DESIGN.md plans them). Reconsider when they are deployed. |
 | Filesystem MCP | The agents already read and write repository files with their own tools. It would add a second file-access path with its own allowed directories and nothing new. |
-| Google Developer Knowledge | We do not build on Google's developer platforms, and Context7 covers our libraries. It would be one more service our queries go to. |
+| Google Developer Knowledge | We do not build on Google's developer platforms today, and Context7 covers our libraries. Revisit if Google Cloud is chosen for hosting. |
 
 ## Disabling a server
 

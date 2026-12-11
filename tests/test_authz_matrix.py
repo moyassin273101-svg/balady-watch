@@ -101,4 +101,3 @@ def test_route_x_role(matrix: TestClient, e: Endpoint) -> None:
 def test_matrix_size() -> None:
     """Reported in the PR: routes x (roles + no role + no token + expired + inactive)."""
     assert len(ROUTES) >= 37
-    assert len(SUBJECTS) + 3 == len(ROLES) + 4

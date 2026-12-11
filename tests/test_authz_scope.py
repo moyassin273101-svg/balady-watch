@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Asset, Branch, Case, Company, Region, RobotRun, Task, Tenant, User, UserRole
+from app.models import Asset, Branch, Company, Region, RobotRun, Task, Tenant, User, UserRole
 from app.services.cases import open_due_cases
 from app.services.demo import DEMO_ADMIN, demo_seed
 from app.tenancy import DEFAULT_TENANT_ID
@@ -169,15 +169,23 @@ def test_robot_definitions_refuse_unknown_fields(api_client: TestClient,
 
 def test_completing_a_task_ignores_who_did_it(api_client: TestClient, session: Session,
                                               world: dict[str, int]) -> None:
-    """completed_by/assignee_id come from the token, never the body."""
-    task = session.query(Task).join(Case).filter(Case.id == world["RYD-001"],
-                                                 Task.state != "done").first()
+    """completed_by/assignee_id/state/tenant come from the token and the engine, never the
+    body. The accountant's payment step needs evidence and no agent check: "done" at once."""
+    accountant = "accountant@deraah.test"
+    task = session.query(Task).filter(Task.case_id == world["BRD-006"],
+                                      Task.state == "assigned").one()
     owner = session.get(User, task.assignee_id)
-    r = api_client.post(f"/tasks/{task.id}/complete", headers=auth(owner.email),
-                        json={"completed_by": 1, "assignee_id": 1, "tenant_id": OTHER})
+    assert owner.email == accountant
+    doc = api_client.post("/documents", headers=auth(accountant),
+                          data={"case_id": str(world["BRD-006"])},
+                          files={"file": ("receipt.pdf", PDF)})
+    assert doc.status_code == 201, doc.text
+    admin = session.query(User).filter_by(email=DEMO_ADMIN).one()
+    r = api_client.post(f"/tasks/{task.id}/complete", headers=auth(accountant), json={
+        "evidence_file_id": doc.json()["id"], "completed_by": admin.id,
+        "assignee_id": admin.id, "tenant_id": OTHER, "state": "submitted", "case_id": 1})
+    assert r.status_code == 200, r.text
     session.expire_all()
     task = session.get(Task, task.id)
-    assert task.tenant_id == DEFAULT_TENANT_ID
-    if r.status_code == 200:
-        assert task.completed_by in (None, owner.id)
-    assert task.assignee_id == owner.id
+    assert (task.state, task.completed_by, task.assignee_id, task.tenant_id) ==         ("done", owner.id, owner.id, DEFAULT_TENANT_ID)
+    assert task.case_id == world["BRD-006"]

@@ -97,7 +97,10 @@ app/
     access.py        Principal: can()/branch_scope() from grants (Casbin + scope)
     audit.py         record(): audit_log rows (append-only)
 api/
-  main.py            FastAPI app (me, regions, branches, licenses, upload, check, renewal-jobs)
+  main.py            FastAPI app: lifespan, middleware, the routers mounted by versioning.py
+  versioning.py      every router under /api/v1 + its old path as a hidden deprecated alias
+                     (Deprecation/Link headers; /rpa callbacks unchanged)
+  routes_core.py     me, regions, branches, licenses, upload, check, renewal-jobs
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps

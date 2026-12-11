@@ -29,6 +29,7 @@ from .schemas import TaskOut
 from .schemas_common import INT32_MAX, DbId
 from .schemas_live import AgentStepOut, CaseStateEvent, CaseStreamEvent, RobotStepEvent
 from .schemas_robots import RobotRunItem
+from .versioning import API_V1
 
 log = logging.getLogger("balady_watch.api.stream")
 router = APIRouter(tags=["cases"])
@@ -51,7 +52,7 @@ def event_stream_schema(spec: dict) -> dict:
     OpenAPI 3.2 way to describe an event stream). Validators that read the stream (schemathesis
     ST108) then check what is really sent. The typed `*StreamEvent` components stay for code
     generators."""
-    ok = spec["paths"]["/cases/{case_id}/events/stream"]["get"]["responses"]["200"]
+    ok = spec["paths"][f"{API_V1}/cases/{{case_id}}/events/stream"]["get"]["responses"]["200"]
     ok["content"]["text/event-stream"]["schema"] = {"oneOf": [
         {"title": f"{event} event", "type": "object", "required": ["id", "event", "data"],
          "properties": {

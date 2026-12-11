@@ -3635,7 +3635,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/admin/audit-log": {
+    "/api/v1/admin/audit-log": {
       "get": {
         "description": "Newest first.",
         "operationId": "list_audit_log_admin_audit_log_get",
@@ -3727,7 +3727,7 @@
         ]
       }
     },
-    "/admin/portal-accounts/{key}": {
+    "/api/v1/admin/portal-accounts/{key}": {
       "put": {
         "description": "Admin: the account's Nafath owner and its one robot operator (audited).",
         "operationId": "set_portal_account_people_admin_portal_accounts__key__put",
@@ -3843,7 +3843,7 @@
         ]
       }
     },
-    "/admin/robot-definitions": {
+    "/api/v1/admin/robot-definitions": {
       "get": {
         "description": "Every robot, active or not, with the robot version that ran last. The adapters'\ndefaults are seeded by the daily check, the seed and `set-robot-operator`.",
         "operationId": "list_robot_definitions_admin_robot_definitions_get",
@@ -4005,7 +4005,7 @@
         ]
       }
     },
-    "/admin/robot-definitions/{key}": {
+    "/api/v1/admin/robot-definitions/{key}": {
       "patch": {
         "description": "Rename, change the process, or activate/deactivate. Only the fields sent change.",
         "operationId": "update_robot_definition_admin_robot_definitions__key__patch",
@@ -4130,7 +4130,7 @@
         ]
       }
     },
-    "/admin/robot-steps": {
+    "/api/v1/admin/robot-steps": {
       "get": {
         "description": "The steps a robot can serve, from the Portal Adapters' templates (the dropdown).",
         "operationId": "list_robot_steps_admin_robot_steps_get",
@@ -4191,7 +4191,7 @@
         ]
       }
     },
-    "/admin/roles": {
+    "/api/v1/admin/roles": {
       "get": {
         "operationId": "list_roles_admin_roles_get",
         "responses": {
@@ -4251,7 +4251,7 @@
         ]
       }
     },
-    "/admin/users": {
+    "/api/v1/admin/users": {
       "get": {
         "operationId": "list_users_admin_users_get",
         "responses": {
@@ -4413,7 +4413,7 @@
         ]
       }
     },
-    "/admin/users/{user_id}/roles": {
+    "/api/v1/admin/users/{user_id}/roles": {
       "post": {
         "operationId": "grant_role_admin_users__user_id__roles_post",
         "parameters": [
@@ -4539,7 +4539,7 @@
         ]
       }
     },
-    "/admin/users/{user_id}/roles/{grant_id}": {
+    "/api/v1/admin/users/{user_id}/roles/{grant_id}": {
       "delete": {
         "operationId": "revoke_role_admin_users__user_id__roles__grant_id__delete",
         "parameters": [
@@ -4649,7 +4649,7 @@
         ]
       }
     },
-    "/asset-kinds": {
+    "/api/v1/asset-kinds": {
       "get": {
         "description": "Every asset kind with its Arabic label and its portal (one Portal Adapter each).",
         "operationId": "get_asset_kinds_asset_kinds_get",
@@ -4710,7 +4710,7 @@
         ]
       }
     },
-    "/assets": {
+    "/api/v1/assets": {
       "get": {
         "description": "Licenses and other assets, soonest expiry first. Header X-Total-Count.",
         "operationId": "get_assets_assets_get",
@@ -4943,7 +4943,7 @@
         ]
       }
     },
-    "/branches": {
+    "/api/v1/branches": {
       "get": {
         "operationId": "list_branches_branches_get",
         "responses": {
@@ -5000,7 +5000,7 @@
         "summary": "List Branches"
       }
     },
-    "/cases": {
+    "/api/v1/cases": {
       "get": {
         "description": "Renewal cases: overdue first, then fewest days left. Header X-Total-Count.",
         "operationId": "get_cases_cases_get",
@@ -5224,7 +5224,7 @@
         ]
       }
     },
-    "/cases/{case_id}": {
+    "/api/v1/cases/{case_id}": {
       "get": {
         "description": "A case with its timeline (every template step) and documents.",
         "operationId": "get_case_detail_cases__case_id__get",
@@ -5321,7 +5321,7 @@
         ]
       }
     },
-    "/cases/{case_id}/agent-steps": {
+    "/api/v1/cases/{case_id}/agent-steps": {
       "get": {
         "description": "The Renewal Agent's decisions on the case, newest first. Header X-Total-Count.",
         "operationId": "get_case_agent_steps_cases__case_id__agent_steps_get",
@@ -5448,7 +5448,7 @@
         ]
       }
     },
-    "/cases/{case_id}/events/stream": {
+    "/api/v1/cases/{case_id}/events/stream": {
       "get": {
         "description": "Live events of a case: agent steps, robot runs and steps, task and case changes.\n\nAuthentication is the bearer token in the `Authorization` header (never in the URL), so\nthe browser needs a fetch-based SSE client. A `: ping` comment keeps proxies open. The\nserver closes the stream when the case is closed or cancelled, and when the access token\nexpires: reconnect with a fresh token and `Last-Event-ID`.",
         "operationId": "stream_case_events_cases__case_id__events_stream_get",
@@ -5696,7 +5696,7 @@
         ]
       }
     },
-    "/cases/{case_id}/robot-runs": {
+    "/api/v1/cases/{case_id}/robot-runs": {
       "get": {
         "description": "The case's robot runs, newest first, with steps and screenshot URLs (15 minutes).",
         "operationId": "get_case_robot_runs_cases__case_id__robot_runs_get",
@@ -5797,7 +5797,7 @@
         ]
       }
     },
-    "/check": {
+    "/api/v1/check": {
       "post": {
         "operationId": "check_check_post",
         "responses": {
@@ -5860,7 +5860,7 @@
         "summary": "Check"
       }
     },
-    "/dashboard/summary": {
+    "/api/v1/dashboard/summary": {
       "get": {
         "description": "KPIs over the caller's scope. Case/task counts are empty without cases:read.",
         "operationId": "get_dashboard_summary_dashboard_summary_get",
@@ -5917,7 +5917,7 @@
         ]
       }
     },
-    "/documents": {
+    "/api/v1/documents": {
       "post": {
         "description": "PDF, JPEG, PNG or WEBP up to 10 MB (checked on content): 413 / 415. At most 10 MB\n(plus the multipart envelope) is read into memory per request.",
         "operationId": "upload_document_documents_post",
@@ -6052,7 +6052,7 @@
         ]
       }
     },
-    "/licenses": {
+    "/api/v1/licenses": {
       "get": {
         "operationId": "list_licenses_licenses_get",
         "parameters": [
@@ -6149,7 +6149,7 @@
         "summary": "List Licenses"
       }
     },
-    "/licenses/upload": {
+    "/api/v1/licenses/upload": {
       "post": {
         "operationId": "upload_license_licenses_upload_post",
         "requestBody": {
@@ -6289,7 +6289,7 @@
         "summary": "Upload License"
       }
     },
-    "/me": {
+    "/api/v1/me": {
       "get": {
         "description": "The signed-in user, their roles (with scope) and resulting permissions.",
         "operationId": "me_me_get",
@@ -6346,7 +6346,7 @@
         ]
       }
     },
-    "/me/tasks": {
+    "/api/v1/me/tasks": {
       "get": {
         "description": "Open tasks assigned to the caller (assigned, rejected, escalated; submitted and\nchecking wait for verification): overdue first, then nearest due date. Header\nX-Total-Count.",
         "operationId": "get_my_tasks_me_tasks_get",
@@ -6452,7 +6452,7 @@
         ]
       }
     },
-    "/portal-accounts/{key}/queue": {
+    "/api/v1/portal-accounts/{key}/queue": {
       "get": {
         "description": "The account's current run and the waiting ones, in order. Runs outside the caller's\nscope show without case, task, branch or requester.",
         "operationId": "get_account_queue_portal_accounts__key__queue_get",
@@ -6547,7 +6547,7 @@
         ]
       }
     },
-    "/regions": {
+    "/api/v1/regions": {
       "get": {
         "operationId": "list_regions_regions_get",
         "responses": {
@@ -6604,7 +6604,7 @@
         "summary": "List Regions"
       }
     },
-    "/renewal-jobs": {
+    "/api/v1/renewal-jobs": {
       "get": {
         "deprecated": true,
         "operationId": "list_renewal_jobs_renewal_jobs_get",
@@ -6697,7 +6697,7 @@
         "summary": "Legacy MVP renewal queue (read-only; replaced by Cases in P2)"
       }
     },
-    "/robot-runs/{run_id}/abandon": {
+    "/api/v1/robot-runs/{run_id}/abandon": {
       "post": {
         "description": "navigator.sendBeacon on pagehide: fails the run with TAB_CLOSED. No Authorization\nheader (a beacon cannot send one): the body's launch token proves the tab. Send it as\ntext/plain JSON so the beacon needs no CORS preflight. Idempotent.",
         "operationId": "abandon_robot_run_robot_runs__run_id__abandon_post",
@@ -6801,7 +6801,7 @@
         ]
       }
     },
-    "/robot-runs/{run_id}/cancel": {
+    "/api/v1/robot-runs/{run_id}/cancel": {
       "post": {
         "description": "Cancel a queued/ready run (operator, licensing manager or admin); frees the account.",
         "operationId": "cancel_robot_run_robot_runs__run_id__cancel_post",
@@ -6901,7 +6901,7 @@
         ]
       }
     },
-    "/robot-runs/{run_id}/heartbeat": {
+    "/api/v1/robot-runs/{run_id}/heartbeat": {
       "post": {
         "description": "The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED.",
         "operationId": "robot_run_heartbeat_robot_runs__run_id__heartbeat_post",
@@ -7001,7 +7001,7 @@
         ]
       }
     },
-    "/robot-runs/{run_id}/launch": {
+    "/api/v1/robot-runs/{run_id}/launch": {
       "post": {
         "description": "Launch block of a `ready` run again, with new tokens (the old ones stop working).",
         "operationId": "launch_robot_run_robot_runs__run_id__launch_post",
@@ -7108,7 +7108,7 @@
         ]
       }
     },
-    "/robots/diagnostics": {
+    "/api/v1/robots/diagnostics": {
       "get": {
         "description": "Server side of the robot diagnostics page (accounts, lock, queue, robots, config,\nrecent failures). The page adds Robot JS checks from the operator's browser.",
         "operationId": "get_robot_diagnostics_robots_diagnostics_get",
@@ -7165,7 +7165,7 @@
         ]
       }
     },
-    "/rpa/runs/{run_id}/files": {
+    "/api/v1/rpa/runs/{run_id}/files": {
       "post": {
         "description": "Robot contract §5.2: a file (license PDF) becomes a document of the run's case.",
         "operationId": "robot_file_rpa_runs__run_id__files_post",
@@ -7295,7 +7295,7 @@
         ]
       }
     },
-    "/rpa/runs/{run_id}/result": {
+    "/api/v1/rpa/runs/{run_id}/result": {
       "post": {
         "description": "Robot contract §5.3: the end of the run. Idempotent.",
         "operationId": "robot_result_rpa_runs__run_id__result_post",
@@ -7418,7 +7418,7 @@
         ]
       }
     },
-    "/rpa/runs/{run_id}/steps": {
+    "/api/v1/rpa/runs/{run_id}/steps": {
       "post": {
         "description": "Robot contract §5.1: a milestone (+ optional PNG/JPEG ≤ 5 MB).",
         "operationId": "robot_step_rpa_runs__run_id__steps_post",
@@ -7548,7 +7548,7 @@
         ]
       }
     },
-    "/task-links/resolve": {
+    "/api/v1/task-links/resolve": {
       "post": {
         "description": "The task of an email link, for its recipient only, once, before it expires\n(404 unknown, 403 someone else's, 410 used or expired).",
         "operationId": "resolve_task_link_task_links_resolve_post",
@@ -7662,7 +7662,7 @@
         ]
       }
     },
-    "/tasks/{task_id}/complete": {
+    "/api/v1/tasks/{task_id}/complete": {
       "post": {
         "description": "\"تم\": a human step becomes `submitted` (agent_check verifies it) or `done` when the\nstep has no check; a handed-off task is closed as a human decision (note required).",
         "operationId": "complete_task_tasks__task_id__complete_post",
@@ -7789,7 +7789,7 @@
         ]
       }
     },
-    "/tasks/{task_id}/decide": {
+    "/api/v1/tasks/{task_id}/decide": {
       "post": {
         "description": "Approve, or reject with a reason (the task then goes to the licensing manager).",
         "operationId": "decide_task_tasks__task_id__decide_post",
@@ -7916,7 +7916,7 @@
         ]
       }
     },
-    "/tasks/{task_id}/robot-run": {
+    "/api/v1/tasks/{task_id}/robot-run": {
       "post": {
         "description": "The \"تشغيل الروبوت\" button: a run `ready` (with the launch block) or `queued`.",
         "operationId": "start_robot_run_tasks__task_id__robot_run_post",

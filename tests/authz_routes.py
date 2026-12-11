@@ -11,6 +11,7 @@ from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
 from api.deps import get_principal
+from api.versioning import unversioned
 
 # Routes that do not depend on get_principal, and what authenticates them instead. Each one
 # must still refuse a caller without its own token (test_route_guards.py).
@@ -40,7 +41,8 @@ class Endpoint:
 
     @property
     def key(self) -> tuple[str, str]:
-        return (self.method, self.path)
+        """(method, path without /api/v1): a route and its alias share one PUBLIC entry."""
+        return (self.method, unversioned(self.path))
 
     def sample_path(self) -> str:
         """The path with every parameter filled: ids with MISSING_ID, keys with 'nope'."""

@@ -49,7 +49,9 @@ console, and take screenshots.
   - API `localhost:8000` / `127.0.0.1:8000`;
   - Keycloak `localhost:8180` / `127.0.0.1:8180`;
   - Mailpit `localhost:8025`;
-  - Temporal UI `localhost:8088`.
+  - Temporal UI `localhost:8088`;
+  - S3 (SeaweedFS) `localhost:8333`: robot screenshots and documents the web shows
+    (`NEXT_PUBLIC_S3_URL`).
 
   Every other request fails with `ERR_BLOCKED_BY_CLIENT`.
 - Gaps in the allow-list:
@@ -95,7 +97,8 @@ Lighthouse audit of a screen. Playwright stays the tool for flows and screenshot
   by hand in a PR).
 - **Allowed URLs** (`--allowedUrlPattern`, one per origin; the server's `--help` says it
   "Requires Chrome 149+"): the same local
-  origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088).
+  origins as Playwright (web 3000, API 8000, Keycloak 8180, Mailpit 8025, Temporal UI 8088,
+  S3 8333).
   Any other navigation fails with "blocked by blocklist/allowlist rules". Like Playwright's
   list, it is a guard against mistakes, not a security boundary.
 - It can run JavaScript in the page (`evaluate_script`) and read everything the page holds,
@@ -220,10 +223,10 @@ powershell -File scripts/security.ps1 -Only semgrep -Baseline origin/main
 |---|---|
 | Grafana k6 MCP (`grafana/mcp-k6`) | Its LICENSE file is AGPL-3.0 while its README says MIT, and on Windows it ships only as a zip binary or a Docker image. The k6 CLI does the job (above). |
 | Semgrep MCP (`semgrep mcp`, semgrep 1.188.0; the standalone `semgrep-mcp` package is deprecated) | With metrics off and no login, its main tool `semgrep_scan` refuses to run ("Cannot run scan with auto config when metrics are off"): the tool takes no rules parameter. `semgrep_scan_with_custom_rule` hung without output on Windows even for a two-line file, while the CLI scanned in seconds. `semgrep_findings` and the supply-chain scan need a Semgrep account. The semgrep CLI (above) is used instead. |
-| Sentry MCP | We do not run Sentry. DESIGN.md plans GlitchTip for error tracking, which is not deployed yet. |
+| Sentry MCP | Sentry is SaaS: error data (stack traces, request details) would leave KSA. DESIGN.md plans self-hosted GlitchTip for error tracking, which is not deployed yet. |
 | Grafana MCP | No Grafana or Prometheus runs yet (DESIGN.md plans them). Reconsider when they are deployed. |
 | Filesystem MCP | The agents already read and write repository files with their own tools. It would add a second file-access path with its own allowed directories and nothing new. |
-| Google Developer Knowledge | We do not build on Google's developer platforms, and Context7 covers our libraries. It would be one more service our queries go to. |
+| Google Developer Knowledge | We do not build on Google's developer platforms today, and Context7 covers our libraries. Revisit if Google Cloud is chosen for hosting. |
 
 ## Disabling a server
 

@@ -183,8 +183,9 @@ Mark it on the flagged line, with the rule and the reason. A marker without a re
 rejected in review, and every new marker is listed in the PR description (AGENTS.md).
 
 ```python
-claims = jwt.decode(token, options={"verify_signature": False})  # nosemgrep: unverified-jwt-decode - reads exp of a token require() already verified
-env = Environment(autoescape=False)  # nosec B701 - plain-text email body, never HTML
+# nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text - `table` comes from the constant SCOPED_TABLES, the value is a bind
+op.execute(sa.text(f"UPDATE {table} SET tenant_id = :t").bindparams(t=DEFAULT))
+env = Environment(autoescape=False)  # nosec B701 - text/plain part only; the HTML part autoescapes
 ```
 
 ```ts

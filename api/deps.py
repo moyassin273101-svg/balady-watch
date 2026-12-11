@@ -24,7 +24,7 @@ bearer = HTTPBearer(auto_error=False, scheme_name="KeycloakBearer",
                     description="Keycloak access token (audience balady-api)")
 
 UNAUTHENTICATED = "يجب تسجيل الدخول أولًا"
-INVALID_TOKEN = "جلسة الدخول غير صالحة أو منتهية — سجّل الدخول مرة أخرى"
+INVALID_TOKEN = "جلسة الدخول غير صالحة أو منتهية — سجّل الدخول مرة أخرى"  # nosec B105 - an Arabic message for the user, not a password
 FORBIDDEN = "غير مسموح لك بتنفيذ هذه العملية"
 
 

@@ -1,9 +1,11 @@
 """Rule 11 (AGENTS.md "Security non-negotiables"): vet a dependency before adding it.
 
 A PR whose pyproject.toml or web/package.json gains a direct dependency must fill the PR
-body's "## New dependency" section (docs/DEPENDENCIES.md): every new package named there and
-every checklist box ticked. A version bump of an existing package is not a new dependency;
-transitive packages are covered by pip-audit / npm audit (security.yml).
+body's "## New dependency" section (docs/DEPENDENCIES.md): every new package named on its
+"Package(s):" line(s) and every checklist box ticked. Other manifests (Dockerfiles, compose
+images, GitHub Actions) are out of scope here: Dependabot and checkov/trivy cover them. A
+version bump of an existing package is not a new dependency; transitive packages are covered
+by pip-audit / npm audit (security.yml).
 
     dependency_gate.py <base_sha> <head_sha>     PR body in the PR_BODY environment variable
 
@@ -21,6 +23,7 @@ import sys
 import tomllib
 
 SECTION = "## New dependency"
+_PACKAGES = re.compile(r"^\s*[-*]?\s*Packages?(?:\(s\))?:(.*)$", re.MULTILINE | re.IGNORECASE)
 _NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
@@ -64,7 +67,9 @@ def added(base: str, head: str) -> list[str]:
 
 
 def section(body: str) -> str:
-    """The text of the "## New dependency" section (up to the next ## heading)."""
+    """The text of the "## New dependency" section (up to the next ## heading), without
+    HTML comments (the template's hints)."""
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
     start = body.find(SECTION)
     if start < 0:
         return ""
@@ -80,11 +85,12 @@ def problems(new: list[str], body: str) -> list[str]:
     if not text.strip():
         return [f"the PR adds {', '.join(new)} but its body has no '{SECTION}' section "
                 "(docs/DEPENDENCIES.md)"]
+    named = "\n".join(m.group(1) for m in _PACKAGES.finditer(text))
     found = []
     for dep in new:
         name = dep.split(":", 1)[1]
-        if not re.search(rf"(?<![\w@/-]){re.escape(name)}(?![\w-])", text, re.IGNORECASE):
-            found.append(f"{dep} is not named in '{SECTION}'")
+        if not re.search(rf"(?<![\w@/-]){re.escape(name)}(?![\w-])", named, re.IGNORECASE):
+            found.append(f"{dep} is not named on a 'Package(s):' line of '{SECTION}'")
     if re.search(r"^\s*[-*] \[ \]", text, re.MULTILINE):
         found.append(f"'{SECTION}' has unticked checklist boxes")
     if not re.search(r"^\s*[-*] \[[xX]\]", text, re.MULTILINE):

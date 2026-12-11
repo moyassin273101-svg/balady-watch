@@ -61,6 +61,12 @@ def test_each_new_package_must_be_named_and_every_box_ticked() -> None:
     assert not any("requests is not named" in p for p in found)
 
 
+def test_a_name_only_in_prose_or_a_comment_does_not_count() -> None:
+    body = VETTED.replace("- [x] Maintained", "- [x] Maintained: like httpx <!-- version -->")
+    assert any("pip:httpx is not named" in p for p in gate.problems(["pip:httpx"], body))
+    assert any("pip:version is not named" in p for p in gate.problems(["pip:version"], body))
+
+
 def test_a_name_inside_another_name_does_not_count() -> None:
     body = VETTED.replace("left-pad", "left-pad-extra")
     assert any("npm:left-pad is not named" in p for p in gate.problems(["npm:left-pad"], body))

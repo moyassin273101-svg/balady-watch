@@ -9,10 +9,12 @@ Any PR that adds a **direct** dependency: a new requirement in `pyproject.toml`
 (`dependencies` or any extra) or a new package in `web/package.json` (any dependency kind).
 A version bump of an existing package is not a new dependency (Dependabot, `scripts/
 dependabot_gate.py`). Transitive packages are checked by `pip-audit` and `npm audit` in the
-Security workflow (`docs/SECURITY.md`).
+Security workflow (`docs/SECURITY.md`). Other manifests (Dockerfiles, compose images, GitHub
+Actions) are out of scope for this check: Dependabot, trivy and checkov cover them.
 
 ## The checklist (copy into the PR body under `## New dependency`)
-For each package: name, version, `pip` or `npm`, and why it is needed. Then:
+For each package, on the `- Package(s):` line (the check reads only that line): name,
+version, `pip` or `npm`, and why it is needed. Then:
 
 1. **Maintained**: a release in the last 12 months; more than one maintainer, or an
    organization behind it. Open issues are answered.

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback } from "react";
 
 import { ErrorState, LoadingState } from "@/components/ui/screen-state";
+import { isNotFoundError } from "@/lib/query-retry";
 import type { CaseDetail } from "@/types";
 import { CaseDetail as CaseDetailView } from "./case-detail";
 
@@ -13,6 +14,8 @@ export function CaseDetailClient({ id }: { id: number }) {
   const t = useTranslate();
   const { result, query } = useOne<CaseDetail>({ resource: "cases", id });
   const refetch = useCallback((): void => void query.refetch(), [query]);
+  // 403/404 is final («هذه الحالة غير موجودة», no retry button); other errors keep the API's message.
+  const notFound = query.isError ? isNotFoundError(query.error) : !result;
 
   return (
     <section>
@@ -24,7 +27,11 @@ export function CaseDetailClient({ id }: { id: number }) {
       {query.isLoading && <LoadingState />}
       {!query.isLoading && (query.isError || !result) && (
         <div className="mt-4">
-          <ErrorState error={query.error ?? { message: t("caseDetail.notFound") }} onRetry={refetch} />
+          {notFound ? (
+            <ErrorState error={{ message: t("caseDetail.notFound") }} />
+          ) : (
+            <ErrorState error={query.error ?? { message: t("caseDetail.notFound") }} onRetry={refetch} />
+          )}
         </div>
       )}
       {!query.isLoading && !query.isError && result && <CaseDetailView key={result.id} c={result} onChanged={refetch} />}

@@ -187,5 +187,6 @@ def test_completing_a_task_ignores_who_did_it(api_client: TestClient, session: S
     assert r.status_code == 200, r.text
     session.expire_all()
     task = session.get(Task, task.id)
-    assert (task.state, task.completed_by, task.assignee_id, task.tenant_id) ==         ("done", owner.id, owner.id, DEFAULT_TENANT_ID)
+    assert (task.state, task.completed_by, task.assignee_id, task.tenant_id) == (
+        "done", owner.id, owner.id, DEFAULT_TENANT_ID)
     assert task.case_id == world["BRD-006"]

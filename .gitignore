@@ -15,7 +15,19 @@ dist/
 *.db
 *.sqlite3
 .env
+.env.*
+!.env.example
 uploads/
+# Keys and certificates (rule 6, tests/test_secrets_in_git.py). SSH keys by name, not id_*,
+# so a source file such as id_codec.py is never ignored by accident.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
 
 # Personal tool settings
 .claude/settings.local.json

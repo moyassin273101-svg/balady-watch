@@ -30,6 +30,7 @@ from .admin_robots import router as admin_robots_router
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
+from .failsafe import InternalErrorMiddleware, docs_urls
 from .limits import BodyCapMiddleware
 from .robots import callbacks as robot_callbacks
 from .robots import router as robots_router
@@ -77,7 +78,8 @@ def check_https() -> None:
                            "(WEB_ORIGINS, RPA_CALLBACK_BASE_URL)")
 
 
-app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Balady Watch API", version="0.1.0", lifespan=lifespan, debug=False,
+              **docs_urls())
 
 
 def _openapi() -> dict:
@@ -108,6 +110,8 @@ app.openapi = _openapi  # type: ignore[method-assign]
 # Endpoints without a Keycloak token (robot callbacks, the tab beacon): cap the body before
 # it is parsed, so an anonymous caller cannot send an unbounded upload.
 app.add_middleware(BodyCapMiddleware)
+# Rule 9: an uncaught exception is a 500 with an Arabic message and a request id, never a trace.
+app.add_middleware(InternalErrorMiddleware)
 app.include_router(admin_router)
 app.include_router(admin_robots_router)
 app.include_router(cases_router)

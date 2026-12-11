@@ -1,0 +1,42 @@
+name: Dependency vetting
+
+# Rule 11 (AGENTS.md "Security non-negotiables"): a PR that adds a direct dependency to
+# pyproject.toml or web/package.json fills the PR body's "## New dependency" section
+# (docs/DEPENDENCIES.md). "edited" re-runs it when the body is filled in.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: dependency-vetting-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  vetting:
+    name: New dependencies are vetted (docs/DEPENDENCIES.md)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Check the PR body for every new dependency
+        # The BASE branch's copy of the script, so a PR cannot loosen its own check (the PR's
+        # copy only when the base has none yet: the PR that introduces it). The body goes
+        # through env, never into the script text.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          gate="$RUNNER_TEMP/dependency_gate.py"
+          git show "$BASE_SHA:scripts/dependency_gate.py" > "$gate" 2>/dev/null \
+            || cp scripts/dependency_gate.py "$gate"
+          python "$gate" "$BASE_SHA" "$HEAD_SHA"

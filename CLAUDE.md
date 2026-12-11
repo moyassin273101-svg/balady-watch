@@ -107,11 +107,15 @@ api/
                      schemas_registry.py, schemas_tasks.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
+  failsafe.py        rule 9: uncaught error = Arabic 500 + request id, redacted trace in the
+                     log; docs off in production unless API_DOCS=on
 dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web/ replaces it
 docs/
   DESIGN.md          approved design v2 (the reference)
   REVIEW_CHECKLIST.md  rules the independent reviewers check every PR against
-  SECURITY.md        security checks: tools, reading results, marking false positives
+  SECURITY.md        security checks: tools, reading results, marking false positives;
+                     "The 12 rules" status table (AGENTS.md "Security non-negotiables")
+  DEPENDENCIES.md    rule 11: vetting checklist for a new dependency (PR "New dependency")
   MCP.md             the agents' MCP servers (.mcp.json): permissions, what leaves the machine
 reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
@@ -121,10 +125,13 @@ scripts/             review.ps1 (independent review chain), review_gate.py (pre-
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
                      Security workflow's checks locally; docs/SECURITY.md),
                      infra.ps1 (up/down/reset/status/logs/smoke/mcp-role), smoke_infra.py,
-                     mcp_readonly_role.sql (bw_mcp_readonly for the Postgres MCP server)
+                     mcp_readonly_role.sql (bw_mcp_readonly for the Postgres MCP server),
+                     dependency_gate.py (rule 11: a new direct dependency is vetted in the PR body)
 samples/             licenses_sample.xlsx (import template)
 tests/               pytest (unit: in-memory SQLite, no network; `integration` marker);
-                     load/ = k6 scripts (local API only; results git-ignored)
+                     load/ = k6 scripts (local API only; results git-ignored);
+                     authz_routes.py = route walk + PUBLIC list for test_route_guards.py and
+                     test_authz_matrix.py / test_authz_scope.py (rules 3 and 12)
 .mcp.json           MCP servers for the agents: playwright, chrome-devtools (isolated, no
                      telemetry), github (read-only), postgres (read-only role), context7
                      (docs/MCP.md; semgrep stays a CLI)

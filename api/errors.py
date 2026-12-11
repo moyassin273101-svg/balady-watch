@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import routing
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.routing import BaseRoute
 
 from api.deps import get_principal
@@ -30,6 +30,8 @@ from api.deps import get_principal
 class ErrorOut(BaseModel):
     """Every error the platform raises: one Arabic message for the user."""
     detail: str
+    request_id: str | None = Field(None, description="Only on a 500: quote it to support "
+                                   "(the trace is in the server log, never in the response)")
 
 
 class ValidationIssue(BaseModel):

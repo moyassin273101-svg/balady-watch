@@ -33,7 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import nafath, notify, renewal, sla
+from app.services import audit, nafath, notify, renewal, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -109,7 +109,10 @@ def close_case(session: Session, case: Case, at: datetime) -> None:
     """Every step is done: the asset takes the renewed license's expiry, and the case is
     closed. Flushes."""
     renewal.apply_new_expiry(session, case, at)
+    before = {"state": case.state}
     case.state, case.closed_at = "closed", at
+    audit.record(session, case.tenant_id, audit.SYSTEM, "case.close", "case", case.id,
+                 before=before, after={"state": "closed", "asset_id": case.asset_id})
     session.flush()
     emit(session, case.tenant_id, case.id, "case")
 

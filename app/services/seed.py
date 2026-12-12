@@ -97,8 +97,12 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
 
     t = today or riyadh_today()
     seed_base(session, tid, t)
-    cases = open_due_cases(session, today=t, tenant_id=tid)   # the 90-day renewal window
+    cases = open_due_cases(session, today=t, tenant_id=tid,   # the 90-day renewal window
+                           actor=audit.CLI)
     _seed_case_progress(session, tid, cases, now or datetime.utcnow())
+    audit.record(session, tid, audit.CLI, "seed.demo", "database",
+                 after={"reset": reset, "branches": len(DEMO_BRANCHES), "cases": len(cases)})
+    session.commit()
     return len(DEMO_BRANCHES)
 
 

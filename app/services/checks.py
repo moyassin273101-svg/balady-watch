@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import rules
 from app.models import Alert, Case, License, RenewalJob
+from app.services import audit
 from app.services.cases import open_due_cases
 from app.services.robot_registry import ensure_robot_setup
 from app.services.robots import sweep
@@ -65,17 +66,19 @@ def run_checks(session: Session, today: date | None = None,
     return created
 
 
-def run_daily(session: Session, today: date | None = None,
-              tenant_id: str | None = None) -> tuple[list[Alert], list[Case]]:
+def run_daily(session: Session, today: date | None = None, tenant_id: str | None = None,
+              actor: audit.Actor = audit.SYSTEM) -> tuple[list[Alert], list[Case]]:
     """The daily check: alerts + legacy renewal jobs, then renewal cases for assets inside
     the 90-day window. One transaction on purpose: both are saved or neither, so a re-run
     after a failure sees the same state (pinned by test_run_daily_saves_alerts_and_cases_
     together). Commits."""
     try:
         alerts = run_checks(session, today, tenant_id, commit=False)
-        opened = open_due_cases(session, today, tenant_id, commit=False)
+        opened = open_due_cases(session, today, tenant_id, commit=False, actor=actor)
         ensure_robot_setup(session, tenant_id)      # balady_main + robot definitions
         sweep(session, tenant_id, commit=False)     # time out runs that hold an account
+        audit.record(session, current_tenant(tenant_id), actor, "check.run", "check",
+                     after={"alerts": len(alerts), "cases_opened": [c.id for c in opened]})
     except Exception:
         session.rollback()
         raise

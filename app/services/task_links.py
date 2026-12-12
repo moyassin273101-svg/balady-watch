@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Notification
+from app.services import audit
 from app.services.access import Principal
 from app.services.mailer import token_hash
 
@@ -51,5 +52,7 @@ def resolve(session: Session, principal: Principal, token: str,
     if not principal.can("cases", "read", task.case.asset.branch_id):
         session.rollback()
         raise TaskLinkError("الرابط غير صالح", 404)
+    audit.record(session, principal.tenant_id, audit.actor_of(principal), "task_link.use",
+                 "task", task.id, after={"case_id": task.case_id, "notification_id": row.id})
     session.commit()
     return Resolved(task.id, task.case_id)

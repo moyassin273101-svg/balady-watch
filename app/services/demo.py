@@ -184,7 +184,7 @@ def demo_seed(session: Session, today: date | None = None, now: datetime | None 
     t = today or riyadh_today(at)
     seed_base(session, tid, t)
     _people(session, tid, t)
-    cases = open_due_cases(session, today=t, tenant_id=tid, now=at)
+    cases = open_due_cases(session, today=t, tenant_id=tid, now=at, actor=audit.CLI)
     staged: dict[str, int] = {}
     for case in sorted(cases, key=lambda c: c.id):
         code = case.asset.branch.code
@@ -192,4 +192,8 @@ def demo_seed(session: Session, today: date | None = None, now: datetime | None 
         _bring(session, tid, case, stage, at)
         if stage != "others":
             staged[code] = case.id
+    # The rebuild dropped the old audit_log with every other table: the new one starts here.
+    audit.record(session, tid, audit.CLI, "demo.seed", "database",
+                 after={"database": demo_target(session), "staged_cases": staged})
+    session.commit()
     return staged

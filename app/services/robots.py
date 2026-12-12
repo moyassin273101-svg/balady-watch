@@ -15,14 +15,11 @@ Rules (docs/rpa/BALADY_ROBOT_CONTRACT.md §1, docs/API_CONTRACT_P2.md):
 import hashlib
 import hmac
 import logging
-import os
 import re
 import secrets
 import uuid
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
-from urllib.parse import urlparse
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -53,6 +50,7 @@ from app.services.events import emit
 from app.services.robot_definitions import definitions_by_step
 from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
 from app.services.robot_guards import after_finish, awaits_check, next_definition
+from app.services.robot_settings import RpaSettings, insecure_urls, rpa_settings  # noqa: F401
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
 from orchestrator.contract import (
@@ -71,39 +69,6 @@ SCREENSHOT_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\
 FILE_KINDS = ("license_pdf",)
 # The actions whose robot uploads files (§5.2): only the download hands back a PDF.
 FILE_ACTIONS = ("download_license",)
-
-
-@dataclass(frozen=True)
-class RpaSettings:
-    provider_default: str
-    mock_scenario: str
-    mock_step_seconds: float
-    callback_base_url: str
-    start_timeout: timedelta
-    stale: timedelta
-    heartbeat_seconds: int
-    heartbeat_timeout: timedelta
-
-
-def rpa_settings() -> RpaSettings:
-    def num(name: str, default: str) -> float:
-        return float(os.getenv(name) or default)
-    return RpaSettings(
-        provider_default=os.getenv("RPA_PROVIDER_DEFAULT") or "mock",
-        mock_scenario=os.getenv("RPA_MOCK_SCENARIO") or "ok",
-        mock_step_seconds=num("RPA_MOCK_STEP_SECONDS", "0"),
-        callback_base_url=(os.getenv("RPA_CALLBACK_BASE_URL") or "http://127.0.0.1:8000"
-                           ).rstrip("/"),
-        start_timeout=timedelta(minutes=num("RPA_START_TIMEOUT_MINUTES", "10")),
-        stale=timedelta(minutes=num("RPA_STALE_MINUTES", "30")),
-        heartbeat_seconds=int(num("RPA_HEARTBEAT_SECONDS", "15")),
-        heartbeat_timeout=timedelta(seconds=num("RPA_HEARTBEAT_TIMEOUT_SECONDS", "60")),
-    )
-
-
-def insecure_urls(urls: list[str]) -> list[str]:
-    """URLs that are not HTTPS (APP_ENV=production refuses them; DESIGN: HTTPS only)."""
-    return [u for u in urls if u and urlparse(u).scheme != "https"]
 
 
 def _hash(token: str) -> str:
@@ -273,6 +238,7 @@ def request_run(session: Session, principal: Principal, task_id: int,
         raise RobotError("يوجد تشغيل جارٍ بالفعل لهذه المهمة", 409) from e
     body = _launch(session, run, at) if acquire(session, run, at) else None
     emit_run(session, run)
+    audit_run(session, run, audit.actor_of(principal), "start")
     session.commit()
     return run, body
 
@@ -280,6 +246,15 @@ def request_run(session: Session, principal: Principal, task_id: int,
 def emit_run(session: Session, run: RobotRun) -> None:
     """Queue the run's new status for the case's live stream."""
     emit(session, run.tenant_id, run.case_id, "robot_run", {"run_id": run.id})
+
+
+def audit_run(session: Session, run: RobotRun, actor: Actor, event: str) -> None:
+    """audit_log `robot_run.<event>`: start, launch, cancel, result or timeout."""
+    bad = run.status in ("failed", "expired")
+    audit.record(session, run.tenant_id, actor, f"robot_run.{event}", "robot_run", run.id,
+                 after={"case_id": run.case_id, "task_id": run.task_id, "action": run.action,
+                        "status": run.status, "error_code": run.error_code},
+                 outcome="failed" if bad else "success")
 
 
 def _launch(session: Session, run: RobotRun, at: datetime) -> dict[str, Any]:
@@ -308,6 +283,7 @@ def launch(session: Session, principal: Principal, run_id: int,
     if run.status != "ready":
         raise RobotError("هذا التشغيل غير جاهز للبدء", 409, run.id)
     body = _launch(session, run, at)
+    audit_run(session, run, audit.actor_of(principal), "launch")
     session.commit()
     return run, body
 
@@ -324,7 +300,7 @@ def cancel(session: Session, principal: Principal, run_id: int,
         raise RobotError("الروبوت قيد التشغيل بالفعل ولا يمكن إلغاؤه من هنا", 409, run.id)
     if run.status not in ("queued", "ready"):
         raise RobotError("انتهى هذا التشغيل بالفعل", 409, run.id)
-    finish_run(session, run, "cancelled", None, None, at)
+    finish_run(session, run, "cancelled", None, None, at, audit.actor_of(principal), "cancel")
     session.commit()
     return run
 
@@ -352,7 +328,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
         raise RobotError("غير مسموح", 403)
     if run.status in LOCK_STATUSES:
         finish_run(session, run, "failed", "TAB_CLOSED", "أُغلقت صفحة تشغيل الروبوت",
-                   now or datetime.utcnow())
+                   now or datetime.utcnow(), event="abandon")
         session.commit()
 
 
@@ -360,10 +336,13 @@ def abandon(session: Session, run_id: int, launch_token: str,
 
 
 def finish_run(session: Session, run: RobotRun, status: str, error_code: str | None,
-               error: str | None, at: datetime) -> None:
+               error: str | None, at: datetime, actor: Actor = audit.SYSTEM,
+               event: str = "timeout") -> None:
+    """The run ends (audited as robot_run.<event>; the sweep's timeouts are the system's)."""
     was_holding = run.status in LOCK_STATUSES
     run.status, run.finished_at = status, at
     run.error_code, run.error = error_code, error
+    audit_run(session, run, actor, event)
     # Token hashes stay: a repeated result or beacon is answered idempotently, and nothing
     # else is accepted on a finished run.
     session.flush()
@@ -396,7 +375,7 @@ def sweep(session: Session, tenant_id: str | None = None,
     Lazy on purpose until the Temporal timer (P2.4): every robot endpoint, GETs included,
     and the daily check call it. It only applies deadlines that are already set, gives the
     same result whoever calls it, and records the outcome on the run itself (status,
-    error_code, error, finished_at), so it is not an audited user action."""
+    error_code, error, finished_at) and in audit_log as the system's robot_run.timeout."""
     tid = current_tenant(tenant_id)
     at = now or datetime.utcnow()
     s = rpa_settings()
@@ -521,5 +500,9 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
                    filename=safe, content_type=content_type, size=len(data),
                    robot_run_id=run.id, uploaded_at=at)
     session.add(doc)
+    session.flush()
+    audit.record(session, run.tenant_id, audit.ROBOT, "document.upload", "document", doc.id,
+                 after={"case_id": run.case_id, "kind": kind, "filename": safe,
+                        "content_type": content_type, "size": len(data), "run_id": run.id})
     session.commit()
     return doc

@@ -160,3 +160,20 @@ def test_api_key_falls_back_to_the_windows_user_environment(
 def test_user_env_reads_nothing_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(review_gemini.sys, "platform", "linux")
     assert review_gemini.user_env("GEMINI_API_KEY") is None
+
+
+def test_the_opencode_reviewer_agent_denies_everything_but_reading() -> None:
+    """opencode 2.x: the last matching rule wins and an unmatched action is "ask", which a
+    non-interactive run cancels. The first rule denies everything; only read, glob and grep
+    are allowed after it, and the .env denials come after the read allow."""
+    import re
+    text = (Path(__file__).resolve().parents[1] / ".opencode/agents/reviewer.md").read_text("utf-8")
+    found = re.findall(r'- action: "?([^"\n]+)"?\n\s+resource: "([^"]+)"\n\s+effect: (\w+)',
+                       text.split("---")[1])
+    rules = [{"action": a, "resource": r, "effect": e} for a, r, e in found]
+    assert len(rules) == text.split("---")[1].count("effect:")
+    assert rules[0] == {"action": "*", "resource": "*", "effect": "deny"}
+    assert {r["action"] for r in rules if r["effect"] == "allow"} == {"read", "glob", "grep"}
+    order = [(r["action"], r["resource"], r["effect"]) for r in rules]
+    assert order.index(("read", "*.env", "deny")) > order.index(("read", "*", "allow"))
+    assert order.index(("read", "*.env.*", "deny")) > order.index(("read", "*", "allow"))

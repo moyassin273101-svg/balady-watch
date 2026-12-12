@@ -1,6 +1,6 @@
 # Review: fix/backend-review-opencode-v2
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -92,3 +92,18 @@ declared dependency; listed under "Remaining review findings" in the PR.
 
 **Extra round (owner decision 2026-12-12):** round 4 of fix/backend-review-opencode-v2, reviewer gemini - the three AI rounds are used and round 3 left a major open; the owner allows one more non-Claude round for this branch only, no owner approval round, no fifth round without the owner.
 
+## Round 4
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...fa28f71f2eed on 2026-12-12 18:35._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Reviewer tooling has been cleanly updated for OpenCode 2.x compatibility (`--log-level warn`, removing `--dir`, setting `$psi.WorkingDirectory = $root`).
+- Permissions in `.opencode/agents/reviewer.md` and `claude -p` invocation now explicitly deny reading private keys (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa`, `id_ed25519`) and `.playwright-mcp/*` artifacts.
+- The `-ExtraRound` switch in `scripts/review.ps1` strictly enforces the single-round limit, owner decision header matching, round number continuity, and reviewer targeting.
+- All new helper and test functions in `tests/test_review_tools.py` include complete type hints and stay within the 60-line function limit.

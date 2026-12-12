@@ -134,6 +134,17 @@ def test_owner_round_format_matches_the_gate_tests() -> None:
         assert piece in ps1, piece
 
 
+def test_the_opencode_reviewer_is_called_the_way_opencode_2_accepts() -> None:
+    """opencode 2.x refuses `run --dir` and an uppercase --log-level: either one made the
+    first two backend reviewers fail before they started. The reviewers start in the repo
+    root through the process's working directory instead."""
+    ps1 = (Path(__file__).resolve().parents[1] / "scripts" / "review.ps1").read_text("ascii")
+    [call] = [line for line in ps1.splitlines() if 'Run-Watched "opencode run' in line]
+    assert "--dir" not in call and "--agent reviewer" in call
+    assert "--log-level warn " in call
+    assert "$psi.WorkingDirectory = $root" in ps1
+
+
 def test_api_key_falls_back_to_the_windows_user_environment(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A User variable set after the shell started: neither process env nor .env has it."""

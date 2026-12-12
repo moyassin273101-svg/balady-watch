@@ -2,18 +2,24 @@
 
 import { API_BASE, API_URL } from "./endpoints";
 import { getAccessToken, getUserManager, renewSilently } from "./oidc";
+import { parseRetryAfter, RATE_LIMITED_MESSAGE, RATE_LIMITED_STATUS, rateLimitMessage } from "./rate-limit";
 import type { MeOut } from "@/types";
 
 export { API_BASE, API_URL };
 
-/** An API failure carrying the HTTP status (0 = the server was not reached). */
+/**
+ * An API failure carrying the HTTP status (0 = the server was not reached) and, for a 429,
+ * the seconds of its `Retry-After` header (null when absent).
+ */
 export class ApiError extends Error {
   readonly status: number;
+  readonly retryAfter: number | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter: number | null = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -24,6 +30,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   404: "العنصر المطلوب غير موجود أو خارج نطاق صلاحيتك.",
   409: "تعارض في حالة العنصر، حدّث الصفحة وحاول مرة أخرى.",
   422: "البيانات المدخلة غير صحيحة.",
+  429: RATE_LIMITED_MESSAGE,
   500: "حدث خطأ في الخادم. حاول مرة أخرى.",
 };
 
@@ -59,6 +66,15 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
+/** The error of a failed response; a 429 says how many seconds to wait (`Retry-After`). */
+function toApiError(response: Response, body: unknown): ApiError {
+  if (response.status === RATE_LIMITED_STATUS) {
+    const retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
+    if (retryAfter !== null) return new ApiError(response.status, rateLimitMessage(retryAfter), retryAfter);
+  }
+  return new ApiError(response.status, errorMessage(response.status, body));
+}
+
 /** Clear the stored session and tell AuthProvider to show the sign-in screen. */
 async function dropSession(): Promise<void> {
   const mgr = getUserManager();
@@ -91,6 +107,9 @@ async function send(path: string, init: RequestInit | undefined, token: string |
  * On a 401 for a request that carried a token, the token is renewed silently (one renew
  * shared by every request that fails at the same time) and the request retried once. The session is cleared only when that retry also fails; a 401
  * for a request sent without a token never touches the stored session.
+ *
+ * A 429 is never repeated here: the error carries `retryAfter`, queries repeat once through
+ * lib/query-retry.ts, and writes (complete, decide, upload, robot actions) show the message.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
   const token = await getAccessToken();
@@ -103,7 +122,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
   }
 
   const body = await readBody(response);
-  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, body));
+  if (!response.ok) throw toApiError(response, body);
 
   const rawTotal = response.headers.get("X-Total-Count");
   const total = rawTotal === null ? null : Number(rawTotal);

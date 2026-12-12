@@ -26,6 +26,7 @@ The owner reads the diff and merges by hand once STATUS is green (no auto-merge)
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -111,14 +112,13 @@ def lock_problems(path: str, content_of: Callable[[str], str], base_of: Callable
     refusal."""
     pnpm = path.endswith("pnpm-lock.yaml")
     try:
-        if pnpm:
-            import pnpm_gate
-            return pnpm_gate.lock_problems(path, content_of, base_of, messages)
-        import npm_lock
-    except (ImportError, SyntaxError) as error:
+        rules = importlib.import_module("pnpm_gate" if pnpm else "npm_lock")
+    except Exception as error:  # noqa: BLE001 - any load failure means "not eligible"
         return [f"the {'pnpm' if pnpm else 'npm'} lockfile rules could not be loaded "
                 f"({type(error).__name__})"]
-    return npm_lock.lockfile_problems(content_of(path), base_of(path))
+    if pnpm:
+        return rules.lock_problems(path, content_of, base_of, messages)
+    return rules.lockfile_problems(content_of(path), base_of(path))
 
 
 def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],

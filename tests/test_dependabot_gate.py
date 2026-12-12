@@ -354,8 +354,10 @@ def test_lockfile_rules_that_cannot_be_loaded_are_a_refusal(monkeypatch: pytest.
     """npm_lock.py lives beside the gate; a copy of the gate without it never passes a lockfile."""
     monkeypatch.setitem(sys.modules, "npm_lock", None)           # import npm_lock -> ImportError
     [reason] = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK)
-    assert "npm lockfile rules could not be loaded (ModuleNotFoundError)" in reason \
-        or "could not be loaded (ImportError)" in reason
+    assert "npm lockfile rules could not be loaded (ModuleNotFoundError)" in reason
+    monkeypatch.setattr(dg.importlib, "import_module", lambda name: 1 / 0)   # any load failure
+    [reason] = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK)
+    assert "could not be loaded (ZeroDivisionError)" in reason
 
 
 WASI = "node_modules/@tailwindcss/oxide-wasm32-wasi"

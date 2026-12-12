@@ -18,7 +18,8 @@ jobs:
   changes:
     # Path filter for the two heavy jobs only (integration, infra). The jobs the main ruleset
     # requires (Backend, Review gate, Secrets scan, Web; Security's own) run on every PR.
-    # Fails open: a push to main, an unknown path or any error here runs everything.
+    # Fails open: a push to main, an unknown path, an error in the step or a failure of this
+    # whole job runs everything (the two jobs' `if` only skips on an explicit 'false').
     name: Changed paths (integration and infra only when needed)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -169,8 +170,9 @@ jobs:
     name: "Backend - integration (Postgres + Temporal dev server)"
     runs-on: ubuntu-latest
     needs: [backend, changes]
-    # Skipped (reported as skipped, not missing) when the PR touches no backend path.
-    if: needs.changes.outputs.backend != 'false'
+    # Skipped (reported as skipped, not missing) only when "Changed paths" says the PR touches
+    # no backend path. If that job fails or gives no answer, this one still runs.
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.changes.outputs.backend != 'false' }}
     services:
       postgres:
         image: postgres:16
@@ -207,7 +209,7 @@ jobs:
     name: Infra (docker compose up + smoke checks)
     runs-on: ubuntu-latest
     needs: [backend, changes]
-    if: needs.changes.outputs.infra != 'false'
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.changes.outputs.infra != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0

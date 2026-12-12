@@ -95,8 +95,11 @@ ruleset `protect-main` requires the Backend, Review gate, Secrets scan, Web, Sec
 and Security - infra checks. The workflows keep these rules (`tests/test_public_repo_workflows.py`
 fails when one is broken):
 
-- `pull_request` only, never `pull_request_target`: a fork's run gets a read-only token and
-  no secret;
+- PR workflows use `pull_request`, never `pull_request_target`: a fork's run gets a read-only
+  token and no secret. It runs the fork's own copy of the workflow and of
+  `scripts/review_gate.py`, so a green check on a fork's PR proves nothing by itself: the
+  owner approves the run, reads the diff (workflow and script changes included) and merges by
+  hand;
 - no expression (`${{ ... }}`) inside a `run:` script: PR titles, bodies and branch names
   reach a script only as environment variables;
 - comment commands (`/review` ...) only from `OWNER`, `MEMBER` or `COLLABORATOR`;
@@ -120,8 +123,8 @@ A new workflow gets a row here and must pass the same test.
 the older run). The two heavy jobs, "Backend - integration" and "Infra", run only when the
 PR's paths need them (`scripts/ci_paths.py`, the base branch's copy, job "Changed paths": docs, reviews, `web/` and
 other workflows need neither; backend code needs integration only; `infra/`, `scripts/`,
-`pyproject.toml`, `ci.yml` and any unknown path need both). A job that is not needed reports
-"skipped", which the Dependabot gate counts as passed. The checks the ruleset requires are
+`pyproject.toml`, `ci.yml` and any unknown path need both; if the "Changed paths" job itself
+fails, both run). A job that is not needed reports "skipped", which the Dependabot gate counts as passed. The checks the ruleset requires are
 never filtered.
 
 ## Dependabot

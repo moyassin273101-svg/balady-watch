@@ -297,5 +297,5 @@ pytest tests/test_rules.py -q        # one file
 - Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
 - The repository is **public** (`docs/SECURITY.md` "Public repository"): never commit customer
   data, real license numbers or secrets, also not in `reviews/`, docs, fixtures or PR text.
-  Workflows: `pull_request` only (never `pull_request_target`), no `${{ }}` inside `run:`.
+  PR workflows use `pull_request`, never `pull_request_target`; no `${{ }}` inside `run:`.
 - One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `ci:`.

@@ -36,14 +36,20 @@ def _triggers(text: str) -> set[str]:
 def _jobs(text: str) -> dict[str, str]:
     """Job name (its `name:`, the check GitHub shows) -> the job's block."""
     blocks = re.split(r"(?m)^  (?=[\w-]+:\s*$)", _section(text, "jobs"))
-    return {re.search(r'(?m)^    name: "?(.*?)"?\s*$', block).group(1): block
-            for block in blocks if block.strip()}
+    jobs = {}
+    for block in (b for b in blocks if b.strip()):
+        name = re.search(r'(?m)^    name: "?(.*?)"?\s*$', block)
+        assert name, f"a job without a name: {block[:40]!r}"
+        jobs[name.group(1)] = block
+    return jobs
 
 
 def _condition(job: str) -> str:
     """The job-level `if:` (4 spaces), folded to one line; "" without one."""
     found = re.search(r"(?ms)^    if:(.*?)(?=^    \S)", job)
-    return " ".join(found.group(1).replace(">-", "").split()) if found else ""
+    if not found:
+        return ""
+    return re.sub(r"^\$\{\{ (.*) \}\}$", r"\1", " ".join(found.group(1).replace(">-", "").split()))
 
 
 def _scripts(text: str) -> list[str]:
@@ -130,7 +136,9 @@ def test_required_checks_report_on_every_pr() -> None:
     heavy = {"backend": "Backend - integration (Postgres + Temporal dev server)",
              "infra": "Infra (docker compose up + smoke checks)"}
     for output, name in heavy.items():
-        assert _condition(ci[name]) == f"needs.changes.outputs.{output} != 'false'"
+        # an explicit 'false' is the only skip: a failed or silent "Changed paths" job runs it
+        assert _condition(ci[name]) == ("!cancelled() && needs.backend.result == 'success' && "
+                                        f"needs.changes.outputs.{output} != 'false'")
         assert "    needs: [backend, changes]\n" in ci[name]
     changes = ci["Changed paths (integration and infra only when needed)"]
     assert 'git show "HEAD^1:scripts/ci_paths.py"' in changes        # the base's rules

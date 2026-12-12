@@ -7,7 +7,7 @@ const oidc = vi.hoisted(() => ({
 vi.mock("./oidc", () => ({ ...oidc, getUserManager: () => null }));
 vi.mock("./api", async () => {
   const actual = await vi.importActual<typeof import("./api")>("./api");
-  return { ...actual, API_URL: "https://api.test" };
+  return { ...actual, API_BASE: "https://api.test/api/v1" };
 });
 
 import { isFinalCaseEvent, openCaseStream, type StreamStatus } from "./case-stream";
@@ -59,7 +59,7 @@ describe("openCaseStream", () => {
     await vi.waitFor(() => expect(statuses).toContain("ended"));
 
     const [url] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://api.test/cases/1/events/stream");
+    expect(url).toBe("https://api.test/api/v1/cases/1/events/stream");
     expect(url).not.toContain("tok-1");
     expect(header(0, "Authorization")).toBe("Bearer tok-1");
     expect(header(0, "Accept")).toBe("text/event-stream");

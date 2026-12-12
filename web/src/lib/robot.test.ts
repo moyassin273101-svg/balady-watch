@@ -4,7 +4,7 @@ const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 
 vi.mock("./api", async () => {
   const actual = await vi.importActual<typeof import("./api")>("./api");
-  return { ...actual, API_URL: "https://api.test", apiFetch: api.apiFetch };
+  return { ...actual, API_BASE: "https://api.test/api/v1", apiFetch: api.apiFetch };
 });
 vi.mock("./oidc", () => ({ getAccessToken: vi.fn(), getUserManager: vi.fn(), renewSilently: vi.fn() }));
 
@@ -78,7 +78,7 @@ describe("abandonRun", () => {
 
     expect(abandonRun(7, "launch-token")).toBe(true);
     const [url, body] = sendBeacon.mock.calls[0] as unknown as [string, Blob];
-    expect(url).toBe("https://api.test/robot-runs/7/abandon");
+    expect(url).toBe("https://api.test/api/v1/robot-runs/7/abandon");
     expect(body.type).toBe("text/plain");
     expect(JSON.parse(await body.text())).toEqual({ token: "launch-token" });
   });

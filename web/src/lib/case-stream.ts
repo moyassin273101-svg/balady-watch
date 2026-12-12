@@ -1,6 +1,6 @@
 "use client";
 
-import { API_URL, errorMessage, SERVER_DOWN_MESSAGE } from "./api";
+import { API_BASE, errorMessage, SERVER_DOWN_MESSAGE } from "./api";
 import { getAccessToken, renewSilently } from "./oidc";
 import { SseParser, type SseEvent } from "./sse";
 
@@ -91,7 +91,7 @@ async function connectOnce(
   if (cursor.lastId !== null) headers.set("Last-Event-ID", cursor.lastId);
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/cases/${caseId}/events/stream`, { headers, signal, cache: "no-store" });
+    response = await fetch(`${API_BASE}/cases/${caseId}/events/stream`, { headers, signal, cache: "no-store" });
   } catch {
     return "retry";
   }

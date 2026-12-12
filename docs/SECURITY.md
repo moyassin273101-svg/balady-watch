@@ -91,6 +91,26 @@ Notes:
   `bundleDependencies` and passes the full check, since its sha512 covers the bundle. An
   entry with no `resolved` and no `inBundle` is still refused. No added, deleted or renamed file. Anything
   else falls back to the normal gate, which refuses it without an independent review.
+- **pnpm (planned switch; both lockfiles are supported until it lands).** The owner decided
+  to move `web/` from npm to pnpm. Until the web PR lands the gate accepts
+  `package-lock.json` (rules above, unchanged) **and** `pnpm-lock.yaml`
+  (`scripts/pnpm_gate.py`, read by `scripts/pnpm_lock.py` without a YAML library); a
+  follow-up then removes the npm rules. Install commands, `npm audit` and the CI cache key
+  change in the web PR, not here. The guarantees, side by side:
+
+  | Guarantee | `package-lock.json` | `pnpm-lock.yaml` (lockfileVersion 9) |
+  |---|---|---|
+  | Dependency-only change | modified files only; `package.json` version strings of existing keys | the same, and in the lockfile: `settings`, `overrides`, `patchedDependencies`, `catalogs`, the pnpmfile/extension checksums and the set of direct dependencies do not change |
+  | Registry only | every `resolved` is `https://registry.npmjs.org/<name>/-/…` | every `packages` key is `<name>@<semver>` (no named registry, URL, git, `file:`, runtime or crate key) and its `resolution` holds an `integrity` and nothing else (no `tarball`, `repo`, `directory`). A v9 lockfile has no URL for a registry package (pnpm builds it from the configured registry), so `.npmrc` and `pnpm-workspace.yaml` beside the lockfile and at the repo root may only name `https://registry.npmjs.org/`; a Dependabot PR cannot change those files |
+  | No git / tarball / file / link | refused by the `resolved` rule; a `link` entry is refused | refused in `packages`, and in `importers` and `snapshots`: every reference must be a `packages` entry; specifiers are plain version ranges |
+  | Aliases | only an alias the base already had | a direct alias only if the base had the same one; a transitive alias must point at a registry `packages` entry |
+  | Integrity | `sha512-` on every entry (bundled entries through their bundler) | a full `sha512-` hash on every entry, and the hash of a `<name>@<version>` the base already had cannot change |
+  | Lifecycle scripts | not checked (npm runs them; `npm ci` in CI) | the lockfile does not record them (v9 has no `requiresBuild`). pnpm 10+ runs a dependency's build script only for packages the project allows (`pnpm.onlyBuiltDependencies` / `allowBuilds`), so the gate requires `packageManager: pnpm@10` or later in `package.json`, refuses `dangerouslyAllowAllBuilds`, and a Dependabot PR cannot edit the allow list (not a version line; `pnpm-workspace.yaml` is not a dependency file). A new package with a build script is therefore not run |
+  | Versions match what Dependabot says | not checked (the owner reads the diff) | every changed direct version must be the `to` version of a `Bumps [name] from A to B` / ``Updates `name` from A to B`` line of the PR's commit messages (the PR title's versions for a single update). Transitive versions are not announced by Dependabot and are covered by the registry and integrity rules |
+
+  Not covered for pnpm, as for npm: a version going down, and what a newly allowed version
+  of an already allowed build package does. An unreadable lockfile or settings file is
+  refused (the PR then needs an independent review).
 - **Two steps, no waiting job.** The CI "Review gate" job checks the rules above in seconds
   (`dependabot_gate.py eligible`). `.github/workflows/dependabot-gate.yml` runs on
   `workflow_run` each time CI or Security completes on a `dependabot/*` branch and sets the

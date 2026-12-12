@@ -136,7 +136,8 @@ reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
                      review_gemini.py, dependabot_gate.py (Dependabot PRs: dependency lines
-                     + green checks, no review file), hooks/eslint_web.py, hooks/file_size.py,
+                     + green checks, no review file; pnpm_gate.py + pnpm_lock.py: its
+                     pnpm-lock.yaml rules), hooks/eslint_web.py, hooks/file_size.py,
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
                      Security workflow's checks locally; docs/SECURITY.md),
                      infra.ps1 (up/down/reset/status/logs/smoke/mcp-role), smoke_infra.py,

@@ -1,6 +1,6 @@
 # Review: fix/backend-public-repo-hardening
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -50,3 +50,26 @@ approve with nits
 - A fork PR still executes its own `pull_request` `ci.yml`/`scripts/review_gate.py` (read-only token, no secret), so the "Review gate" check can be self-produced by a modified script. Not introduced here (the PR's own `review_gate.py` was already run), and the owner's manual merge review is the backstop; the "Public repository" section could state this explicitly.
 - On the PR that adds `scripts/ci_paths.py`, `HEAD^1:scripts/ci_paths.py` is absent, so both heavy jobs run — intended fallback, correct for this change.
 - No endpoint/query/large-table change, so k6 is N/A; MCP verification (§9.1) is not assessable from the diff alone (PR body not included).
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...ab99b7f925f4 on 2026-12-12 23:44._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[nit]** `docs/SECURITY.md:115` — rule 1.1 (docs match the code) — the `dependency-vetting.yml` row says it "runs the base branch's copy of the script", but the workflow at `.github/workflows/dependency-vetting.yml:40-41` falls back to the PR's **own** copy when the base has none (`git show … || cp scripts/dependency_gate.py "$gate"`). That fallback is deliberate (the PR that introduces the script) and a fork runs its own workflow file anyway, so it is not a hole — but the row states something the workflow does not do. Fix: add the fallback to the row the way the job comment and `ci.yml:35-36` already describe it ("the base's copy, or the PR's own when the base has none — the PR that adds it").
+
+2. **[nit]** `scripts/ci_paths.py:29` (with `ci.yml:45` and `docs/SECURITY.md:124-126`) — rule 1.1 (the change does what it claims) — the classifier is fed `git diff --name-only HEAD^1 HEAD`, which quotes "unusual" paths (`core.quotePath`, e.g. `"web/src/\331\205.tsx"`). A quoted path matches neither `NEITHER` nor `BACKEND_ONLY`, so a non-ASCII path under `web/`, `docs/` or `reviews/` classifies as "unknown" and runs both heavy jobs — the opposite of what the docs promise for those folders. It fails open, so nothing is unsafe, but the filter silently stops working and `tests/test_public_repo_workflows.py:158` pins that behaviour without saying why. Fix: `git diff --name-only -z HEAD^1 HEAD` and split on NUL in `ci_paths.main` (or `-c core.quotePath=false`, which still leaves `"` and control characters quoted), and add the quoted-path case to the test's name.
+
+3. **[nit]** `AGENTS.md:163-164` — rule 1.1 (docs match the code) — "(GitHub Free gives a private repo no branch protection, so this is a rule, not a setting.)" now contradicts the new `docs/SECURITY.md` "Public repository" section, which states the repository is public and that the `protect-main` ruleset requires the Backend, Review gate, Secrets scan, Web and Security checks (this diff adds that claim; the AGENTS.md line is left stale in the same file the diff edits). Fix: reword to "the required checks live in the `protect-main` ruleset; the rest stays a rule" — and confirm with the owner that the ruleset really is configured, since no test can check a repository setting and the new docs assert it as fact.
+
+4. **[nit]** `tests/test_public_repo_workflows.py:15` — rule 8.1 (the guard must fail readably) — the comment stripper `(?m)(^|\s)#.*$` is applied to the whole file, so a `#` inside a `run:` string (e.g. `echo "id=#$X"`, or a `#` in an inline script) would make `_scripts()`/`_condition()` inspect a script that is not what GitHub runs: a guard that protects the "no `${{ }}` in `run:`" rule could pass on text that differs from the real workflow. No current workflow trips it, but the failure mode is a silent false pass. Fix: strip comments only on lines outside a `run:`/`with:` body, or keep the raw text for `_scripts()` and strip only for the key/name readers.
+
+### Notes
+- Round 2's four findings are addressed: `!cancelled()` + `needs.backend.result == 'success'` makes a failed "Changed paths" job really run the heavy jobs (`ci.yml:175,212`), `lock_problems` is back to `except Exception` for the module load (`dependabot_gate.py:116`), `_jobs` asserts before `.group(1)`, and `CLAUDE.md:300` now says "PR workflows use `pull_request`".
+- The `HEAD^1` + `fetch-depth: 2` assumption is worth confirming on the first real PR: if the shallow fetch of the merge ref does not include the base tip, `git show` fails and the job falls back to running both — harmless, but the documented CI-cost saving would be silently lost.
+- "Skipped counts as passed" (`dependabot_gate.PASSED`) is now load-bearing for nearly every Dependabot PR (`web/`, `.github/`, `docs/` changes skip both heavy jobs). It rests on GitHub creating `skipped` check runs for job-level `if` skips; the fixture models it, but only a live Dependabot PR proves it.
+- File sizes are inside the limits (`scripts/dependabot_gate.py` 275, `scripts/npm_lock.py` 75, `scripts/ci_paths.py` 48, `tests/test_dependabot_gate.py` 411, `tests/test_public_repo_workflows.py` 170), and the `npm_lock.py` split is a move with no rule changes.
+- From the diff alone: k6 and Playwright/DevTools are N/A (no endpoint, query or `web/` change) and the PR body's "MCP verification" section is not visible here — make sure it records that N/A with the reason. This is round 3 of the at-most-three AI rounds, so nothing above should need a further AI round.

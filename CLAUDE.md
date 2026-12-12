@@ -53,7 +53,7 @@ app/
   services/
     checks.py        run_checks(): rules over all licenses -> alerts + renewal jobs
     templates.py     ensure_templates(): code templates -> workflow_templates rows
-    cases.py         open_due_cases() (≤ 90 days), list_cases(), get_case() (timeline)
+    cases.py         list_cases(), get_case() (timeline); re-exports open_due_cases()
     engine.py        step_case(): the step engine (next task, assignment + SLA, rejected →
                      a person, close), idempotent; what the case workflow waits for
     case_feed.py     the relay's reads: case_events → changed cases, running cases
@@ -98,7 +98,10 @@ app/
     tenants.py       ensure_tenant()
     users.py         users + role grants (audited), create_admin(), sync_login() (first login)
     access.py        Principal: can()/branch_scope() from grants (Casbin + scope)
-    audit.py         record(): audit_log rows (append-only)
+    audit.py         record(): audit_log rows (append-only; outcome + request id),
+                     record_denied(), page() (docs/AUDIT.md)
+    case_opening.py  open_case(), open_due_cases() (audited: case.open)
+    robot_settings.py  rpa_settings(): RPA_* env, insecure_urls()
 api/
   main.py            FastAPI app: lifespan, middleware, the routers mounted by versioning.py
   versioning.py      every router under /api/v1 + its old path as a hidden deprecated alias
@@ -108,6 +111,7 @@ api/
                      per client address for anonymous calls; 429 + Retry-After
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
+  audit_denied.py    a signed-in user's 403 = an access.denied audit row (rule 10)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
@@ -122,6 +126,8 @@ dashboard/           Streamlit (Arabic RTL) — FROZEN: bug fixes only until web
 docs/
   DESIGN.md          approved design v2 (the reference)
   REVIEW_CHECKLIST.md  rules the independent reviewers check every PR against
+  AUDIT.md           audit_log: what a row says, the coverage table, refused attempts
+  API_HARDENING_REPORT.md  section 4 closed: versioning, rate limits, logs, audit
   SECURITY.md        security checks: tools, reading results, marking false positives;
                      "The 12 rules" status table (AGENTS.md "Security non-negotiables")
   DEPENDENCIES.md    rule 11: vetting checklist for a new dependency (PR "New dependency")
@@ -156,7 +162,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0010 tasks.check_claimed_at → 0011 robot registry + run versions
                      → 0012 one open task per step of a case → 0013 notifications + sla_stage
                      → 0014 tenants.workflow_key: case workflow ids per database
-                     → 0015 case_events.request_id: the API request id for Temporal)
+                     → 0015 case_events.request_id: the API request id for Temporal
+                     → 0016 audit_log.outcome + request_id)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in
@@ -264,6 +271,9 @@ pytest tests/test_rules.py -q        # one file
   from the Keycloak token. New resources/actions go into `app/authz.py` POLICY with tests.
 - Role/permission/assignment changes go through `app/services/users.py` (writes audit_log);
   never UPDATE/DELETE `audit_log`.
+- A sensitive operation calls `audit.record()` in the same transaction (who, what, outcome;
+  never a token or a file's content). A new POST/PUT/PATCH/DELETE route is listed in
+  `tests/test_audit_api.py` `CHANGING_ROUTES` with its action, and in `docs/AUDIT.md`.
 - Any API change regenerates `openapi.json` in the same PR (CI checks it).
 - A change the live panel must show (task, case, robot run/step, agent step) calls
   `app.services.events.emit()` in the same transaction, with ids only in the payload.

@@ -18,6 +18,11 @@ TRIVY = {"SchemaVersion": 2, "Results": [{"Target": "requirements.txt", "Vulnera
     {"VulnerabilityID": "CVE-1", "PkgName": "lib", "InstalledVersion": "1.0",
      "FixedVersion": "1.1", "Severity": "MEDIUM"}]}]}
 NPM = {"vulnerabilities": {"uuid": {"severity": "critical", "via": [{"title": "overflow"}]}}}
+PNPM = {"advisories": {"1119441": {
+    "findings": [{"version": "8.3.2", "paths": [".>@uipath/robot>uuid"]}], "id": 1119441,
+    "title": "uuid: missing bounds check", "module_name": "uuid", "severity": "moderate",
+    "patched_versions": ">=11.1.1", "github_advisory_id": "GHSA-w5hq-g745-h8pq"}},
+    "metadata": {"vulnerabilities": {"moderate": 1}}}
 PIP_AUDIT = {"dependencies": [{"name": "lib", "version": "1.0",
                                "vulns": [{"id": "GHSA-1", "fix_versions": ["1.1"]}]}]}
 
@@ -53,6 +58,26 @@ def test_medium_does_not_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 def test_npm_critical_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     code, text = _run(tmp_path, monkeypatch, "npm", NPM, "--gate")
     assert code == 1 and "CRITICAL" in text and "overflow" in text
+
+
+def test_pnpm_moderate_is_reported_and_does_not_block(tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    code, text = _run(tmp_path, monkeypatch, "pnpm", PNPM, "--gate")
+    assert code == 0 and "MODERATE" in text and "GHSA-w5hq-g745-h8pq" in text
+    assert "web/uuid 8.3.2" in text and "fixed: >=11.1.1" in text
+
+
+@pytest.mark.parametrize("severity", ["high", "critical"])
+def test_pnpm_high_and_critical_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                      severity: str) -> None:
+    advisory = {**PNPM["advisories"]["1119441"], "severity": severity, "patched_versions": None}
+    code, text = _run(tmp_path, monkeypatch, "pnpm", {"advisories": {"1": advisory}}, "--gate")
+    assert code == 1 and "1 blocking" in text and "no fix" in text
+
+
+def test_pnpm_without_advisories_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, text = _run(tmp_path, monkeypatch, "pnpm", {"advisories": {}, "metadata": {}}, "--gate")
+    assert code == 0 and "no blocking finding" in text
 
 
 def test_pip_audit_has_no_severity_and_never_blocks(tmp_path: Path,
@@ -136,6 +161,8 @@ def test_only_paths_limits_what_blocks(tmp_path: Path, monkeypatch: pytest.Monke
 @pytest.mark.parametrize(("tool", "data"), [
     ("npm", {"error": {"code": "ENOTFOUND", "summary": "registry unreachable"}}),
     ("npm", {"message": "lockfile missing"}),
+    ("pnpm", {"error": {"code": "ERR_PNPM_AUDIT_BAD_RESPONSE", "message": "registry 503"}}),
+    ("pnpm", {"vulnerabilities": {}}),
     ("semgrep", {"results": [], "errors": [{"level": "error", "message": "rule failed"}]}),
     ("bandit", {"results": [], "errors": [{"filename": "x.py", "reason": "syntax error"}]}),
     ("trivy", {"error": "db download failed"}),

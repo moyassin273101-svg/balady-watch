@@ -7,7 +7,7 @@
     semgrep  whole repo (report) + what this branch adds over -Baseline (ERROR blocks)
     bandit   app/ api/ agents/ workflows/ (report) + Medium+/Medium+ in the files this branch
              changes over -Baseline (the hook's -ll -ii)
-    deps     pip-audit (report), npm audit (high blocks), trivy fs (HIGH/CRITICAL block)
+    deps     pip-audit (report), pnpm audit (high blocks), trivy fs (HIGH/CRITICAL block)
     infra    trivy config (HIGH/CRITICAL block), checkov (report)
     schemathesis  only with -Only: the weekly API fuzzing against a local API on its own
              SQLite file and port (scripts/schemathesis_local.py; your database is untouched)
@@ -133,7 +133,7 @@ function Invoke-Deps {
     # The platform's packages as installed in .venv (the scanners live elsewhere).
     $req = & $python -m pip freeze --exclude-editable
     [IO.File]::WriteAllLines("$deps\python\requirements.txt", $req)
-    Copy-Item web\package.json, web\package-lock.json "$deps\web\"
+    Copy-Item web\package.json, web\pnpm-lock.yaml "$deps\web\"
 
     $pipAudit = Get-Tool pip-audit "pip-audit==$PipAuditVersion"
     & $pipAudit -r "$deps\python\requirements.txt" --no-deps --disable-pip `
@@ -142,9 +142,11 @@ function Invoke-Deps {
     Invoke-Report pip-audit "$out\pip-audit.json" "pip-audit (report)"
 
     Push-Location web
-    npm audit --json 2>$null | Out-File -Encoding utf8 "$out\npm-audit.json"
+    # The pnpm pinned in web/package.json (corepack); reads web/pnpm-lock.yaml, installs nothing.
+    $env:COREPACK_ENABLE_DOWNLOAD_PROMPT = "0"
+    corepack pnpm audit --json 2>$null | Out-File -Encoding utf8 "$out\pnpm-audit.json"
     Pop-Location
-    Invoke-Report npm "$out\npm-audit.json" "npm audit (web/)" -Gate
+    Invoke-Report pnpm "$out\pnpm-audit.json" "pnpm audit (web/)" -Gate
 
     docker run --rm -v "${out}:/scan" -v "${out}\trivy-cache:/root/.cache/trivy" $TrivyImage `
         fs --quiet --scanners vuln --format json --output /scan/trivy-deps.json /scan/deps

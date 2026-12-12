@@ -124,20 +124,13 @@ jobs:
           python3 scripts/security_report.py pip-audit .security/pip-audit.json --title "pip-audit (report)"
       - name: pnpm audit (web/; high and critical block)
         # Reads web/pnpm-lock.yaml (nothing is installed) with the pnpm pinned in
-        # web/package.json. `--audit-level high`: pnpm itself exits non-zero on a high or
-        # critical advisory and when the registry did not answer (the job fails closed);
-        # lower severities are in the JSON report and the summary, and do not block.
+        # web/package.json. The report script judges as it did for npm: high and critical
+        # block, and a report without advisories (the audit did not run) fails the step.
         working-directory: web
         run: |
           corepack enable
           pnpm audit --json > ../.security/pnpm-audit.json || true
-          {
-            echo "### pnpm audit (web/)"
-            echo '```'
-            pnpm audit --audit-level high && rc=0 || rc=$?
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$rc" -ne 0 ]; then echo "::error::pnpm audit: a high or critical advisory, or the audit did not run (exit $rc)"; exit 1; fi
+          python3 ../scripts/security_report.py pnpm ../.security/pnpm-audit.json --gate --title "pnpm audit (web/)"
       - name: trivy fs (Python + pnpm; HIGH and CRITICAL block)
         run: |
           docker run --rm -v "$PWD/.security:/scan" "$TRIVY_IMAGE" fs --quiet --scanners vuln \

@@ -43,8 +43,8 @@ client, and the contract is already in the repository.
 | semgrep CE 1.188.0 (LGPL-2.1; rules: Semgrep Rules License v1.0) | code patterns: `p/python`, `p/typescript`, `p/owasp-top-ten`; in CI also `p/docker-compose` (infra/docker-compose.yml) and `p/github-actions` | staged files | whole repo (report) + what the change adds | ERROR (= High) |
 | bandit 1.9.4 (Apache-2.0) | Python security smells in `app/ api/ agents/ workflows/` | staged files | all four folders (report) + the files the change touches | Medium+ severity **and** Medium+ confidence (`-ll -ii`), in staged / changed files; the rest is printed |
 | pip-audit 2.10.1 (Apache-2.0) | the platform's Python packages, as installed, against the PyPI advisory DB | | yes | never: PyPI advisories carry no severity (trivy fs gates the same packages) |
-| npm audit (npm, with Node 22) | `web/package-lock.json` against the GitHub advisory DB | | yes | high, critical |
-| trivy 0.77.0 (Apache-2.0) | `fs`: Python + npm packages; `config`: Dockerfile/Kubernetes/Helm/Terraform in `infra/` | | yes | HIGH, CRITICAL |
+| pnpm audit (the pnpm pinned in `web/package.json`, through corepack, with Node 22) | `web/pnpm-lock.yaml` against the GitHub advisory DB | | yes | high, critical |
+| trivy 0.77.0 (Apache-2.0) | `fs`: Python + npm packages (`pnpm-lock.yaml`); `config`: Dockerfile/Kubernetes/Helm/Terraform in `infra/` | | yes | HIGH, CRITICAL |
 | checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
 | schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
 | ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |

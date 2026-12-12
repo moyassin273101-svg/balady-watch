@@ -193,7 +193,7 @@ powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets 
 powershell -File scripts/infra.ps1 smoke   # functional checks of every service
 powershell -File scripts/infra.ps1 mcp-role   # read-only DB role for the Postgres MCP server (docs/MCP.md)
 k6 run --no-usage-report tests/load/smoke.js  # local load smoke test (API on 127.0.0.1:8000)
-powershell -File scripts/security.ps1      # semgrep, bandit, pip-audit, npm audit, trivy, checkov (Docker)
+powershell -File scripts/security.ps1      # semgrep, bandit, pip-audit, pnpm audit, trivy, checkov (Docker)
 
 alembic upgrade head                 # schema (also run by init/seed/import and API startup)
 alembic revision -m "add x"          # new migration: write upgrade AND downgrade by hand

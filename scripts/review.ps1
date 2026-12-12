@@ -258,6 +258,10 @@ function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern
     $psi = New-Object Diagnostics.ProcessStartInfo "cmd.exe", "/d /s /c `"$cmdLine`""
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    # The repo root, whatever directory the script was called from: the reviewers read the
+    # repo from their working directory (opencode 2.x has no --dir; Set-Location alone does
+    # not move a .NET child process).
+    $psi.WorkingDirectory = $root
     $p = [Diagnostics.Process]::Start($psi)
     $deadline = (Get-Date).AddSeconds($timeoutSec)
     $status = $null
@@ -314,7 +318,7 @@ function Invoke-Reviewer([string]$spec) {
     } else {
         if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "opencode CLI not installed" } }
         $msg = "Review this change. Follow the instructions in the attached review-prompt.md; the attached change-under-review.diff is the change under review."
-        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --dir `"$root`" --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
+        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
     }
     if ($r.status -ne "ok") {
         $detail = switch ($r.status) {

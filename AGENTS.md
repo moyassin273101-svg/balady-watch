@@ -155,7 +155,7 @@ is). The tools, what they check and how to read them: `docs/SECURITY.md`.
   bandit on `app/ api/ agents/ workflows/` (Medium+ severity with Medium+ confidence blocks,
   `-ll -ii`; the rest is printed) on the staged files.
 - **CI:** `.github/workflows/security.yml` on every PR and on `main`: semgrep (new findings
-  block), bandit (same threshold, in the files the change touches), pip-audit, npm audit,
+  block), bandit (same threshold, in the files the change touches), pip-audit, pnpm audit,
   trivy fs/config, checkov. High/Critical fails the job; so does a tool that did not run.
   Locally: `powershell -File scripts/security.ps1`.
 - **The owner does not merge a PR whose Security job is red.** (GitHub Free gives a private

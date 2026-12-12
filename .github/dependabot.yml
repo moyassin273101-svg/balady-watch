@@ -27,6 +27,8 @@ updates:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
 
+  # web/ uses pnpm (web/pnpm-lock.yaml; the version pinned in web/package.json
+  # "packageManager"). Dependabot has no "pnpm" value: pnpm projects are under "npm".
   - package-ecosystem: npm               # web/ (owner of web/: OpenCode reviews these)
     directory: /web
     schedule:

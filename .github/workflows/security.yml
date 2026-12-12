@@ -93,7 +93,7 @@ jobs:
           if-no-files-found: warn
 
   dependencies:
-    name: "Security - dependencies (pip-audit, npm audit, trivy fs)"
+    name: "Security - dependencies (pip-audit, pnpm audit, trivy fs)"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -113,7 +113,7 @@ jobs:
           pip install -e ".[dev]"
           mkdir -p .security/deps/python .security/deps/web
           pip freeze --exclude-editable > .security/deps/python/requirements.txt
-          cp web/package.json web/package-lock.json .security/deps/web/
+          cp web/package.json web/pnpm-lock.yaml .security/deps/web/
       - name: pip-audit (own environment; PyPI advisories carry no severity, report only)
         run: |
           python -m venv .security/tools
@@ -122,12 +122,23 @@ jobs:
             --disable-pip --progress-spinner off -f json -o .security/pip-audit.json || rc=$?
           if [ "${rc:-0}" -gt 1 ]; then echo "::error::pip-audit did not run (exit $rc)"; exit 1; fi
           python3 scripts/security_report.py pip-audit .security/pip-audit.json --title "pip-audit (report)"
-      - name: npm audit (web/; high and critical block)
+      - name: pnpm audit (web/; high and critical block)
+        # Reads web/pnpm-lock.yaml (nothing is installed) with the pnpm pinned in
+        # web/package.json. `--audit-level high`: pnpm itself exits non-zero on a high or
+        # critical advisory and when the registry did not answer (the job fails closed);
+        # lower severities are in the JSON report and the summary, and do not block.
         working-directory: web
         run: |
-          npm audit --json > ../.security/npm-audit.json || true
-          python3 ../scripts/security_report.py npm ../.security/npm-audit.json --gate --title "npm audit (web/)"
-      - name: trivy fs (Python + npm; HIGH and CRITICAL block)
+          corepack enable
+          pnpm audit --json > ../.security/pnpm-audit.json || true
+          {
+            echo "### pnpm audit (web/)"
+            echo '```'
+            pnpm audit --audit-level high && rc=0 || rc=$?
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then echo "::error::pnpm audit: a high or critical advisory, or the audit did not run (exit $rc)"; exit 1; fi
+      - name: trivy fs (Python + pnpm; HIGH and CRITICAL block)
         run: |
           docker run --rm -v "$PWD/.security:/scan" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
             --format json --output /scan/trivy-deps.json /scan/deps

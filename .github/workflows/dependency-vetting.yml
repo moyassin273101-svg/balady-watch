@@ -1,7 +1,7 @@
 name: Dependency vetting
 
 # Rule 11 (AGENTS.md "Security non-negotiables"): a PR that adds a direct dependency to
-# pyproject.toml or web/package.json fills the PR body's "## New dependency" section
+# pyproject.toml, web/package.json or a pnpm-lock.yaml fills the PR body's "## New dependency" section
 # (docs/DEPENDENCIES.md). "edited" re-runs it when the body is filled in.
 on:
   pull_request:

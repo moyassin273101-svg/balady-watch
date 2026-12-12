@@ -5,7 +5,8 @@ A PR opened by dependabot[bot] needs no reviews/<branch>.md when:
   - it only modifies dependency lines: package.json version strings, pyproject.toml requirement
     strings, `image:` lines in docker-compose files, `uses:` lines in .github/workflows, and
     package-lock.json, where every package must resolve to https://registry.npmjs.org/<its
-    own name>/ with a sha512 integrity (no lockfile injection); no added/deleted/renamed file;
+    own name>/ with a sha512 integrity (no lockfile injection), and pnpm-lock.yaml under the
+    same guarantees (scripts/pnpm_gate.py); no added/deleted/renamed file;
   - every CI and Security check on the head commit is green.
 
 Two entry points, both run from the default branch's copy of this file, never the PR's:
@@ -28,6 +29,8 @@ from collections.abc import Callable, Iterable
 from fnmatch import fnmatch
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))    # pnpm_gate.py beside this file
+
 BOT = "dependabot[bot]"
 BOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 STATUS = "Dependabot gate (CI + Security green)"
@@ -45,6 +48,7 @@ _USES = re.compile(r"^\s*(-\s+)?uses:\s*\S+(\s+#.*)?$")
 # path glob -> regex every added/removed line must match (None: checked as a whole lockfile)
 RULES: tuple[tuple[str, re.Pattern[str] | None], ...] = (
     ("package-lock.json", None), ("*/package-lock.json", None),
+    ("pnpm-lock.yaml", None), ("*/pnpm-lock.yaml", None),
     ("package.json", _NPM), ("*/package.json", _NPM),
     ("pyproject.toml", re.compile(rf'^\s*"{_REQUIREMENT}[^"]*",?\s*$')),
     ("*docker-compose*.yml", _IMAGE), ("*docker-compose*.yaml", _IMAGE),
@@ -161,11 +165,23 @@ def lockfile_problems(text: str, base_text: str = "") -> list[str]:
     return problems
 
 
+def pnpm_problems(path: str, content_of: Callable[[str], str], base_of: Callable[[str], str],
+                  messages: str) -> list[str]:
+    """The pnpm-lock.yaml rules (scripts/pnpm_gate.py), loaded only when a pnpm lockfile
+    changed. Rules that cannot be loaded (a copy of this file without them) are a refusal."""
+    try:
+        import pnpm_gate
+    except Exception as error:  # noqa: BLE001 - any load failure means "not eligible"
+        return [f"the pnpm lockfile rules could not be loaded ({type(error).__name__})"]
+    return pnpm_gate.lock_problems(path, content_of, base_of, messages)
+
+
 def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
               content_of: Callable[[str], str],
-              base_of: Callable[[str], str] = lambda _: "") -> list[str]:
+              base_of: Callable[[str], str] = lambda _: "", messages: str = "") -> list[str]:
     """Why the change is not dependency-only (empty: it is). `status` = (code, path) pairs;
-    `patch_of(path)` = its diff, `content_of` / `base_of` = the file at the head / base."""
+    `patch_of(path)` = its diff, `content_of` / `base_of` = the file at the head / base,
+    `messages` = the commit messages (pnpm: the versions Dependabot announces)."""
     reasons: list[str] = []
     for code, path in status:
         allowed, rule = rule_for(path)
@@ -174,7 +190,9 @@ def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
         elif not allowed:
             reasons.append(f"{path}: not a dependency file")
         elif rule is None:
-            problems = lockfile_problems(content_of(path), base_of(path))
+            problems = (pnpm_problems(path, content_of, base_of, messages)
+                        if path.endswith("pnpm-lock.yaml")
+                        else lockfile_problems(content_of(path), base_of(path)))
             reasons += [f"{path}: {p}" for p in problems[:5]]
         else:
             lines = changed_lines(patch_of(path))
@@ -207,7 +225,8 @@ def eligible(base: str, head: str, cwd: Path | None = None) -> list[str]:
         return ["empty diff"]
     return offending(status, lambda p: git("diff", "-U0", base, head, "--", p, cwd=cwd),
                      lambda p: git("show", f"{head}:{p}", cwd=cwd),
-                     lambda p: git("show", f"{base}:{p}", cwd=cwd))
+                     lambda p: git("show", f"{base}:{p}", cwd=cwd),
+                     git("log", "--format=%B", f"{base}..{head}", cwd=cwd))
 
 
 def verdict(runs: list[dict]) -> tuple[str, list[str]]:
@@ -260,7 +279,10 @@ def post_status(repo: str, head: str) -> int:
 
 def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "eligible":
-        reasons = eligible(argv[1], argv[2])
+        try:
+            reasons = eligible(argv[1], argv[2])
+        except Exception as error:  # noqa: BLE001 - a crash is never "eligible"
+            reasons = [f"the gate failed: {type(error).__name__}: {str(error)[:200]}"]
         if reasons:
             print("Not a dependency-only Dependabot PR; the normal review gate applies:")
             print("\n".join(f"  - {r}" for r in reasons))

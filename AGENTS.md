@@ -124,7 +124,8 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   commit is authored by it, and it only modifies dependency lines (`package.json` version
   strings, `package-lock.json`, `pyproject.toml` requirement strings, `image:` lines in
   docker-compose files, `uses:` lines in `.github/workflows`, and a `package-lock.json` whose
-  every package resolves to `https://registry.npmjs.org/<its name>/` with a sha512 integrity).
+  every package resolves to `https://registry.npmjs.org/<its name>/` with a sha512 integrity,
+  or a `pnpm-lock.yaml` under the same guarantees: `docs/SECURITY.md` "Dependabot").
   The CI "Review gate" job only checks that (`scripts/dependabot_gate.py`, the base branch's
   copy); the commit status **"Dependabot gate (CI + Security green)"**, set by
   `.github/workflows/dependabot-gate.yml` when CI and Security finish, is green only if every

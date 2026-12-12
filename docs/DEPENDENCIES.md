@@ -6,7 +6,8 @@ browser; one compromised or abandoned package is a supply-chain incident.
 
 ## When this applies
 Any PR that adds a **direct** dependency: a new requirement in `pyproject.toml`
-(`dependencies` or any extra) or a new package in `web/package.json` (any dependency kind).
+(`dependencies` or any extra) or a new package in `web/package.json` (any dependency kind)
+or among the direct dependencies of a `pnpm-lock.yaml` (`web/` or the repo root; its `importers`).
 A version bump of an existing package is not a new dependency (Dependabot, `scripts/
 dependabot_gate.py`). Transitive packages are checked by `pip-audit` and `npm audit` in the
 Security workflow (`docs/SECURITY.md`). Other manifests (Dockerfiles, compose images, GitHub
@@ -27,8 +28,9 @@ version, `pip` or `npm`, and why it is needed. Then:
 5. **No surprise at install or run time**: no `postinstall` scripts doing more than building;
    telemetry off by default or disabled and documented (as for `@uipath/robot`).
 6. **Pinned or bounded**: a lower and upper bound in `pyproject.toml` when the API matters
-   (see `fastapi`), the lockfile (`web/package-lock.json`) committed; npm packages resolve to
-   `https://registry.npmjs.org/` with a `sha512` integrity.
+   (see `fastapi`), the lockfile (`web/package-lock.json`, or `web/pnpm-lock.yaml` after the
+   planned switch to pnpm) committed; npm packages resolve to `https://registry.npmjs.org/`
+   with a `sha512` integrity.
 7. **Needed**: no existing dependency or the standard library already does it. Prefer a small
    focused package to a framework.
 

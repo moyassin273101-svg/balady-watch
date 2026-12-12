@@ -121,12 +121,15 @@ def get_principal(request: Request, claims: dict[str, Any] = Depends(verified_cl
     except IdentityError as e:
         db.rollback()
         raise HTTPException(403, detail=str(e)) from None
+    log_context.bind(tenant_id=user.tenant_id, user_id=user.id)
     if not user.is_active:
         db.rollback()
+        # Counted like anyone's calls: the refusal is audited (api/audit_denied.py), and a
+        # suspended account must not fill the audit log.
+        limit_signed_in(request, user.tenant_id, user.id)
         raise HTTPException(403, detail="هذا الحساب موقوف — تواصل مع مدير النظام")
     db.commit()
     principal = load_principal(db, user)
-    log_context.bind(tenant_id=principal.tenant_id, user_id=principal.user_id)
     limit_signed_in(request, principal.tenant_id, principal.user_id)
     return principal
 

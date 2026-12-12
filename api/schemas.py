@@ -129,6 +129,9 @@ class AuditEntryOut(BaseModel):
     before: dict | None
     after: dict | None
     at: UtcDateTime
+    outcome: Literal["success", "denied", "failed"]
+    request_id: str | None = Field(description="The X-Request-ID of the request that wrote "
+                                   "the entry (null for the CLI and older entries)")
 
 
 # --- P2 renewal cases (docs/API_CONTRACT_P2.md) ---------------------------------------

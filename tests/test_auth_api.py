@@ -240,8 +240,9 @@ def test_admin_manages_a_user_end_to_end(api_client: TestClient, world: dict[str
     assert api_client.get("/branches", headers=who).status_code == 403
 
     log = api_client.get("/admin/audit-log", headers=h).json()
-    recent = [(e["action"], e["actor"]) for e in log[:4]]
-    assert recent == [("user_role.revoke", ADMIN), ("user.link", "system"),
+    recent = [(e["action"], e["actor"]) for e in log[:5]]
+    assert recent == [("access.denied", "new.officer@deraah.test"),   # the 403 just above
+                      ("user_role.revoke", ADMIN), ("user.link", "system"),
                       ("user_role.grant", ADMIN), ("user.create", ADMIN)]
     assert session.query(AuditLog).filter_by(tenant_id=T).count() == len(log)
 

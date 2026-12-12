@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.authz import permissions
 from app.models import AuditLog, Role, User, UserRole
+from app.services import audit
 from app.services import users as user_svc
 from app.services.access import Principal
 from app.services.audit import Actor
@@ -21,6 +22,7 @@ from .schemas_common import DbId
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 admin_only = require_global("users", "manage")
+NEXT_CURSOR_HEADER = "X-Next-Cursor"
 
 ERROR_STATUS = {"not_found": 404, "conflict": 409, "invalid": 422}
 
@@ -99,9 +101,14 @@ def revoke_role(user_id: DbId, grant_id: DbId, principal: Principal = Depends(ad
 
 
 @router.get("/audit-log", response_model=list[AuditEntryOut])
-def list_audit_log(limit: int = Query(100, ge=1, le=500),
+def list_audit_log(response: Response, limit: int = Query(100, ge=1, le=500),
+                   cursor: DbId | None = Query(None, description="X-Next-Cursor of the "
+                                               "previous page: only older entries"),
                    principal: Principal = Depends(require_global("audit", "read")),
                    db: Session = Depends(get_db)) -> list[AuditLog]:
-    """Newest first."""
-    return (db.query(AuditLog).filter_by(tenant_id=principal.tenant_id)
-            .order_by(AuditLog.id.desc()).limit(limit).all())
+    """Newest first. When older entries remain, the header X-Next-Cursor carries the
+    `cursor` of the next page; without the header this was the last page."""
+    rows, next_cursor = audit.page(db, principal.tenant_id, limit, cursor)
+    if next_cursor is not None:
+        response.headers[NEXT_CURSOR_HEADER] = str(next_cursor)
+    return rows

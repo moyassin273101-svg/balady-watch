@@ -112,6 +112,10 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   equal to the author model (`REVIEW_AUTHOR_MODEL_*`) is skipped. The file header records
   who reviewed and why it moved on. If every reviewer fails, nothing is recorded and the
   script (and the push) fails.
+- A fourth AI round exists only as a logged owner decision for one branch: the line
+  `**Extra round (owner decision <date>):** round 4 of <branch>, reviewer <name> - <why>` in
+  `reviews/<branch>.md`, then `review.ps1 -ExtraRound -Reviewer <name>`. Agents never write
+  that line without the owner's decision in the conversation, and never a second one.
 - If opencode or codex asks for an interactive login, the review stops: the owner logs in.
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (opencode 2.x rules: everything
   denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;

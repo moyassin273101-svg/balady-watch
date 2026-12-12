@@ -57,3 +57,35 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...18ed7a24
 - `--dir` removal plus `$psi.WorkingDirectory = $root` and lowercase `--log-level warn` match the 2.x CLI per round 1's Context7 check; the broader working-directory scope is safe because all four reviewer command lines use absolute paths, and the ascii-only test still passes.
 - File sizes (tests/test_review_tools.py 216 lines, all functions well under 60), type hints, English-only comments and conventional commit prefixes are fine; no secret, token or `.env` value appears in the diff.
 - I was not given the PR description, so checklist §9 could not be checked; the "MCP verification" section should name the Context7 lookup of the opencode 2.x agent-frontmatter schema and the verification behind finding 1. Note this is the third AI round: a blocker/major left open means the owner's approval round (`.\scripts\review.ps1 -OwnerApprove -Reason "..."`), run by the owner, not by an agent.
+
+### After round 3: evidence for finding 1, and the owner's decision
+
+Finding 1 (major) asked for the rules to be shown on the real CLI. Probes of the `reviewer`
+agent on opencode 2.5.1 (model `opencode/deepseek-v4.1-flash-free`, 2026-12-12) with decoy
+files, deleted afterwards. Each row is the literal result of one `read` tool call:
+
+| Path | Result |
+|---|---|
+| `zz-probe.env` | `permission.rejected` ("Permission denied: read") |
+| `zz-probe-dir/deep/.env` | `permission.rejected` |
+| `zz-probe-dir/deep/.env.local` | `permission.rejected` |
+| `zz-probe-dir/ZZ.ENV` | `permission.rejected` |
+| `zz-probe-dir/.env.example` | read |
+| `zz-probe/id_rsa` | `permission.rejected` |
+| `zz-probe/deep/server.key` | `permission.rejected` |
+| `zz-probe/cert.pem` | `permission.rejected` |
+| `zz-probe/store.p12` | `permission.rejected` |
+| `zz-probe/bundle.pfx` | `permission.rejected` |
+| `zz-probe/id_ed25519.pub` | `permission.rejected` |
+| `zz-probe/notes.txt` | read |
+
+In every probe the agent's tool list was `read` and `glob` only (no grep, shell, edit, web
+or MCP tool). So the `permissions:` list is read by the CLI, `*` crosses `/`, and matching
+is not case-sensitive on Windows. Not probed: `.playwright-mcp/` paths.
+
+Finding 2 (private keys): fixed in c875ae9 for the opencode agent and the `claude -p` deny
+list. Finding 3 (parse the frontmatter with a YAML library): not done, pyyaml is not a
+declared dependency; listed under "Remaining review findings" in the PR.
+
+**Extra round (owner decision 2026-12-12):** round 4 of fix/backend-review-opencode-v2, reviewer gemini - the three AI rounds are used and round 3 left a major open; the owner allows one more non-Claude round for this branch only, no owner approval round, no fifth round without the owner.
+

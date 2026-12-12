@@ -218,3 +218,15 @@ def test_the_opencode_reviewer_agent_may_read_the_env_example() -> None:
     rules = _reviewer_rules()
     assert _effect(rules, "read", ".env.example") == "allow"
     assert _effect(rules, "read", "web/.env.example") == "allow"
+
+
+def test_an_extra_round_needs_the_owners_logged_decision() -> None:
+    """review.ps1 -ExtraRound: one round past the limit, only with the owner's entry in the
+    review file for this branch, this round number and this reviewer."""
+    ps1 = (Path(__file__).resolve().parents[1] / "scripts" / "review.ps1").read_text("ascii")
+    guard = ps1.split("} elseif ($ExtraRound) {")[1].split("} elseif ($total")[0]
+    for check in ("if (-not $entry.Success) { Fail", "if ($aiRounds -ne 3) { Fail",
+                  "-ne $total + 1) { Fail", "-ne $branch) { Fail",
+                  "if ($Reviewer -ne $entry.Groups[4].Value) { Fail"):
+        assert check in guard, check
+    assert "Extra round \\(owner decision" in guard

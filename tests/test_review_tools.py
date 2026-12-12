@@ -134,6 +134,17 @@ def test_owner_round_format_matches_the_gate_tests() -> None:
         assert piece in ps1, piece
 
 
+def test_the_opencode_reviewer_is_called_the_way_opencode_2_accepts() -> None:
+    """opencode 2.x refuses `run --dir` and an uppercase --log-level: either one made the
+    first two backend reviewers fail before they started. The reviewers start in the repo
+    root through the process's working directory instead."""
+    ps1 = (Path(__file__).resolve().parents[1] / "scripts" / "review.ps1").read_text("ascii")
+    [call] = [line for line in ps1.splitlines() if 'Run-Watched "opencode run' in line]
+    assert "--dir" not in call and "--agent reviewer" in call
+    assert "--log-level warn " in call
+    assert "$psi.WorkingDirectory = $root" in ps1
+
+
 def test_api_key_falls_back_to_the_windows_user_environment(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A User variable set after the shell started: neither process env nor .env has it."""
@@ -149,3 +160,73 @@ def test_api_key_falls_back_to_the_windows_user_environment(
 def test_user_env_reads_nothing_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(review_gemini.sys, "platform", "linux")
     assert review_gemini.user_env("GEMINI_API_KEY") is None
+
+
+def _reviewer_rules() -> list[tuple[str, str, str]]:
+    import re
+    text = (Path(__file__).resolve().parents[1] / ".opencode/agents/reviewer.md").read_text("utf-8")
+    front = text.split("---")[1]
+    rules = re.findall(r'- action: "?([^"\n]+)"?\n\s+resource: "([^"]+)"\n\s+effect: (\w+)', front)
+    assert len(rules) == front.count("effect:")
+    return rules
+
+
+def _effect(rules: list[tuple[str, str, str]], action: str, resource: str) -> str:
+    """opencode 2.x Permission.evaluate: `*` is any run of characters (also `/`), `?` one
+    character, backslashes are slashes, the last matching rule wins, no match is "ask"."""
+    import re
+
+    def match(value: str, pattern: str) -> bool:
+        regex = re.escape(pattern.replace("\\", "/")).replace(r"\*", ".*").replace(r"\?", ".")
+        return re.fullmatch(regex, value.replace("\\", "/"), re.S | re.I) is not None
+
+    found = [e for a, r, e in rules if match(action, a) and match(resource, r)]
+    return found[-1] if found else "ask"
+
+
+def test_the_opencode_reviewer_agent_denies_everything_but_reading() -> None:
+    """Nothing is left to "ask" (a non-interactive run cancels it): the first rule denies
+    everything, then only read and glob are allowed. grep stays denied: its resource is the
+    search pattern, so no rule could keep it out of .env files."""
+    rules = _reviewer_rules()
+    assert rules[0] == ("*", "*", "deny")
+    assert {a for a, _r, e in rules if e == "allow"} == {"read", "glob"}
+    for action in ("shell", "edit", "grep", "websearch", "webfetch", "subagent", "skill",
+                   "context7_query-docs", "postgres_query", "anything_new"):
+        assert _effect(rules, action, "*") == "deny", action
+        assert _effect(rules, action, "git push origin main") == "deny", action
+    assert _effect(rules, "read", "app/services/audit.py") == "allow"
+    assert _effect(rules, "glob", "**/*.py") == "allow"
+
+
+@pytest.mark.parametrize("path", [
+    ".env", "web/.env", "C:\\Users\\pc\\Downloads\\balady-watch\\.env", ".env.local",
+    "web/.env.production", "infra/keycloak/.env.backup", "zz-probe.env", "web/.ENV",
+    "infra/certs/server.pem", "server.key", "infra/keycloak/realm.p12", "cert.pfx",
+    "C:\\Users\\pc\\.ssh\\id_rsa", ".ssh/id_ed25519.pub",
+    ".playwright-mcp/secrets.env", ".playwright-mcp/page-1.png", "web/.playwright-mcp/x.yml"])
+def test_the_opencode_reviewer_agent_cannot_read_secret_files(path: str) -> None:
+    """The .env deny rules exist, come after the read allow, and cover every depth (also
+    private keys). The matcher here mirrors opencode 2.x; the real CLI was probed with decoy
+    files on 2026-12-12 (reviews/fix-backend-review-opencode-v2.md, PR "MCP verification")."""
+    rules = _reviewer_rules()
+    assert ("read", "*.env", "deny") in rules and ("read", "*.env.*", "deny") in rules
+    assert _effect(rules, "read", path) == "deny"
+
+
+def test_the_opencode_reviewer_agent_may_read_the_env_example() -> None:
+    rules = _reviewer_rules()
+    assert _effect(rules, "read", ".env.example") == "allow"
+    assert _effect(rules, "read", "web/.env.example") == "allow"
+
+
+def test_an_extra_round_needs_the_owners_logged_decision() -> None:
+    """review.ps1 -ExtraRound: one round past the limit, only with the owner's entry in the
+    review file for this branch, this round number and this reviewer."""
+    ps1 = (Path(__file__).resolve().parents[1] / "scripts" / "review.ps1").read_text("ascii")
+    guard = ps1.split("} elseif ($ExtraRound) {")[1].split("} elseif ($total")[0]
+    for check in ("if (-not $entry.Success) { Fail", "if ($aiRounds -ne 3) { Fail",
+                  "-ne $total + 1) { Fail", "-ne $branch) { Fail",
+                  "if ($Reviewer -ne $entry.Groups[4].Value) { Fail"):
+        assert check in guard, check
+    assert "Extra round \\(owner decision" in guard

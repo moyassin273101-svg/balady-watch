@@ -37,8 +37,20 @@
   These checks stop an agent from approving by accident; they are not a security boundary
   (anyone with the repo can edit files); the owner's merge review is the last check.
 
+  -ExtraRound runs ONE AI round past the limit (a 4th), only when the owner decided so for
+  this branch and the decision is logged in reviews/<branch>.md as a line of this form
+  (committed with the branch, so the PR shows it):
+
+    **Extra round (owner decision 2026-12-12):** round 4 of fix/backend-x, reviewer gemini - <why>
+
+  The round number must be the next one, the branch this branch, exactly 3 AI rounds must
+  have run, and -Reviewer must name the reviewer of the entry. A second extra round is
+  refused. Like -OwnerApprove this is a record, not a security boundary: the owner reads
+  the entry in the PR.
+
 .EXAMPLE
   powershell -File scripts/review.ps1
+  powershell -File scripts/review.ps1 -ExtraRound -Reviewer gemini
   powershell -File scripts/review.ps1 -Reviewer codex
   .\scripts\review.ps1 -OwnerApprove -Reason "tests only: it.each rewrite, no production code"
 #>
@@ -48,6 +60,7 @@ param(
     [string]$Base = "",    # default: origin/main (what the pre-push gate compares with), else main
     [switch]$Gate,         # called by the pre-push gate
     [switch]$OwnerApprove, # owner approval round instead of a review (see .DESCRIPTION)
+    [switch]$ExtraRound,   # one AI round past the limit, by a logged owner decision (see .DESCRIPTION)
     [string]$Reason = ""
 )
 $ErrorActionPreference = "Stop"
@@ -198,6 +211,16 @@ foreach ($spec in $chain) {
 
 if ($Reviewer -eq "codex") {
     if ($codexRounds -ge 3) { Fail "Codex already ran 3 rounds on this branch." }
+} elseif ($ExtraRound) {
+    # One round past the limit, by the owner's logged decision for this branch (.DESCRIPTION).
+    $aiRounds = $total - $codexRounds - $ownerRounds
+    $entry = [regex]::Match($sections, "(?m)^\*\*Extra round \(owner decision (\d{4}-\d{2}-\d{2})\):\*\* round (\d+) of (\S+), reviewer ([a-z]+) - \S")
+    if (-not $entry.Success) { Fail "-ExtraRound: reviews/<branch>.md has no '**Extra round (owner decision YYYY-MM-DD):** round N of <branch>, reviewer <name> - <why>' line." }
+    if ($aiRounds -ne 3) { Fail "-ExtraRound is for exactly one round after 3 AI rounds; this branch has $aiRounds." }
+    if ([int]$entry.Groups[2].Value -ne $total + 1) { Fail "-ExtraRound: the owner's entry is for round $($entry.Groups[2].Value), the next round is $($total + 1)." }
+    if ($entry.Groups[3].Value -ne $branch) { Fail "-ExtraRound: the owner's entry is for branch $($entry.Groups[3].Value), not $branch." }
+    if ($Reviewer -ne $entry.Groups[4].Value) { Fail "-ExtraRound: the owner's entry names reviewer $($entry.Groups[4].Value); run with -Reviewer $($entry.Groups[4].Value)." }
+    Write-Host "EXTRA ROUND $($total + 1) for $branch by owner decision of $($entry.Groups[1].Value) (reviewer: $Reviewer)" -ForegroundColor Yellow
 } elseif ($total - $codexRounds - $ownerRounds -ge 3) {
     Fail ("round limit reached (3 AI rounds). List what is left under 'Remaining review findings' in the PR, and ask the owner about any blocker/major. " +
           "The owner can approve the remaining commits: .\scripts\review.ps1 -OwnerApprove -Reason `"<why>`".")
@@ -258,6 +281,10 @@ function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern
     $psi = New-Object Diagnostics.ProcessStartInfo "cmd.exe", "/d /s /c `"$cmdLine`""
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    # The repo root, whatever directory the script was called from: the reviewers read the
+    # repo from their working directory (opencode 2.x has no --dir; Set-Location alone does
+    # not move a .NET child process).
+    $psi.WorkingDirectory = $root
     $p = [Diagnostics.Process]::Start($psi)
     $deadline = (Get-Date).AddSeconds($timeoutSec)
     $status = $null
@@ -303,7 +330,7 @@ function Invoke-Reviewer([string]$spec) {
         $model = $spec.Substring(7)
         # No shell: the diff is in the prompt. Read rules also cover Grep and Glob; .env and .playwright-mcp/
         # (secrets.env, screenshots) at any depth are denied so an injected instruction cannot copy secrets.
-        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**)"
+        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**) Read(**/*.pem) Read(**/*.key) Read(**/*.p12) Read(**/*.pfx) Read(//**/*.pem) Read(//**/*.key) Read(//**/*.p12) Read(//**/*.pfx)"
         $denyArgs = ($deny -split " " | ForEach-Object { "`"$_`"" }) -join " "
         $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob --allowedTools Read,Grep,Glob --disallowedTools $denyArgs < `"$inlineFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
     } elseif ($spec -like "gemini/*") {
@@ -314,7 +341,7 @@ function Invoke-Reviewer([string]$spec) {
     } else {
         if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "opencode CLI not installed" } }
         $msg = "Review this change. Follow the instructions in the attached review-prompt.md; the attached change-under-review.diff is the change under review."
-        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --dir `"$root`" --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
+        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --print-logs --log-level warn -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
     }
     if ($r.status -ne "ok") {
         $detail = switch ($r.status) {

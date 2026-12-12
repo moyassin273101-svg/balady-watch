@@ -318,7 +318,7 @@ function Invoke-Reviewer([string]$spec) {
     } else {
         if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "opencode CLI not installed" } }
         $msg = "Review this change. Follow the instructions in the attached review-prompt.md; the attached change-under-review.diff is the change under review."
-        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --print-logs --log-level WARN -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
+        $r = Run-Watched "opencode run `"$msg`" -m $spec --agent reviewer --print-logs --log-level warn -f `"$promptFile`" -f `"$diffFile`" < NUL > `"$outFile`" 2> `"$logFile`"" $logFile $loginPattern
     }
     if ($r.status -ne "ok") {
         $detail = switch ($r.status) {

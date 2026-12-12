@@ -1,6 +1,6 @@
 # Review: fix/backend-public-repo-hardening
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -27,3 +27,26 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...500eeb12
 - `scripts/npm_lock.py` is a straight move (no rule changes) and the new fail-closed path (`npm_lock` missing ⇒ refusal) is tested; `pnpm_gate.py`/`pnpm_lock.py` are unaffected.
 - Root `SECURITY.md` is new and not listed in the ownership table in `AGENTS.md` ("repo config (…)"). Backend/repo config is clearly the right owner, but adding it to that list keeps the table complete.
 - I cannot see the PR body here: make sure the "MCP verification" section records N/A with a reason (no UI, no list/query change, so no Playwright/DevTools/k6 run) and that the new `tests/test_public_repo_workflows.py` dependency story (PyYAML) is mentioned under "New dependency" if you keep it.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...8ef166be4318 on 2026-12-12 23:38._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `.github/workflows/ci.yml:21` (and `:173`, `:210`) — rule 1.1: the comment/`docs/SECURITY.md` promise "Fails open: a push to main, an unknown path or any error here runs everything", but only errors *inside the step* fail open. If the `changes` **job** fails (checkout/runner error), `integration`/`infra` are **skipped** because `if: needs.changes.outputs.backend != 'false'` is implicitly ANDed with `success()`; empty outputs then evaluate to "run", but the failed dependency skips them anyway. The heavy jobs are then reported "skipped", which `PASSED` in `dependabot_gate.py` counts as passed. The gate only goes red because the `changes` check itself is red, so nothing is silently green — but the stated guarantee is not what the code does. Fix: add `always()`/`!cancelled()` and gate on `needs.backend.result == 'success'` so a `changes` failure really runs the heavy jobs, or word the comment/docs to match (a failed `changes` job is a hard red, not a fail-open).
+
+2. **[minor]** `scripts/dependabot_gate.py:118` — rule 1.2: `lock_problems` now catches only `(ImportError, SyntaxError)` (was `except Exception`). A lockfile module that fails to load for any other reason propagates; in the `eligible` entry point `main()` wraps it, but the `status` entry point (`main` → `post_status`, `:268-269`) has no `try`, so the `dependabot-gate` step crashes and no status is posted. Fix: keep a broad `except Exception` for the module load, or wrap `post_status` so a crash posts a `failure` status rather than leaving the previous one.
+
+3. **[nit]** `tests/test_public_repo_workflows.py:36-40` — rule 8.1: `_jobs` calls `.group(1)` on `re.search(...)` with no `None` check, and the whole guard is a hand-rolled, indentation-sensitive parser. A workflow that grows a job without a `name:` (or reindents a field) makes the test die with `AttributeError` instead of a readable failure, which weakens the very guard that protects the public-repo rules. Fix: `match = re.search(...); assert match, block[:40]; return match.group(1)`, or parse with `yaml` if it ever becomes a dev dependency.
+
+4. **[nit]** `CLAUDE.md:300` — "Workflows: `pull_request` only (never `pull_request_target`)" is inaccurate: the repo also uses `workflow_run` (`dependabot-gate.yml`), `schedule`/`workflow_dispatch` (`security-weekly.yml`) and `issue_comment` (`pr-agent.yml`). Fix: say "PR workflows use `pull_request`, never `pull_request_target`" so the rule matches the tree the new test enforces.
+
+### Notes
+- `pr_refusal`'s `head.sha == head` check is equivalent to the old `p["head"]["sha"] == head` filter in `post_status`, so it relies (as before) on `workflow_run.head_sha` being the PR head commit, not the merge commit — no regression, but worth confirming with the first real Dependabot PR.
+- The "skipped counts as passed" path is now load-bearing for almost every Dependabot PR (`web/`, `.github/` changes skip both heavy jobs); it depends on GitHub creating `skipped` check runs for job-level `if` skips. The fixture already models this, but it is untested against a live run.
+- A fork PR still executes its own `pull_request` `ci.yml`/`scripts/review_gate.py` (read-only token, no secret), so the "Review gate" check can be self-produced by a modified script. Not introduced here (the PR's own `review_gate.py` was already run), and the owner's manual merge review is the backstop; the "Public repository" section could state this explicitly.
+- On the PR that adds `scripts/ci_paths.py`, `HEAD^1:scripts/ci_paths.py` is absent, so both heavy jobs run — intended fallback, correct for this change.
+- No endpoint/query/large-table change, so k6 is N/A; MCP verification (§9.1) is not assessable from the diff alone (PR body not included).

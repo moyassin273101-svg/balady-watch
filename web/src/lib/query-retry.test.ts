@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "./api";
-import { isNotFoundError, isRetryableError, MAX_QUERY_RETRIES, shouldRetryQuery } from "./query-retry";
+import { isNotFoundError, isRetryableError, MAX_QUERY_RETRIES, queryRetryDelay, shouldRetryQuery } from "./query-retry";
+import { MAX_AUTO_RETRY_AFTER_S } from "./rate-limit";
 
 describe("query retry policy", () => {
   it("never retries a 404 or 403: the out-of-scope case shows «غير موجودة» at once", () => {
@@ -36,5 +37,32 @@ describe("query retry policy", () => {
     expect(isNotFoundError(new ApiError(500, "x"))).toBe(false);
     expect(isNotFoundError(new ApiError(0, "x"))).toBe(false);
     expect(isNotFoundError(undefined)).toBe(false);
+  });
+});
+
+describe("query retry policy for a rate limit (429)", () => {
+  const limited = (retryAfter: number | null) => new ApiError(429, "x", retryAfter);
+
+  it("repeats once, never twice, when Retry-After is short", () => {
+    expect(shouldRetryQuery(0, limited(5))).toBe(true);
+    expect(shouldRetryQuery(0, limited(MAX_AUTO_RETRY_AFTER_S))).toBe(true);
+    expect(shouldRetryQuery(1, limited(5))).toBe(false);
+  });
+
+  it("shows the message at once when the wait is longer than the cap or unknown", () => {
+    expect(shouldRetryQuery(0, limited(MAX_AUTO_RETRY_AFTER_S + 1))).toBe(false);
+    expect(shouldRetryQuery(0, limited(null))).toBe(false);
+    expect(shouldRetryQuery(0, { statusCode: 429, message: "x" })).toBe(false);
+  });
+
+  it("is still not a retryable error for anything but a query", () => {
+    expect(isRetryableError(limited(5))).toBe(false);
+  });
+
+  it("waits Retry-After before the repeat; other failures keep the default back-off", () => {
+    expect(queryRetryDelay(0, limited(7))).toBe(7000);
+    expect(queryRetryDelay(0, new ApiError(500, "x"))).toBe(1000);
+    expect(queryRetryDelay(2, new ApiError(0, "x"))).toBe(4000);
+    expect(queryRetryDelay(10, new ApiError(503, "x"))).toBe(30_000);
   });
 });

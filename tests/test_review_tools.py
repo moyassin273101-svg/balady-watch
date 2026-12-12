@@ -162,18 +162,55 @@ def test_user_env_reads_nothing_off_windows(monkeypatch: pytest.MonkeyPatch) -> 
     assert review_gemini.user_env("GEMINI_API_KEY") is None
 
 
-def test_the_opencode_reviewer_agent_denies_everything_but_reading() -> None:
-    """opencode 2.x: the last matching rule wins and an unmatched action is "ask", which a
-    non-interactive run cancels. The first rule denies everything; only read, glob and grep
-    are allowed after it, and the .env denials come after the read allow."""
+def _reviewer_rules() -> list[tuple[str, str, str]]:
     import re
     text = (Path(__file__).resolve().parents[1] / ".opencode/agents/reviewer.md").read_text("utf-8")
-    found = re.findall(r'- action: "?([^"\n]+)"?\n\s+resource: "([^"]+)"\n\s+effect: (\w+)',
-                       text.split("---")[1])
-    rules = [{"action": a, "resource": r, "effect": e} for a, r, e in found]
-    assert len(rules) == text.split("---")[1].count("effect:")
-    assert rules[0] == {"action": "*", "resource": "*", "effect": "deny"}
-    assert {r["action"] for r in rules if r["effect"] == "allow"} == {"read", "glob", "grep"}
-    order = [(r["action"], r["resource"], r["effect"]) for r in rules]
-    assert order.index(("read", "*.env", "deny")) > order.index(("read", "*", "allow"))
-    assert order.index(("read", "*.env.*", "deny")) > order.index(("read", "*", "allow"))
+    front = text.split("---")[1]
+    rules = re.findall(r'- action: "?([^"\n]+)"?\n\s+resource: "([^"]+)"\n\s+effect: (\w+)', front)
+    assert len(rules) == front.count("effect:")
+    return rules
+
+
+def _effect(rules: list[tuple[str, str, str]], action: str, resource: str) -> str:
+    """opencode 2.x Permission.evaluate: `*` is any run of characters (also `/`), `?` one
+    character, backslashes are slashes, the last matching rule wins, no match is "ask"."""
+    import re
+
+    def match(value: str, pattern: str) -> bool:
+        regex = re.escape(pattern.replace("\\", "/")).replace(r"\*", ".*").replace(r"\?", ".")
+        return re.fullmatch(regex, value.replace("\\", "/"), re.S | re.I) is not None
+
+    found = [e for a, r, e in rules if match(action, a) and match(resource, r)]
+    return found[-1] if found else "ask"
+
+
+def test_the_opencode_reviewer_agent_denies_everything_but_reading() -> None:
+    """Nothing is left to "ask" (a non-interactive run cancels it): the first rule denies
+    everything, then only read and glob are allowed. grep stays denied: its resource is the
+    search pattern, so no rule could keep it out of .env files."""
+    rules = _reviewer_rules()
+    assert rules[0] == ("*", "*", "deny")
+    assert {a for a, _r, e in rules if e == "allow"} == {"read", "glob"}
+    for action in ("shell", "edit", "grep", "websearch", "webfetch", "subagent", "skill",
+                   "context7_query-docs", "postgres_query", "anything_new"):
+        assert _effect(rules, action, "*") == "deny", action
+        assert _effect(rules, action, "git push origin main") == "deny", action
+    assert _effect(rules, "read", "app/services/audit.py") == "allow"
+    assert _effect(rules, "glob", "**/*.py") == "allow"
+
+
+@pytest.mark.parametrize("path", [
+    ".env", "web/.env", "C:\\Users\\pc\\Downloads\\balady-watch\\.env", ".env.local",
+    "web/.env.production", "infra/keycloak/.env.backup", "zz-probe.env",
+    ".playwright-mcp/secrets.env", ".playwright-mcp/page-1.png", "web/.playwright-mcp/x.yml"])
+def test_the_opencode_reviewer_agent_cannot_read_secret_files(path: str) -> None:
+    """The .env deny rules exist, come after the read allow, and cover every depth."""
+    rules = _reviewer_rules()
+    assert ("read", "*.env", "deny") in rules and ("read", "*.env.*", "deny") in rules
+    assert _effect(rules, "read", path) == "deny"
+
+
+def test_the_opencode_reviewer_agent_may_read_the_env_example() -> None:
+    rules = _reviewer_rules()
+    assert _effect(rules, "read", ".env.example") == "allow"
+    assert _effect(rules, "read", "web/.env.example") == "allow"

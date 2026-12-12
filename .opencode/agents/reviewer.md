@@ -5,6 +5,8 @@ mode: primary
 # non-interactive run cancels (a model that tried web search ended the whole review). So
 # everything is denied first: shell, edit, web search and fetch, subagents, skills and every
 # MCP tool of the user's own opencode config. Only reading the repository is allowed.
+# No grep: its permission resource is the search pattern, not the path, so a rule cannot keep
+# it out of .env files. `*` in a resource also matches `/`: "*.env" covers every depth.
 permissions:
   - action: "*"
     resource: "*"
@@ -13,9 +15,6 @@ permissions:
     resource: "*"
     effect: allow
   - action: glob
-    resource: "*"
-    effect: allow
-  - action: grep
     resource: "*"
     effect: allow
   # secrets never reach an external reviewer model

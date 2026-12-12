@@ -114,7 +114,7 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   script (and the push) fails.
 - If opencode or codex asks for an interactive login, the review stops: the owner logs in.
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (opencode 2.x rules: everything
-  denied, then read/glob/grep allowed, `.env` reads denied); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
+  denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
   Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
 - **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]`, every
   commit is authored by it, and it only modifies dependency lines (`package.json` version

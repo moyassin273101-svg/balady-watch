@@ -16,7 +16,8 @@ def main(paths: list[str]) -> int:
     if not files:
         return 0
     if not (WEB / "node_modules" / ".bin").is_dir():
-        print("eslint-web: web/node_modules is missing. Run `npm ci` in web/ and commit again.",
+        install = "pnpm install --frozen-lockfile" if (WEB / "pnpm-lock.yaml").exists() else "npm ci"
+        print(f"eslint-web: web/node_modules is missing. Run `{install}` in web/ and commit again.",
               file=sys.stderr)
         return 1
     npx = shutil.which("npx")

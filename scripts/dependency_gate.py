@@ -1,7 +1,8 @@
 """Rule 11 (AGENTS.md "Security non-negotiables"): vet a dependency before adding it.
 
-A PR whose pyproject.toml or web/package.json gains a direct dependency must fill the PR
-body's "## New dependency" section (docs/DEPENDENCIES.md): every new package named on its
+A PR whose pyproject.toml, web/package.json or pnpm-lock.yaml (web/ or the repo root: the
+direct dependencies of every project in its `importers`) gains a direct dependency must fill
+the PR body's "## New dependency" section (docs/DEPENDENCIES.md): every new package named on its
 "Package(s):" line(s) and every checklist box ticked. Other manifests (Dockerfiles, compose
 images, GitHub Actions) are out of scope here: Dependabot and checkov/trivy cover them. A
 version bump of an existing package is not a new dependency; transitive packages are covered
@@ -58,11 +59,27 @@ def npm_deps(text: str | None) -> set[str]:
             for name in data.get(key, {})}
 
 
+def pnpm_deps(text: str | None) -> set[str]:
+    """Direct packages of every project in a pnpm-lock.yaml: the names under `importers`
+    that carry a `specifier` (read by indentation, no YAML library in CI)."""
+    names: set[str] = set()
+    inside = False
+    lines = (text or "").splitlines()
+    for line, following in zip(lines, lines[1:] + [""], strict=False):
+        if line[:1] not in (" ", "", "#"):
+            inside = line.startswith("importers:")
+        elif inside and following.strip().startswith("specifier:"):
+            names.add(line.strip().rstrip(":").strip("'\"").lower())
+    return names
+
+
 def added(base: str, head: str) -> list[str]:
     new = {f"pip:{n}" for n in python_deps(_show(head, "pyproject.toml"))
            - python_deps(_show(base, "pyproject.toml"))}
     new |= {f"npm:{n}" for n in npm_deps(_show(head, "web/package.json"))
             - npm_deps(_show(base, "web/package.json"))}
+    for lock in ("web/pnpm-lock.yaml", "pnpm-lock.yaml"):
+        new |= {f"npm:{n}" for n in pnpm_deps(_show(head, lock)) - pnpm_deps(_show(base, lock))}
     return sorted(new)
 
 

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Branch, License
 from app.portals import asset_kinds
+from app.services import audit
 
 # Fields shown for review after extraction.
 REVIEW_FIELDS: tuple[str, ...] = ("type", "number", "issue_date", "expiry_date")
@@ -43,9 +44,17 @@ def _parse_date(value: object, label: str, required: bool) -> date | None:
         ) from None
 
 
+def asset_fields(lic: License) -> dict[str, object]:
+    """What audit_log keeps of a license (asset.create / asset.update)."""
+    return {"branch_id": lic.branch_id, "kind": lic.type, "number": lic.number,
+            "issue_date": lic.issue_date.isoformat() if lic.issue_date else None,
+            "expiry_date": lic.expiry_date.isoformat()}
+
+
 def create_from_extraction(session: Session, branch: Branch, data: dict,
-                           source_file: str | None = None) -> License:
-    """Validate extractor output and persist a License. Commits.
+                           source_file: str | None = None,
+                           actor: audit.Actor = audit.SYSTEM) -> License:
+    """Validate extractor output and persist a License (audited: asset.create). Commits.
 
     Raises ExtractionError (Arabic message) if dates are missing or invalid.
     """
@@ -62,5 +71,8 @@ def create_from_extraction(session: Session, branch: Branch, data: dict,
         source_file=source_file,
     )
     session.add(lic)
+    session.flush()
+    audit.record(session, branch.tenant_id, actor, "asset.create", "asset", lic.id,
+                 after={**asset_fields(lic), "source": "extraction"})
     session.commit()
     return lic

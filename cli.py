@@ -21,6 +21,7 @@ from rich.table import Table
 from app.logging_setup import ContextFilter, TextFormatter, configure_logging
 from app.migrations import SchemaStateError
 from app.models import Branch, License, RenewalJob, SessionLocal, init_db
+from app.services import audit
 from app.services.checks import run_daily
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
@@ -97,7 +98,7 @@ def import_cmd(file: str,
     _init_db_or_exit()
     s = SessionLocal()
     try:
-        r = import_excel(s, file, company_name=company)
+        r = import_excel(s, file, company_name=company, actor=audit.CLI)
     except (ImportFileError, UnknownTenantError) as e:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1) from None
@@ -200,7 +201,7 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) 
             raise typer.Exit(code=1) from None
     con.print_json(data=d)
     try:
-        lic = create_from_extraction(s, b, d, source_file=file)
+        lic = create_from_extraction(s, b, d, source_file=file, actor=audit.CLI)
     except ExtractionError as e:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1) from None
@@ -282,7 +283,7 @@ def status() -> None:
 @cli.command()
 def check() -> None:
     s = SessionLocal()
-    alerts, opened = run_daily(s)
+    alerts, opened = run_daily(s, actor=audit.CLI)
     for a in alerts:
         con.print(f"[{COLORS[a.level]}]● {a.level.upper():9}[/] "
                   f"{a.license.branch.name} / {a.license.type}: {a.message}")

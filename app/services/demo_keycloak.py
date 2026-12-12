@@ -14,8 +14,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.runtime import refuse_production
+from app.services import audit
+from app.tenancy import current_tenant
 
 REALM_FILE = Path(__file__).resolve().parents[2] / "infra/keycloak/import/deraah-realm.json"
 DEMO_DOMAIN = "@deraah.test"
@@ -94,6 +98,22 @@ def _ensure(client: httpx.Client, users: str, person: dict[str, str], password: 
     _check(client.put(f"{users}/{uid}/reset-password", json=credential),
            f"ضبط كلمة مرور {name}")
     result.updated.append(name)
+
+
+def record_demo_users(session: Session, result: DemoUsersResult,
+                      tenant_id: str | None = None) -> bool:
+    """audit_log `demo.keycloak_users` (actor cli): whose Keycloak password demo-users set.
+    False when this database has no schema yet (demo-users runs before the first
+    demo-seed): nothing is written then."""
+    try:
+        audit.record(session, current_tenant(tenant_id), audit.CLI, "demo.keycloak_users",
+                     "keycloak_user", after={"created": sorted(result.created),
+                                             "updated": sorted(result.updated)})
+        session.commit()
+    except SQLAlchemyError:
+        session.rollback()
+        return False
+    return True
 
 
 def ensure_demo_users(client: httpx.Client | None = None,

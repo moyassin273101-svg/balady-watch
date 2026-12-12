@@ -1,12 +1,11 @@
-"""Renewal cases: opening them for assets inside the renewal window, and the read models
-the API serves (docs/API_CONTRACT_P2.md: CaseItem, CaseDetail, Task)."""
+"""Renewal cases: the read models the API serves (docs/API_CONTRACT_P2.md: CaseItem,
+CaseDetail, Task). Opening them is in case_opening.py (re-exported here)."""
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import and_, case, exists, func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
@@ -20,74 +19,15 @@ from app.models import (
     Task,
     TemplateStep,
     User,
-    WorkflowTemplate,
     case_ref,
 )
-from app.services.events import emit
-from app.services.templates import ensure_templates
-from app.templates import RENEWAL_WINDOW_DAYS
+from app.services.case_opening import (  # noqa: F401  (re-exported)
+    has_running_case,
+    open_case,
+    open_due_cases,
+)
 from app.tenancy import current_tenant
 from app.timeutil import riyadh_date, riyadh_today, utc_now
-
-# --- Opening cases -------------------------------------------------------------------
-
-
-def has_running_case(session: Session, tenant_id: str, asset_id: int) -> bool:
-    return session.query(Case.id).filter(
-        Case.tenant_id == tenant_id, Case.asset_id == asset_id,
-        Case.state.in_(ACTIVE_CASE_STATES)).first() is not None
-
-
-def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
-              asset: Asset, now: datetime | None = None) -> Case | None:
-    """Open a case for the asset at the template's first step (task `pending`, opened at
-    `now` or the clock), or None when the asset already has a running case (a parallel check
-    opened it first and won on the partial unique index). Other integrity errors re-raise."""
-    first = min(template.steps, key=lambda s: s.seq)
-    new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open",
-               opened_at=now or datetime.utcnow())
-    try:
-        with session.begin_nested():
-            session.add(new)
-            session.flush()
-            session.add(Task(tenant_id=tenant_id, case_id=new.id, step_id=first.id,
-                             state="pending"))
-            session.flush()
-            emit(session, tenant_id, new.id, "case")
-    except IntegrityError:
-        if has_running_case(session, tenant_id, asset.id):
-            return None
-        raise
-    return new
-
-
-def open_due_cases(session: Session, today: date | None = None,
-                   tenant_id: str | None = None, commit: bool = True,
-                   now: datetime | None = None) -> list[Case]:
-    """Open a case for every asset that has a template, has RENEWAL_WINDOW_DAYS or fewer
-    left (expired included) and no running case. Safe to re-run and to run in parallel.
-    Commits unless commit=False (the caller commits)."""
-    tid = current_tenant(tenant_id)
-    day = today or riyadh_today()
-    opened: list[Case] = []
-    for tpl in ensure_templates(session, tid):
-        running = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
-                                 Case.state.in_(ACTIVE_CASE_STATES))
-        due = (session.query(Asset)
-               .filter(Asset.tenant_id == tid, Asset.kind == tpl.asset_kind,
-                       Asset.expiry_date <= day + timedelta(days=RENEWAL_WINDOW_DAYS),
-                       ~running)
-               .order_by(Asset.expiry_date, Asset.id).all())
-        for asset in due:
-            new = open_case(session, tid, tpl, asset, now)
-            if new is not None:
-                opened.append(new)
-    if commit:
-        session.commit()
-    else:
-        session.flush()
-    return opened
-
 
 # --- Read models ---------------------------------------------------------------------
 

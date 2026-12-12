@@ -1,0 +1,94 @@
+# Audit log
+
+Rule 10 of the security rules (AGENTS.md): every sensitive operation writes one row of
+`audit_log` in the same transaction as the change. The table is append-only (database
+triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/services/audit.py`.
+
+## What a row says
+
+| Column | Meaning |
+|---|---|
+| `actor`, `actor_user_id` | who: the user's email and id, or `cli`, `system` (engine, daily check, timeouts), `robot` (a robot callback, authenticated by the run's token), `agent` (the Renewal Agent) |
+| `action`, `entity`, `entity_id` | what: `task.approve` on `task` 12 |
+| `before`, `after` | the values that changed, and the context (case, task, counts). Never a token, a password or a file's content |
+| `tenant_id` | the tenant |
+| `at` | when, UTC |
+| `outcome` | `success`, `denied` (a refused attempt) or `failed` (the operation ran and ended in failure: a failed or timed-out robot run) |
+| `request_id` | the `X-Request-ID` of the API call; in the worker, the request that woke the case workflow; empty for the CLI. The same id is on every log line of that request (docs/DECISIONS.md 2026-12-11) |
+
+## Coverage
+
+| Operation | Action | Actor | Written in | Test |
+|---|---|---|---|---|
+| Case opened | `case.open` | who ran the check (user, `cli`), else `system` | `case_opening.open_case` | `test_audit_coverage.py` |
+| Case closed | `case.close` (+ `asset.renewed`) | `system` | `engine.close_case`, `renewal.apply_new_expiry` | `test_audit_coverage.py`, `test_renewal_close.py` |
+| Case cancelled | none: no operation cancels a case yet (the state exists only). Whoever adds it adds `case.cancel` | | | |
+| Daily check | `check.run` | user or `cli` | `checks.run_daily` | `test_audit_api.py` |
+| Task done ("تم") | `task.complete` | user | `human_tasks.complete_task` | `test_human_tasks_api.py` |
+| Hand-off closed by a person | `task.human_decision` | user | `handoff.close_handoff` | `test_agent_followups.py` |
+| Approval | `task.approve`, `task.reject` | user | `human_tasks.decide` | `test_human_tasks_api.py`, `test_audit_api.py` |
+| Nafath confirmed | `task.nafath_confirmed` | `system` | `nafath.on_robot_step` | `test_task_emails.py` |
+| Email link used | `task_link.use` | user | `task_links.resolve` | `test_audit_api.py` |
+| Robot run requested | `robot_run.start` | operator, or `agent` | `robots.request_run`, `agent_checks.request_agent_run` | `test_audit_coverage.py` |
+| Launch block re-issued (new tokens) | `robot_run.launch` | operator | `robots.launch` | `test_audit_coverage.py` |
+| Robot run cancelled | `robot_run.cancel` | user | `robots.cancel` | `test_audit_coverage.py` |
+| Robot result (done, failed, contract mismatch) | `robot_run.result` | `robot` | `robot_results.record_result` | `test_audit_coverage.py` |
+| Tab closed, start or callback timeout | `robot_run.abandon`, `robot_run.timeout` | `system` | `robots.abandon`, `robots.sweep` | `test_audit_coverage.py` |
+| Document uploaded | `document.upload` | user, or `robot` | `documents.upload`, `robots.record_file` | `test_human_tasks_api.py`, `test_audit_coverage.py` |
+| Document downloaded | none: the API has no document download yet. Whoever adds it adds `document.download` | | | |
+| License created | `asset.create` | user, `cli` | `licenses.create_from_extraction`, `importer` | `test_audit_coverage.py` |
+| License edited | `asset.update` (expiry before/after) | user, `cli` | `importer` (the only edit today) | `test_audit_coverage.py` |
+| Excel import | `asset.import` (summary) + `branch.create`, `asset.create`, `asset.update` per row | `cli` | `importer.import_excel` | `test_audit_coverage.py` |
+| Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |
+| Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
+| Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |
+| Demo data | `seed.demo`, `demo.seed`, `demo.keycloak_users` | `cli` | `seed`, `demo`, `demo_keycloak` | `test_audit_coverage.py` |
+| Refused attempt (403) | `access.denied`, outcome `denied` | user | `api/audit_denied.py` | `test_audit_api.py` |
+
+`tests/test_audit_api.py::test_every_changing_route_is_audited_or_exempt_with_a_reason`
+lists every POST/PUT/PATCH/DELETE route with its action: a new one fails the test until it
+is audited (or listed as exempt with the reason). Two are exempt: the tab heartbeat and the
+robot's step callback.
+
+## Refused attempts
+
+A 403 answered to a **signed-in user** writes `access.denied` under their name, with the
+route template, its path values and the Arabic reason: both when the role does not allow
+the operation and when the object is not theirs (a task assigned to someone else, an upload
+on a case of a branch where they may not upload). A suspended account's calls are recorded
+the same way.
+
+Not written to `audit_log`, on purpose:
+
+- **401** (no token, bad or expired token): there is no user to name. It is in the access
+  log and counted by the failed sign-in limit.
+- **404 for an object outside the caller's scope**: it is answered exactly like a missing
+  object, and it cannot be told apart from a wrong id without giving that away in the data.
+- **A refused robot or tab token**: no user; logged with the run id.
+- **429**: in the access log.
+
+A user's refusals are bounded by their rate limit (reads 300/min, writes 60/min), so the
+table cannot be flooded through this.
+
+## Agent decisions
+
+The Renewal Agent's verdicts, hand-offs and the SLA escalations are in `agent_steps` (the
+case's own timeline), not repeated in `audit_log`. What a person decides instead of the
+agent is in both (`task.human_decision`). `agent_steps` is not append-only at the database
+level: see "Open" below.
+
+## Reading it
+
+`GET /api/v1/admin/audit-log?limit=100&cursor=<id>` (global `audit:read`): newest first.
+When older entries remain, the response header `X-Next-Cursor` carries the `cursor` of the
+next page. Keyset paging on the row id: a page costs the same however deep it is.
+
+## Open
+
+- `agent_steps` has no append-only trigger (owner decision needed: add one, or copy the
+  agent's verdicts to `audit_log`).
+- The frozen Streamlit dashboard has no sign-in: a license it creates is recorded as
+  `system`.
+- No filters on the audit read yet (action, entity, actor, outcome, dates); add them with
+  the admin screen that needs them, with an index on what it filters.
+- Retention and export of `audit_log` are not decided.

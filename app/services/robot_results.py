@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models import LOCK_STATUSES, RobotRun
+from app.services import audit
 from app.services.robot_errors import RobotError
 from app.services.robots import finish_run, touch_run
 from orchestrator.contract import (
@@ -79,7 +80,8 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
         log.warning("robot run %s: contract %s, platform %s", run.id, contract,
                     ROBOT_CONTRACT_VERSION)
         run.result_json = None             # never read: the robot speaks another contract
-        finish_run(session, run, "failed", MISMATCH, mismatch_message(contract), at)
+        finish_run(session, run, "failed", MISMATCH, mismatch_message(contract), at,
+                   audit.ROBOT, "result")
         session.commit()
         return run
     if contract is None:
@@ -90,6 +92,7 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
         log.warning("robot run %s: output without %s", run.id, ", ".join(missing))
         status, code = "failed", "SYSTEM_ERROR"
         message = "نتيجة الروبوت ناقصة: " + "، ".join(missing)
-    finish_run(session, run, status, code if status == "failed" else None, message, at)
+    finish_run(session, run, status, code if status == "failed" else None, message, at,
+               audit.ROBOT, "result")
     session.commit()
     return run

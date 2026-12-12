@@ -14,7 +14,12 @@ from app.models import SessionLocal
 from app.runtime import ProductionRefusedError, refuse_production
 from app.services.demo import DemoError, check_seed, demo_seed, demo_target, old_workflow_ids
 from app.services.demo_driver import case_of_branch, run_live
-from app.services.demo_keycloak import DemoUsersError, demo_people, ensure_demo_users
+from app.services.demo_keycloak import (
+    DemoUsersError,
+    demo_people,
+    ensure_demo_users,
+    record_demo_users,
+)
 from app.services.storage import StorageConfigError
 from app.tenancy import current_tenant
 from workflows.cleanup import stop_case_workflows
@@ -44,6 +49,8 @@ def _register_users(cli: typer.Typer, con: Console) -> None:
             result = ensure_demo_users()
         except (DemoUsersError, ProductionRefusedError) as e:
             raise fail(e) from None
+        with SessionLocal() as s:
+            record_demo_users(s, result)
         con.print(f"[green]✔ مستخدمو العرض جاهزون[/] (أُنشئ {len(result.created)}، "
                   f"وحُدّث {len(result.updated)}؛ كلمة المرور من KC_DEMO_PASSWORD)")
 

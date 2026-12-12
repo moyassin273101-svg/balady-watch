@@ -418,6 +418,15 @@ The account's current run and the waiting ones, in order:
 `{ account: {key, display_name_ar}, active: RobotRunItem|null, queued: [RobotRunItem] }`
 (the robot-runs item without `steps`, plus `case_ref` and `branch_code`).
 
+## Endpoints — audit log (admin, `audit:read`, global grant only)
+
+`GET /admin/audit-log?limit=100&cursor=<id>` → `[AuditEntry]`, newest first: `{id, actor,
+action, entity, entity_id, before, after, at, outcome: "success"|"denied"|"failed",
+request_id|null}`. `limit` 1–500. When older entries remain, the response header
+**`X-Next-Cursor`** carries the `cursor` of the next page; no header = last page. The
+actions and what writes them: `docs/AUDIT.md`. A signed-in user's 403 on any endpoint is an
+entry too (`access.denied`, outcome `denied`).
+
 ## Endpoints — robot callbacks (P2.2, not for the web)
 
 Called by the robot (UiPath or mock) during a Robot Run; specified in

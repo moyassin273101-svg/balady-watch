@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Branch, Company, License
 from app.portals.registry import import_aliases
+from app.services import audit
+from app.services.licenses import asset_fields
 from app.services.tenants import ensure_tenant
 
 COL_CODE = "كود الفرع"
@@ -77,9 +79,35 @@ def _get_company(session: Session, name: str, tenant_id: str) -> Company:
     return company
 
 
+def _upsert_license(session: Session, branch: Branch, lic_type: str, number: str | None,
+                    expiry: date, source: str, actor: audit.Actor,
+                    report: ImportReport) -> None:
+    """A row's license: new, or the existing one's expiry date changed (both audited)."""
+    tid = branch.tenant_id
+    existing = session.query(License).filter_by(
+        tenant_id=tid, branch_id=branch.id, type=lic_type, number=number).first()
+    if existing is None:
+        new = License(tenant_id=tid, branch_id=branch.id, type=lic_type, number=number,
+                      expiry_date=expiry, source_file=source)
+        session.add(new)
+        session.flush()
+        report.licenses_created += 1
+        audit.record(session, tid, actor, "asset.create", "asset", new.id,
+                     after={**asset_fields(new), "source": "import"})
+    elif existing.expiry_date != expiry:
+        before = {"expiry_date": existing.expiry_date.isoformat()}
+        existing.expiry_date = expiry
+        report.licenses_updated += 1
+        audit.record(session, tid, actor, "asset.update", "asset", existing.id, before=before,
+                     after={"expiry_date": expiry.isoformat(), "source": "import"})
+    session.flush()
+
+
 def import_excel(session: Session, path: str | Path, company_name: str = "Demo Retail",
-                 tenant_id: str | None = None) -> ImportReport:
-    """Import rows from the first sheet of an .xlsx file. Commits."""
+                 tenant_id: str | None = None,
+                 actor: audit.Actor = audit.SYSTEM) -> ImportReport:
+    """Import rows from the first sheet of an .xlsx file. Audited: a row per new branch,
+    per new license and per changed expiry date, and one asset.import summary. Commits."""
     try:
         wb = load_workbook(path, read_only=True, data_only=True)
     except Exception:
@@ -134,25 +162,21 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
             session.flush()
             branches[code] = branch
             report.branches_created += 1
+            audit.record(session, tid, actor, "branch.create", "branch", branch.id,
+                         after={"code": code, "name": name, "city": city or None})
         else:
             if name:
                 branch.name = name
             if city:
                 branch.city = city
 
-        existing = session.query(License).filter_by(
-            tenant_id=tid, branch_id=branch.id, type=lic_type, number=number).first()
-        if existing:
-            if existing.expiry_date != expiry:
-                existing.expiry_date = expiry
-                report.licenses_updated += 1
-        else:
-            session.add(License(tenant_id=tid, branch_id=branch.id, type=lic_type, number=number,
-                                expiry_date=expiry, source_file=str(path)))
-            report.licenses_created += 1
-        session.flush()
+        _upsert_license(session, branch, lic_type, number, expiry, str(path), actor, report)
 
     wb.close()
+    audit.record(session, tid, actor, "asset.import", "import", after={
+        "file": Path(path).name, "branches_created": report.branches_created,
+        "licenses_created": report.licenses_created,
+        "licenses_updated": report.licenses_updated, "rows_refused": len(report.errors)})
     session.commit()
     return report
 

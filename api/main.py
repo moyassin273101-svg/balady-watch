@@ -17,8 +17,10 @@ from app.models import init_db
 from app.runtime import refuse_sqlite
 from app.services.storage import StorageConfigError
 
+from .admin import NEXT_CURSOR_HEADER
 from .admin import router as admin_router
 from .admin_robots import router as admin_robots_router
+from .audit_denied import install as audit_refusals
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .failsafe import InternalErrorMiddleware, docs_urls
@@ -83,6 +85,7 @@ async def _storage_unavailable(_request: Request, error: StorageConfigError) -> 
     return JSONResponse(status_code=503, content={"detail": STORAGE_UNAVAILABLE})
 
 
+audit_refusals(app)     # a signed-in user's 403 is an access.denied row (api/audit_denied.py)
 _generate_openapi = app.openapi
 app.openapi = _openapi  # type: ignore[method-assign]
 # Endpoints without a Keycloak token (robot callbacks, the tab beacon): cap the body before
@@ -103,5 +106,6 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=web_origins(),
     allow_methods=["*"], allow_headers=["*"],
-    expose_headers=[TOTAL_HEADER, "Deprecation", "Link", "Retry-After", "X-Request-ID"],
+    expose_headers=[TOTAL_HEADER, NEXT_CURSOR_HEADER, "Deprecation", "Link", "Retry-After",
+                    "X-Request-ID"],
 )

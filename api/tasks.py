@@ -14,6 +14,7 @@ from app.services.handoff import HandoffError
 from app.services.robot_views import annotate_task
 from app.services.tasks import my_tasks
 
+from .audit_denied import audit_target
 from .cases import TOTAL_HEADER, Limit, Offset
 from .deps import get_db, get_principal, require
 from .schemas import TaskOut
@@ -96,6 +97,7 @@ def upload_document(request: Request, case_id: Annotated[DbId, Form()],
     if int(request.headers.get("content-length") or 0) > documents.MAX_BYTES + ENVELOPE:
         raise HTTPException(413, detail="حجم الملف أكبر من 10 ميجابايت")
     data = file.file.read(documents.MAX_BYTES + 1)
+    audit_target(request, "case", case_id)        # a refusal names the case
     try:
         doc = documents.upload(db, principal, case_id, file.filename or "", data, kind)
     except documents.DocumentError as e:

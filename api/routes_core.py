@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import extractor
 from app.models import Branch, License, Region, RenewalJob
+from app.services import audit
 from app.services.access import Principal
 from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
@@ -128,7 +129,8 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
         raise HTTPException(502, detail="تعذّر قراءة الشهادة بالذكاء الاصطناعي — حاول مرة أخرى") from None
 
     try:
-        lic = create_from_extraction(db, branch, data, source_file=str(saved))
+        lic = create_from_extraction(db, branch, data, source_file=str(saved),
+                                     actor=audit.actor_of(principal))
     except ExtractionError as e:
         raise HTTPException(422, detail=str(e)) from None
     return UploadResult(license=_license_out(lic), extracted=data)
@@ -138,7 +140,8 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
 def check(principal: Principal = Depends(require_global("checks", "run")),
           db: Session = Depends(get_db)) -> CheckResult:
     try:
-        alerts, opened = run_daily(db, tenant_id=principal.tenant_id)
+        alerts, opened = run_daily(db, tenant_id=principal.tenant_id,
+                                   actor=audit.actor_of(principal))
     except TemplateMismatchError:
         log.exception("stored workflow template differs from app/templates.py")
         raise HTTPException(500, detail="قالب التجديد في قاعدة البيانات مختلف عن الكود — "

@@ -373,6 +373,27 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "denied",
+              "failed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The X-Request-ID of the request that wrote the entry (null for the CLI and older entries)",
+            "title": "Request Id"
           }
         },
         "required": [
@@ -383,7 +404,9 @@
           "entity_id",
           "before",
           "after",
-          "at"
+          "at",
+          "outcome",
+          "request_id"
         ],
         "title": "AuditEntryOut",
         "type": "object"
@@ -3637,7 +3660,7 @@
   "paths": {
     "/api/v1/admin/audit-log": {
       "get": {
-        "description": "Newest first.",
+        "description": "Newest first. When older entries remain, the header X-Next-Cursor carries the\n`cursor` of the next page; without the header this was the last page.",
         "operationId": "list_audit_log_admin_audit_log_get",
         "parameters": [
           {
@@ -3650,6 +3673,26 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "X-Next-Cursor of the previous page: only older entries",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "X-Next-Cursor of the previous page: only older entries",
+              "title": "Cursor"
             }
           }
         ],

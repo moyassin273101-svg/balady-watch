@@ -5,7 +5,7 @@ import routerProvider from "@refinedev/nextjs-router/app";
 import type { ReactNode } from "react";
 
 import { i18nProvider } from "@/i18n/provider";
-import { shouldRetryQuery } from "@/lib/query-retry";
+import { QUERY_RETRY_OPTIONS } from "@/lib/query-retry";
 import { dataProvider } from "./hybrid-data-provider";
 
 /** Resources backed by data today. The other sidebar pages are placeholders. */
@@ -26,8 +26,16 @@ export function RefineProvider({ children }: { children: ReactNode }) {
       options={{
         disableTelemetry: true,
         syncWithLocation: false,
-        // Retry only network failures and 5xx; a 4xx (e.g. 404 out of scope) shows at once.
-        reactQuery: { clientConfig: { defaultOptions: { queries: { retry: shouldRetryQuery } } } },
+        // Retry only network failures and 5xx, and a 429 once after its Retry-After; any other
+        // 4xx (e.g. 404 out of scope) shows at once. Mutations are never repeated.
+        reactQuery: {
+          clientConfig: {
+            defaultOptions: {
+              queries: QUERY_RETRY_OPTIONS,
+              mutations: { retry: false },
+            },
+          },
+        },
       }}
     >
       {children}

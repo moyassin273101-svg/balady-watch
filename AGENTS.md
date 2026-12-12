@@ -120,7 +120,8 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (opencode 2.x rules: everything
   denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
   Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
-- **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]`, every
+- **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]` from a
+  branch of this repository (never a fork; GitHub's PR data, not the commit author), every
   commit is authored by it, and it only modifies dependency lines (`package.json` version
   strings, `package-lock.json`, `pyproject.toml` requirement strings, `image:` lines in
   docker-compose files, `uses:` lines in `.github/workflows`, and a `package-lock.json` whose

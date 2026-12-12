@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from scripts import dependabot_gate as dg
+from scripts import npm_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 SELF = "Review gate (independent review or owner approval covers the PR head)"
@@ -109,7 +111,7 @@ GOOD_LOCK = _lock(**{"node_modules/next": _pkg("next"),
 
 
 def test_a_registry_lockfile_passes() -> None:
-    assert dg.lockfile_problems(GOOD_LOCK) == []
+    assert npm_lock.lockfile_problems(GOOD_LOCK) == []
     assert dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK) == []
 
 
@@ -130,7 +132,7 @@ def test_a_registry_lockfile_passes() -> None:
 ])
 def test_lockfile_injection_is_refused(entry: dict, why: str) -> None:
     lock = _lock(**{"node_modules/ok": _pkg("ok"), "node_modules/next": entry})
-    problems = dg.lockfile_problems(lock)
+    problems = npm_lock.lockfile_problems(lock)
     assert len(problems) == 1 and problems[0].startswith("node_modules/next:") and why in problems[0]
     reasons = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: lock)
     assert reasons == [f"web/package-lock.json: {problems[0]}"]
@@ -140,21 +142,21 @@ def test_an_alias_needs_the_same_alias_in_the_base() -> None:
     """`name` comes from the PR: next -> evil, with evil's real tarball, is an injection."""
     evil = {**_pkg("evil"), "name": "evil"}
     lock = _lock(**{"node_modules/next": evil})
-    assert dg.lockfile_problems(lock) == ["node_modules/next: new alias to evil"]
-    assert dg.lockfile_problems(lock, base_text=_lock(**{"node_modules/next": _pkg("next")}))
-    assert dg.lockfile_problems(lock, base_text=lock) == []          # an alias Dependabot kept
+    assert npm_lock.lockfile_problems(lock) == ["node_modules/next: new alias to evil"]
+    assert npm_lock.lockfile_problems(lock, base_text=_lock(**{"node_modules/next": _pkg("next")}))
+    assert npm_lock.lockfile_problems(lock, base_text=lock) == []          # an alias Dependabot kept
     moved = {**_pkg("other"), "name": "evil"}                         # kept alias, wrong tarball
-    assert "is not" in dg.lockfile_problems(_lock(**{"node_modules/next": moved}), lock)[0]
+    assert "is not" in npm_lock.lockfile_problems(_lock(**{"node_modules/next": moved}), lock)[0]
 
 
 @pytest.mark.parametrize("text", ["not json", "[]", json.dumps({"lockfileVersion": 1})])
 def test_an_unreadable_lockfile_is_refused(text: str) -> None:
-    assert dg.lockfile_problems(text)
+    assert npm_lock.lockfile_problems(text)
 
 
 def test_the_real_lockfile_passes() -> None:
     lock = (ROOT / "web/package-lock.json").read_text(encoding="utf-8")
-    assert dg.lockfile_problems(lock) == []
+    assert npm_lock.lockfile_problems(lock) == []
 
 
 def _run(name: str, conclusion: str | None = "success", run_id: int = 1) -> dict:
@@ -259,10 +261,30 @@ def test_workflow_names_match_the_gate() -> None:
     assert "statuses: write" in gate and "timeout-minutes: 5" in gate
 
 
-def test_post_status(monkeypatch: pytest.MonkeyPatch) -> None:
+def _pr(login: str = dg.BOT, repo: str = "o/r", kind: str = "Bot") -> dict:
+    """A pull request as GitHub reports it (REST API and event payload share the shape)."""
+    return {"state": "open", "number": 39, "user": {"login": login, "type": kind},
+            "head": {"sha": "h" * 40, "repo": {"full_name": repo}}, "base": {"ref": "main"}}
+
+
+@pytest.mark.parametrize(("pr", "why"), [
+    (_pr(repo="mallory/r"), "head repository (mallory/r) is not o/r: a fork"),
+    (_pr(login="mallory", kind="User"), "PR author (mallory) is not dependabot[bot]"),
+    (_pr(kind="User"), "is not dependabot[bot]"),            # the login alone is not enough
+    ({**_pr(), "head": {"sha": "h" * 40, "repo": None}}, "head repository (unknown)"),
+    ({**_pr(), "head": {"sha": "x" * 40, "repo": {"full_name": "o/r"}}}, "head is not hhhh"),
+    (None, "no pull request data"), ({}, "is not dependabot[bot]"),
+])
+def test_only_dependabots_own_pr_from_this_repository_passes(pr: dict | None, why: str) -> None:
+    assert why in dg.pr_refusal(pr, "o/r", "h" * 40)
+    assert dg.pr_refusal(_pr(), "o/r", "h" * 40) is None
+    assert dg.pr_refusal(_pr(repo="O/R"), "o/r", "h" * 40) is None   # names ignore case
+    assert "no pull request data" in dg.pr_refusal(_pr(), "", "h" * 40)
+
+
+def test_post_status(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     calls: list[tuple[str, ...]] = []
-    pulls = [{"state": "open", "number": 39, "user": {"login": dg.BOT},
-              "head": {"sha": "h" * 40}, "base": {"ref": "main"}}]
+    pulls = [_pr()]
 
     def fake_gh(*args: str) -> str:
         calls.append(args)
@@ -279,17 +301,61 @@ def test_post_status(monkeypatch: pytest.MonkeyPatch) -> None:
     assert post[:4] == ("api", "-X", "POST", f"repos/o/r/statuses/{'h' * 40}")
     assert "state=success" in post and f"context={dg.STATUS}" in post
 
-    calls.clear()
-    pulls[0]["user"]["login"] = "someone"            # not Dependabot's PR: no status at all
-    assert dg.post_status("o/r", "h" * 40) == 0 and len(calls) == 1
+    # No status at all (one API read, no POST, the diff is never judged): a PR from a fork whose
+    # branch is named dependabot/*, and a person's PR whose commits carry the bot's name and
+    # email (eligible() would accept those commits: bot_only is git metadata).
+    monkeypatch.setattr(dg, "eligible", lambda base, head: pytest.fail("judged a refused PR"))
+    for refused, why in ((_pr(repo="mallory/r"), "a fork"),
+                         (_pr(login="mallory", kind="User"), "is not dependabot[bot]")):
+        calls.clear()
+        pulls[:] = [refused]
+        assert dg.post_status("o/r", "h" * 40) == 0 and len(calls) == 1
+        assert why in capsys.readouterr().out
 
 
-def test_main_exit_codes(monkeypatch: pytest.MonkeyPatch) -> None:
+def _event(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pr: dict | None) -> None:
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"pull_request": pr} if pr else {}), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+
+
+def test_main_exit_codes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    head = "h" * 40
+    _event(monkeypatch, tmp_path, _pr())
     monkeypatch.setattr(dg, "eligible", lambda base, head: [])
-    assert dg.main(["eligible", "b", "h"]) == 0
+    assert dg.main(["eligible", "b", head]) == 0
     monkeypatch.setattr(dg, "eligible", lambda base, head: ["web/x.ts: not a dependency file"])
-    assert dg.main(["eligible", "b", "h"]) == 3
+    assert dg.main(["eligible", "b", head]) == 3
     assert dg.main(["nonsense"]) == 2
+
+
+def test_eligible_refuses_a_fork_and_a_forged_author(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                     capsys: pytest.CaptureFixture) -> None:
+    """The diff and the commits would pass (eligible() == []: dependency lines, every commit
+    carrying Dependabot's name and email); GitHub's own PR data decides first."""
+    head = "h" * 40
+    monkeypatch.setattr(dg, "eligible", lambda base, head: [])
+    for pr, why in ((_pr(repo="mallory/r"), "a fork"),
+                    (_pr(login="mallory", kind="User"), "PR author (mallory) is not"),
+                    (None, "no pull request data")):
+        _event(monkeypatch, tmp_path, pr)
+        assert dg.main(["eligible", "b", head]) == 3
+        assert why in capsys.readouterr().out
+    _event(monkeypatch, tmp_path, _pr())
+    assert dg.main(["eligible", "b", "x" * 40]) == 3              # another head than the event's
+    monkeypatch.delenv("GITHUB_EVENT_PATH")                       # outside a workflow run
+    assert dg.main(["eligible", "b", head]) == 3
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(tmp_path / "missing.json"))
+    assert dg.main(["eligible", "b", head]) == 3
+
+
+def test_lockfile_rules_that_cannot_be_loaded_are_a_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """npm_lock.py lives beside the gate; a copy of the gate without it never passes a lockfile."""
+    monkeypatch.setitem(sys.modules, "npm_lock", None)           # import npm_lock -> ImportError
+    [reason] = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK)
+    assert "npm lockfile rules could not be loaded (ModuleNotFoundError)" in reason \
+        or "could not be loaded (ImportError)" in reason
 
 
 WASI = "node_modules/@tailwindcss/oxide-wasm32-wasi"
@@ -310,7 +376,7 @@ def _bundle_lock(bundler: dict | None = None, **extra: dict) -> str:
 
 def test_bundled_entries_pass_through_their_bundler() -> None:
     nested = {f"{WASI}/node_modules/@napi-rs/wasm-runtime/node_modules/x": BUNDLED}
-    assert dg.lockfile_problems(_bundle_lock(**nested)) == []
+    assert npm_lock.lockfile_problems(_bundle_lock(**nested)) == []
 
 
 @pytest.mark.parametrize(("bundler", "why"), [
@@ -321,7 +387,7 @@ def test_bundled_entries_pass_through_their_bundler() -> None:
       "bundleDependencies": ["tslib"]}, "no sha512 integrity"),
 ])
 def test_bundled_entries_fail_with_a_bad_bundler(bundler: dict, why: str) -> None:
-    problems = dg.lockfile_problems(_bundle_lock(bundler))
+    problems = npm_lock.lockfile_problems(_bundle_lock(bundler))
     bundled = [p for p in problems if "/node_modules/" in p.split(":")[0]]
     assert len(bundled) == 3 and all(why in p for p in bundled), problems
 
@@ -339,5 +405,5 @@ def test_bundled_entries_fail_with_a_bad_bundler(bundler: dict, why: str) -> Non
 ])
 def test_an_entry_without_resolved_is_refused_unless_bundled(key: str, entry: dict,
                                                             why: str) -> None:
-    problems = dg.lockfile_problems(_bundle_lock(**{key: entry}))
+    problems = npm_lock.lockfile_problems(_bundle_lock(**{key: entry}))
     assert len(problems) == 1 and problems[0].startswith(f"{key}:") and why in problems[0]

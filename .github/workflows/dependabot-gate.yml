@@ -10,6 +10,7 @@
 #
 # Safe with a write token: workflow_run runs this file and the scripts from the default
 # branch, never the PR's code; the PR's commits are only read by git (diff, show).
+# Runs from forks are skipped (the job's `if`); no secret is used, only the job token.
 name: Dependabot gate
 
 on:
@@ -23,8 +24,12 @@ permissions:
 jobs:
   status:
     name: Dependabot gate (commit status)
+    # Public repository: a fork can name its branch dependabot/*, so the run must come from a
+    # branch of this repository. The script checks again through the API (pr_refusal): the PR's
+    # author is dependabot[bot] and its head repository is this one.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     runs-on: ubuntu-latest
     timeout-minutes: 5

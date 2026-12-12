@@ -118,7 +118,7 @@ A new workflow gets a row here and must pass the same test.
 
 **CI cost.** CI and Security run once per PR (`concurrency` on `github.ref`, a new push cancels
 the older run). The two heavy jobs, "Backend - integration" and "Infra", run only when the
-PR's paths need them (`scripts/ci_paths.py`, job "Changed paths": docs, reviews, `web/` and
+PR's paths need them (`scripts/ci_paths.py`, the base branch's copy, job "Changed paths": docs, reviews, `web/` and
 other workflows need neither; backend code needs integration only; `infra/`, `scripts/`,
 `pyproject.toml`, `ci.yml` and any unknown path need both). A job that is not needed reports
 "skipped", which the Dependabot gate counts as passed. The checks the ruleset requires are

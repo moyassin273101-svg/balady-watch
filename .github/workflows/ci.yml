@@ -31,14 +31,18 @@ jobs:
           fetch-depth: 2                # the merge commit and the base tip (HEAD^1)
           persist-credentials: false
       - name: Classify the PR's changed paths (scripts/ci_paths.py)
+        # The BASE branch's copy of the script (HEAD^1 of the merge commit), so a PR cannot
+        # loosen the filter for itself; without one (the PR that adds it) everything runs.
         id: paths
         env:
           EVENT: ${{ github.event_name }}
         run: |
           all() { printf 'backend=true\ninfra=true\n'; }
           list="$RUNNER_TEMP/changed.txt"
-          if [ "$EVENT" = pull_request ] && git diff --name-only HEAD^1 HEAD > "$list" \
-             && result=$(python3 scripts/ci_paths.py "$list"); then
+          rules="$RUNNER_TEMP/ci_paths.py"
+          if [ "$EVENT" = pull_request ] && git show "HEAD^1:scripts/ci_paths.py" > "$rules" \
+             && git diff --name-only HEAD^1 HEAD > "$list" \
+             && result=$(python3 "$rules" "$list"); then
             echo "$result"
           else
             all

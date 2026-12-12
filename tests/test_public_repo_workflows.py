@@ -7,12 +7,12 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
 from scripts import ci_paths
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = {path.name: yaml.safe_load(path.read_text(encoding="utf-8"))
+# Read as text (no YAML library: PyYAML is not a declared dependency), comments removed.
+WORKFLOWS = {path.name: re.sub(r"(?m)(^|\s)#.*$", "", path.read_text(encoding="utf-8"))
              for path in sorted((ROOT / ".github/workflows").glob("*.y*ml"))}
 # The checks the main ruleset (protect-main) requires: renaming or filtering one blocks every PR.
 REQUIRED = {"ci.yml": ["Backend (unit tests + API contract)",
@@ -23,41 +23,81 @@ REQUIRED = {"ci.yml": ["Backend (unit tests + API contract)",
 SECRET = re.compile(r"\bsecrets\.(?!GITHUB_TOKEN\b)\w+")
 
 
-def _triggers(workflow: dict) -> dict:
-    on = workflow.get("on", workflow.get(True))        # YAML 1.1 reads the key `on` as true
-    return {name: None for name in on} if isinstance(on, list) else dict(on)
+def _section(text: str, key: str) -> str:
+    """The block of a top-level key (`on`, `jobs`, ...): up to the next top-level key."""
+    found = re.search(rf"(?ms)^{key}:[^\n]*\n(.*?)(?=^\S|\Z)", text)
+    return found.group(1) if found else ""
 
 
-def _steps(workflow: dict) -> list[dict]:
-    return [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+def _triggers(text: str) -> set[str]:
+    return set(re.findall(r"(?m)^  (\w+):", _section(text, "on")))
+
+
+def _jobs(text: str) -> dict[str, str]:
+    """Job name (its `name:`, the check GitHub shows) -> the job's block."""
+    blocks = re.split(r"(?m)^  (?=[\w-]+:\s*$)", _section(text, "jobs"))
+    return {re.search(r'(?m)^    name: "?(.*?)"?\s*$', block).group(1): block
+            for block in blocks if block.strip()}
+
+
+def _condition(job: str) -> str:
+    """The job-level `if:` (4 spaces), folded to one line; "" without one."""
+    found = re.search(r"(?ms)^    if:(.*?)(?=^    \S)", job)
+    return " ".join(found.group(1).replace(">-", "").split()) if found else ""
+
+
+def _scripts(text: str) -> list[str]:
+    """Every `run:` script: the one-line form and the block form (more indented lines)."""
+    scripts, lines = [], text.splitlines()
+    for number, line in enumerate(lines):
+        found = re.match(r"^(\s*)(?:- )?run:\s*(.*)$", line)
+        if not found:
+            continue
+        indent, body = len(found.group(1)), [found.group(2)]
+        for following in lines[number + 1:]:
+            if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                break
+            body.append(following)
+        scripts.append("\n".join(body))
+    return scripts
+
+
+def test_the_text_reader_sees_the_workflows() -> None:
+    ci = WORKFLOWS["ci.yml"]
+    assert _triggers(ci) == {"pull_request", "push"}
+    assert set(REQUIRED["ci.yml"]) < set(_jobs(ci)) and len(_jobs(ci)) == 7
+    assert len(_scripts(ci)) >= 15 and any("git diff --name-only" in s for s in _scripts(ci))
+    assert _condition(_jobs(ci)[REQUIRED["ci.yml"][1]]) == "github.event_name == 'pull_request'"
+    assert "${{" in "\n".join(_scripts("    run: echo ${{ github.head_ref }}\n"))
+    assert "${{" in "\n".join(_scripts("  - run: |\n      echo x\n      echo ${{ a.b }}\n  - x: y"))
 
 
 def test_no_workflow_runs_a_forks_code_with_the_repositorys_token() -> None:
     assert len(WORKFLOWS) == 6          # a new workflow: add it to the table in docs/SECURITY.md
-    for name, workflow in WORKFLOWS.items():
-        assert "pull_request_target" not in _triggers(workflow), name
-        assert workflow["permissions"] == {"contents": "read"}, name      # the default token
+    for name, text in WORKFLOWS.items():
+        assert "pull_request_target" not in text, name
+        assert _section(text, "permissions").split() == ["contents:", "read"], name  # the default
 
 
 def test_untrusted_text_never_reaches_a_script() -> None:
     """A PR title, body or branch name inside `run:` is shell injection: expressions go through
     `env:` (or `with:`), and the script reads "$VAR"."""
-    for name, workflow in WORKFLOWS.items():
-        for step in _steps(workflow):
-            assert "${{" not in step.get("run", ""), (name, step.get("name"))
+    for name, text in WORKFLOWS.items():
+        assert _scripts(text), name
+        for script in _scripts(text):
+            assert "${{" not in script, (name, script[:80])
 
 
 def test_secrets_stay_out_of_fork_runs() -> None:
     """Secrets are used by two workflows only: the weekly scan (schedule / manual: never a PR)
     and PR-Agent, whose pull_request run is limited to this repository's own branches and whose
     comment commands are limited to the owner, members and collaborators."""
-    using = {name for name, path in ((p.name, p) for p in (ROOT / ".github/workflows").iterdir())
-             if SECRET.search(path.read_text(encoding="utf-8"))}
-    assert using == {"security-weekly.yml", "pr-agent.yml"}
-    assert set(_triggers(WORKFLOWS["security-weekly.yml"])) == {"schedule", "workflow_dispatch"}
+    assert {name for name, text in WORKFLOWS.items() if SECRET.search(text)} == {
+        "security-weekly.yml", "pr-agent.yml"}
+    assert _triggers(WORKFLOWS["security-weekly.yml"]) == {"schedule", "workflow_dispatch"}
     agent = WORKFLOWS["pr-agent.yml"]
-    assert set(_triggers(agent)) == {"pull_request", "issue_comment"}
-    condition = " ".join(agent["jobs"]["pr_agent"]["if"].split())
+    assert _triggers(agent) == {"pull_request", "issue_comment"}
+    condition = _condition(_jobs(agent)["PR-Agent (Gemini)"])
     assert "github.event.pull_request.head.repo.full_name == github.repository" in condition
     assert ('contains(fromJSON(\'["OWNER", "MEMBER", "COLLABORATOR"]\'), '
             "github.event.comment.author_association)") in condition
@@ -65,32 +105,35 @@ def test_secrets_stay_out_of_fork_runs() -> None:
 
 def test_the_write_token_of_the_dependabot_gate_is_out_of_a_forks_reach() -> None:
     gate = WORKFLOWS["dependabot-gate.yml"]
-    assert set(_triggers(gate)) == {"workflow_run"}
-    job = gate["jobs"]["status"]
-    assert job["permissions"]["statuses"] == "write"
-    condition = " ".join(job["if"].split())
-    assert "github.event.workflow_run.head_repository.full_name == github.repository &&" in condition
-    assert all("ref" not in step.get("with", {}) for step in job["steps"])   # default branch only
+    assert _triggers(gate) == {"workflow_run"}
+    job = _jobs(gate)["Dependabot gate (commit status)"]
+    assert "statuses: write" in job
+    assert ("github.event.workflow_run.head_repository.full_name == github.repository &&"
+            in _condition(job))
+    assert "ref:" not in gate                                   # the default branch only
 
 
 def test_required_checks_report_on_every_pr() -> None:
     """Neither a job-level `if` nor a workflow path filter on a required check; one run per PR."""
     for name, required in REQUIRED.items():
-        workflow = WORKFLOWS[name]
-        triggers = _triggers(workflow)
-        assert triggers["pull_request"] is None, name            # no paths / branches filter
-        assert workflow["concurrency"]["group"].endswith("-${{ github.ref }}")
-        assert workflow["concurrency"]["cancel-in-progress"] == \
-            "${{ github.event_name == 'pull_request' }}"
-        jobs = {job["name"]: job for job in workflow["jobs"].values()}
+        text = WORKFLOWS[name]
+        assert re.search(r"(?m)^  pull_request:\s*\n  push:", text), name   # no paths filter
+        assert "paths" not in _section(text, "on"), name
+        assert _section(text, "concurrency").split() == [
+            "group:", f"{name.split('.')[0]}-${{{{", "github.ref", "}}", "cancel-in-progress:",
+            "${{", "github.event_name", "==", "'pull_request'", "}}"], name
+        jobs = _jobs(text)
         for check in required:
-            condition = jobs[check].get("if", "")
-            assert condition in ("", "github.event_name == 'pull_request'"), check
-            assert "changes" not in str(jobs[check].get("needs", "")), check
-    ci = WORKFLOWS["ci.yml"]["jobs"]
-    assert ci["integration"]["if"] == "needs.changes.outputs.backend != 'false'"
-    assert ci["infra"]["if"] == "needs.changes.outputs.infra != 'false'"
-    assert "changes" in ci["integration"]["needs"] and "changes" in ci["infra"]["needs"]
+            assert _condition(jobs[check]) in ("", "github.event_name == 'pull_request'"), check
+            assert "needs:" not in jobs[check], check
+    ci = _jobs(WORKFLOWS["ci.yml"])
+    heavy = {"backend": "Backend - integration (Postgres + Temporal dev server)",
+             "infra": "Infra (docker compose up + smoke checks)"}
+    for output, name in heavy.items():
+        assert _condition(ci[name]) == f"needs.changes.outputs.{output} != 'false'"
+        assert "    needs: [backend, changes]\n" in ci[name]
+    changes = ci["Changed paths (integration and infra only when needed)"]
+    assert 'git show "HEAD^1:scripts/ci_paths.py"' in changes        # the base's rules
 
 
 @pytest.mark.parametrize(("paths", "backend", "infra"), [

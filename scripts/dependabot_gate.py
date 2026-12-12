@@ -15,6 +15,9 @@ A PR opened by dependabot[bot] needs no reviews/<branch>.md when:
 Two entry points, both run from the default branch's copy of this file, never the PR's:
     dependabot_gate.py eligible <base> <head>   CI "Review gate" job: 0 eligible, 3 not (the
                                                 normal gate then decides); no waiting.
+                                                Only inside a pull_request workflow run:
+                                                it reads the PR from GITHUB_EVENT_PATH and
+                                                GITHUB_REPOSITORY (without them: exit 3).
     dependabot_gate.py status <head_sha>        .github/workflows/dependabot-gate.yml, on each
                                                 completed CI / Security run: posts the commit
                                                 status STATUS (pending / success / failure).

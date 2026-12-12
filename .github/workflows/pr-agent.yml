@@ -19,11 +19,14 @@ permissions:
 jobs:
   pr_agent:
     name: PR-Agent (Gemini)
-    # pull_request (not pull_request_target): fork PRs get no secrets. Comment commands run
-    # with the repo secrets, so only the owner and collaborators may trigger them.
+    # pull_request (not pull_request_target): fork PRs get no secrets, so the automatic run
+    # is skipped for them (it could only fail). Comment commands run with the repo secrets, so
+    # only the owner and collaborators may trigger them (also on a fork's PR: PR-Agent reads the
+    # diff through the API and never checks out or runs the PR's code).
     if: >-
       github.event.sender.type != 'Bot' &&
-      (github.event_name == 'pull_request' ||
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
        (github.event.issue.pull_request &&
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
     runs-on: ubuntu-latest

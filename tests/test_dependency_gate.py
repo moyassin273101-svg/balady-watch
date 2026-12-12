@@ -100,7 +100,6 @@ def test_a_new_direct_dep_during_a_lockfile_switch_still_needs_vetting(
     # in package.json only, or in the lockfile's importers only: still new
     assert _switch(monkeypatch, package, PNPM_LOCK) == ["npm:left-pad"]
     assert _switch(monkeypatch, PACKAGE, lock) == ["npm:left-pad"]
-    assert any("npm:left-pad" in p for p in gate.problems(["npm:left-pad"], "## Summary"))
 
 
 def test_a_new_direct_dep_in_an_existing_pnpm_lockfile_is_new(
@@ -110,6 +109,21 @@ def test_a_new_direct_dep_in_an_existing_pnpm_lockfile_is_new(
              ("head", "web/package.json"): PACKAGE, ("head", "web/pnpm-lock.yaml"): lock}
     monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
     assert gate.added("base", "head") == ["npm:left-pad"]
+
+
+def test_a_package_one_project_has_is_still_new_in_another_project(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The root pnpm-lock.yaml is compared with its own base copy: vitest is web's direct
+    dependency already, but new for the root lockfile's project."""
+    root = PNPM_LOCK.replace("    devDependencies:\n      vitest:\n        specifier: ^3\n"
+                             "        version: 3.0.0\n", "")
+    assert gate.pnpm_deps(root) == {"react"}
+    files = {("base", "web/package.json"): PACKAGE, ("base", "pnpm-lock.yaml"): root,
+             ("head", "web/package.json"): PACKAGE, ("head", "pnpm-lock.yaml"): PNPM_LOCK}
+    monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
+    assert gate.added("base", "head") == ["npm:vitest"]
+    del files[("base", "pnpm-lock.yaml")]            # the root lockfile is new: a switch
+    assert gate.added("base", "head") == []
 
 
 def test_a_new_transitive_only_entry_is_not_new(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,25 @@
+# pnpm settings of web/ (docs/SECURITY.md "Dependabot"; scripts/pnpm_gate.py reads this file).
+# The registry is the default, https://registry.npmjs.org/: name no other registry here.
+
+# corepack runs the pnpm version pinned in package.json (`packageManager`). pnpm's own check is
+# off so that pnpm-lock.yaml stays one YAML document: pnpm 12 otherwise adds a leading "boot"
+# document (the pnpm binaries it resolved), which the Dependabot gate does not read.
+pmOnFail: ignore
+
+# A version must be 7 days old before pnpm resolves or installs it (minutes). This matches
+# Dependabot's cooldown, and `pnpm install --frozen-lockfile` re-checks the lockfile against it.
+minimumReleaseAge: 10080
+
+# A missing or wrong peer dependency fails the resolution instead of printing a warning.
+strictPeerDependencies: true
+peerDependencyRules:
+  allowedVersions:
+    # eslint-config-next 16.5.0 brings these plugins; they declare eslint <= 9 and run on 10.
+    "eslint-plugin-import>eslint": "10"
+    "eslint-plugin-jsx-a11y>eslint": "10"
+    "eslint-plugin-react>eslint": "10"
+
+# Dependency build scripts (preinstall/install/postinstall) that may run. None is needed today:
+# no installed package has one. A package that gains one fails the install (strictDepBuilds,
+# on by default) until it is reviewed and listed here with the reason.
+allowBuilds: {}

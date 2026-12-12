@@ -77,6 +77,14 @@ def _problems(head: str, base: str | None = None, messages: str = SAID,
                                    lambda _: _lock() if base is None else base, messages)
 
 
+def test_the_real_lockfile_and_settings_pass() -> None:
+    """web/pnpm-lock.yaml with web/package.json, web/pnpm-workspace.yaml and any .npmrc, as a
+    Dependabot PR that changes nothing would be read."""
+    def content_of(path: str) -> str:
+        return (ROOT / path).read_text(encoding="utf-8")
+    assert pnpm_gate.lock_problems("web/pnpm-lock.yaml", content_of, content_of) == []
+
+
 def test_a_registry_bump_passes() -> None:
     assert _problems(_lock("15.1.2")) == []
     assert dg.rule_for("web/pnpm-lock.yaml") == (True, None)

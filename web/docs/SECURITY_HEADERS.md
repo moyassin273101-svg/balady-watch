@@ -30,8 +30,8 @@ timers), which the web does not use. A test fails if the header is added.
 
 `next.config.ts` `headers()` is written into the build, and `NEXT_PUBLIC_*` values are
 inlined into the client bundle at build time. **Any change to `NEXT_PUBLIC_API_URL`,
-`NEXT_PUBLIC_KEYCLOAK_URL` or `NEXT_PUBLIC_S3_URL` needs a new `npm run build`**;
-restarting `npm run start` is not enough. A malformed URL fails the build, and so does a
+`NEXT_PUBLIC_KEYCLOAK_URL` or `NEXT_PUBLIC_S3_URL` needs a new `pnpm run build`**;
+restarting `pnpm start` is not enough. A malformed URL fails the build, and so does a
 missing or blank `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_S3_URL` (`src/lib/build-env.ts`):
 without the S3 URL the CSP would block every robot screenshot.
 
@@ -120,7 +120,7 @@ frame-src 'self' <KEYCLOAK> blob:; frame-ancestors 'self'; object-src 'none';
 base-uri 'self'; form-action 'self' <KEYCLOAK>
 ```
 
-Development (`npm run dev`) adds `'unsafe-eval'` to `script-src` (React's dev error
+Development (`pnpm run dev`) adds `'unsafe-eval'` to `script-src` (React's dev error
 stacks) and `'unsafe-inline'` to `style-src` (dev CSS injection). A test fails if either
 reaches the production policy.
 

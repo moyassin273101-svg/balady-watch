@@ -65,3 +65,6 @@ class CaseEvent(TenantScoped, Base):
     at = Column(DateTime, nullable=False, default=datetime.utcnow)
     type = Column(String(16), nullable=False)
     payload_json = Column(JSON, nullable=False)
+    # The API request that wrote the event (X-Request-ID), passed to Temporal by the relay as
+    # a header so the worker's logs carry it; NULL for writes outside a request.
+    request_id = Column(String(64), nullable=True)

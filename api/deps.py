@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app import log_context
 from app.models import SessionLocal
 from app.services.access import Principal, load_principal
 from app.services.users import IdentityError, sync_login
@@ -24,7 +25,7 @@ bearer = HTTPBearer(auto_error=False, scheme_name="KeycloakBearer",
                     description="Keycloak access token (audience balady-api)")
 
 UNAUTHENTICATED = "يجب تسجيل الدخول أولًا"
-INVALID_TOKEN = "جلسة الدخول غير صالحة أو منتهية — سجّل الدخول مرة أخرى"
+INVALID_TOKEN = "جلسة الدخول غير صالحة أو منتهية — سجّل الدخول مرة أخرى"  # nosec B105 - an Arabic message for the user, not a password
 FORBIDDEN = "غير مسموح لك بتنفيذ هذه العملية"
 
 
@@ -125,6 +126,7 @@ def get_principal(request: Request, claims: dict[str, Any] = Depends(verified_cl
         raise HTTPException(403, detail="هذا الحساب موقوف — تواصل مع مدير النظام")
     db.commit()
     principal = load_principal(db, user)
+    log_context.bind(tenant_id=principal.tenant_id, user_id=principal.user_id)
     limit_signed_in(request, principal.tenant_id, principal.user_id)
     return principal
 

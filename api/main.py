@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.db import engine
 from app.llm_startup import check_llm_config
+from app.logging_setup import configure_logging
 from app.models import init_db
 from app.runtime import refuse_sqlite
 from app.services.storage import StorageConfigError
@@ -22,6 +23,7 @@ from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .failsafe import InternalErrorMiddleware, docs_urls
 from .limits import BodyCapMiddleware
+from .request_context import RequestContextMiddleware
 from .robots import callbacks as robot_callbacks
 from .robots import router as robots_router
 from .robots import web_origins
@@ -30,6 +32,7 @@ from .stream import router as stream_router
 from .tasks import router as tasks_router
 from .versioning import DeprecatedAliasMiddleware, alias_patterns, mount
 
+configure_logging()                 # LOG_FORMAT=json|text, secrets redacted (app/logging_setup.py)
 log = logging.getLogger("balady_watch.api")
 
 
@@ -92,10 +95,13 @@ app.add_middleware(InternalErrorMiddleware)
 mount(app, [admin_router, admin_robots_router, cases_router, robots_router, tasks_router,
             stream_router, robot_callbacks, core_router])
 app.add_middleware(DeprecatedAliasMiddleware, routes_of=lambda: alias_patterns(app))
+# A request id for every request, its log fields and one access line; outside the 500
+# handler so both share the id (api/request_context.py).
+app.add_middleware(RequestContextMiddleware)
 # The web app (web/) calls the API from the browser; lists return X-Total-Count.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=web_origins(),
     allow_methods=["*"], allow_headers=["*"],
-    expose_headers=[TOTAL_HEADER, "Deprecation", "Link", "Retry-After"],
+    expose_headers=[TOTAL_HEADER, "Deprecation", "Link", "Retry-After", "X-Request-ID"],
 )

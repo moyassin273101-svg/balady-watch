@@ -9,7 +9,9 @@ Any PR that adds a **direct** dependency: a new requirement in `pyproject.toml`
 (`dependencies` or any extra) or a new package in `web/package.json` (any dependency kind)
 or among the direct dependencies of a `pnpm-lock.yaml` (`web/` or the repo root; its `importers`).
 A version bump of an existing package is not a new dependency (Dependabot, `scripts/
-dependabot_gate.py`). Transitive packages are checked by `pip-audit` and `npm audit` in the
+dependabot_gate.py`). Switching the lockfile type (npm → pnpm) with the same direct
+dependencies is not one either: the check compares the direct packages before and after
+(`web/package.json` plus the lock importers, as one set), not which lockfile exists. Transitive packages are checked by `pip-audit` and `npm audit` in the
 Security workflow (`docs/SECURITY.md`). Other manifests (Dockerfiles, compose images, GitHub
 Actions) are out of scope for this check: Dependabot, trivy and checkov cover them.
 

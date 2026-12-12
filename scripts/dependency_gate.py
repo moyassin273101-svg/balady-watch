@@ -6,7 +6,9 @@ the PR body's "## New dependency" section (docs/DEPENDENCIES.md): every new pack
 "Package(s):" line(s) and every checklist box ticked. Other manifests (Dockerfiles, compose
 images, GitHub Actions) are out of scope here: Dependabot and checkov/trivy cover them. A
 version bump of an existing package is not a new dependency; transitive packages are covered
-by pip-audit / npm audit (security.yml).
+by pip-audit / npm audit (security.yml). The npm side compares one set of direct packages
+before and after (package.json + lock importers), so switching the lockfile type (npm -> pnpm)
+with the same direct dependencies adds nothing.
 
     dependency_gate.py <base_sha> <head_sha>     PR body in the PR_BODY environment variable
 
@@ -73,13 +75,25 @@ def pnpm_deps(text: str | None) -> set[str]:
     return names
 
 
+PNPM_LOCKS = ("web/pnpm-lock.yaml", "pnpm-lock.yaml")
+
+
+def npm_direct(rev: str) -> set[str]:
+    """Every direct npm package of a revision: web/package.json plus the importers of each
+    pnpm-lock.yaml. One set, so a lockfile that appears (npm -> pnpm) or disappears repeats
+    the names package.json already had and adds nothing."""
+    names = npm_deps(_show(rev, "web/package.json"))
+    for lock in PNPM_LOCKS:
+        names |= pnpm_deps(_show(rev, lock))
+    return names
+
+
 def added(base: str, head: str) -> list[str]:
+    """New direct dependencies: by what the projects depend on before and after, never by
+    which lockfile exists."""
     new = {f"pip:{n}" for n in python_deps(_show(head, "pyproject.toml"))
            - python_deps(_show(base, "pyproject.toml"))}
-    new |= {f"npm:{n}" for n in npm_deps(_show(head, "web/package.json"))
-            - npm_deps(_show(base, "web/package.json"))}
-    for lock in ("web/pnpm-lock.yaml", "pnpm-lock.yaml"):
-        new |= {f"npm:{n}" for n in pnpm_deps(_show(head, lock)) - pnpm_deps(_show(base, lock))}
+    new |= {f"npm:{n}" for n in npm_direct(head) - npm_direct(base)}
     return sorted(new)
 
 

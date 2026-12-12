@@ -27,6 +27,25 @@ permissions:
   - action: read
     resource: "*.env.example"
     effect: allow
+  # private keys and certificates kept out of git (docs/SECURITY.md rule 6)
+  - action: read
+    resource: "*.pem"
+    effect: deny
+  - action: read
+    resource: "*.key"
+    effect: deny
+  - action: read
+    resource: "*.p12"
+    effect: deny
+  - action: read
+    resource: "*.pfx"
+    effect: deny
+  - action: read
+    resource: "*id_rsa*"
+    effect: deny
+  - action: read
+    resource: "*id_ed25519*"
+    effect: deny
   # the Playwright secrets file, screenshots and snapshots
   - action: read
     resource: "*.playwright-mcp/*"

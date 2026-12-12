@@ -201,10 +201,14 @@ def test_the_opencode_reviewer_agent_denies_everything_but_reading() -> None:
 
 @pytest.mark.parametrize("path", [
     ".env", "web/.env", "C:\\Users\\pc\\Downloads\\balady-watch\\.env", ".env.local",
-    "web/.env.production", "infra/keycloak/.env.backup", "zz-probe.env",
+    "web/.env.production", "infra/keycloak/.env.backup", "zz-probe.env", "web/.ENV",
+    "infra/certs/server.pem", "server.key", "infra/keycloak/realm.p12", "cert.pfx",
+    "C:\\Users\\pc\\.ssh\\id_rsa", ".ssh/id_ed25519.pub",
     ".playwright-mcp/secrets.env", ".playwright-mcp/page-1.png", "web/.playwright-mcp/x.yml"])
 def test_the_opencode_reviewer_agent_cannot_read_secret_files(path: str) -> None:
-    """The .env deny rules exist, come after the read allow, and cover every depth."""
+    """The .env deny rules exist, come after the read allow, and cover every depth (also
+    private keys). The matcher here mirrors opencode 2.x; the real CLI was probed with decoy
+    files on 2026-12-12 (reviews/fix-backend-review-opencode-v2.md, PR "MCP verification")."""
     rules = _reviewer_rules()
     assert ("read", "*.env", "deny") in rules and ("read", "*.env.*", "deny") in rules
     assert _effect(rules, "read", path) == "deny"

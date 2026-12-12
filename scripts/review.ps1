@@ -307,7 +307,7 @@ function Invoke-Reviewer([string]$spec) {
         $model = $spec.Substring(7)
         # No shell: the diff is in the prompt. Read rules also cover Grep and Glob; .env and .playwright-mcp/
         # (secrets.env, screenshots) at any depth are denied so an injected instruction cannot copy secrets.
-        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**)"
+        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**) Read(**/*.pem) Read(**/*.key) Read(**/*.p12) Read(**/*.pfx) Read(//**/*.pem) Read(//**/*.key) Read(//**/*.p12) Read(//**/*.pfx)"
         $denyArgs = ($deny -split " " | ForEach-Object { "`"$_`"" }) -join " "
         $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob --allowedTools Read,Grep,Glob --disallowedTools $denyArgs < `"$inlineFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
     } elseif ($spec -like "gemini/*") {

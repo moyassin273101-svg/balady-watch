@@ -1,6 +1,6 @@
 # Review: fix/backend-review-opencode-v2
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/mimo-v2.6-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -38,3 +38,22 @@ _Reviewer: opencode (opencode/mimo-v2.6-flash-free) - origin/main...fba16abeaedf
 - `$psi.WorkingDirectory = $root` (scripts/review.ps1:264) also applies to the claude, codex and gemini reviewers; all their command paths are absolute and codex already passes `-C "$root"`, so nothing breaks.
 - File sizes, function lengths, type hints, English-only comments and conventional commit prefixes are all within the rules; no secrets or `.env` content appear in the diff.
 - I was not given the PR description, so checklist §9 (the "MCP verification" section, including the opencode docs lookup behind fba16ab) could not be verified here.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...18ed7a2446e9 on 2026-12-12 18:19._
+
+### Verdict
+`changes requested`
+
+### Findings
+1. **[major]** tests/test_review_tools.py:174-199 — rule 8.1 (and 3.0/3.2, secrets reaching an outside model): the new "regression test" re-implements opencode's matcher (`_effect`) and then asserts the agent's rules against that re-implementation, so it passes whatever opencode 2.x actually does. The three things the security control depends on are only *assumed*: that the `permissions:` list key and its `action`/`resource`/`effect` fields are read by the CLI, that `*` in a resource crosses `/` (so `*.env` really covers `web/.env`), and that matching is case-insensitive (`re.I`; on Windows `.ENV` opens `.env`). None of this is demonstrated, yet `.opencode/agents/reviewer.md:9` and AGENTS.md:117 now state it as fact ("`.env` reads denied at every depth"). If the key is ignored or the matcher differs, the reviewer runs with opencode's defaults, reads `.env`, and the tests stay green — the exact leak round 2 asked to confirm. Fix: verify it once against the real CLI and record the evidence in the PR ("MCP verification"): the permission lines from `--print-logs` with no unknown-key/permission warning, plus one deliberate `.env` read attempt refused after the by-name check. Add a case-variant path (`web/.ENV`) to the parametrized test if the matcher is case-sensitive in fact. If it cannot be verified, say so in the PR and ask the owner instead of asserting it in AGENTS.md.
+2. **[minor]** .opencode/agents/reviewer.md:20-33 — rule 3.2: the deny list covers only `.env*` and `.playwright-mcp/`, while this repo also keeps `*.pem`, `*.key`, `*.p12`, `*.pfx` and SSH keys out of git (docs/SECURITY.md rule 6). A local copy of any of those in the working tree is readable by the external reviewer model, and `scripts/review.ps1:310` has the same gap for `claude -p`. Fix: add those patterns to both deny lists (read for the opencode agent, read for claude), or state in the PR why only `.env*` is in the threat model.
+3. **[minor]** tests/test_review_tools.py:165-171 — rule 8.1: `_reviewer_rules()` scrapes the frontmatter with a hand-written regex and only cross-checks `count("effect:")`; it never proves the block is valid YAML that opencode can parse. An unquoted resource, a reordered key or a typo in `resource` is reported as an opaque assertion two tests later, or silently skipped by the wildcard rule. Fix: `yaml.safe_load` the frontmatter (pyyaml comes in with pre-commit) and read `permissions` from it, keeping the "every rule was parsed" assertion as a guard.
+
+### Notes
+- Round 2's three findings: (1) grep is now denied outright and the allow set is `{read, glob}` — fixed; (3) nested/depth cases are covered by the new parametrized test, but only under the assumed matcher (see finding 1); (2) is still open and is what finding 1 is about.
+- Denying `grep` leaves the reviewer with read + glob only; `scripts/review_prompt.md` does not mention it, so a model may waste turns trying to search. Worth one line in the PR (files are capped at 300 lines, so reading whole files is viable).
+- `--dir` removal plus `$psi.WorkingDirectory = $root` and lowercase `--log-level warn` match the 2.x CLI per round 1's Context7 check; the broader working-directory scope is safe because all four reviewer command lines use absolute paths, and the ascii-only test still passes.
+- File sizes (tests/test_review_tools.py 216 lines, all functions well under 60), type hints, English-only comments and conventional commit prefixes are fine; no secret, token or `.env` value appears in the diff.
+- I was not given the PR description, so checklist §9 could not be checked; the "MCP verification" section should name the Context7 lookup of the opencode 2.x agent-frontmatter schema and the verification behind finding 1. Note this is the third AI round: a blocker/major left open means the owner's approval round (`.\scripts\review.ps1 -OwnerApprove -Reason "..."`), run by the owner, not by an agent.

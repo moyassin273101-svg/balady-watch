@@ -85,4 +85,9 @@ class AuditLog(TenantScoped, Base):
     entity_id = Column(String(64))
     before = Column(JSON)
     after = Column(JSON)
-    at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)   # naive UTC
+    # "success", "denied" (a refused attempt) or "failed" (app/services/audit.py OUTCOMES)
+    outcome = Column(String(16), nullable=False, default="success", server_default="success")
+    # The API request (X-Request-ID) or, in the worker, the request that woke the workflow;
+    # NULL for the CLI and for rows older than migration 0016.
+    request_id = Column(String(64))

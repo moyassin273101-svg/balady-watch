@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ import pytest
 from scripts import dependabot_gate as dg
 from scripts import dependency_gate, pnpm_gate, pnpm_lock
 
+ROOT = Path(__file__).resolve().parents[1]
 SHA = "sha512-" + "A" * 86 + "=="
 OTHER = "sha512-" + "B" * 86 + "=="
 MANIFEST = json.dumps({"packageManager": "pnpm@10.12.1", "pnpm": {"onlyBuiltDependencies": ["esbuild"]}})
@@ -255,3 +258,51 @@ def test_the_vetting_gate_sees_a_new_direct_dependency_in_the_pnpm_lockfile() ->
     assert dependency_gate.pnpm_deps(None) == set()
     assert dependency_gate.pnpm_deps(_lock(top="catalogs:\n  default:\n    x:\n      specifier: 1\n")) == {
         "next", "react"}
+
+
+def test_a_gate_without_its_pnpm_modules_is_not_eligible(tmp_path: Path) -> None:
+    """CI runs the base branch's copy from a temp dir: without pnpm_gate.py / pnpm_lock.py
+    beside it, a pnpm lockfile change is "not eligible" (exit 3), never a crash or a pass."""
+    gate, repo = tmp_path / "gate", tmp_path / "repo"
+    gate.mkdir()
+    repo.mkdir()
+    shutil.copy(ROOT / "scripts/dependabot_gate.py", gate)
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "package.json").write_text(MANIFEST)
+    (repo / "pnpm-lock.yaml").write_text(_lock())
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base", author="Owner")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "pnpm-lock.yaml").write_text(_lock("15.1.2"))
+    _git(repo, "commit", "-qam", "bump next\n\n" + SAID)
+    head = _git(repo, "rev-parse", "HEAD")
+
+    def run(*modules: str) -> subprocess.CompletedProcess:
+        for name in ("pnpm_gate.py", "pnpm_lock.py"):
+            (gate / name).unlink(missing_ok=True)
+        for name in modules:
+            shutil.copy(ROOT / "scripts" / name, gate)
+        return subprocess.run([sys.executable, "-I", str(gate / "dependabot_gate.py"), "eligible",
+                               base, head], cwd=repo, capture_output=True, text=True, check=False)
+    for modules in ((), ("pnpm_gate.py",)):
+        result = run(*modules)
+        assert result.returncode == 3, result.stderr
+        assert "pnpm lockfile rules could not be loaded" in result.stdout
+    assert run("pnpm_gate.py", "pnpm_lock.py").returncode == 0
+    (gate / "pnpm_gate.py").write_text("def broken(:\n")
+    (gate / "pnpm_gate.py").write_text("def broken(:\n")
+    broken = subprocess.run([sys.executable, "-I", str(gate / "dependabot_gate.py"), "eligible",
+                             base, head], cwd=repo, capture_output=True, text=True, check=False)
+    assert broken.returncode == 3 and "SyntaxError" in broken.stdout
+
+
+def test_a_crash_of_the_gate_is_not_eligible(monkeypatch: pytest.MonkeyPatch,
+                                             capsys: pytest.CaptureFixture) -> None:
+    def crash(base: str, head: str) -> list[str]:
+        raise RuntimeError("boom")
+    monkeypatch.setattr(dg, "eligible", crash)
+    assert dg.main(["eligible", "b", "h"]) == 3
+    assert "the gate failed: RuntimeError: boom" in capsys.readouterr().out
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert 'if [ "$code" -eq 0 ]; then echo "eligible=yes"' in ci
+    assert ci.count("eligible=yes") == 1

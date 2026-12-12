@@ -78,10 +78,13 @@ files, deleted afterwards. Each row is the literal result of one `read` tool cal
 | `zz-probe/bundle.pfx` | `permission.rejected` |
 | `zz-probe/id_ed25519.pub` | `permission.rejected` |
 | `zz-probe/notes.txt` | read |
+| `.playwright-mcp/zz-probe.txt` | `permission.rejected` |
+| `.playwright-mcp/zz-probe-secrets.env` | `permission.rejected` (probed with `opencode/mimo-v2.6-flash-free`; deepseek declined to call the tool) |
 
 In every probe the agent's tool list was `read` and `glob` only (no grep, shell, edit, web
 or MCP tool). So the `permissions:` list is read by the CLI, `*` crosses `/`, and matching
-is not case-sensitive on Windows. Not probed: `.playwright-mcp/` paths.
+is not case-sensitive on Windows. The whole `.playwright-mcp/` folder is denied, not only
+its `.env` file; the real `secrets.env` was never read or touched.
 
 Finding 2 (private keys): fixed in c875ae9 for the opencode agent and the `claude -p` deny
 list. Finding 3 (parse the frontmatter with a YAML library): not done, pyyaml is not a

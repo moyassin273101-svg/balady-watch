@@ -119,7 +119,7 @@ api/
   intake.py          /licenses/extract, /licenses/drafts/{id}(/confirm), /assets/{id}/status|documents
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
   schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py,
-                     schemas_registry.py, schemas_tasks.py
+                     schemas_registry.py, schemas_tasks.py, schemas_assets.py, schemas_intake.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
   request_context.py X-Request-ID (validated or new), log fields, one access line per request

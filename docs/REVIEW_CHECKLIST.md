@@ -21,7 +21,8 @@ Do not report style preferences that are not on this list as blockers.
 5. File size (`AGENTS.md` "File size"; a violation is at least **major**): a code file
    (`.py`, `.ts`, `.tsx`) has at most 300 lines and a test file at most 500; a function or
    React component has at most 60 lines. Exempt: `openapi.json`, `web/src/types/api.d.ts`,
-   `alembic/versions/`. A file that was already over the limit before the PR
+   `alembic/versions/`, `web/src/schemas/generated/*.gen.ts` (generated Zod schemas: that
+   folder only, no sub-folders, not hand-written or test files). A file that was already over the limit before the PR
    (`app/services/robots.py`, `api/schemas.py`, `app/extractor.py`,
    `scripts/review_gate.py`, `app/services/users.py`, `case-detail.tsx`) must not be longer
    after it: the changed part moves to a new file.

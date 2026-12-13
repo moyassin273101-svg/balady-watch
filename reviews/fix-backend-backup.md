@@ -1,8 +1,7 @@
 # Review: fix/backend-backup
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash); round 3: gemini (gemini/gemini-3.8-flash)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 3 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash); round 3: gemini (gemini/gemini-3.8-flash); round 4: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -51,3 +50,21 @@ approve with nits
 - Multi-tenancy and data isolation are respected: throwaway restores operate under the restricted `bw_restore_check` role (nosuperuser, nocreatedb, nocreaterole) and live restore safeguards prevent accidental execution in production.
 - Secret redaction across logs and error paths in `backup_core.Log` and `backup_pg.py` is clean and thorough.
 - The age encryption workflow, ledger verification, and pre-restore archive sanity checks ensure corrupted or tampered backups fail closed.
+
+**Extra round (owner decision 2026-12-13):** round 4 of fix/backend-backup, reviewer gemini - covers 7035cc1, the pg_dump distribution-version fix raised as a minor in round 3 (the cause of the red "Backend - integration" job); no fifth round.
+
+## Round 4
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...7035cc1ade3a on 2026-12-13 15:37._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Retention policy in `scripts/backup_core.py` correctly ensures the newest complete backup is never pruned, even when older than `BACKUP_RETENTION_DAYS`.
+- The restore verification sandbox role (`bw_restore_check`) is appropriately constrained to `nosuperuser`, `nocreatedb`, and `nocreaterole` with connections revoked from public, isolating untrusted dump executions from live databases.
+- The redaction mechanism in `backup_core.Log` sanitizes known credentials and URI passwords before writing to console or disk.
+- All new Python files stay within the ≤ 300 lines limit (and test files ≤ 500 lines), with all functions well below the 60-line maximum.

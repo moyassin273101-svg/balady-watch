@@ -101,9 +101,19 @@ describe("answers are checked against the contract", () => {
     for (const hidden of ["secret-id-value", "private-query", "manager@deraah.test", "token"]) expect(text).not.toContain(hidden);
   });
 
-  it("refuses a route that is not in the table", async () => {
-    fetchMock.mockResolvedValue(reply({ anything: true }));
+  it("does not log a key the server chose (a map's key), only field names", async () => {
+    const summary = { cases_by_state: { "someone@deraah.test": "many" } };
+    fetchMock.mockResolvedValue(reply(summary));
+    await failure(apiFetch("/dashboard/summary"));
+    const text = JSON.stringify(logged.mock.calls);
+    expect(text).toContain("GET /dashboard/summary");
+    expect(text).not.toContain("someone@deraah.test");
+  });
+
+  it("refuses a route that is not in the table, before anything is sent", async () => {
     expect((await failure(apiFetch("/licenses"))).message).toBe(CONTRACT_MESSAGE);
+    expect((await failure(apiFetch("/cases/3", { method: "DELETE" }))).message).toBe(CONTRACT_MESSAGE);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns null for a route whose answer has no body", async () => {

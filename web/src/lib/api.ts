@@ -124,7 +124,12 @@ async function send(path: string, init: RequestInit | undefined, token: string |
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
   const known = findRoute(init?.method ?? "GET", path);
-  if (known?.route.body && typeof init?.body === "string" && !known.route.body.safeParse(readJson(init.body)).success) {
+  if (!known) {
+    // Not in the table: nothing is sent, so a write cannot happen with an unchecked answer.
+    logContractMismatch("unlisted route", []);
+    throw new ApiError(422, CONTRACT_MESSAGE);
+  }
+  if (known.route.body && typeof init?.body === "string" && !known.route.body.safeParse(readJson(init.body)).success) {
     throw new ApiError(422, INVALID_INPUT_MESSAGE);
   }
   const token = await getAccessToken();
@@ -153,11 +158,7 @@ function readJson(text: string): unknown {
 }
 
 /** The answer as the contract describes it (extra fields dropped), or a contract error. */
-function checked<T>(known: ReturnType<typeof findRoute>, status: number, body: unknown): T {
-  if (!known) {
-    logContractMismatch("unlisted route", []);
-    throw new ApiError(status, CONTRACT_MESSAGE);
-  }
+function checked<T>(known: NonNullable<ReturnType<typeof findRoute>>, status: number, body: unknown): T {
   if (known.route.response === null) return null as T;
   const parsed = known.route.response.safeParse(body);
   if (!parsed.success) {

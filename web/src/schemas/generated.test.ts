@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,9 @@ it("schemas/generated/zod.gen.ts is up to date with openapi.json", async () => {
       logs: { level: "silent", file: false },
     });
     expect(text(join(out, "zod.gen.ts"))).toBe(text(here("./generated/zod.gen.ts")));
+    // The folder holds what the generator writes and nothing else (the file-size hook
+    // exempts `*.gen.ts` there, so no hand-written file may hide under that name).
+    expect(readdirSync(here("./generated")).sort()).toEqual(readdirSync(out).sort());
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

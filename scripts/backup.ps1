@@ -14,7 +14,9 @@
   A backup holds personal data and is encrypted with age (docs/RECOVERY.md "Encryption").
   Making a backup needs only the PUBLIC key (BACKUP_AGE_RECIPIENTS, or the recipients file
   that -NewKey creates under %USERPROFILE%\.balady-watch); the private key is needed only
-  to restore, is kept off this machine and is never printed.
+  to restore, is kept off this machine and is never printed. If the private key file is
+  found on this machine (the default folder or BACKUP_AGE_IDENTITY), the backup prints a
+  WARNING and still succeeds (docs/RECOVERY.md "The private key").
 
   Exit code 0: a complete, verified backup. Anything else: it failed, the message says why,
   and no partial dump is left behind.

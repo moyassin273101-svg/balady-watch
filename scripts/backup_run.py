@@ -21,6 +21,7 @@ import tarfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_core as core  # noqa: E402
@@ -28,6 +29,7 @@ import backup_crypto  # noqa: E402
 from backup_pg import Pg  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
+Cipher = backup_crypto.Plain | backup_crypto.Age
 
 
 def databases(env: dict[str, str], pg: Pg) -> list[str]:
@@ -39,7 +41,7 @@ def databases(env: dict[str, str], pg: Pg) -> list[str]:
     return names
 
 
-def dump_database(pg: Pg, name: str, folder: Path, log: core.Log, cipher) -> dict:  # noqa: ANN001
+def dump_database(pg: Pg, name: str, folder: Path, log: core.Log, cipher: Cipher) -> dict:
     """Dump one database; row counts are taken before and after, so a restore can be
     compared with them even when rows changed while the dump ran."""
     started = time.monotonic()
@@ -59,7 +61,7 @@ def dump_database(pg: Pg, name: str, folder: Path, log: core.Log, cipher) -> dic
             "revision": pg.revision(name), "database_bytes": pg.size(name)}
 
 
-def s3_client(env: dict[str, str]):  # noqa: ANN201 - boto3 has no public client type
+def s3_client(env: dict[str, str]) -> Any:  # noqa: ANN401 - boto3 has no public client type
     missing = [key for key in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY") if not env.get(key)]
     if missing:
         raise core.BackupError(f"{', '.join(missing)} not set: the documents bucket cannot be "
@@ -74,7 +76,8 @@ def s3_client(env: dict[str, str]):  # noqa: ANN201 - boto3 has no public client
                                       retries={"max_attempts": 3}))
 
 
-def dump_bucket(client, bucket: str, folder: Path, log: core.Log, cipher) -> dict:  # noqa: ANN001
+def dump_bucket(client: Any, bucket: str, folder: Path, log: core.Log,  # noqa: ANN401
+                cipher: Cipher) -> dict:
     """Every object of the bucket into one tar (object keys stay inside the archive: they
     can carry file names, which do not belong in the manifest or the log)."""
     started = time.monotonic()
@@ -149,6 +152,8 @@ def run(env: dict[str, str], *, skip_s3: bool = False, allow_unencrypted: bool =
         if not isinstance(error, Exception):
             raise
         raise core.BackupError(log.clean(reason)) from error
+    for warning in backup_crypto.identity_warnings(env):
+        log.add(warning)                     # a warning only: the backup is complete
     removed = core.prune(root, now, days)
     log.add(f"retention {days} days: removed {len(removed)} old backup(s)"
             + (f" ({', '.join(removed)})" if removed else ""))

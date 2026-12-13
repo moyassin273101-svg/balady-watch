@@ -240,6 +240,23 @@ def test_age_round_trip_and_the_key_is_never_replaced(tmp_path: Path) -> None:
         wrong.decrypt(sealed, work)
 
 
+def test_a_private_key_beside_the_backups_is_a_warning_not_a_failure(tmp_path: Path) -> None:
+    assert backup_crypto.identity_warnings({}, home=tmp_path) == []
+    default = tmp_path / backup_crypto.KEY_DIR / backup_crypto.IDENTITY_FILE
+    default.parent.mkdir()
+    default.write_text("not a real key\n", encoding="utf-8")
+    elsewhere = tmp_path / "usb" / "key.txt"
+    elsewhere.parent.mkdir()
+    elsewhere.write_text("not a real key\n", encoding="utf-8")
+    one = backup_crypto.identity_warnings({}, home=tmp_path)
+    assert len(one) == 1 and one[0].startswith("WARNING") and str(default) in one[0]
+    assert "not a real key" not in one[0]                       # looked for, never opened
+    env = {"BACKUP_AGE_IDENTITY": str(elsewhere)}
+    assert len(backup_crypto.identity_warnings(env, home=tmp_path)) == 2
+    env = {"BACKUP_AGE_IDENTITY": str(tmp_path / "unplugged" / "key.txt")}
+    assert len(backup_crypto.identity_warnings(env, home=tmp_path)) == 1
+
+
 def test_a_failed_backup_leaves_a_log_and_no_partial_dump(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def dump(self: Pg, db: str, dest: Path) -> None:

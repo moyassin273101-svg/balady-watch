@@ -162,6 +162,21 @@ def for_manifest(manifest: dict, env: dict[str, str], repo: Path, *,
     return Age(identity=_outside(Path(raw), repo, "BACKUP_AGE_IDENTITY") if raw else None)
 
 
+def identity_warnings(env: dict[str, str], home: Path | None = None) -> list[str]:
+    """Warnings (never a failure) when the private key is reachable from the machine that
+    makes the backups: whoever takes this machine then has the backups and their key. The
+    file is only looked for, never opened."""
+    places = [(home or Path.home()) / KEY_DIR / IDENTITY_FILE]
+    raw = env.get("BACKUP_AGE_IDENTITY", "").strip()
+    if raw:
+        places.append(Path(raw).expanduser())
+    found = [str(place) for place in dict.fromkeys(places) if place.is_file()]
+    return [f"WARNING: the backup private key is on this machine ({place}). Keep two offline "
+            "copies (password manager and a USB stick) and remove it from here before "
+            "production: with this machine's disk, anyone can open the backups "
+            '(docs/RECOVERY.md "The private key").' for place in found]
+
+
 def new_key(home: Path | None = None) -> tuple[Path, Path, str]:
     """Create a key pair once: the private key file and the recipients file under
     ~/.balady-watch. Returns (identity file, recipients file, public key). Refuses to

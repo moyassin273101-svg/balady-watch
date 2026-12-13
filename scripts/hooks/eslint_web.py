@@ -16,15 +16,18 @@ def main(paths: list[str]) -> int:
     if not files:
         return 0
     if not (WEB / "node_modules" / ".bin").is_dir():
-        install = "pnpm install --frozen-lockfile" if (WEB / "pnpm-lock.yaml").exists() else "npm ci"
-        print(f"eslint-web: web/node_modules is missing. Run `{install}` in web/ and commit again.",
-              file=sys.stderr)
+        print("eslint-web: web/node_modules is missing. Run `pnpm install --frozen-lockfile` in "
+              "web/ and commit again.", file=sys.stderr)
         return 1
-    npx = shutil.which("npx")
-    if npx is None:
-        print("eslint-web: npx not found (install Node.js).", file=sys.stderr)
+    # The project's own eslint (web/node_modules/.bin), whatever package manager is on PATH.
+    eslint = shutil.which("eslint", path=str(WEB / "node_modules" / ".bin"))
+    if eslint is None:
+        print("eslint-web: eslint is not installed in web/node_modules. Run "
+              "`pnpm install --frozen-lockfile` in web/ and commit again.", file=sys.stderr)
         return 1
-    return subprocess.run([npx, "--no-install", "eslint", *files], cwd=WEB, check=False).returncode
+    # On Windows this is eslint.CMD: CreateProcess starts a batch file given by its full path,
+    # no shell needed (tests/test_review_tools.py runs a real one).
+    return subprocess.run([eslint, *files], cwd=WEB, check=False).returncode
 
 
 if __name__ == "__main__":

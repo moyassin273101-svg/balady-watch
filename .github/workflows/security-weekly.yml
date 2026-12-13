@@ -139,14 +139,23 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+      - name: pnpm through corepack (the version pinned in web/package.json "packageManager")
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"   # never wait for a "download pnpm?" answer
+        run: |
+          corepack enable
+          echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
       - name: Build and start the web app (public settings from web/.env.example)
         run: |
-          npm ci
+          pnpm install --frozen-lockfile
           cp .env.example .env.local
-          npm run build
-          nohup npm start -- -p 3000 > ../web.log 2>&1 &
+          pnpm run build
+          nohup pnpm start -p 3000 > ../web.log 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:3000 > /dev/null && exit 0; sleep 2; done
           cat ../web.log; exit 1
       - name: ZAP baseline (passive; -I keeps warnings from failing the step)

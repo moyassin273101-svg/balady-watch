@@ -154,11 +154,6 @@ def test_an_unreadable_lockfile_is_refused(text: str) -> None:
     assert npm_lock.lockfile_problems(text)
 
 
-def test_the_real_lockfile_passes() -> None:
-    lock = (ROOT / "web/package-lock.json").read_text(encoding="utf-8")
-    assert npm_lock.lockfile_problems(lock) == []
-
-
 def _run(name: str, conclusion: str | None = "success", run_id: int = 1) -> dict:
     status = "completed" if conclusion else "in_progress"
     return {"id": run_id, "name": name, "status": status, "conclusion": conclusion}

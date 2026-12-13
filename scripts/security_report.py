@@ -6,6 +6,7 @@ the local run judge the same way.
     python scripts/security_report.py bandit   bandit.json   --gate --only-paths changed.txt
     python scripts/security_report.py trivy    trivy.json    --gate
     python scripts/security_report.py npm      npm.json      --gate
+    python scripts/security_report.py pnpm     pnpm.json     --gate
     python scripts/security_report.py pip-audit pip-audit.json
     python scripts/security_report.py checkov  checkov.json
 
@@ -96,6 +97,22 @@ def _npm(data: dict) -> list[Finding]:
     return found
 
 
+def _pnpm(data: dict) -> list[Finding]:
+    """`pnpm audit --json`: {"advisories": {id: {...}}, "metadata": {...}}."""
+    if "error" in data or not isinstance(data.get("advisories"), dict):
+        raise ToolFailed(f"pnpm audit did not run: {data.get('error', data)}"[:300])
+    found: list[Finding] = []
+    for a in data["advisories"].values():
+        sev = str(a.get("severity", "info")).upper()
+        versions = sorted({str(f.get("version", "")) for f in a.get("findings", [])} - {""})
+        found.append(Finding(
+            sev, f"web/{a.get('module_name', '?')} {', '.join(versions)}".rstrip(),
+            str(a.get("github_advisory_id") or a.get("id", "")),
+            f"{a.get('title', '')} (fixed: {a.get('patched_versions') or 'no fix'})",
+            sev in BLOCKING, "web/pnpm-lock.yaml"))
+    return found
+
+
 def _pip_audit(data: dict) -> list[Finding]:
     return [Finding("UNRATED", f"{d['name']} {d['version']}", v["id"],
                     "fix: " + (", ".join(v.get("fix_versions") or []) or "none"), False)
@@ -128,6 +145,7 @@ def load(path: Path) -> list:
 
 PARSERS: dict[str, Callable[..., list[Finding]]] = {
     "semgrep": _semgrep, "bandit": _bandit, "trivy": _trivy, "npm": _npm,
+    "pnpm": _pnpm,
     "pip-audit": _pip_audit, "checkov": _checkov,
 }
 

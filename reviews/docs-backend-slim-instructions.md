@@ -1,6 +1,6 @@
 # Review: docs/backend-slim-instructions
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -25,3 +25,19 @@ changes requested
 - The added SSH-key deny patterns in `scripts/review.ps1` match what `.opencode/agents/reviewer.md` already denies (`*id_rsa*`, `*id_ed25519*`), so the "as the opencode agent" parity claim holds.
 - The feature-handoff backfill `docs/features/case-detail.md` matches the code I spot-checked (`api/cases.py` `require("cases","read")` + `limit` 1–200/50, `api/robots.py:169` `/cases/{id}/robot-runs` guard and 404 text).
 - Consider parsing skill frontmatter with a YAML library in `instruction_files.py`; that single change would also make finding 1 detectable in CI.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...93beeb62e18a on 2026-12-13 11:17._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Refactoring `AGENTS.md` (118 lines) and `CLAUDE.md` (104 lines) under the 120-line ceiling while moving procedures to `.claude/skills/` and reference text to `docs/` is well-structured and thoroughly covered by `scripts/instruction_files.py` and `tests/test_instruction_files.py`.
+- Adding `instruction-files` to both `.pre-commit-config.yaml` and the CI `ci.yml` backend job ensures line limits and skill metadata validation are continuously enforced.
+- The security hardening in `scripts/review.ps1` denying SSH key paths (`*id_rsa*`, `*id_ed25519*`) for `claude -p` and the fail-loud handling of `pnpm audit` in `scripts/security.ps1` properly close potential review/scan blind spots.
+- The reference documentation additions (`docs/CODE_RULES.md`, `docs/LAYOUT.md`, `docs/REVIEW_GATE.md`, `docs/COMMANDS.md`) and feature handoff example (`docs/features/case-detail.md`) accurately preserve previously dispersed requirements without loss of specification.

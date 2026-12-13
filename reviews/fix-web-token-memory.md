@@ -1,6 +1,6 @@
 # Review: fix/web-token-memory
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -17,3 +17,18 @@ changes requested
 - The in-memory token storage pattern (`InMemoryWebStorage`) and silent sign-in via the Keycloak SSO session are cleanly designed and well tested.
 - The feature handoff document (`docs/features/web-session.md`) is detailed, covering storage audit findings, edge cases, and local timing measurements.
 - User-facing text in `web/src/app/auth/callback/page.tsx` strictly adheres to Modern Standard Arabic rules.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...f9c18486ba8e on 2026-12-13 16:21._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Storing access/refresh tokens in `InMemoryWebStorage` while keeping sign-in PKCE state in `sessionStorage` cleanly removes tokens at rest without breaking reloads via silent authentication.
+- Moving the provider state machine into `web/src/providers/use-auth-state.ts` maintains `AuthProvider` and `useAuthState` well under the 60-line function/component threshold.
+- Legacy storage cleanup (`purgeStoredUsers`) ensures previous session tokens stored in `localStorage` or `sessionStorage` by older builds are evicted on initialization.

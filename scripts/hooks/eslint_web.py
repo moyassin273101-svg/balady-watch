@@ -25,6 +25,8 @@ def main(paths: list[str]) -> int:
         print("eslint-web: eslint is not installed in web/node_modules. Run "
               "`pnpm install --frozen-lockfile` in web/ and commit again.", file=sys.stderr)
         return 1
+    # On Windows this is eslint.CMD: CreateProcess starts a batch file given by its full path,
+    # no shell needed (tests/test_review_tools.py runs a real one).
     return subprocess.run([eslint, *files], cwd=WEB, check=False).returncode
 
 

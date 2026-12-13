@@ -124,6 +124,20 @@ def test_eslint_hook_runs_web_eslint_on_web_relative_paths(
     assert calls == [(["the-eslint", str(Path("src/a.tsx"))], web)]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the .cmd shim exists only on Windows")
+def test_eslint_hook_starts_the_cmd_shim_on_windows(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Nothing mocked: node_modules/.bin/eslint.CMD is started without a shell, gets the
+    web-relative paths, and its exit code is the hook's."""
+    web = tmp_path / "web"
+    (web / "node_modules" / ".bin").mkdir(parents=True)
+    shim = web / "node_modules" / ".bin" / "eslint.CMD"
+    shim.write_text("@echo off\r\necho %*> called.txt\r\nexit /b 3\r\n", encoding="ascii")
+    monkeypatch.setattr(eslint_web, "WEB", web)
+    assert eslint_web.main(["web/src/a.tsx", "app/b.py"]) == 3
+    assert (web / "called.txt").read_text(encoding="ascii").strip() == str(Path("src/a.tsx"))
+
+
 def test_powershell_scripts_are_ascii_only() -> None:
     """Windows PowerShell 5.1 reads a BOM-less script as ANSI: a UTF-8 em dash turns into a
     curly quote and breaks parsing of the whole file."""

@@ -17,6 +17,7 @@ pnpm run build
 pnpm test
 pnpm audit         # CI blocks on high and critical (--audit-level high)
 pnpm run gen:api    # regenerate src/types/api.d.ts from ../openapi.json
+pnpm run gen:zod    # regenerate src/schemas/generated/zod.gen.ts (Zod schemas) from ../openapi.json
 ```
 
 The API contract is `../openapi.json` (read-only for this folder).

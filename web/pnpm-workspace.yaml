@@ -23,3 +23,15 @@ peerDependencyRules:
 # no installed package has one. A package that gains one fails the install (strictDepBuilds,
 # on by default) until it is reviewed and listed here with the reason.
 allowBuilds: {}
+
+# @hey-api/openapi-ts 0.99.0 (dev only, `pnpm run gen:zod`) reaches two packages at exactly
+# pinned versions with known advisories, through its own packages @hey-api/shared and
+# @hey-api/json-schema-ref-parser:
+#   cross-spawn 7.0.6: GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f
+#   js-yaml 4.2.0:     GHSA-52cp-r559-cp3m, GHSA-5p4m-2wfm-xmqj, GHSA-2883-xcg3-v3hh
+# The overrides apply only below @hey-api packages (pnpm matches the direct parent, so the
+# key names them, not @hey-api/openapi-ts itself) and pick the patched versions the rest of
+# the tree already uses. Remove when @hey-api/openapi-ts ships fixed versions.
+overrides:
+  "@hey-api/*>cross-spawn": 7.1.2
+  "@hey-api/*>js-yaml": 4.3.2

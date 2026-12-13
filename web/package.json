@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "gen:api": "openapi-typescript ../openapi.json -o src/types/api.d.ts",
+    "gen:zod": "openapi-ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -21,9 +22,11 @@
     "next": "16.5.0",
     "oidc-client-ts": "^3.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
     "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "^20",
     "@types/react": "^19",

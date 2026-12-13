@@ -3,6 +3,8 @@
 import { useTranslate } from "@refinedev/core";
 import { AlertTriangle, Inbox, Loader2, RotateCw } from "lucide-react";
 
+import { NoPermissionState } from "./no-permission-state";
+
 /** The states every screen shows the same way: loading, empty and error (page or panel). */
 
 export function LoadingState({ label }: { label?: string }) {
@@ -51,9 +53,19 @@ export function PanelError({ message, onRetry, busy }: { message: string; onRetr
   );
 }
 
-/** The API's Arabic message (or a generic one) with a retry button when `onRetry` is given. */
-export function ErrorState({ error, onRetry }: { error?: { message?: string } | null; onRetry?: () => void }) {
+/**
+ * The API's Arabic message (or a generic one) with a retry button when `onRetry` is given.
+ * A 403 is not an error to retry: it shows the shared "no permission" page instead.
+ */
+export function ErrorState({
+  error,
+  onRetry,
+}: {
+  error?: { message?: string; status?: number } | null;
+  onRetry?: () => void;
+}) {
   const t = useTranslate();
+  if (error?.status === 403) return <NoPermissionState />;
   return (
     <div role="alert" className="rounded-xl border border-danger-soft bg-danger-soft/40 p-6 text-center">
       <AlertTriangle className="mx-auto size-8 text-danger" aria-hidden />

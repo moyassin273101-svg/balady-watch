@@ -1,9 +1,11 @@
 "use client";
 
-import { useList, useTranslate } from "@refinedev/core";
+import { useTranslate } from "@refinedev/core";
 import { useState } from "react";
 
+import { LoadMore } from "@/components/ui/load-more";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
+import { usePagedList } from "@/hooks/use-paged-list";
 import { countText } from "@/lib/time-text";
 import type { MyTaskOut, TaskState } from "@/types";
 
@@ -34,11 +36,10 @@ export function TaskInbox() {
   const t = useTranslate();
   const [filter, setFilter] = useState<Filter>("active");
   // The API scopes tasks to the caller and orders them: overdue first, then nearest due date.
-  const { result, query } = useList<MyTaskOut>({ resource: "tasks", pagination: { mode: "off" } });
-  const all = result.data;
+  // Loaded in pages («تحميل المزيد»); the tabs filter the rows loaded so far.
+  const { query, rows: all, total, hasMore, loadingMore, loadMore } = usePagedList<MyTaskOut>("tasks");
   const visible = all.filter((task) => FILTER_STATES[filter].includes(task.state));
   const activeCount = all.filter((task) => FILTER_STATES.active.includes(task.state)).length;
-  const total = result.total ?? all.length;
 
   return (
     <section>
@@ -58,6 +59,9 @@ export function TaskInbox() {
       {query.isLoading && <LoadingState />}
       {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
       {query.isSuccess && <TaskList tasks={visible} filter={filter} />}
+      {query.isSuccess && (
+        <LoadMore shown={all.length} total={total} hasMore={hasMore} busy={loadingMore} onLoadMore={loadMore} />
+      )}
     </section>
   );
 }

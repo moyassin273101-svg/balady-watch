@@ -1,13 +1,8 @@
 import type { BaseRecord, CrudFilter, DataProvider, GetListResponse } from "@refinedev/core";
 
 import { API_BASE, apiFetch, buildQuery } from "@/lib/api";
+import { pageParams, type PageRequest } from "@/lib/paging";
 import type { AssetItem, BranchOut, CaseDetail, CaseItem, MyTaskOut } from "@/types";
-
-/**
- * Rows fetched for screens that draw a full board (kanban): the API maximum `limit`.
- * Boards show "showing N of total" when the real total is larger.
- */
-const BOARD_LIMIT = 200;
 
 function filterValue(filters: CrudFilter[] | undefined, field: string): unknown {
   for (const filter of filters ?? []) {
@@ -17,17 +12,7 @@ function filterValue(filters: CrudFilter[] | undefined, field: string): unknown 
   return undefined;
 }
 
-function pageParams(pagination?: { currentPage?: number; pageSize?: number }): { limit: number; offset: number } {
-  if (!pagination?.currentPage || !pagination?.pageSize) {
-    return { limit: BOARD_LIMIT, offset: 0 };
-  }
-  return {
-    limit: pagination.pageSize,
-    offset: (pagination.currentPage - 1) * pagination.pageSize,
-  };
-}
-
-async function listAssets(filters: CrudFilter[] | undefined, pagination?: { currentPage?: number; pageSize?: number }) {
+async function listAssets(filters: CrudFilter[] | undefined, pagination?: PageRequest) {
   const { limit, offset } = pageParams(pagination);
   const query = buildQuery({
     kind: filterValue(filters, "kind"),
@@ -44,7 +29,7 @@ async function listAssets(filters: CrudFilter[] | undefined, pagination?: { curr
   return { data, total: total ?? data.length };
 }
 
-async function listCases(filters: CrudFilter[] | undefined, pagination?: { currentPage?: number; pageSize?: number }) {
+async function listCases(filters: CrudFilter[] | undefined, pagination?: PageRequest) {
   const { limit, offset } = pageParams(pagination);
   const query = buildQuery({
     state: filterValue(filters, "state"),
@@ -61,7 +46,7 @@ async function listCases(filters: CrudFilter[] | undefined, pagination?: { curre
 }
 
 /** GET /me/tasks: the caller's open tasks, overdue first then nearest due date. */
-async function listMyTasks(pagination?: { currentPage?: number; pageSize?: number }) {
+async function listMyTasks(pagination?: PageRequest) {
   const { limit, offset } = pageParams(pagination);
   const { data, total } = await apiFetch<MyTaskOut[]>(`/me/tasks${buildQuery({ limit, offset })}`);
   return { data, total: total ?? data.length };
@@ -82,7 +67,7 @@ export const dataProvider: DataProvider = {
   }: {
     resource: string;
     filters?: CrudFilter[];
-    pagination?: { currentPage?: number; pageSize?: number };
+    pagination?: PageRequest;
   }) => {
     let result: { data: unknown[]; total: number };
     switch (resource) {

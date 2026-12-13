@@ -6,7 +6,7 @@ the PR body's "## New dependency" section (docs/DEPENDENCIES.md): every new pack
 "Package(s):" line(s) and every checklist box ticked. Other manifests (Dockerfiles, compose
 images, GitHub Actions) are out of scope here: Dependabot and checkov/trivy cover them. A
 version bump of an existing package is not a new dependency; transitive packages are covered
-by pip-audit / npm audit (security.yml). Each manifest is compared with its own copy in the
+by pip-audit / pnpm audit (security.yml). Each manifest is compared with its own copy in the
 base; a pnpm lockfile that is new in the PR (npm -> pnpm) is compared with the direct
 packages the base already had, so a lockfile switch with the same direct dependencies adds
 nothing.

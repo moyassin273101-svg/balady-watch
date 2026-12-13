@@ -19,7 +19,8 @@ REQUIRED = {"ci.yml": ["Backend (unit tests + API contract)",
                        "Review gate (independent review or owner approval covers the PR head)",
                        "Secrets scan (gitleaks, full history)", "Web (lint + build)"],
             "security.yml": ["Security - code (semgrep, bandit)",
-                             "Security - infra (trivy config, checkov)"]}
+                             "Security - infra (trivy config, checkov)",
+                             "Security - dependencies (pip-audit, pnpm audit, trivy fs)"]}
 SECRET = re.compile(r"\bsecrets\.(?!GITHUB_TOKEN\b)\w+")
 
 

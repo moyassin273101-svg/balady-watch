@@ -53,3 +53,10 @@ repos:
         language: python
         entry: python scripts/hooks/file_size.py
         files: \.(py|ts|tsx)$
+
+      - id: instruction-files
+        name: CLAUDE.md and AGENTS.md within 120 lines; skills valid
+        language: python
+        entry: python scripts/instruction_files.py
+        files: ^(CLAUDE\.md|AGENTS\.md|\.claude/skills/.*)$
+        pass_filenames: false

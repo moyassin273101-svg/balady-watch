@@ -1,0 +1,27 @@
+# Feature handoff files
+
+One file per feature: what it is for, who may use it, its endpoints, data, screens, tests and
+security notes. It lets the other session (backend or frontend), a reviewer or a new agent
+pick a feature up without reading its whole history.
+
+- **Every feature PR adds or updates the feature's file** in the same PR, and links it in the
+  PR template ("Feature handoff"). How: skill `feature-handoff`
+  (`.claude/skills/feature-handoff/SKILL.md`). Start from [`TEMPLATE.md`](TEMPLATE.md).
+- Reviewers flag a feature PR without it, or with a file that contradicts the diff
+  (`docs/REVIEW_CHECKLIST.md` §10).
+- The backend session writes the API, data and backend-test sections; the frontend session
+  writes the UI sections of the same file from its own branch.
+- Facts only, each with its source (file, schema or test name). The code and `openapi.json`
+  win when they differ: fix the file in the PR that notices.
+- The repository is public: no customer data, real license numbers, tokens, or exploitable
+  detail of an unfixed weakness (report those through `SECURITY.md`).
+
+## Index
+
+| Feature | File | Screens | Main endpoints | Last updated |
+|---|---|---|---|---|
+| Case detail (one renewal case: timeline, tasks, agent activity, robot runs, live updates) | [`case-detail.md`](case-detail.md) | `/cases/[id]` | `GET /api/v1/cases/{case_id}` and its three related reads | 2026-12-13 (backfilled) |
+
+Features built before this rule (2026-12-13) get their file the next time a PR changes them:
+cases list, assets and dashboard summary, my tasks and approvals, document upload, robot
+runs and the robot registry, users and roles, audit log, license upload and import.

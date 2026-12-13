@@ -63,6 +63,8 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Lint (ruff, same rules as the pre-commit hook)
         run: ruff check .
+      - name: CLAUDE.md and AGENTS.md within 120 lines; skills valid
+        run: python scripts/instruction_files.py .
       - name: Unit tests
         run: pytest -q   # addopts excludes integration tests
       - name: openapi.json is up to date

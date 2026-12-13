@@ -27,7 +27,7 @@
 - [ ] **بيانات العرض:** أوقف الـ worker إن كان يعمل، ثم `python cli.py demo-seed --yes`. يوقف
   مسارات Temporal الخاصة بحالات القاعدة القديمة، ثم يعيد بناء القاعدة. لكل قاعدة معرّفات
   مسارات جديدة (`case-deraah-<مفتاح القاعدة>-<رقم الحالة>`)، فلا يؤثر مسار قديم في حالة جديدة.
-- [ ] **الواجهة:** في `balady-watch-web\web\.env.local` **قبل** `npm run build`:
+- [ ] **الواجهة:** في `balady-watch-web\web\.env.local` **قبل** `pnpm run build`:
   `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000` و`NEXT_PUBLIC_S3_URL=http://localhost:8333`
   (بدونه تمنع سياسة CSP صور الروبوت). القيم تُثبَّت وقت البناء، فأي تغيير يحتاج بناءً جديدًا.
 - [ ] **التشغيل:** النوافذ الثلاث أدناه (الـ API، ثم الـ worker، ثم الواجهة).
@@ -54,7 +54,7 @@
 ```powershell
 uvicorn api.main:app                 # النافذة 1: الـ API
 python cli.py worker                 # النافذة 2: محرك الحالات (Temporal) + إرسال الإيميلات
-cd ..\balady-watch-web\web; npm run build; npm run start   # النافذة 3: الواجهة على http://localhost:3000
+cd ..\balady-watch-web\web; pnpm run build; pnpm run start   # النافذة 3: الواجهة على http://localhost:3000
 ```
 
 افتح في المتصفح مسبقًا: الواجهة `http://localhost:3000`، و Mailpit `http://localhost:8025`،

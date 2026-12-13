@@ -1,6 +1,7 @@
 # Security checks
 
-Static and dependency security checks are part of the review gate (AGENTS.md "Security checks").
+Static and dependency security checks are part of the review gate (`docs/REVIEW_GATE.md` "Security checks"; how to run them: skill
+`security-checks`).
 They run on this machine and inside GitHub's runners only: **no tool sends code to an outside
 service**. semgrep CE runs without login and with `--metrics=off` (it downloads its rules from
 the Semgrep registry; it uploads nothing), checkov runs with `--skip-download`, and the other
@@ -8,7 +9,8 @@ tools only download vulnerability databases.
 
 ## The 12 rules
 
-AGENTS.md "Security non-negotiables" defines the rules and who completes each open item.
+AGENTS.md "Security non-negotiables" lists the rules, one line each; this section has their
+status, their meaning here and what enforces each one.
 Status on `chore/backend-security-rules` (2026-12-10):
 
 | # | Rule | Status | Evidence | Open item |
@@ -25,6 +27,29 @@ Status on `chore/backend-security-rules` (2026-12-10):
 | 10 | Log sensitive operations | done | `audit_log` (append-only) for every sensitive operation: cases, tasks and approvals, robot runs, documents, licenses and imports, users/roles, robot registry, portal accounts, demo data; each row has who, what, tenant, UTC time, outcome and request id; a signed-in user's 403 is an `access.denied` row; a new changing route fails `tests/test_audit_api.py` until it is audited (coverage table: `docs/AUDIT.md`). Every log line carries the request id, tenant and internal user id, with secrets redacted (`app/logging_setup.py`, `tests/test_logging.py`); one access line per request, refusals (401/403/429) included; the id reaches Temporal activities | owner decisions listed in `docs/AUDIT.md` "Open" (`agent_steps` append-only, retention, read filters) |
 | 11 | Vet dependencies | done | `docs/DEPENDENCIES.md`; PR template "New dependency"; `dependency-vetting.yml` fails a PR whose new direct dependency is not vetted in its body | none |
 | 12 | Test unauthorized access | done | `tests/test_authz_matrix.py`: 37 routes × 13 callers (9 roles, no role, no token, expired, inactive) = 481 checks; `tests/test_authz_scope.py`: branch scope, tenants, mass assignment | none |
+
+**What each rule means here and what enforces it** (moved from `AGENTS.md`, which keeps one
+line per rule). "Completed by" names the work that closes the rule; "this PR" is
+`chore/backend-security-rules` (2026-12-10).
+
+| # | Rule | What it means here | Enforced by | Completed by |
+|---|------|--------------------|-------------|--------------|
+| 1 | Never trust user input | Pydantic models with limits on every body/parameter (`DbId`, `max_length`), uploads checked by content and size, body caps on the anonymous routes, no raw SQL or paths from input | FastAPI 422s, `api/limits.py`, `app/services/documents.py`, semgrep/bandit | this PR |
+| 2 | Never rely on hiding buttons for authorization | `web/` may hide a button, but the API refuses the call on its own | route guard test, authorization matrix | this PR |
+| 3 | Check authorization in the backend on every operation | every route depends on `require()`/`require_global()`/`get_principal` and narrows with `branch_scope`; out-of-scope objects are 404 | `tests/test_route_guards.py` (fails on a new unguarded route), `tests/test_authz_scope.py` | this PR |
+| 4 | Never use a DB superuser in the app | the API and worker connect as a role that owns no database and cannot create roles; migrations run as a separate owner role | — (today the local compose user is the image's superuser) | db-security |
+| 5 | Never store passwords in plain text | no password column at all (Keycloak owns them); tokens stored as SHA-256 only | `tests/test_secrets_at_rest.py` | this PR |
+| 6 | No secrets in git | secrets in env only; `.env`, keys and certificates git-ignored | gitleaks pre-commit + CI full history, `tests/test_secrets_in_git.py` | this PR |
+| 7 | Use TLS | every URL outside localhost is HTTPS (web origins, robot callbacks today; DB, SMTP, Keycloak, S3 next) | `check_https()` at API startup in production | containers/production |
+| 8 | Rate limits | per-user and per-IP limits on the API, stricter on login-adjacent, upload and anonymous routes | `api/ratelimit.py` (partial: see the status table above) | api-hardening |
+| 9 | Never expose stack traces | an uncaught error is a 500 with an Arabic message and a request id; the trace goes to the log, redacted; docs off in production | `api/failsafe.py`, `tests/test_internal_errors.py` | this PR |
+| 10 | Log sensitive operations | every sensitive operation writes `audit_log` (append-only) with who, what, tenant, UTC time, outcome and request id; a signed-in user's 403 is an `access.denied` row (`docs/AUDIT.md`) | `app/services/audit.py`, `api/audit_denied.py`, `tests/test_audit_api.py` (a new changing route fails until it is audited), `tests/test_audit_coverage.py` | api-hardening part 4 |
+| 11 | Vet dependencies before adding them | `docs/DEPENDENCIES.md` checklist in the PR body | "Dependency vetting" workflow (`scripts/dependency_gate.py`) | this PR |
+| 12 | Test unauthorized-access scenarios | every route × every role (+ no token, expired, inactive, no role), branch scope, tenants, mass assignment | `tests/test_authz_matrix.py`, `tests/test_authz_scope.py` | this PR |
+
+When a new route, role or resource is added, the matrix derives its expectations from
+`app/authz.py` POLICY: a new route needs no new test to be covered, but a route that only
+`get_principal` guards must narrow its data itself and gets a scope test.
 
 **Out of scope or tenant = 404.** An object of a branch outside the caller's scope, or of
 another tenant, answers 404 with the same Arabic message as a missing one, so its existence
@@ -48,7 +73,7 @@ client, and the contract is already in the repository.
 | checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
 | schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
 | ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |
-| Dependabot | weekly update PRs: pip, npm (`web/`), GitHub Actions, docker-compose images; patch + minor grouped per ecosystem, each major in its own PR; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
+| Dependabot | weekly update PRs: pip, the npm ecosystem (`web/`, pnpm lockfile), GitHub Actions, docker-compose images; patch + minor grouped per ecosystem, each major in its own PR; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
 
 Notes:
 
@@ -112,7 +137,7 @@ fails when one is broken):
 | --- | --- | --- | --- | --- |
 | `ci.yml` (CI) | `pull_request`, `push` to `main` | `contents: read`; Review gate job: + `pull-requests: write` (owner-approval notice) | none | Yes, after approval: runs the fork's code with a read-only token (GitHub downgrades the write permission for forks), no secret. The Dependabot shortcut is refused for a fork. |
 | `security.yml` (Security) | `pull_request`, `push` to `main` | `contents: read` | none | Yes, after approval: read-only token, no secret; scanners run from pinned images. |
-| `dependency-vetting.yml` | `pull_request` (also `edited`) | `contents: read` | none | Yes, after approval: read-only; runs the base branch's copy of the script; the PR body goes through `env`. |
+| `dependency-vetting.yml` | `pull_request` (also `edited`) | `contents: read` | none | Yes, after approval: read-only; runs the base branch's copy of the script (the PR's own copy only when the base has none: the PR that adds it); the PR body goes through `env`. |
 | `pr-agent.yml` (PR Agent) | `pull_request`; `issue_comment` | `contents: read`, `issues: write`, `pull-requests: write` | `GEMINI_API_KEY` (+ the job token) | Automatic run: no, skipped for a fork PR. Comment command: only when the owner, a member or a collaborator types it; it then runs from the default branch with the secret and reads the fork's diff through the API (never checks out or runs it). The diff is untrusted text for the model: the token can only comment. |
 | `dependabot-gate.yml` | `workflow_run` (CI, Security completed) | `contents: read`, `pull-requests: read`, `checks: read`, `statuses: write` | none (job token) | No: the job is skipped unless the run's head repository is this repository and the branch is `dependabot/*`; the script then asks the API for the PR's author and head repository. Default-branch code only. |
 | `security-weekly.yml` | `schedule`, `workflow_dispatch` | `contents: read` | `SCAN_USER_PASSWORD` | No: never runs on a PR; manual runs need write access. In a fork it would run without the secret and stop at its first step. |
@@ -141,24 +166,24 @@ never filtered.
   are all its own and that only modifies dependency lines needs no `reviews/<branch>.md`. Allowed: version strings in
   `package.json` (no `npm:` alias, git, `file:` or URL), requirement strings in
   `pyproject.toml`, `image:` lines in docker-compose files, `uses:` lines in
-  `.github/workflows`, and `package-lock.json` when **every** package in it resolves to
-  `https://registry.npmjs.org/<its own name>/-/…` with a `sha512-` integrity (against
-  lockfile injection: a tarball from another host, git or `file:`, a link, another package
-  under a known name, a missing or sha1 hash). **Bundled packages** (`"inBundle": true`, no
-  `resolved`/`integrity`, e.g. `@emnapi/core` inside `@tailwindcss/oxide-wasm32-wasi`) ship
-  inside their bundler's tarball and have no URL or hash of their own, by npm's design: they
-  pass when the bundler (the nearest package above them that is not itself bundled) declares
-  `bundleDependencies` and passes the full check, since its sha512 covers the bundle. An
-  entry with no `resolved` and no `inBundle` is still refused. No added, deleted or renamed file. Anything
+  `.github/workflows`, and the lockfile `web/pnpm-lock.yaml` under the guarantees below
+  (against lockfile injection: a tarball from another host, git or `file:`, a link, another
+  package under a known name, a missing or sha1 hash). No added, deleted or renamed file. Anything
   else falls back to the normal gate, which refuses it without an independent review.
-- **pnpm (planned switch; both lockfiles are supported until it lands).** The owner decided
-  to move `web/` from npm to pnpm. Until the web PR lands the gate accepts
-  `package-lock.json` (rules above, unchanged) **and** `pnpm-lock.yaml`
-  (`scripts/pnpm_gate.py`, read by `scripts/pnpm_lock.py` without a YAML library); a
-  follow-up then removes the npm rules. Install commands, `npm audit` and the CI cache key
-  change in the web PR, not here. The guarantees, side by side:
+- **Lockfile rules: pnpm.** `web/` uses pnpm (since #73, 2026-12-13); its lockfile is
+  `web/pnpm-lock.yaml`, checked by `scripts/pnpm_gate.py` (read by `scripts/pnpm_lock.py`
+  without a YAML library). Installs are `pnpm install --frozen-lockfile`, the audit is
+  `pnpm audit`. The repository has no `package-lock.json` any more; the gate still carries
+  its rules (`scripts/npm_lock.py`) until a follow-up removes them (a security-control
+  change with its own non-Claude review). Those rules, kept here while the code exists:
+  every package resolves to `https://registry.npmjs.org/<its own name>/-/…` with a `sha512-`
+  integrity, and **bundled packages** (`"inBundle": true`, no `resolved`/`integrity`, e.g.
+  `@emnapi/core` inside `@tailwindcss/oxide-wasm32-wasi`) pass when the bundler (the nearest
+  package above them that is not itself bundled) declares `bundleDependencies` and passes
+  the full check, since its sha512 covers the bundle; an entry with no `resolved` and no
+  `inBundle` is refused. The guarantees, side by side:
 
-  | Guarantee | `package-lock.json` | `pnpm-lock.yaml` (lockfileVersion 9) |
+  | Guarantee | `package-lock.json` (legacy rules, no such file today) | `pnpm-lock.yaml` (lockfileVersion 9, the lockfile in use) |
   |---|---|---|
   | Dependency-only change | modified files only; `package.json` version strings of existing keys | the same, and in the lockfile: `settings`, `overrides`, `patchedDependencies`, `catalogs`, the pnpmfile/extension checksums and the set of direct dependencies do not change |
   | Registry only | every `resolved` is `https://registry.npmjs.org/<name>/-/…` | every `packages` key is `<name>@<semver>` (no named registry, URL, git, `file:`, runtime or crate key) and its `resolution` holds an `integrity` and nothing else (no `tarball`, `repo`, `directory`). A v9 lockfile has no URL for a registry package (pnpm builds it from the configured registry), so `.npmrc` and `pnpm-workspace.yaml` beside the lockfile and at the repo root may only name `https://registry.npmjs.org/`; a Dependabot PR cannot change those files |
@@ -168,7 +193,7 @@ never filtered.
   | Lifecycle scripts | not checked (npm runs them; `npm ci` in CI) | the lockfile does not record them (v9 has no `requiresBuild`). pnpm 10+ runs a dependency's build script only for packages the project allows (`pnpm.onlyBuiltDependencies` / `allowBuilds`), so the gate requires `packageManager: pnpm@10` or later in `package.json`, refuses `dangerouslyAllowAllBuilds`, and a Dependabot PR cannot edit the allow list (not a version line; `pnpm-workspace.yaml` is not a dependency file). A new package with a build script is therefore not run |
   | Versions match what Dependabot says | not checked (the owner reads the diff) | every changed direct version must be the `to` version of a `Bumps [name] from A to B` / ``Updates `name` from A to B`` line of the PR's commit messages (the PR title's versions for a single update). Transitive versions are not announced by Dependabot and are covered by the registry and integrity rules |
 
-  Not covered for pnpm, as for npm: a version going down, and what a newly allowed version
+  Not covered (for pnpm, as it was for npm): a version going down, and what a newly allowed version
   of an already allowed build package does. An unreadable lockfile or settings file is
   refused (the PR then needs an independent review).
 - **Two steps, no waiting job.** The CI "Review gate" job checks the rules above in seconds
@@ -180,7 +205,8 @@ never filtered.
   of the script (CI reads it from the base commit; `workflow_run` always runs the default
   branch's files), so a PR cannot loosen its own rules, and the PR's code is only read by
   git, never run, next to the write token. Why not a job that waits: it bills runner minutes
-  for the whole wait (up to an hour per push against the private repo's 2000 a month);
+  for the whole wait (up to an hour per push; decided when the repository was private, with
+  2000 minutes a month, and still the cheaper design);
   `check_suite` never fires for suites created by GitHub Actions. lockfile-lint (MIT) was
   not added: the same checks are ~20 lines of the script, with no new npm package in the
   gate. The first Dependabot PR after merge confirms the `statuses: write` token on
@@ -257,7 +283,7 @@ owner, who decides.
 - **Weekly:** "Security (weekly)" run, artifacts `schemathesis` (JUnit report and output) and
   `zap` (`zap.html`). Triage them into issues or `fix/backend-*` PRs.
 
-Severity in the tables: semgrep ERROR/WARNING/INFO; trivy and npm CRITICAL/HIGH/MEDIUM/LOW;
+Severity in the tables: semgrep ERROR/WARNING/INFO; trivy and pnpm audit CRITICAL/HIGH/MEDIUM/LOW;
 `UNRATED` where the tool has none offline (pip-audit, checkov). For a dependency, the detail
 shows the fixed version: bump it (or wait for Dependabot's PR).
 
@@ -279,7 +305,7 @@ el.innerHTML = trusted; // nosemgrep: insecure-document-method - static string f
 - Never disable a rule for the whole repo, lower a severity, remove a hook, or add `|| true`
   to a gate to get a change through (AGENTS.md).
 - A vulnerable dependency with no fix yet: write it in the PR under "Remaining review
-  findings" with the advisory id and why it is not reachable; trivy and npm keep reporting
+  findings" with the advisory id and why it is not reachable; trivy and pnpm audit keep reporting
   it until the version is bumped.
 - Generated or third-party paths that should never be scanned go in `.semgrepignore`
   (currently: `.venv/`, `web/node_modules/`, `web/.next/`, `openapi.json`, `web/src/types/api.d.ts`).

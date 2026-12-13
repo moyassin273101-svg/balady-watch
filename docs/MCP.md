@@ -3,8 +3,9 @@
 `.mcp.json` (project scope, committed) gives Claude Code five MCP servers. Every server is
 pinned, least-privilege and local where possible. The config holds **variable names only**:
 Claude Code expands `${VAR}` from **its own process environment** (your user environment
-variables), not from `.env`. When and how agents must use these servers is in
-`AGENTS.md` "MCP workflow (mandatory)".
+variables), not from `.env`. When and how agents must use these servers is in the skill
+`mcp-workflow` (`.claude/skills/mcp-workflow/SKILL.md`; `AGENTS.md` "MCP workflow (mandatory)"
+keeps the rule).
 
 The first time you start `claude` in the repo, it asks you to approve the project servers
 (`claude mcp list` shows "Pending approval" until then).
@@ -26,7 +27,7 @@ Google Developer Knowledge) are under [Considered and rejected](#considered-and-
 
 ## Which tool verifies what
 
-A summary of AGENTS.md "MCP workflow (mandatory)"; where they differ, AGENTS.md wins.
+A summary of the skill `mcp-workflow`; where they differ, the skill wins.
 
 | Change | Before coding | After coding, before the review round | After push |
 |---|---|---|---|

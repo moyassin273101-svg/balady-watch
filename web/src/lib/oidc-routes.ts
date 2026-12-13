@@ -6,7 +6,8 @@ export function isAuthRoute(pathname: string): boolean {
 /**
  * Where sign-in returns to: the current path with its query, so an email link
  * (`/tasks/open?token=…`) is opened after the Keycloak round-trip. The value is kept only
- * in oidc-client-ts's sign-in state (sessionStorage), which the callback removes.
+ * in oidc-client-ts's sign-in state (sessionStorage), which the callback removes
+ * (lib/oidc-session.ts).
  */
 export function returnPath(location: Pick<Location, "pathname" | "search">): string {
   return location.pathname + location.search;

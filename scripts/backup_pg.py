@@ -125,7 +125,8 @@ class Pg:
     def check_versions(self) -> None:
         """A dump made by a pg_dump of another major version may not restore on this server
         (17 writes settings 16 does not know). The container's own tools always match."""
-        client = re.search(r"(\d+)(?:\.\d+)*\s*$", self.version())
+        # "pg_dump (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg26.04+1)": the first number
+        client = re.search(r"\(PostgreSQL\)\s+(\d+)", self.version())
         server = int(self.query(self.app_db, "show server_version_num")[0][0]) // 10000
         if not client or int(client.group(1)) != server:
             raise BackupError(f"pg_dump on PATH is '{self.version()}' but the server is "

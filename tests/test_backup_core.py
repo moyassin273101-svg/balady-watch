@@ -412,7 +412,10 @@ def test_backups_are_ignored_by_git_and_the_scripts_stop_nothing() -> None:
 @pytest.mark.parametrize(("client", "server", "ok"), [
     ("pg_dump (PostgreSQL) 16.16", "160016", True), ("pg_dump (PostgreSQL) 16.4", "160009", True),
     ("pg_dump (PostgreSQL) 17.2", "160016", False), ("pg_dump (PostgreSQL) 15.8", "160016", False),
-    ("pg_dump (PostgreSQL) 18beta1", "180000", False), ("", "160016", False)])
+    ("pg_dump (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg26.04+1)", "160016", True),
+    ("pg_dump (PostgreSQL) 17.2 (Ubuntu 17.2-1.pgdg26.04+1)", "160016", False),
+    ("pg_dump (PostgreSQL) 18beta1", "160016", False), ("16.16", "160016", False),
+    ("", "160016", False)])
 def test_a_pg_dump_of_another_major_version_is_refused(
         monkeypatch: pytest.MonkeyPatch, client: str, server: str, ok: bool) -> None:
     monkeypatch.setattr(Pg, "version", lambda self: client)

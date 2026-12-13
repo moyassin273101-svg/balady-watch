@@ -44,10 +44,6 @@ version, `pip` or `npm` (the registry; `web/` installs with pnpm), and why it is
 
 Docs for the package come from Context7 (skill `mcp-workflow`).
 
-**Comparing candidates** (owner rule, 2026-12-13): run the advisory check (`pnpm audit` after a trial install in a
-scratch copy, or the GitHub advisories of the package and of what it pins) for each candidate
-**before** recommending one; the comparison states the result.
-
 ## Enforcement
 - `.github/workflows/dependency-vetting.yml` runs `scripts/dependency_gate.py` (the base
   branch's copy) on every PR, also when the body is edited: a new direct dependency that is

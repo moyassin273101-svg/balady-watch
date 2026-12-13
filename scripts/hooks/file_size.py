@@ -5,7 +5,6 @@ over its limit, and any file over its limit that this commit makes longer (the f
 were already too long may only shrink: move the part you change to a new file).
 Function length (60 lines) is checked by the reviewers, not here.
 """
-import re
 import subprocess
 import sys
 from pathlib import PurePosixPath
@@ -16,11 +15,6 @@ SUFFIXES = (".py", ".ts", ".tsx")
 # Generated files and migrations (one migration = one file, never split).
 EXEMPT_FILES = ("openapi.json", "web/src/types/api.d.ts")
 EXEMPT_DIRS = ("alembic/versions/",)
-# Owner decision 2026-12-13 (PR feat/web-zod, made by the frontend session at the owner's
-# request). The Zod schemas `pnpm run gen:zod` writes from openapi.json: only `<name>.gen.ts` directly
-# in that folder; any other file placed there keeps the limit, and web's generated.test.ts
-# fails when the folder holds a file the generator did not write.
-EXEMPT_GENERATED = re.compile(r"web/src/schemas/generated/[^/]+\.gen\.ts")
 
 
 def limit_for(path: str) -> int | None:
@@ -28,8 +22,7 @@ def limit_for(path: str) -> int | None:
     p = PurePosixPath(path.replace("\\", "/"))
     posix = p.as_posix()
     if (not posix.endswith(SUFFIXES) or posix in EXEMPT_FILES
-            or any(posix.startswith(d) for d in EXEMPT_DIRS)
-            or EXEMPT_GENERATED.fullmatch(posix)):
+            or any(posix.startswith(d) for d in EXEMPT_DIRS)):
         return None
     stem = p.name.split(".")[0]
     is_test = ("tests" in p.parts or "__tests__" in p.parts or stem.startswith("test_")

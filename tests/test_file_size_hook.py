@@ -18,14 +18,6 @@ _spec.loader.exec_module(file_size)
     ("openapi.json", None), ("web/src/types/api.d.ts", None),
     ("alembic/versions/0009_agent_steps_case_events.py", None),
     ("docs/DESIGN.md", None), ("web/package.json", None),
-    # Generated Zod schemas: only <name>.gen.ts directly in web/src/schemas/generated/.
-    ("web/src/schemas/generated/zod.gen.ts", None),
-    (r"web\src\schemas\generated\zod.gen.ts", None),
-    ("web/src/schemas/generated/helpers.ts", 300),
-    ("web/src/schemas/generated/zod.gen.test.ts", 500),
-    ("web/src/schemas/generated/sub/zod.gen.ts", 300),
-    ("web/src/schemas/forms.ts", 300), ("web/src/schemas/zod.gen.ts", 300),
-    ("app/web/src/schemas/generated/zod.gen.ts", 300),
 ])
 def test_limits(path: str, limit: int | None) -> None:
     assert file_size.limit_for(path) == limit
@@ -42,5 +34,3 @@ def test_new_files_must_fit_and_long_files_may_only_shrink() -> None:
     assert problem("app/services/robots.py", 659, 801) is None           # shrank
     assert problem("app/x.py", 301, 299) is not None                     # crossed the limit
     assert problem("alembic/versions/0001_baseline.py", 900, None) is None
-    assert problem("web/src/schemas/generated/zod.gen.ts", 1400, None) is None
-    assert problem("web/src/schemas/generated/by-hand.ts", 301, None) is not None

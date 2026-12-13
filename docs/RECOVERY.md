@@ -64,9 +64,7 @@ age uses a key pair:
   (or `BACKUP_AGE_RECIPIENTS`). It is not a secret: the PC and the scheduled task that make
   the daily backup hold nothing that can open a backup.
 - The **private key** decrypts. `backup.ps1 -NewKey` writes it once to
-  `%USERPROFILE%\.balady-watch\backup-identity.txt`. **Move it off the PC**: one copy on
-  the external disk's keyring (a different USB stick than the backups), one in the password
-  manager. Without it no backup can be restored; with it and a backup folder, anyone can.
+  `%USERPROFILE%\.balady-watch\backup-identity.txt`. See "The private key" below.
   For a restore, set `BACKUP_AGE_IDENTITY` to its path for that terminal only.
 - `-NewKey` never replaces an existing key. The key is a hybrid post-quantum key (age 1.4):
   restore with the same or a newer age.
@@ -74,6 +72,25 @@ age uses a key pair:
   inside the backup folder; a failed or interrupted run (Ctrl+C included) deletes it. A
   restore decrypts into a private folder in this PC's temp directory, never on the backup's
   disk, deletes it when it ends and fails loudly if it cannot.
+
+## The private key (`backup-identity.txt`)
+
+**The private key is the only way to open a backup. If it is lost, every backup made with
+it is lost: there is no recovery, no reset and no second way in.** With the key and a
+backup folder, anyone can read the data.
+
+- Keep **two offline copies**: one in the password manager, one on a USB stick (not the
+  disk that holds the backups). Check both when you run the monthly restore test.
+- **Never** put it in git, a chat, an email or a cloud-synced folder (OneDrive, Google
+  Drive, Dropbox), and never in a backup folder.
+- The daily backup needs only the public key. **Before production the private key is
+  removed from the backup machine** and kept only where restores happen; locally, remove
+  it from the PC once both copies exist.
+- `backup.ps1` looks for the key file in `%USERPROFILE%\.balady-watch` and at
+  `BACKUP_AGE_IDENTITY`. If it finds one it prints a `WARNING` and writes it to
+  `backup.log`; the backup still succeeds (exit code 0). The file is never opened.
+- The key does not protect against losing the disk: **backups must also be copied to an
+  external disk** (weekly step below), kept away from the PC.
 
 ## Trust: a backup folder is not signed
 
@@ -114,7 +131,9 @@ revision `0016_audit_outcome_request_id`, 218 objects, API smoke ok).
 
 **Once**
 1. `winget install --id FiloSottile.age -e`
-2. `powershell -File scripts/backup.ps1 -NewKey`, then move the private key file as above.
+2. `powershell -File scripts/backup.ps1 -NewKey`, then make the two offline copies of the
+   private key and remove it from the PC ("The private key" above). Until then every
+   backup prints a warning.
 3. Schedule the daily backup (Task Scheduler). In PowerShell, with the repository path:
    ```powershell
    schtasks /Create /TN "Balady Watch backup" /SC DAILY /ST 02:00 /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\path\to\balady-watch\scripts\backup.ps1"
@@ -180,5 +199,7 @@ Provider-agnostic; it becomes a runbook when the owner picks the provider.
 - One PC: the backup folder is on the same disk as the data until the weekly copy.
 - The live restore is tested by the integration test on a test database, not yet by a
   drill on a full local stack; the Temporal rebuild is not yet drilled.
+- Losing the private key loses every backup; only the owner's two offline copies protect
+  against that.
 - `.env` and the private key are the owner's to keep; losing both `.env` and Keycloak's
   client secrets means reconfiguring Keycloak clients after a restore.

@@ -19,7 +19,8 @@ the certificate upload).
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import DRAFT_TTL, VERSIONED_EXCEPT, Asset, Branch, Company, LicenseImport, Tenant
@@ -31,8 +32,9 @@ from app.services.licenses import asset_fields, field_problems
 
 NO_BRANCH = "الفرع غير موجود أو خارج صلاحيتك"
 NOT_FOUND = "عملية الاستيراد غير موجودة"
-COUNT_KEYS = ("rows", "valid", "invalid", "new_branches", "new_licenses", "superseded",
-              "unchanged")
+CHANGED = "تغيّرت البيانات أو الصلاحيات منذ المعاينة؛ ارفع الملف من جديد لمعاينة محدَّثة"
+MAX_CODE = 64
+OPEN_PREVIEWS = 5               # per user; older uncommitted previews are removed
 
 
 class LicenseImportError(Exception):
@@ -82,8 +84,10 @@ def build_plan(session: Session, principal: Principal,
         action, new_branch = None, False
         if not code:
             reasons.append("كود الفرع فارغ")
+        elif len(code) > MAX_CODE:
+            reasons.append(f"كود الفرع أطول من {MAX_CODE} حرفًا")
         if kind is None:
-            reasons.append(f"نوع ترخيص غير معروف: {row['type'] or '(فارغ)'}")
+            reasons.append(f"نوع ترخيص غير معروف: {row['type'][:40] or '(فارغ)'}")
         elif expiry is None:
             reasons.append("تاريخ الانتهاء فارغ أو غير صالح (المتوقع YYYY-MM-DD أو DD/MM/YYYY)")
         else:
@@ -140,6 +144,7 @@ def preview(session: Session, principal: Principal, filename: str, data: bytes,
     except ImportFileError as e:
         raise LicenseImportError(str(e), 415 if str(e) == import_file.NOT_XLSX else 422) from None
     plan = build_plan(session, principal, rows)
+    _purge(session, principal, at)
     name = (filename or "").strip()[-255:] or "import.xlsx"
     batch = LicenseImport(tenant_id=principal.tenant_id, created_by=principal.user_id,
                           filename=name, size=len(data), rows=rows, plan=plan,
@@ -150,6 +155,20 @@ def preview(session: Session, principal: Principal, filename: str, data: bytes,
                  "asset.import_preview", "import", batch.id, after=counts(plan))
     session.commit()
     return batch
+
+
+def _purge(session: Session, principal: Principal, at: datetime) -> None:
+    """Previews are working data, not records: the tenant's expired uncommitted ones go,
+    and the caller keeps at most OPEN_PREVIEWS - 1 older ones. Committed imports stay."""
+    tid = principal.tenant_id
+    open_ = (LicenseImport.tenant_id == tid, LicenseImport.committed_at.is_(None))
+    session.execute(delete(LicenseImport).where(*open_, LicenseImport.expires_at <= at))
+    mine = session.scalars(select(LicenseImport.id).where(
+        *open_, LicenseImport.created_by == principal.user_id)
+        .order_by(LicenseImport.id.desc())).all()
+    if len(mine) >= OPEN_PREVIEWS:
+        session.execute(delete(LicenseImport).where(
+            LicenseImport.tenant_id == tid, LicenseImport.id.in_(mine[OPEN_PREVIEWS - 1:])))
 
 
 def get_import(session: Session, principal: Principal, import_id: int,
@@ -197,8 +216,7 @@ def commit(session: Session, principal: Principal, import_id: int,
         supersede.lock_branch(session, tid, branch_id)
     plan = build_plan(session, principal, batch.rows)
     if _essence(plan) != _essence(batch.plan):
-        raise LicenseImportError("تغيّرت البيانات أو الصلاحيات منذ المعاينة؛ ارفع الملف من جديد "
-                           "لمعاينة محدَّثة", 409)
+        raise LicenseImportError(CHANGED, 409)
     by_row = {r["row"]: r for r in batch.rows}
     branches = {b.code: b for b in session.scalars(select(Branch).where(
         Branch.tenant_id == tid))}
@@ -229,8 +247,12 @@ def commit(session: Session, principal: Principal, import_id: int,
     except supersede.SupersedeError as e:
         session.rollback()
         raise LicenseImportError(e.message, e.status) from None
+    except IntegrityError:               # e.g. another import created the same branch code
+        session.rollback()
+        raise LicenseImportError(CHANGED, 409) from None
     result = counts(plan)
-    batch.committed_at, batch.result, batch.plan = at, result, plan
+    # The parsed cells are not needed any more: only the plan and the counts are kept.
+    batch.committed_at, batch.result, batch.plan, batch.rows = at, result, plan, []
     audit.record(session, tid, actor, "asset.import", "import", batch.id,
                  after={"file_size": batch.size, **result})
     session.commit()

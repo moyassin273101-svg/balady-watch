@@ -90,7 +90,7 @@ extracted date; the rule is evaluated again at confirm with the confirmed date.
 | 409 | draft already confirmed; the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
 | 410 | the draft expired (24 hours) | `انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد` |
 | 413 / 415 | file over 20 MB / not PDF, JPEG, PNG, WEBP by content; import: over 5 MB / not an .xlsx by content | |
-| 422 | import file refused: macro workbook (.xlsm), missing columns, over 2000 rows, XML with DOCTYPE/ENTITY; invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
+| 422 | import file refused: macro workbook (.xlsm), missing columns, over 2000 rows (3000 with blank rows), content over the unpacked budget, XML with DOCTYPE/ENTITY or not UTF-8; invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
 | 429 | rate limit (`RATE_LIMIT_LLM_USER`, `RATE_LIMIT_LLM_TENANT` on extract); `Retry-After` | |
 | 502 / 503 | the model failed to read the file / storage unavailable | |
 
@@ -153,9 +153,10 @@ web: to be filled by the frontend session. Flow the API expects:
   name is only kept for display.
 - **Ending a case** through a new license needs `assets:update` on the branch, not only
   `assets:create` (`test_replacing_a_license_with_a_running_case_is_the_managers`).
-- **Excel:** only .xlsx by content; macro workbooks, oversized archives and XML with
-  DOCTYPE/ENTITY are refused before a cell is read; openpyxl in read-only mode, formulas
-  refused; the uploaded workbook is not stored, only its parsed text rows. Branch and
+- **Excel:** only .xlsx by content; refused before a cell is read: macro workbooks, more
+  than 200 parts, a part over 8 MB or 20 MB unpacked in total, any part that is XML with
+  DOCTYPE/ENTITY or not UTF-8. Reading visits at most 3000 rows and 50 columns whatever the
+  sheet claims; openpyxl in read-only mode; formulas (array formulas too) refused; the uploaded workbook is not stored, only its parsed text rows. Branch and
   tenant never come from the file without the scope check on every row. Sheets the
   platform writes prefix `= + - @` cells with a quote (formula injection).
 - **Rate limits:** the import upload has its own limit (`RATE_LIMIT_IMPORT`, 10/minute); extract counts against the LLM limits (per user and per tenant).
@@ -169,7 +170,12 @@ web: to be filled by the frontend session. Flow the API expects:
   place instead of creating a new version). Moving it to the same plan is a follow-up.
 - An import does not set the issue date (the template has no such column) and does not
   rename existing branches.
-- Rows of expired previews stay in `license_imports`: no cleanup job yet.
+- Previews are working data: a new upload removes the tenant's expired uncommitted previews
+  and keeps the uploader's newest five; a committed import keeps its plan and counts, not
+  the parsed cells.
+- `defusedxml` is not a declared dependency: the reader refuses DOCTYPE/ENTITY and non-UTF-8
+  XML parts itself. Declaring it (owner decision, `docs/DEPENDENCIES.md`) would add a
+  second layer.
 - Files of drafts that were never confirmed stay in S3: a cleanup job (and its retention
   period) is not built yet.
 - A model failure stops the upload: there is no "enter the fields by hand" path yet.

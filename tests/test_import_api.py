@@ -292,3 +292,95 @@ def test_the_import_upload_has_its_own_rate_limit(api_client, people, monkeypatc
     assert upload(api_client, data).status_code == 201
     limited = upload(api_client, data)
     assert limited.status_code == 429 and "Retry-After" in limited.headers
+
+
+def sheet_xml(data: bytes) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return archive.read("xl/worksheets/sheet1.xml")
+
+
+def test_a_sheet_that_claims_billions_of_rows_is_refused_quickly(api_client, people) -> None:  # noqa: ANN001
+    import re
+    import time
+    ok = sheet(["RYD-001", "", "", "رخصة بلدي", "B-9", LATER])
+    xml = sheet_xml(ok)
+    far_row = xml.replace(b'<row r="2"', b'<row r="99999999999"')
+    far_row = re.sub(rb'r="([A-F])2"', rb'r="\g<1>99999999999"', far_row)
+    huge_dimension = re.sub(rb'<dimension ref="[^"]*"', b'<dimension ref="A1:F99999999999"', xml)
+    no_dimension = re.sub(rb'<dimension ref="[^"]*"\s*/>', b"", far_row)
+    for bad in (far_row, huge_dimension, no_dimension):
+        started = time.monotonic()
+        r = upload(api_client, rezip(ok, change={"xl/worksheets/sheet1.xml": bad}))
+        assert time.monotonic() - started < 10, "the reader must not walk the claimed rows"
+        assert r.status_code in (201, 422), r.text
+        if r.status_code == 201:                      # only the real rows were read
+            assert r.json()["counts"]["rows"] <= 1
+
+
+def test_blank_rows_count_against_a_budget(api_client, people, monkeypatch) -> None:  # noqa: ANN001
+    monkeypatch.setattr(import_file, "SCAN_ROWS", 20)
+    blanks = [[None] * 6 for _ in range(40)]
+    r = upload(api_client, sheet(*blanks, ["RYD-001", "", "", "رخصة بلدي", "B-9", LATER]))
+    assert r.status_code == 422 and "الصفوف الفارغة" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("part", [
+    {"xl/worksheets/extra.dat": b"<?xml version='1.0'?><!DOCTYPE x [<!ENTITY a 'b'>]><x/>"},
+    {"xl/extra.xml": "<?xml version='1.0' encoding='UTF-16'?><x/>".encode("utf-16")},
+    {"xl/extra.xml": b"<?xml version='1.0' encoding='cp037'?><x/>"},
+    {"xl/extra.bin": b"\xef\xbb\xbf  <!DOCTYPE x><x/>"},
+])
+def test_xml_tricks_in_any_part_are_refused(api_client, session, people, part) -> None:  # noqa: ANN001
+    ok = sheet(["RYD-001", "", "", "رخصة بلدي", "B-9", LATER])
+    r = upload(api_client, rezip(ok, add=part))
+    assert r.status_code == 422 and "XML" in r.json()["detail"]
+    assert session.query(LicenseImport).count() == 0
+
+
+def test_the_archive_budget(api_client, people, monkeypatch) -> None:  # noqa: ANN001
+    ok = sheet(["RYD-001", "", "", "رخصة بلدي", "B-9", LATER])
+    assert upload(api_client, rezip(ok, add={"xl/media/picture.png": b"\x89PNG" + b"0" * 64})
+                  ).status_code == 201                        # a harmless binary part is fine
+    monkeypatch.setattr(import_file, "MAX_PART", 1024)
+    big = upload(api_client, rezip(ok, add={"xl/big.bin": b"0" * 2048}))
+    assert big.status_code == 422 and "أكبر من المسموح" in big.json()["detail"]
+    monkeypatch.setattr(import_file, "MAX_MEMBERS", 3)
+    assert upload(api_client, ok).status_code == 422
+
+
+def test_array_formulas_are_refused_too(api_client, people) -> None:  # noqa: ANN001
+    from openpyxl.worksheet.formula import ArrayFormula
+    book = Workbook()
+    ws = book.active
+    ws.append(HEADERS)
+    ws.append(["RYD-001", "", "", "رخصة بلدي", "B-9", LATER])
+    ws["B2"] = ArrayFormula("B2", "=SUM(1,2)")
+    out = io.BytesIO()
+    book.save(out)
+    [row] = upload(api_client, out.getvalue()).json()["rows"]
+    assert not row["valid"] and "معادلة" in row["reasons"][0]
+    assert "object at" not in str(row)
+
+
+def test_previews_do_not_pile_up_and_cells_go_after_the_commit(
+        api_client, session, people, monkeypatch) -> None:  # noqa: ANN001
+    from datetime import datetime
+
+    from app.services import import_plan
+    data = sheet(["RYD-001", "", "", "رخصة بلدي", "B-9", LATER])
+    ids = [upload(api_client, data).json()["import_id"] for _ in range(7)]
+    session.expire_all()
+    kept = [i for (i,) in session.query(LicenseImport.id).order_by(LicenseImport.id)]
+    assert kept == ids[-import_plan.OPEN_PREVIEWS:]             # the caller's newest five
+    assert commit(api_client, ids[0]).status_code == 404        # removed
+    assert commit(api_client, ids[-1]).status_code == 200
+    session.expire_all()
+    done = session.get(LicenseImport, ids[-1])
+    assert done.rows == [] and done.result["valid"] == 1        # committed: kept, no cells
+    session.query(LicenseImport).filter(LicenseImport.id == ids[-2]).update(
+        {"expires_at": datetime.utcnow() - timedelta(minutes=1)})
+    session.commit()
+    upload(api_client, data, who=OTHER)                         # anyone's upload purges
+    session.expire_all()
+    assert session.get(LicenseImport, ids[-2]) is None
+    assert session.get(LicenseImport, ids[-1]) is not None

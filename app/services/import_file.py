@@ -1,15 +1,21 @@
 """Reading an uploaded Excel sheet safely (license import through the API).
 
-Only .xlsx: the content is checked, not the name. Refused before a cell is read: a file
-that is not a zip, a macro workbook (.xlsm), an archive that unpacks to more than
-MAX_UNZIPPED, and any XML part with a DOCTYPE or ENTITY declaration (openpyxl parses XML
-with the standard library, which does not stop entity-expansion attacks by itself).
-openpyxl never evaluates a formula; the sheet is opened with data_only=False, so a formula
-cell arrives as its text and the row is refused instead of trusting a cached value.
+Only .xlsx: the content is checked, not the name. Refused before a cell is read
+(check_archive): a file that is not a zip, a macro workbook (.xlsm), more than MAX_MEMBERS
+parts, a part over MAX_PART or MAX_UNZIPPED in total (openpyxl loads the shared strings and
+styles whole, so the budget is what a sheet of MAX_ROWS rows needs), and any XML part that
+is not UTF-8 or declares a DOCTYPE or ENTITY (openpyxl parses with the standard library
+unless defusedxml is installed, so entity expansion is stopped here).
+Reading is bounded too: at most SCAN_ROWS sheet rows and SCAN_COLS columns are visited
+whatever the sheet claims (a "row 99999999999" would otherwise be padded with empty rows),
+and a value that is not plain text, a number or a date (a formula, an array formula) makes
+its row invalid: openpyxl never evaluates a formula and no cached result is trusted.
 Limits: MAX_BYTES, MAX_ROWS data rows, MAX_CELL characters per cell.
 """
 import io
+import re
 import zipfile
+from datetime import date, datetime
 from typing import Any
 
 from openpyxl import load_workbook
@@ -29,13 +35,36 @@ from app.services.importer import (
 )
 
 MAX_BYTES = 5 * 1024 * 1024
-MAX_UNZIPPED = 50 * 1024 * 1024
+MAX_UNZIPPED = 20 * 1024 * 1024
+MAX_PART = 8 * 1024 * 1024
+MAX_MEMBERS = 200
 MAX_ROWS = 2000
+SCAN_ROWS = MAX_ROWS + 1000          # the header and blank rows are visited too
+SCAN_COLS = 50
 MAX_CELL = 200
 NOT_XLSX = "يجب أن يكون الملف بصيغة ‎.xlsx"
 FORMULA = "تحتوي الخلية على معادلة؛ أدخل القيمة نفسها"
+BAD_XML = "الملف يحتوي على محتوى XML غير مقبول"
+TOO_BIG = "محتوى الملف أكبر من المسموح؛ قسِّمه أو احذف الأوراق الزائدة"
 _FIELDS = {"code": COL_CODE, "name": COL_NAME, "city": COL_CITY, "type": COL_TYPE,
            "number": COL_NUMBER, "expiry": COL_EXPIRY}
+_ENCODING = re.compile(rb"""encoding\s*=\s*["']([^"']+)["']""")
+_PLAIN = (str, int, float, bool, date, datetime)
+
+
+def _check_xml(part: bytes) -> None:
+    """A part that an XML parser could read must be UTF-8 without DOCTYPE or ENTITY."""
+    head = part[:4]
+    if head[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in head:
+        raise ImportFileError(BAD_XML)                      # UTF-16 / UTF-32
+    body = part.removeprefix(b"\xef\xbb\xbf").lstrip()
+    if not body.startswith(b"<"):
+        return                                              # not XML (an image, a binary)
+    declared = _ENCODING.search(body[:200]) if body.startswith(b"<?xml") else None
+    if declared and declared.group(1).lower() not in (b"utf-8", b"utf8", b"us-ascii"):
+        raise ImportFileError(BAD_XML)
+    if b"<!DOCTYPE" in part or b"<!ENTITY" in part:
+        raise ImportFileError(BAD_XML)
 
 
 def check_archive(data: bytes) -> None:
@@ -48,21 +77,22 @@ def check_archive(data: bytes) -> None:
             names = {m.filename.lower() for m in members}
             if "xl/workbook.xml" not in names:
                 raise ImportFileError(NOT_XLSX)
-            if sum(m.file_size for m in members) > MAX_UNZIPPED:
-                raise ImportFileError("الملف أكبر من المسموح بعد فك الضغط")
+            if (len(members) > MAX_MEMBERS or any(m.file_size > MAX_PART for m in members)
+                    or sum(m.file_size for m in members) > MAX_UNZIPPED):
+                raise ImportFileError(TOO_BIG)
             types = archive.read("[Content_Types].xml").lower()
             if any(n.endswith("vbaproject.bin") for n in names) or b"macroenabled" in types:
                 raise ImportFileError("ملفات الماكرو (‎.xlsm) غير مقبولة؛ احفظ الملف بصيغة ‎.xlsx")
-            for member in members:
-                if member.filename.lower().endswith((".xml", ".rels", ".vml")):
-                    part = archive.read(member)
-                    if b"<!DOCTYPE" in part or b"<!ENTITY" in part:
-                        raise ImportFileError("الملف يحتوي على تعريفات XML غير مقبولة")
+            for member in members:                          # every part, whatever its name
+                _check_xml(archive.read(member))
     except (zipfile.BadZipFile, KeyError, OSError):
         raise ImportFileError(NOT_XLSX) from None
 
 
 def _cell(value: object, problems: list[str]) -> str:
+    if value is not None and not isinstance(value, _PLAIN):
+        problems.append(FORMULA)                            # ArrayFormula, DataTableFormula
+        return ""
     text = _text(value)
     if text.startswith("="):
         problems.append(FORMULA)
@@ -73,38 +103,53 @@ def _cell(value: object, problems: list[str]) -> str:
     return text
 
 
+def _rows(sheet: Any) -> list[dict[str, Any]]:
+    rows = sheet.iter_rows(min_row=1, max_row=SCAN_ROWS + 1, max_col=SCAN_COLS,
+                           values_only=True)
+    header = [_text(h) for h in next(rows, ())]
+    missing = [h for h in HEADERS if h not in header]
+    if missing:
+        raise ImportFileError("أعمدة ناقصة في الملف: " + "، ".join(missing))
+    at = {field: header.index(col) for field, col in _FIELDS.items()}
+    out: list[dict[str, Any]] = []
+    for number, values in enumerate(rows, start=2):
+        if number > SCAN_ROWS:
+            raise ImportFileError(f"الورقة أطول من {SCAN_ROWS} صف؛ احذف الصفوف الفارغة أو "
+                                  "قسِّم الملف")
+        if all(v is None or _text(v) == "" for v in values):
+            continue
+        if len(out) >= MAX_ROWS:
+            raise ImportFileError(f"الملف يحتوي على أكثر من {MAX_ROWS} صف؛ قسِّمه")
+        problems: list[str] = []
+        raw = {f: values[i] if i < len(values) else None for f, i in at.items()}
+        row = {f: _cell(raw[f], problems) for f in ("code", "name", "city", "type", "number")}
+        when = raw["expiry"]
+        if when is not None and not isinstance(when, _PLAIN) or _text(when).startswith("="):
+            problems.append(FORMULA)
+            when = None
+        expiry = _parse_date(when)
+        out.append({"row": number, **row, "expiry": expiry.isoformat() if expiry else None,
+                    "problems": list(dict.fromkeys(problems))})
+    return out
+
+
 def read_rows(data: bytes) -> list[dict[str, Any]]:
-    """The sheet's data rows as text: row number, code, name, city, type, number, expiry
-    (ISO or null) and the problems found while reading the row. Raises ImportFileError for a
-    file that cannot be used at all."""
+    """The first sheet's data rows as text: row number, code, name, city, type, number,
+    expiry (ISO or null) and the problems found while reading the row. Raises
+    ImportFileError for a file that cannot be used at all (its content is never logged)."""
     check_archive(data)
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=False)
     except Exception:
         raise ImportFileError("تعذّر فتح ملف Excel — تأكد أنه بصيغة ‎.xlsx") from None
     try:
-        rows = book.worksheets[0].iter_rows(values_only=True)
-        header = [_text(h) for h in next(rows, ())]
-        missing = [h for h in HEADERS if h not in header]
-        if missing:
-            raise ImportFileError("أعمدة ناقصة في الملف: " + "، ".join(missing))
-        at = {field: header.index(col) for field, col in _FIELDS.items()}
-        out: list[dict[str, Any]] = []
-        for number, values in enumerate(rows, start=2):
-            if all(_text(v) == "" for v in values):
-                continue
-            if len(out) >= MAX_ROWS:
-                raise ImportFileError(f"الملف يحتوي على أكثر من {MAX_ROWS} صف؛ قسِّمه")
-            problems: list[str] = []
-            raw = {f: values[i] if i < len(values) else None for f, i in at.items()}
-            row = {f: _cell(raw[f], problems) for f in ("code", "name", "city", "type",
-                                                         "number")}
-            expiry = None if _text(raw["expiry"]).startswith("=") else _parse_date(raw["expiry"])
-            if _text(raw["expiry"]).startswith("="):
-                problems.append(FORMULA)
-            out.append({"row": number, **row, "expiry": expiry.isoformat() if expiry else None,
-                        "problems": list(dict.fromkeys(problems))})
-        return out
+        if not book.worksheets:
+            raise ImportFileError(NOT_XLSX)
+        return _rows(book.worksheets[0])
+    except ImportFileError:
+        raise
+    except Exception:
+        raise ImportFileError("تعذّرت قراءة ورقة Excel؛ أعد حفظ الملف بصيغة ‎.xlsx") from None
     finally:
         book.close()
 

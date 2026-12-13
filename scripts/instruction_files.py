@@ -59,7 +59,7 @@ def skill_problems(root: Path) -> list[str]:
         description = fields.get("description", "")
         if fields.get("name") != folder.name:
             found.append(f"{SKILLS}/{folder.name}/SKILL.md: `name` must be {folder.name}")
-        if not description or len(description) > MAX_DESCRIPTION:
+        if description in ("", ">", "|", ">-", "|-") or len(description) > MAX_DESCRIPTION:
             found.append(f"{SKILLS}/{folder.name}/SKILL.md: needs a one-line `description` "
                          f"(1-{MAX_DESCRIPTION} characters) so it loads when relevant")
         if folder.name in BUILT_IN:

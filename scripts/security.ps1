@@ -157,8 +157,10 @@ function Invoke-Deps {
     }
     Pop-Location
     $auditJson = Get-Item "$out\pnpm-audit.json" -ErrorAction SilentlyContinue
-    if ($LASTEXITCODE -le 1 -and (-not $auditJson -or $auditJson.Length -lt 10)) {
-        $global:LASTEXITCODE = 127      # ran "fine" but wrote nothing: not a clean audit
+    if ($LASTEXITCODE -lt 0 -or -not $auditJson -or $auditJson.Length -lt 10) {
+        if ($LASTEXITCODE -in 0, 1 -or $LASTEXITCODE -lt 0) {
+            $global:LASTEXITCODE = 127  # a crash code, or it wrote nothing: not a clean audit
+        }
     }
     $before = $script:failed.Count
     Test-Ran "pnpm audit" 1 "$out\pnpm-audit.err"

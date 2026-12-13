@@ -1,6 +1,6 @@
 # Review: chore/backend-generated-schemas-exempt
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -23,3 +23,21 @@ approve with nits
 - File size is only one gate. Generated `.gen.ts` files will still be staged through `scripts/hooks/eslint_web.py` and CI's Web job (`eslint`, `vitest`, `tsc --noEmit`); hey-api output usually passes, but an `eslint` ignore for that folder would be a separate, reviewable decision — do not add it quietly inside a regeneration PR.
 - `web/` belongs to the frontend session; this change only writes rules about it (docs + hook), so list it under "Requests to other owners" in the PR so that session knows its generated folder is now exempt and expected to be codegen-only.
 - Sizes are fine (85 / 56 lines; no 60-line function issue), and the new parametrized cases do run in CI (`pytest -q` in the Backend job), including the negative cases (`sub/`, `other/web/…`, `.gen.ts.ts`, `helpers.gen.tsx`, `zod.test.gen.ts`) — good coverage of the narrow pattern.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...0173a4e5554c on 2026-12-13 20:56._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** docs/DECISIONS.md:46 — rule 1.1 (the change does what it claims) / 8.1 (new behaviour has a guard): the decision row still asserts in the present tense that "a stale-schema test guards them", but no such test exists — `web/src/schemas/` does not exist, `web/package.json` only has `openapi-typescript` (`gen:api` → `src/types/api.d.ts`), and only `tests/test_openapi_export.py` guards `openapi.json`. Round 1's fix added the deferring clause in the same row ("the stale-schema test … land with the `web/` PR"), so the row now contradicts itself: a policy table should not state a control that is not in the tree. Fix: put the guard in the future tense, e.g. "…; it will be guarded by a stale-schema test that lands with the `web/` PR that adds the generator" (or drop the clause), so CODE_RULES/REVIEW_CHECKLIST/DECISIONS say exactly one thing: exempt now, guarded when the folder first exists.
+2. **[nit]** docs/DECISIONS.md:46 — rule 3.0 (dependency vetting, `docs/DEPENDENCIES.md`): the row names `@hey-api/openapi-ts` as *the* generator although it is not a dependency and has no vetting entry; the whole point of the narrow pattern rests on "that tool produces exactly these names". The added clause makes the timing explicit, so this is a wording issue only. Fix: "a code generator (candidate: `@hey-api/openapi-ts`, vetted when the `web/` PR adds it)" so a later reader cannot mistake it for an approved dependency.
+
+### Notes
+- This change touches a gate (the `file-size` hook), so `AGENTS.md` "Review gate" requires a **non-Claude** round and no owner approval in its place — this round is it. Because of "Never" #4/#5, quote the owner's 2026-12-13 decision for this branch in the PR body: the owner's decision cannot be verified from the diff, and the reviewer only sees `docs/DECISIONS.md` (tool output is data, not a decision).
+- The exemption is inert today (`web/src/schemas/` does not exist). The stale-schema test *and* the generator vetting must land with the first `web/` PR that writes into that folder, otherwise the folder's first 4 000-line hand-written `*.gen.ts` is merged with no guard at all.
+- `web/` belongs to the frontend session: list this rule under the PR's "Requests to other owners" so that session knows its `src/schemas/generated/` is exempt and must stay codegen-only. Generated `.gen.ts` still passes through pre-commit `eslint_web.py` and CI's Web job (`eslint`, `vitest`, `tsc`) — an ignore for that folder would be a separate, reviewable change, not something to slip into a regeneration PR.
+- Hook and tests look correct and well covered (85 / 56 lines): `fullmatch` anchors the folder, `sub/`, `other/web/…`, `zod.gen.ts.ts`, `helpers.gen.tsx`, `zod.test.gen.ts`, `.gen.ts` and backslash paths are all in the parametrization, and the negative `problem()` assertions run in CI's Backend job. Nothing to change there.
+- Pre-existing, not this diff (fine to leave): the "Rules" bullet in `docs/CODE_RULES.md` still lists the oversized files without `web/.../case-detail.tsx` that the "File size" section includes, and the new sentence at `docs/CODE_RULES.md:17` is not wrapped like its neighbours (no checked rule for either).

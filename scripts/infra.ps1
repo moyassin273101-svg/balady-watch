@@ -10,6 +10,8 @@
   status  Show services and health.
   logs    Follow logs (optionally of one service: -Service keycloak).
   smoke   Functional checks of every service (scripts/smoke_infra.py).
+  backup  Back up the app database, the Keycloak database and the documents bucket to a
+          folder outside the repository (scripts/backup.ps1, docs/RECOVERY.md). Runs online.
   mcp-role  Create or update the read-only Postgres role bw_mcp_readonly used by the
           Postgres MCP server (scripts/mcp_readonly_role.sql, docs/MCP.md). Generates
           MCP_DB_PASSWORD in .env if missing. Needs the stack running; changes nothing else.
@@ -24,7 +26,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("up", "down", "reset", "status", "logs", "smoke", "mcp-role")]
+    [ValidateSet("up", "down", "reset", "status", "logs", "smoke", "mcp-role", "backup")]
     [string]$Command = "up",
     [string]$Service = "",
     [switch]$Observability
@@ -175,6 +177,10 @@ switch ($Command) {
         $py = if (Test-Path $venvPy) { $venvPy } else { "python" }
         & $py (Join-Path $root "scripts/smoke_infra.py")
         if ($LASTEXITCODE -ne 0) { Write-Error "Smoke checks failed." }
+    }
+    "backup" {
+        & powershell -NoProfile -File (Join-Path $root "scripts/backup.ps1")
+        if ($LASTEXITCODE -ne 0) { Write-Error "Backup failed (see the message above)." }
     }
     "mcp-role" {
         Initialize-EnvFile -Names @("MCP_DB_PASSWORD")

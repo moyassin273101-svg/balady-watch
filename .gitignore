@@ -38,3 +38,10 @@ id_ed25519*
 # MCP servers (docs/MCP.md): Playwright screenshots/traces, k6 results
 .playwright-mcp/
 tests/load/results/
+
+# Backups (docs/RECOVERY.md) live outside the repository; these patterns are a second line
+# of defence if someone points BACKUP_DIR at a copy of it. They hold personal data.
+BaladyWatchBackups/
+bw-*/
+*.dump
+*.age

@@ -202,6 +202,13 @@ jobs:
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
+      - name: Backup tools (age, Postgres 16 client)
+        # tests/test_backup_restore_pg.py: an encrypted backup, restored into a throwaway
+        # database. pg_dump must be the server's major version (scripts/backup_pg.py).
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q age postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - name: Integration tests
         # The case engine tests start a Temporal dev server through the SDK
         # (WorkflowEnvironment.start_local, downloaded on first use).

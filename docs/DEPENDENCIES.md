@@ -13,7 +13,9 @@ dependabot_gate.py`). Transitive packages are checked by `pip-audit` and `pnpm a
 Security workflow (`docs/SECURITY.md`). Other manifests (Dockerfiles, compose images, GitHub
 Actions) are out of scope for this check: Dependabot, trivy and checkov cover them.
 
-`web/` uses pnpm (`web/pnpm-lock.yaml`). Switching the lockfile type (as npm → pnpm did in #73)
+`web/` uses pnpm (`web/pnpm-lock.yaml`) and only pnpm: a `package-lock.json` anywhere in a
+PR's tree fails this check (nothing vets or audits an npm lockfile; delete it and run
+`pnpm install`), and the Dependabot gate refuses one by name. Switching the lockfile type (as npm → pnpm did in #73)
 with the same direct dependencies is not a new
 dependency: each manifest is compared with its own copy in the base branch, and a
 `pnpm-lock.yaml` the base does not have is compared with the direct packages the base

@@ -109,9 +109,9 @@ def added(base: str, head: str) -> list[str]:
 
 def npm_lockfiles(rev: str) -> list[str]:
     """Every package-lock.json tracked at a revision (there must be none: web/ uses pnpm)."""
-    result = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev],  # noqa: S603,S607
+    result = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", rev],  # noqa: S603,S607
                             capture_output=True, text=True, encoding="utf-8", check=True)
-    return sorted(path for path in result.stdout.splitlines()
+    return sorted(path for path in result.stdout.split("\0")       # -z: no quoted paths
                   if path.rsplit("/", 1)[-1].lower() == "package-lock.json")
 
 

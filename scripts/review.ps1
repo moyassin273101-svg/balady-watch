@@ -205,7 +205,12 @@ $chain = @((Setting "REVIEW_MODEL_$side" "opencode/deepseek-v4.1-flash-free"),
            (Setting "REVIEW_MODEL_${side}_FALLBACK" "opencode/mimo-v2.6-flash-free"),
            "gemini", "claude")
 function Model-Of([string]$spec) { return ($spec -split "/")[-1] }
-function Is-Claude([string]$spec) { return ($spec -like "claude/*") -or ((Model-Of $spec) -like "claude*") }
+# Any Claude model, however the id is written: claude/..., anthropic/claude-..., a Bedrock id
+# (us.anthropic.claude-...), or a bare family name (opus, sonnet, haiku, fable, mythos).
+function Is-Claude([string]$spec) {
+    return $spec -match '(?i)claude|anthropic|(^|[/._:\s-])(opus|sonnet|haiku|fable|mythos)([/._:\s-]|$)'
+}
+function Is-Author([string]$spec) { return [bool]$author -and ((Model-Of $spec) -eq (Model-Of $author)) }
 # Code written by a Claude model is never reviewed by a Claude model (claude -p, or a Claude
 # model behind opencode), whatever REVIEW_MODEL_* says.
 $authorIsClaude = Is-Claude $author
@@ -216,7 +221,11 @@ if ($Reviewer -ne "auto") {
         Fail "-Reviewer claude: this branch is written by a Claude model ($author), so its reviewer is not Claude. Use opencode or gemini."
     }
     $pick = @($chain | Where-Object { $_ -like "$Reviewer*" } | Select-Object -First 1)
+    if (-not $pick.Count -and $Reviewer -eq "opencode") {
+        Fail "-Reviewer opencode: no opencode model is left in this branch's chain (check REVIEW_MODEL_* in .env)."
+    }
     $chain = if ($pick.Count) { $pick } elseif ($Reviewer -eq "codex") { @("codex") } else { @(Normalize-Spec $Reviewer) }
+    if ($authorIsClaude -and @($chain | Where-Object { Is-Claude $_ }).Count) { Fail "-Reviewer ${Reviewer}: a Claude model cannot review this branch." }
 }
 if (-not $chain.Count) { Fail "no reviewer is left for this branch (check REVIEW_* in .env)." }
 # Specs go into a cmd line: allow only model-id characters.
@@ -224,8 +233,9 @@ foreach ($spec in $chain) {
     if ($spec -notmatch '^[A-Za-z0-9._:/-]+$') { Fail "reviewer model '$spec' has characters a model id cannot have (check REVIEW_* in .env)." }
 }
 if ($ShowChain) {
-    $chain | Where-Object { -not ($author -and ((Model-Of $_) -eq (Model-Of $author))) } | ForEach-Object { Write-Output $_ }
-    exit 0
+    $shown = @($chain | Where-Object { -not (Is-Author $_) })
+    $shown | ForEach-Object { Write-Output $_ }
+    if ($shown.Count) { exit 0 } else { exit 1 }
 }
 
 if ($Reviewer -eq "codex") {
@@ -385,7 +395,7 @@ $body = $null
 $treeBefore = (git status --porcelain --untracked-files=all | Out-String)
 try {
     foreach ($spec in $chain) {
-        if ($author -and ((Model-Of $spec) -eq (Model-Of $author))) {
+        if (Is-Author $spec) {
             $attempts.Add("${spec}: skipped, same model as the author ($author)")
             continue
         }

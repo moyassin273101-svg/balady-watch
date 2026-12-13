@@ -308,6 +308,13 @@ def _chain(tmp_path: Path, branch: str, *args: str, **env: str) -> subprocess.Co
     {"REVIEW_MODEL_WEB": "claude/claude-sonnet-5-5", "REVIEW_MODEL_WEB_FALLBACK": "claude",
      "REVIEW_MODEL_BACKEND_FALLBACK": "opencode/claude-haiku-5-5"},
     {"REVIEW_AUTHOR_MODEL_WEB": "claude-sonnet-5-5", "REVIEW_AUTHOR_MODEL_BACKEND": "claude"},
+    # Claude under other names: Bedrock ids, a vendor prefix, a bare family name.
+    {"REVIEW_MODEL_WEB": "amazon-bedrock/anthropic.claude-sonnet-5-5-v1:0",
+     "REVIEW_MODEL_BACKEND": "opencode/amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0",
+     "REVIEW_MODEL_WEB_FALLBACK": "litellm/sonnet-5-5", "REVIEW_MODEL_BACKEND_FALLBACK": "x/Opus"},
+    {"REVIEW_AUTHOR_MODEL_WEB": "opus", "REVIEW_AUTHOR_MODEL_BACKEND": "fable-5-2"},
+    {"REVIEW_AUTHOR_MODEL_WEB": "us.anthropic.claude-opus-5-5-v1:0",
+     "REVIEW_AUTHOR_MODEL_BACKEND": "anthropic/x", "REVIEW_MODEL_CLAUDE": "haiku"},
 ])
 def test_a_claude_written_branch_never_gets_a_claude_reviewer(
         tmp_path: Path, branch: str, env: dict[str, str]) -> None:
@@ -337,3 +344,18 @@ def test_claude_reviews_only_code_a_non_claude_model_wrote(tmp_path: Path) -> No
         "claude/claude-sonnet-5-5"]
     backend = _chain(tmp_path, "feat/backend-x", **env).stdout.split()     # its author: Claude
     assert not [spec for spec in backend if "claude" in spec]
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="needs PowerShell")
+def test_a_named_reviewer_with_no_model_left_fails(tmp_path: Path) -> None:
+    """Both opencode entries are Claude models and are dropped: -Reviewer opencode must not
+    fall back to a bare `opencode` (whatever model that would be), and an empty chain is an
+    error, also for -ShowChain."""
+    env = {"REVIEW_MODEL_WEB": "opencode/claude-sonnet-5-5",
+           "REVIEW_MODEL_WEB_FALLBACK": "opencode/anthropic/claude-haiku-5-5"}
+    assert _chain(tmp_path, "feat/web-x", **env).stdout.split() == ["gemini/gemini-3.8-flash"]
+    refused = _chain(tmp_path, "feat/web-x", "-Reviewer", "opencode", **env)
+    assert refused.returncode == 1 and "no opencode model is left" in refused.stderr
+    only_author = {"REVIEW_AUTHOR_MODEL_WEB": "gemini-3.8-flash"}
+    shown = _chain(tmp_path, "feat/web-x", "-Reviewer", "gemini", **only_author)
+    assert shown.returncode == 1 and shown.stdout.split() == []

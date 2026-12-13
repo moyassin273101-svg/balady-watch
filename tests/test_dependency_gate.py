@@ -206,12 +206,15 @@ def test_a_package_lock_json_in_the_tree_fails_the_check(
     base = git("rev-parse", "HEAD")
     (tmp_path / "web/package-lock.json").write_text("{}")
     (tmp_path / "Package-Lock.json").write_text("{}")
+    (tmp_path / "caf\u00e9").mkdir()
+    (tmp_path / "caf\u00e9/package-lock.json").write_text("{}")         # git quotes such a path
     git("add", ".")
     git("commit", "-qm", "npm lockfile")
     head = git("rev-parse", "HEAD")
     monkeypatch.chdir(tmp_path)
     assert gate.npm_lockfiles(base) == []
-    assert gate.npm_lockfiles(head) == ["Package-Lock.json", "web/package-lock.json"]
+    assert gate.npm_lockfiles(head) == ["Package-Lock.json", "caf\u00e9/package-lock.json",
+                                        "web/package-lock.json"]
     monkeypatch.setenv("PR_BODY", VETTED)
     assert gate.main(["x", base, base]) == 0
     assert gate.main(["x", base, head]) == 1

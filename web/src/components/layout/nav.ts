@@ -13,14 +13,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { canPermission } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/page-permissions";
 
 export interface NavItem {
   href: string;
   labelKey: string;
   icon: LucideIcon;
-  /** "resource:action" from GET /me needed to see the link (the API still enforces it). */
-  permission?: string;
   /** Match only the exact path, not sub-routes. */
   exact?: boolean;
 }
@@ -29,8 +27,8 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
   { href: "/tasks", labelKey: "nav.tasks", icon: ListTodo },
-  { href: "/robots", labelKey: "nav.robots", icon: Monitor, permission: "robots:diagnose" },
-  { href: "/admin/robots", labelKey: "nav.manageRobots", icon: Settings, permission: "robots:manage" },
+  { href: "/robots", labelKey: "nav.robots", icon: Monitor },
+  { href: "/admin/robots", labelKey: "nav.manageRobots", icon: Settings },
   { href: "/cases", labelKey: "nav.cases", icon: SquareKanban },
   { href: "/assets", labelKey: "nav.assets", icon: Files },
   { href: "/branches", labelKey: "nav.branches", icon: Store },
@@ -40,7 +38,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText },
 ];
 
-/** The links the signed-in user may see, from `MeOut.permissions` (wildcards included). */
+/**
+ * The links the signed-in user may see: exactly the pages they may open
+ * (lib/page-permissions.ts, wildcards included). The API still enforces every call.
+ */
 export function visibleNavItems(permissions: readonly string[]): NavItem[] {
-  return NAV_ITEMS.filter((item) => !item.permission || canPermission(permissions, item.permission));
+  return NAV_ITEMS.filter((item) => canOpenPage(permissions, item.href));
 }

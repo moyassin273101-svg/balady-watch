@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { NoPermissionState } from "@/components/ui/no-permission-state";
+import { canOpenPage } from "@/lib/page-permissions";
 import { useAuth } from "@/providers/auth-provider";
 import { translate as t } from "@/i18n/provider";
 import { visibleNavItems } from "./nav";
@@ -47,7 +49,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           roleNames={roleNames}
           onLogout={logout}
         />
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        {/* A page the user may not open is never rendered, so it makes no API call. */}
+        <main className="flex-1 p-4 lg:p-8">
+          {canOpenPage(user.permissions, pathname) ? children : <NoPermissionState />}
+        </main>
       </div>
     </div>
   );
@@ -101,7 +106,7 @@ function AppSidebar({ open, onClose, user, pathname }: AppSidebarProps) {
       }`}
     >
       <div className="flex h-16 items-center justify-between gap-2 border-b border-line px-5">
-        <Link href="/tasks" className="flex flex-col leading-tight" onClick={onClose}>
+        <Link href={visibleNavItems(user.permissions)[0]?.href ?? "/"} className="flex flex-col leading-tight" onClick={onClose}>
           <span className="text-lg font-bold text-brand">{t("app.name")}</span>
           <span className="text-xs text-muted">{t("app.tagline")}</span>
         </Link>

@@ -3,22 +3,12 @@
 import { Plus, Settings } from "lucide-react";
 
 import { RobotDefinitionsTable } from "@/components/robot/robot-definitions-table";
+import { NoPermissionState } from "@/components/ui/no-permission-state";
 import { ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { RobotDefinitionForm } from "@/components/robot/robot-definition-form";
 import { useRobotsManagePage } from "./use-robots-manage-page";
 
 type Translate = (key: string) => string;
-
-function NotAuthorized({ t }: { t: Translate }) {
-  return (
-    <div className="flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
-        <h2 className="mt-1 text-2xl font-bold text-brand">{t("app.name")}</h2>
-        <p className="mt-4 text-sm text-ink">{t("robot.manage.notAuthorized")}</p>
-      </div>
-    </div>
-  );
-}
 
 function ManageHeader({ t, onAdd }: { t: Translate; onAdd: () => void }) {
   return (
@@ -47,7 +37,8 @@ export default function RobotsManagePage() {
   const { t } = page;
 
   if (page.status === "loading") return <LoadingState />;
-  if (!page.canManage) return <NotAuthorized t={t} />;
+  // The app shell already guards this page (lib/page-permissions.ts); kept as a second check.
+  if (!page.canManage) return <NoPermissionState />;
 
   const firstLoad = page.loading && page.definitions.length === 0;
   return (

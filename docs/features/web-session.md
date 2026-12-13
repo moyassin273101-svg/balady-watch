@@ -55,7 +55,7 @@ A user left in web storage by an older build is removed the first time the page 
 
 **Several tabs.** Each tab has its own memory and signs in silently on its own when it opens;
 tabs do not share tokens. Signing out in one tab ends the Keycloak session: the other tabs keep
-working only until their access token expires (5 minutes in the dev realm), then their renew
+working only until their access token expires (15 minutes in the dev realm, `accessTokenLifespan`), then their renew
 is refused and they show the sign-in screen.
 
 ## 6. Tests that prove it
@@ -93,6 +93,9 @@ is refused and they show the sign-in screen.
 - Signing out in one tab does not sign the other tabs out at once (see §5). Session
   monitoring (Keycloak's check-session iframe) would do it, with the same third-party-cookie
   dependency; not built.
+- If Keycloak cannot be reached at sign-out, its session is not ended: the app shows the
+  sign-in screen, but a reload signs in again silently once Keycloak is back (before this
+  change the same case needed one click). On a shared PC, close the browser as well.
 - Refresh tokens are still issued to the browser (in memory). Whether the pilot realm should
   rotate them or shorten their lifetime is a Keycloak setting (backend).
 

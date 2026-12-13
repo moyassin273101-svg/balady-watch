@@ -1,6 +1,6 @@
 ---
 name: security-checks
-description: Run and read the static and dynamic security tools locally (scripts/security.ps1: semgrep against a baseline, bandit, pip-audit, pnpm audit, trivy, checkov, schemathesis), fix a red Security job, and mark a false positive with its reason.
+description: Run and read the static and dynamic security tools locally (scripts/security.ps1 - semgrep against a baseline, bandit, pip-audit, pnpm audit, trivy, checkov, schemathesis), fix a red Security job, and mark a false positive with its reason.
 ---
 
 # Security checks (tools)

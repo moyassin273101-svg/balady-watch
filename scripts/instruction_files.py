@@ -62,6 +62,9 @@ def skill_problems(root: Path) -> list[str]:
         if description in ("", ">", "|", ">-", "|-") or len(description) > MAX_DESCRIPTION:
             found.append(f"{SKILLS}/{folder.name}/SKILL.md: needs a one-line `description` "
                          f"(1-{MAX_DESCRIPTION} characters) so it loads when relevant")
+        if not description.startswith(('"', "'")) and (": " in description or " #" in description):
+            found.append(f"{SKILLS}/{folder.name}/SKILL.md: an unquoted `description` with "
+                         "': ' or ' #' is not valid YAML; reword or quote it")
         if folder.name in BUILT_IN:
             found.append(f"{SKILLS}/{folder.name}: this name is a built-in Claude Code command; "
                          "a project skill would take its place")

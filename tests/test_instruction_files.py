@@ -63,6 +63,7 @@ def test_a_file_over_120_lines_fails(tmp_path: Path, capsys: pytest.CaptureFixtu
     ({"demo": "# no frontmatter\n"}, "`name` must be demo"),
     ({"demo": SKILL.format(name="demo", description="")}, "one-line `description`"),
     ({"demo": SKILL.format(name="demo", description=">\n  two\n  lines")}, "one-line `description`"),
+    ({"demo": SKILL.format(name="demo", description="Use for a schema: the rest")}, "not valid YAML"),
     ({"demo": SKILL.format(name="demo", description="x" * 401)}, "one-line `description`"),
     ({"demo": SKILL.format(name="demo", description="ok"),
       "extra": SKILL.format(name="extra", description="ok")}, "does not list the skill `extra`"),

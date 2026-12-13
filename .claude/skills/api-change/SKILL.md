@@ -1,6 +1,6 @@
 ---
 name: api-change
-description: Add or change an API endpoint, request or response schema: /api/v1 additive-only rules, route guards and branch scope, 404 for out-of-scope, Arabic errors, audit, rate limits, and regenerating openapi.json in the same PR.
+description: Add or change an API endpoint, request or response schema - /api/v1 additive-only rules, route guards and branch scope, 404 for out-of-scope, Arabic errors, audit, rate limits, and regenerating openapi.json in the same PR.
 ---
 
 # API change

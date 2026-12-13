@@ -1,6 +1,6 @@
 ---
 name: new-migration
-description: Add or change a database table, column, index or constraint: write the Alembic migration with a working downgrade, keep models equal to upgrade head, set tenant_id, and run the migration tests.
+description: Add or change a database table, column, index or constraint - write the Alembic migration with a working downgrade, keep models equal to upgrade head, set tenant_id, and run the migration tests.
 ---
 
 # New Alembic migration

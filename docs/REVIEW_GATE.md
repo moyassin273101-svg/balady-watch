@@ -58,7 +58,8 @@ it**, or explicitly approved by the owner (owner approval, labelled as such on t
 
 - **pre-commit** (`.pre-commit-config.yaml`): gitleaks (secrets), semgrep and bandit
   (security, see below), ruff (`[tool.ruff]` in `pyproject.toml`), eslint on staged `web/`
-  files with `web/`'s own config, and the file size rule ("File size" above).
+  files with `web/`'s own config, the file size rule (`AGENTS.md` "File size") and `instruction-files`
+  (`CLAUDE.md` and `AGENTS.md` within 120 lines, skills valid).
 - **pre-push** (`scripts/review_gate.py`): refused unless `reviews/<branch>.md` is committed,
   its last round is by an independent reviewer (opencode, gemini, claude, codex; never an
   author "self-check") or is a signed owner approval, every code commit after the reviewed one is reviewed, and the last
@@ -68,7 +69,7 @@ it**, or explicitly approved by the owner (owner approval, labelled as such on t
 ### Running a review
 
 1. Unit tests pass locally (`pytest`; integration tests are excluded by default).
-2. `powershell -File scripts/review.ps1` reviews `git diff main...HEAD` against
+2. `powershell -File scripts/review.ps1` reviews `git diff origin/main...HEAD` against
    `docs/REVIEW_CHECKLIST.md` and appends a round to `reviews/<branch>.md`
    (`/` → `-`). Commit that file. **At most 3 rounds** (review + two fix rounds).
 3. Summarize the review in the PR and list what is open under "Remaining review findings".

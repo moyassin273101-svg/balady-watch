@@ -75,7 +75,7 @@ Full text: `docs/REVIEW_GATE.md`. How: skills `review-round`, `owner-approval`,
 
 - Every commit that reaches GitHub is reviewed by a model **other than the one that wrote
   it**, or approved by the owner and labelled so. Hooks enforce it (`scripts/setup-dev.ps1`
-  once per clone): pre-commit (gitleaks, semgrep, bandit, ruff, eslint, file size) and
+  once per clone): pre-commit (gitleaks, semgrep, bandit, ruff, eslint, file size, instruction-files) and
   pre-push (`scripts/review_gate.py`); CI repeats the check.
 - At most **3 AI rounds** per branch (the review and two fix rounds); a `blocker` or `major`
   in the last round blocks the push. What stays open is listed in the PR.

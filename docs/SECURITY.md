@@ -41,7 +41,7 @@ line per rule). "Completed by" names the work that closes the rule; "this PR" is
 | 5 | Never store passwords in plain text | no password column at all (Keycloak owns them); tokens stored as SHA-256 only | `tests/test_secrets_at_rest.py` | this PR |
 | 6 | No secrets in git | secrets in env only; `.env`, keys and certificates git-ignored | gitleaks pre-commit + CI full history, `tests/test_secrets_in_git.py` | this PR |
 | 7 | Use TLS | every URL outside localhost is HTTPS (web origins, robot callbacks today; DB, SMTP, Keycloak, S3 next) | `check_https()` at API startup in production | containers/production |
-| 8 | Rate limits | per-user and per-IP limits on the API, stricter on login-adjacent, upload and anonymous routes | — (body caps only today) | api-hardening |
+| 8 | Rate limits | per-user and per-IP limits on the API, stricter on login-adjacent, upload and anonymous routes | `api/ratelimit.py` (partial: see the status table above) | api-hardening |
 | 9 | Never expose stack traces | an uncaught error is a 500 with an Arabic message and a request id; the trace goes to the log, redacted; docs off in production | `api/failsafe.py`, `tests/test_internal_errors.py` | this PR |
 | 10 | Log sensitive operations | every sensitive operation writes `audit_log` (append-only) with who, what, tenant, UTC time, outcome and request id; a signed-in user's 403 is an `access.denied` row (`docs/AUDIT.md`) | `app/services/audit.py`, `api/audit_denied.py`, `tests/test_audit_api.py` (a new changing route fails until it is audited), `tests/test_audit_coverage.py` | api-hardening part 4 |
 | 11 | Vet dependencies before adding them | `docs/DEPENDENCIES.md` checklist in the PR body | "Dependency vetting" workflow (`scripts/dependency_gate.py`) | this PR |

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web) |
-| Last updated | 2026-12-13, backfilled from the code on `main` as the example for this folder; §5 checked against `web/src` by the frontend session the same day |
+| Last updated | 2026-12-13: §5 checked against `web/src`, then the four web limits of §8 fixed (`fix/web-case-detail-gaps`) and checked in a browser as `admin` and `procurement` |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §3, §6; `docs/API_CONTRACT_P2.md` (cases, agent steps, robot runs, event stream) |
 
@@ -77,9 +77,8 @@ deliberately not audited (`docs/AUDIT.md` "Refused attempts").
 
 ## 5. UI screens and states
 Checked against `web/src` on 2026-12-13. Route `/cases/[id]`:
-`web/src/app/cases/[id]/page.tsx` (an id that is not an integer is `notFound()`: Next's
-default 404 page, the app has no `not-found.tsx`), `case-detail-client.tsx` (loading and
-errors), `case-detail.tsx` (the view). The link «العودة إلى الحالات» is above every state.
+`web/src/app/cases/[id]/page.tsx` (an id the API could never hold is `notFound()`, see the
+states table), `case-detail-client.tsx` (loading and errors), `case-detail.tsx` (the view). The link «العودة إلى الحالات» is above every state.
 
 Sections, in this order:
 - **Header:** asset kind, case state, reference, branch name and code, days-left badge.
@@ -99,12 +98,12 @@ Sections, in this order:
 |---|---|
 | Not signed in, session ended, suspended account | the app shell's sign-in screen (`components/layout/app-shell.tsx`) with the reason, not the page. A 401 renews the token silently and repeats the request once; only a second 401 ends the session |
 | Loading | «جارٍ التحميل…» (the agent panel shows the same text while its steps load) |
-| Empty | agent panel: «لا توجد قرارات للوكيل بعد.»; robot panel with an open robot step and no run: «لم يُشغَّل الروبوت لهذه الحالة بعد.»; a run without steps: «لا توجد خطوات بعد.» |
+| Empty | only after a request that succeeded with nothing (`lib/panel-state.ts`): agent panel «لا توجد قرارات للوكيل بعد.»; robot panel with an open robot step and no run «لم يُشغَّل الروبوت لهذه الحالة بعد.»; a run without steps «لا توجد خطوات بعد.» |
 | Error (network / 5xx) | after 3 automatic retries (1 s, 2 s, 4 s): «تعذّر عرض هذه الصفحة», the API's message (or «تعذّر الاتصال بالخادم…» when it was not reached) and «إعادة المحاولة» |
 | 403 and 404 | «تعذّر عرض هذه الصفحة» with «هذه الحالة غير موجودة.», at once and without a retry button (`isNotFoundError` in `lib/query-retry.ts`). The API's own `detail` is not shown, so a user without any role reads the same text as for a missing case |
-| 422 (an integer id the API refuses: 0, negative, above 32 bits) | the error box with the API's message and «إعادة المحاولة», not retried automatically |
+| An id the API could never hold (`abc`, `0`, `-1`, `1.5`, `1e3`, above 32 bits; `lib/route-id.ts`) | no request is sent: the Arabic not-found page `app/cases/[id]/not-found.tsx` inside the app shell, «هذه الحالة غير موجودة.» and «العودة إلى الحالات». Any other unknown URL: `app/not-found.tsx`, «الصفحة غير موجودة» (HTTP 404) |
 | 429 | repeated once after `Retry-After` when the wait is short (`lib/rate-limit.ts`); otherwise the error box with the API's message and «إعادة المحاولة» |
-| Robot runs request failed | the message inside the robot panel, no retry button; the rest of the page stays |
+| A panel's request failed (`GET .../agent-steps`, `GET .../robot-runs`) | inside that panel: the API's message (or «تعذّر تحميل نشاط الوكيل.» / «تعذّر تحميل تشغيلات الروبوت.») and «إعادة المحاولة», never the panel's empty text. Agent steps that arrive on the stream are still listed under the message. The rest of the page stays |
 | Stream | badge «جارٍ الاتصال…», then «مباشر»; lost: «انقطع الاتصال، جارٍ إعادة الاتصال…» (back-off up to 30 s, a 5xx included) and the page keeps the last data; refused for good (a 4xx, or a second 401 after one silent renew): no badge and the message in red in the agent panel; closed or cancelled case: no badge |
 
 Live updates: `hooks/use-case-live.ts` opens the stream (`lib/case-stream.ts`, a fetch-based
@@ -117,13 +116,15 @@ or running.
 **What each role sees.** Every role that can read the case sees the same header, timeline,
 agent panel and robot runs (with screenshots). The browser never checks a role name: the
 task panel and the robot buttons follow the task's assignee, the `permissions` of `GET /me`
-and the task's `can_run_robot`. The API checks every action again.
+and the task's `can_run_robot`. Permissions are read with `can()` in `lib/permissions.ts`,
+the one helper of `web/`: it expands wildcards as the backend's Casbin matcher does (`*:*`,
+`robots:*`, `*:read`). The API checks every action again.
 
 | Who | Task panel | Robot buttons |
 |---|---|---|
 | The task's assignee (any role) | yes, for the first task of the timeline they can act on | no |
 | `licensing_manager`, not the assignee | only for an `escalated` task (`tasks:complete_escalated` in `permissions`) | no (see §8) |
-| `admin`, not the assignee | no: `permissions` holds `*:*`, which the browser does not expand, so an escalated task shows no panel although the API would accept the action (§8) | no |
+| `admin`, not the assignee | as the licensing manager: `*:*` grants `tasks:complete_escalated` | no |
 | The portal account's robot operator (`can_run_robot`) | no | «تشغيل الروبوت» on the open robot step (disabled while a run of the step is active); on a run of that step: «تشغيل على جهازي» when it is `ready` and this tab did not launch it, «إلغاء التشغيل» when it is `queued` or `ready` |
 | `viewer`, anyone else | no | no |
 
@@ -134,9 +135,11 @@ The task panel's form (`components/tasks/task-action-form.tsx`, `lib/human-tasks
   to reject);
 - a task handed to a person (`check_result.handoff`, any step type) in `assigned` or
   `escalated`: the hand-off reason, a mandatory note and «تسجيل القرار وإغلاق المهمة»;
-- «إرفاق الإثبات» when the step has `requires_evidence` (not on approvals): PDF, JPEG, PNG
-  or WEBP up to 10 MB, checked in the browser and again by the API; the button stays
-  disabled until a file is picked. The picker does not look at `documents:create` (§8).
+- «إرفاق الإثبات» when the step has `requires_evidence` (not on approvals) **and** the user
+  holds `documents:create`: PDF, JPEG, PNG or WEBP up to 10 MB, checked in the browser and
+  again by the API; the button stays disabled until a file is picked. Without
+  `documents:create` there is no picker: a note says that someone with upload permission
+  must attach the evidence, and the button stays disabled (§8). The same form is on «مهامي».
 A failed action shows the API's message under the form; nothing is retried.
 
 ## 6. Tests that prove it
@@ -149,7 +152,7 @@ A failed action shows the API's message under the form; nothing is retried.
 | Stream | `tests/test_case_stream.py`: `test_stream_follows_the_branch_scope`, `test_stream_resumes_after_last_event_id`, `test_stream_takes_the_token_from_the_header_only`, `test_stream_closes_when_the_token_expires` |
 | Robot button | `tests/test_robots.py::test_case_detail_shows_the_button_to_the_account_operator_only` |
 | Rate limit | `tests/test_rate_limit.py`: `test_reads_and_writes_count_separately`, `test_every_operation_documents_the_429_with_retry_after` |
-| Web | `web/src/lib/`: `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `human-tasks.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts` (library tests; no component test of the page yet) |
+| Web | `web/src/lib/`: `permissions.test.ts` (exact, resource wildcard, action wildcard, `*:*`, no match), `panel-state.test.ts` (an error is never empty), `route-id.test.ts`, `human-tasks.test.ts` (admin and escalated tasks, `evidenceMode`), `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts`; `components/layout/nav.test.ts` (wildcards). Library tests: no component test of the page yet |
 
 ## 7. Security notes
 - **IDOR/BOLA:** the case id is a plain integer, so scope is checked on every read; out of
@@ -172,15 +175,30 @@ A failed action shows the API's message under the form; nothing is retried.
 - The run card shows its cancel button from `can_run_robot`, not from the run's
   `can_cancel` flag the contract describes, so a licensing manager (`robots:cancel_any`) has
   no cancel button on this page. Frontend follow-up.
-- An `admin` who is not the assignee gets no task panel for an escalated task: the page
-  looks for `tasks:complete_escalated` in `permissions`, and an admin's list holds `*:*`.
-  Frontend follow-up.
-- A failed `GET /cases/{id}/agent-steps` is not shown: the agent panel reads «لا توجد
-  قرارات للوكيل بعد.» as if the case had none. Frontend follow-up.
-- The evidence picker is shown to any assignee of a step with `requires_evidence`; a role
-  without `documents:create` (`procurement`, `regional_manager`, `finance_approver`) gets the API's 403 message on upload.
-- An id that is not an integer shows Next's default 404 page (English), not an Arabic one.
+- **Evidence without upload permission (open, a backend/permissions decision):** a step with
+  `requires_evidence` can be assigned to a role without `documents:create` (`procurement`,
+  `regional_manager`, `finance_approver`). The page now says so instead of offering a picker
+  that ends in a 403, but that user still cannot complete the task: nobody else has a
+  screen to attach evidence to someone's task. Either the role gets `documents:create`, or
+  such steps are never assigned to it, or the page lets the assignee choose a document the
+  case already has (`check_evidence` accepts any document of the same case).
+- `/cases/abc` renders the Arabic not-found page with HTTP 200, not 404: the route is
+  partially prerendered and Next keeps the status once streaming has started. An unknown URL
+  outside a dynamic route answers 404.
 - Stream events may arrive twice or out of id order: the client applies them as upserts.
 - No component or end-to-end test of the page in `web/`.
 - Rate limits are counted per API process (a shared store is a production decision,
   `docs/DECISIONS.md` 2026-12-11).
+
+## 9. Screenshots
+Local demo data (`python cli.py demo-seed`, invented `@deraah.test` users), taken with the
+Playwright MCP server on 2026-12-13.
+
+| File (`docs/features/case-detail/`) | Shows |
+|---|---|
+| `01-admin-escalated-task-panel.png` | `admin`, not the assignee, on an escalated task: the task panel with the evidence picker |
+| `02-agent-steps-and-robot-runs-error.png` | both panel requests failing (injected 500): message and «إعادة المحاولة», no empty text |
+| `03-case-id-not-a-number.png` | `/cases/abc`: the Arabic not-found page in the app shell |
+| `04-unknown-url.png` | an unknown URL: «الصفحة غير موجودة» |
+| `05-procurement-evidence-note.png` | `procurement` on a step that needs evidence: the note instead of the picker |
+| `06-procurement-my-tasks.png` | the same form on «مهامي» |

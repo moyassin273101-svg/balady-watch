@@ -1,6 +1,9 @@
 """Review gate for Dependabot PRs (AGENTS.md "Review gate", docs/SECURITY.md "Dependabot").
 
 A PR opened by dependabot[bot] needs no reviews/<branch>.md when:
+  - GitHub itself says the PR's author is dependabot[bot] and its head branch is in this
+    repository, not a fork (pr_refusal: the REST API for `status`, the event payload for
+    `eligible`; never the commit author, which anyone can write);
   - every commit in base..head is authored by dependabot[bot] (a person's push: normal gate);
   - it only modifies dependency lines: package.json version strings, pyproject.toml requirement
     strings, `image:` lines in docker-compose files, `uses:` lines in .github/workflows, and
@@ -12,6 +15,9 @@ A PR opened by dependabot[bot] needs no reviews/<branch>.md when:
 Two entry points, both run from the default branch's copy of this file, never the PR's:
     dependabot_gate.py eligible <base> <head>   CI "Review gate" job: 0 eligible, 3 not (the
                                                 normal gate then decides); no waiting.
+                                                Only inside a pull_request workflow run:
+                                                it reads the PR from GITHUB_EVENT_PATH and
+                                                GITHUB_REPOSITORY (without them: exit 3).
     dependabot_gate.py status <head_sha>        .github/workflows/dependabot-gate.yml, on each
                                                 completed CI / Security run: posts the commit
                                                 status STATUS (pending / success / failure).
@@ -20,6 +26,7 @@ The owner reads the diff and merges by hand once STATUS is green (no auto-merge)
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -29,12 +36,11 @@ from collections.abc import Callable, Iterable
 from fnmatch import fnmatch
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))    # pnpm_gate.py beside this file
+sys.path.insert(0, str(Path(__file__).resolve().parent))    # the modules beside this file
 
 BOT = "dependabot[bot]"
 BOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 STATUS = "Dependabot gate (CI + Security green)"
-REGISTRY = "https://registry.npmjs.org/"
 PASSED = {"success", "skipped", "neutral"}
 # Checks a Dependabot PR must pass (job names in ci.yml / security.yml).
 REQUIRED = ("Review gate (", "Backend (", "Backend - integration", "Secrets scan", "Infra (",
@@ -99,81 +105,20 @@ def new_keys(lines: list[str]) -> set[str]:
     return keys["+"] ^ keys["-"]
 
 
-def _packages(text: str) -> dict | None:
-    try:
-        packages = json.loads(text).get("packages")
-    except (ValueError, AttributeError):
-        return None
-    return packages if isinstance(packages, dict) else None
-
-
-def _registry_problem(key: str, entry: dict, base: dict) -> str | None:
-    """The full check of one lockfile entry: npm registry under its path's name, sha512."""
-    name = key.rsplit("node_modules/", 1)[-1]
-    alias = entry.get("name")
-    if alias and alias != name:
-        if (base.get(key) or {}).get("name") != alias:
-            return f"{key}: new alias to {alias}"
-        name = alias
-    resolved, integrity = entry.get("resolved", ""), entry.get("integrity", "")
-    if not resolved.startswith(f"{REGISTRY}{name}/-/"):
-        return f"{key}: resolved {resolved or '(none)'} is not {REGISTRY}{name}/"
-    if not integrity.startswith("sha512-"):
-        return f"{key}: no sha512 integrity"
-    return None
-
-
-def _bundle_problem(key: str, packages: dict, base: dict) -> str | None:
-    """A bundled entry (`inBundle`, no `resolved`) ships inside its bundler's tarball, so it
-    has no URL or hash of its own (npm's design). It passes when the bundler, the nearest
-    package above it that is not itself bundled, declares bundleDependencies and passes the
-    full check; that tarball's sha512 covers everything inside it."""
-    parent = key
-    while "/node_modules/" in parent:
-        parent = parent.rsplit("/node_modules/", 1)[0]
-        entry = packages.get(parent)
-        if entry is None:
-            return f"{key}: bundled, but {parent} is not in the lockfile"
-        if not entry.get("inBundle"):
-            if not (entry.get("bundleDependencies") or entry.get("bundledDependencies")):
-                return f"{key}: bundled, but {parent} declares no bundleDependencies"
-            problem = _registry_problem(parent, entry, base)
-            return f"{key}: bundled in {parent}, which fails: {problem}" if problem else None
-    return f"{key}: bundled, but no package above it bundles it"
-
-
-def lockfile_problems(text: str, base_text: str = "") -> list[str]:
-    """Every package of an npm lockfile (v2/v3) comes from the npm registry under the name of
-    its `node_modules/` path, with a sha512 integrity. An alias (`name` other than the path)
-    passes only if the base lockfile already had the same alias at the same path. A bundled
-    package without its own URL passes through its bundler (_bundle_problem). Anything else
-    (git, file:, a tarball URL, another registry, a link, a missing hash) is refused."""
-    packages = _packages(text)
-    if packages is None:
-        return ["not a JSON lockfile with a `packages` map (lockfileVersion 2 or 3 expected)"]
-    base = _packages(base_text) or {}
-    problems = []
-    for key, entry in packages.items():
-        if key == "":
-            continue                                     # the project itself
-        bundled = (entry.get("inBundle") is True and not entry.get("link")
-                   and "resolved" not in entry and "integrity" not in entry)
-        problem = (_bundle_problem(key, packages, base) if bundled
-                   else _registry_problem(key, entry, base))
-        if problem:
-            problems.append(problem)
-    return problems
-
-
-def pnpm_problems(path: str, content_of: Callable[[str], str], base_of: Callable[[str], str],
+def lock_problems(path: str, content_of: Callable[[str], str], base_of: Callable[[str], str],
                   messages: str) -> list[str]:
-    """The pnpm-lock.yaml rules (scripts/pnpm_gate.py), loaded only when a pnpm lockfile
-    changed. Rules that cannot be loaded (a copy of this file without them) are a refusal."""
+    """The lockfile rules (npm_lock.py; pnpm_gate.py + pnpm_lock.py), loaded only when a
+    lockfile changed. Rules that cannot be loaded (a copy of this file without them) are a
+    refusal."""
+    pnpm = path.endswith("pnpm-lock.yaml")
     try:
-        import pnpm_gate
+        rules = importlib.import_module("pnpm_gate" if pnpm else "npm_lock")
     except Exception as error:  # noqa: BLE001 - any load failure means "not eligible"
-        return [f"the pnpm lockfile rules could not be loaded ({type(error).__name__})"]
-    return pnpm_gate.lock_problems(path, content_of, base_of, messages)
+        return [f"the {'pnpm' if pnpm else 'npm'} lockfile rules could not be loaded "
+                f"({type(error).__name__})"]
+    if pnpm:
+        return rules.lock_problems(path, content_of, base_of, messages)
+    return rules.lockfile_problems(content_of(path), base_of(path))
 
 
 def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
@@ -190,9 +135,7 @@ def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
         elif not allowed:
             reasons.append(f"{path}: not a dependency file")
         elif rule is None:
-            problems = (pnpm_problems(path, content_of, base_of, messages)
-                        if path.endswith("pnpm-lock.yaml")
-                        else lockfile_problems(content_of(path), base_of(path)))
+            problems = lock_problems(path, content_of, base_of, messages)
             reasons += [f"{path}: {p}" for p in problems[:5]]
         else:
             lines = changed_lines(patch_of(path))
@@ -206,9 +149,37 @@ def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
 
 def bot_only(authors: Iterable[str]) -> bool:
     """Every commit is Dependabot's (`name <email>`). Git identities are free text, so this only
-    catches a person's push to the branch; the PR author login (GitHub API) is the real check."""
+    catches a person's push to the branch; pr_refusal() (the PR as GitHub reports it) is the
+    real check of who opened the PR and from where."""
     names = list(authors)
     return bool(names) and all(name == f"{BOT} <{BOT_EMAIL}>" for name in names)
+
+
+def pr_refusal(pr: dict | None, repo: str, head: str) -> str | None:
+    """Why this PR never passes as Dependabot's (None: it may). `pr` is GitHub's own pull
+    request object (REST API or the workflow's event payload), never git metadata: a commit's
+    author name and email can be forged, and in a public repository a fork can name its branch
+    dependabot/*. The author must be the bot and the head branch must live in this repository."""
+    if not isinstance(pr, dict) or not repo:
+        return "no pull request data from GitHub (the PR author and head repository are unknown)"
+    user, tip = pr.get("user") or {}, pr.get("head") or {}
+    if user.get("login") != BOT or user.get("type") != "Bot":
+        return f"the PR author ({user.get('login') or 'unknown'}) is not {BOT}"
+    source = (tip.get("repo") or {}).get("full_name") or ""
+    if source.lower() != repo.lower():
+        return f"the PR's head repository ({source or 'unknown'}) is not {repo}: a fork"
+    if tip.get("sha") != head:
+        return f"the PR's head is not {head[:12]}"
+    return None
+
+
+def event_pr() -> dict | None:
+    """The pull request of the workflow event (GITHUB_EVENT_PATH, written by the runner)."""
+    try:
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    except (KeyError, OSError, ValueError):
+        return None
+    return event.get("pull_request") if isinstance(event, dict) else None
 
 
 def eligible(base: str, head: str, cwd: Path | None = None) -> list[str]:
@@ -263,12 +234,15 @@ def check_runs(repo: str, sha: str) -> list[dict]:
 
 
 def post_status(repo: str, head: str) -> int:
-    """Find the open Dependabot PR at `head` and post STATUS on it; a stale head is skipped."""
-    pulls = json.loads(gh("api", f"repos/{repo}/commits/{head}/pulls"))
-    pr = next((p for p in pulls if p["state"] == "open" and p["user"]["login"] == BOT
-               and p["head"]["sha"] == head), None)
+    """Find the open Dependabot PR at `head` and post STATUS on it; a stale head, another
+    author's PR or a PR from a fork gets no status at all (pr_refusal)."""
+    pulls = [p for p in json.loads(gh("api", f"repos/{repo}/commits/{head}/pulls"))
+             if p.get("state") == "open"]
+    pr = next((p for p in pulls if pr_refusal(p, repo, head) is None), None)
     if pr is None:
-        print(f"No open Dependabot PR whose head is {head[:12]}: nothing to do.")
+        refused = [pr_refusal(p, repo, head) for p in pulls]
+        print(f"No open Dependabot PR of {repo} whose head is {head[:12]}: nothing to do."
+              + "".join(f"\n  - {r}" for r in refused))
         return 0
     state, text = decide(eligible(f"origin/{pr['base']['ref']}", head), check_runs(repo, head))
     gh("api", "-X", "POST", f"repos/{repo}/statuses/{head}", "-f", f"state={state}",
@@ -280,7 +254,8 @@ def post_status(repo: str, head: str) -> int:
 def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "eligible":
         try:
-            reasons = eligible(argv[1], argv[2])
+            refusal = pr_refusal(event_pr(), os.environ.get("GITHUB_REPOSITORY", ""), argv[2])
+            reasons = [refusal] if refusal else eligible(argv[1], argv[2])
         except Exception as error:  # noqa: BLE001 - a crash is never "eligible"
             reasons = [f"the gate failed: {type(error).__name__}: {str(error)[:200]}"]
         if reasons:

@@ -129,6 +129,7 @@ docs/
   AUDIT.md           audit_log: what a row says, the coverage table, refused attempts
   API_HARDENING_REPORT.md  section 4 closed: versioning, rate limits, logs, audit
   SECURITY.md        security checks: tools, reading results, marking false positives;
+                     "Public repository": what is public, what a fork's PR can reach;
                      "The 12 rules" status table (AGENTS.md "Security non-negotiables")
   DEPENDENCIES.md    rule 11: vetting checklist for a new dependency (PR "New dependency")
   MCP.md             the agents' MCP servers (.mcp.json): permissions, what leaves the machine
@@ -136,8 +137,11 @@ reviews/             independent review rounds per branch (committed in each PR)
 infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS S3, Mailpit)
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
                      review_gemini.py, dependabot_gate.py (Dependabot PRs: dependency lines
-                     + green checks, no review file; pnpm_gate.py + pnpm_lock.py: its
-                     pnpm-lock.yaml rules), hooks/eslint_web.py, hooks/file_size.py,
+                     + green checks, no review file, only the bot's own PR from this
+                     repository; npm_lock.py: its package-lock.json rules; pnpm_gate.py +
+                     pnpm_lock.py: its pnpm-lock.yaml rules), ci_paths.py (CI: integration and
+                     infra jobs only for the paths that need them),
+                     hooks/eslint_web.py, hooks/file_size.py,
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
                      Security workflow's checks locally; docs/SECURITY.md),
                      infra.ps1 (up/down/reset/status/logs/smoke/mcp-role), smoke_infra.py,
@@ -148,6 +152,7 @@ tests/               pytest (unit: in-memory SQLite, no network; `integration` m
                      load/ = k6 scripts (local API only; results git-ignored);
                      authz_routes.py = route walk + PUBLIC list for test_route_guards.py and
                      test_authz_matrix.py / test_authz_scope.py (rules 3 and 12)
+SECURITY.md         security policy (public repo): private vulnerability reporting, versions
 .mcp.json           MCP servers for the agents: playwright, chrome-devtools (isolated, no
                      telemetry), github (read-only), postgres (read-only role), context7
                      (docs/MCP.md; semgrep stays a CLI)
@@ -290,4 +295,7 @@ pytest tests/test_rules.py -q        # one file
   `kind` from `ERROR_KINDS`, `detail` technical (keys redacted). Classify provider errors in
   `classify_error()`, never in callers. Dashboard shows `detail` in a "تفاصيل تقنية" expander.
 - Secrets come from env only (`.env` is git-ignored; document new vars in `.env.example`).
+- The repository is **public** (`docs/SECURITY.md` "Public repository"): never commit customer
+  data, real license numbers or secrets, also not in `reviews/`, docs, fixtures or PR text.
+  PR workflows use `pull_request`, never `pull_request_target`; no `${{ }}` inside `run:`.
 - One logical change per commit, conventional prefixes: `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `ci:`.

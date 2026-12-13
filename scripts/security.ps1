@@ -144,9 +144,27 @@ function Invoke-Deps {
     Push-Location web
     # The pnpm pinned in web/package.json (corepack); reads web/pnpm-lock.yaml, installs nothing.
     $env:COREPACK_ENABLE_DOWNLOAD_PROMPT = "0"
-    corepack pnpm audit --json 2>$null | Out-File -Encoding utf8 "$out\pnpm-audit.json"
+    # Exit 1 = advisories found (the report judges them). Above 1, corepack/pnpm missing, or
+    # no JSON at all = the audit did not run: a failure with its stderr, never an empty report.
+    $global:LASTEXITCODE = 0
+    Remove-Item "$out\pnpm-audit.json", "$out\pnpm-audit.err" -ErrorAction SilentlyContinue
+    try {
+        corepack pnpm audit --json 2> "$out\pnpm-audit.err" |
+            Out-File -Encoding utf8 "$out\pnpm-audit.json"
+    } catch {
+        $global:LASTEXITCODE = 127
+        "$_" | Out-File -Encoding utf8 "$out\pnpm-audit.err"
+    }
     Pop-Location
-    Invoke-Report pnpm "$out\pnpm-audit.json" "pnpm audit (web/)" -Gate
+    $auditJson = Get-Item "$out\pnpm-audit.json" -ErrorAction SilentlyContinue
+    if ($LASTEXITCODE -le 1 -and (-not $auditJson -or $auditJson.Length -lt 10)) {
+        $global:LASTEXITCODE = 127      # ran "fine" but wrote nothing: not a clean audit
+    }
+    $before = $script:failed.Count
+    Test-Ran "pnpm audit" 1 "$out\pnpm-audit.err"
+    if ($script:failed.Count -eq $before) {
+        Invoke-Report pnpm "$out\pnpm-audit.json" "pnpm audit (web/)" -Gate
+    }
 
     docker run --rm -v "${out}:/scan" -v "${out}\trivy-cache:/root/.cache/trivy" $TrivyImage `
         fs --quiet --scanners vuln --format json --output /scan/trivy-deps.json /scan/deps

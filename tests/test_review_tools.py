@@ -251,3 +251,17 @@ def test_an_extra_round_needs_the_owners_logged_decision() -> None:
                   "if ($Reviewer -ne $entry.Groups[4].Value) { Fail"):
         assert check in guard, check
     assert "Extra round \\(owner decision" in guard
+
+
+def test_the_claude_reviewer_cannot_read_keys_and_pnpm_audit_fails_loudly() -> None:
+    """The `claude -p` reviewer cannot read SSH keys (as the opencode agent), and
+    security.ps1 fails loudly when pnpm audit did not run."""
+    review = (Path(__file__).resolve().parents[1] / "scripts/review.ps1").read_text(encoding="ascii")
+    deny = review.split('$deny = "')[1].split('"')[0].split(" ")
+    for pattern in ("Read(**/*id_rsa*)", "Read(**/*id_ed25519*)", "Read(//**/*id_rsa*)",
+                    "Read(//**/*id_ed25519*)", "Read(**/*.pem)", "Read(**/.env)"):
+        assert pattern in deny, pattern
+    security = (Path(__file__).resolve().parents[1] / "scripts/security.ps1").read_text(encoding="ascii")
+    audit = security.split("corepack pnpm audit --json")[1].split("docker run")[0]
+    assert 'Test-Ran "pnpm audit" 1' in audit and "2>$null" not in audit
+    assert audit.index("Test-Ran") < audit.index("Invoke-Report pnpm")

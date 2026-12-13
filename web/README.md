@@ -4,7 +4,8 @@ Next.js (App Router) + Refine + Tailwind frontend for Balady Watch. Arabic RTL f
 See `../docs/DESIGN.md` §6 for the screens and `../AGENTS.md` for team rules.
 
 The package manager is **pnpm**, at the exact version in `package.json` `"packageManager"`.
-Run it through corepack (it ships with Node.js 22 and 24): `corepack enable` once, then `pnpm`
+Run it through corepack (it ships with Node.js 22 and 24; `gen:zod` and the tests need Node
+22.18 or later, the generator's minimum): `corepack enable` once, then `pnpm`
 is that version in this folder. Do not use `npm install`: there is no `package-lock.json`.
 
 ```powershell

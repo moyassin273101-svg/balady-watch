@@ -66,7 +66,7 @@ export const evidenceUpload = z.object({
 /** `KEY = re.compile(r"^[a-z][a-z0-9_]{1,62}$")`. */
 export const ROBOT_KEY = /^[a-z][a-z0-9_]{1,62}$/;
 
-const chosen = (field: z.ZodString) => z.string().min(1, "validation.required").pipe(field);
+const chosen = (field: z.ZodString) => z.string().trim().min(1, "validation.required").pipe(field);
 
 export const robotCreateForm = zRobotDefinitionCreate.extend({
   key: z.string().min(1, "validation.required").regex(ROBOT_KEY, "validation.robotKey").pipe(zRobotDefinitionCreate.shape.key),

@@ -76,7 +76,7 @@ export function buildCreateBody(form: RobotFormState): Record<string, string> {
     key: form.key.trim(),
     display_name_ar: form.display_name_ar.trim(),
     process_name: form.process_name.trim(),
-    step_key: form.step_key,
+    step_key: form.step_key.trim(),
     account_key: form.account_key.trim(),
   };
   if (form.action) body.action = form.action;

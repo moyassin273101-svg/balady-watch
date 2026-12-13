@@ -101,6 +101,11 @@ describe("robot definition", () => {
     for (const issue of Object.values(issues)) expect(issue.key).toBe("validation.required");
   });
 
+  it("a step or an account of only spaces is missing", () => {
+    const result = robotCreateForm.safeParse({ ...valid, step_key: "  ", account_key: " " });
+    expect(result.success ? null : Object.keys(fieldIssues(result.error)).sort()).toEqual(["account_key", "step_key"]);
+  });
+
   it("limits the names as the API does", () => {
     const long = robotCreateForm.safeParse({ ...valid, display_name_ar: "ا".repeat(201), process_name: "p".repeat(129) });
     expect(long.success ? null : fieldIssues(long.error)).toEqual({

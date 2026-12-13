@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch } from "./api";
+import { ApiError, apiFetch, INVALID_INPUT_MESSAGE } from "./api";
 import { can } from "./permissions";
 import { firstIssue } from "./validation";
 import {
@@ -110,11 +110,12 @@ export function jsonBody(body: unknown): RequestInit {
 
 /** POST /documents: the evidence file of a case (PDF/JPEG/PNG/WEBP, 10 MB, checked again by the API). */
 export async function uploadEvidence(caseId: number, file: File): Promise<DocumentOut> {
-  const fields = evidenceUpload.parse({ case_id: caseId, kind: "evidence" });
+  const fields = evidenceUpload.safeParse({ case_id: caseId, kind: "evidence" });
+  if (!fields.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
   const form = new FormData();
   form.append("file", file);
-  form.append("case_id", String(fields.case_id));
-  form.append("kind", fields.kind);
+  form.append("case_id", String(fields.data.case_id));
+  form.append("kind", fields.data.kind);
   const { data } = await apiFetch<DocumentOut>("/documents", { method: "POST", body: form });
   return data;
 }

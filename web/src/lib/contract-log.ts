@@ -6,8 +6,9 @@ const FIELD_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 /**
  * Report an API answer that does not match the contract. Only the route template, the path
  * of each wrong field and what was expected are logged: never a value, an id, a query
- * string or a token, so nothing personal reaches the console. A path part that is not a
- * field name (an array index, or a key the server chose in a map) is logged as a placeholder.
+ * string or a token. A path part that does not read like a snake_case field name (an array
+ * index, or a map key such as an email, a code or a number) is logged as a placeholder; a
+ * map key that is itself a plain lowercase word is indistinguishable from a field name.
  */
 export function logContractMismatch(route: string, issues: readonly z.core.$ZodIssue[]): void {
   const fields = issues.slice(0, 10).map((issue) => ({

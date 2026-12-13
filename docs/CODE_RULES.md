@@ -72,7 +72,7 @@ Small files keep reviews and agent edits reliable. Reviewers reject a violation.
 - A function or a React component: **at most 60 lines**.
 - Exempt: `openapi.json`, `web/src/types/api.d.ts`, `alembic/versions/`, and the generated
   Zod schemas `web/src/schemas/generated/*.gen.ts` (only that pattern: a hand-written file
-  in that folder keeps the limit).
+  in that folder keeps the limit; owner decision 2026-12-13, added in the web PR `feat/web-zod`).
 - Files over the limit today **must not grow**: `app/services/robots.py`, `api/schemas.py`,
   `app/extractor.py`, `scripts/review_gate.py`, `app/services/users.py`,
   `web/.../case-detail.tsx`. To change one, move the part you change to a new file (the

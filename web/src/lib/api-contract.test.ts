@@ -138,6 +138,7 @@ describe("JSON bodies are checked before they are sent", () => {
     expect(error.message).toBe(INVALID_INPUT_MESSAGE);
     expect((await failure(apiFetch("/tasks/5/decide", post({ decision: "maybe" })))).status).toBe(422);
     expect((await failure(apiFetch("/tasks/5/decide", { method: "POST", body: "{not json" }))).status).toBe(422);
+    expect((await failure(apiFetch("/tasks/5/decide", { method: "POST" }))).status).toBe(422);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -129,8 +129,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
     logContractMismatch("unlisted route", []);
     throw new ApiError(422, CONTRACT_MESSAGE);
   }
-  if (known.route.body && typeof init?.body === "string" && !known.route.body.safeParse(readJson(init.body)).success) {
-    throw new ApiError(422, INVALID_INPUT_MESSAGE);
+  // A route with a JSON body: a missing body is checked too (only FormData is left to its caller).
+  const sent = init?.body ?? undefined;
+  if (known.route.body && (sent === undefined || typeof sent === "string")) {
+    const json = typeof sent === "string" ? readJson(sent) : undefined;
+    if (!known.route.body.safeParse(json).success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
   }
   const token = await getAccessToken();
   let response = await send(path, init, token);

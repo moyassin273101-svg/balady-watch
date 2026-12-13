@@ -42,6 +42,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | License created | `asset.create` | user, `cli` | `intake.confirm_draft`, `licenses.create_from_extraction`, `importer` | `test_audit_coverage.py`, `test_license_intake.py` |
 | License edited | `asset.update` (expiry before/after) | user, `cli` | `importer` (the only edit today) | `test_audit_coverage.py` |
 | Excel import | `asset.import` (summary) + `branch.create`, `asset.create`, `asset.update` per row | `cli` | `importer.import_excel` | `test_audit_coverage.py` |
+| Excel import through the API | `asset.import_preview` (counts, nothing written), then on commit `asset.import` (counts) + `branch.create`, `asset.create`, `asset.supersede` per row | user | `import_plan.preview`, `import_plan.commit` | `test_import_api.py` |
 | Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |
 | Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
 | Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |

@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from scripts import dependabot_gate as dg
-from scripts import npm_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 SELF = "Review gate (independent review or owner approval covers the PR head)"
@@ -94,64 +93,19 @@ def test_package_json_only_changes_versions_of_existing_keys(patch: str) -> None
     assert len(reasons) == 1 and "adds or removes" in reasons[0]
 
 
-def _lock(**packages: dict) -> str:
-    return json.dumps({"lockfileVersion": 3, "packages": {"": {"name": "web"}, **packages}})
-
-
-def _pkg(name: str, version: str = "1.0.0", **extra: str) -> dict:
-    base = name.rsplit("/", 1)[-1]
-    return {"version": version, "integrity": "sha512-abc",
-            "resolved": f"https://registry.npmjs.org/{name}/-/{base}-{version}.tgz", **extra}
-
-
-GOOD_LOCK = _lock(**{"node_modules/next": _pkg("next"),
-                     "node_modules/@types/node": _pkg("@types/node"),
-                     "node_modules/a/node_modules/b": _pkg("b"),
-                     "node_modules/b": _pkg("b")})
-
-
-def test_a_registry_lockfile_passes() -> None:
-    assert npm_lock.lockfile_problems(GOOD_LOCK) == []
-    assert dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK) == []
-
-
-@pytest.mark.parametrize(("entry", "why"), [
-    ({"resolved": "https://evil.example/next-1.0.0.tgz", "integrity": "sha512-x"}, "is not"),
-    ({"resolved": "git+ssh://git@github.com/evil/next.git#abc"}, "is not"),
-    ({"resolved": "file:../next"}, "is not"),
-    ({"resolved": "http://registry.npmjs.org/next/-/next-1.0.0.tgz", "integrity": "sha512-x"},
-     "is not"),
-    ({"resolved": "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz", "integrity": "sha512-x"},
-     "is not"),                                     # another package under next's name
-    ({"resolved": "https://registry.npmjs.org.evil.example/next/-/next-1.0.0.tgz"}, "is not"),
-    ({"link": True, "resolved": "../evil"}, "is not"),
-    ({"version": "1.0.0"}, "(none)"),
-    ({"resolved": "https://registry.npmjs.org/next/-/next-1.0.0.tgz"}, "no sha512"),
-    ({"resolved": "https://registry.npmjs.org/next/-/next-1.0.0.tgz", "integrity": "sha1-x"},
-     "no sha512"),
-])
-def test_lockfile_injection_is_refused(entry: dict, why: str) -> None:
-    lock = _lock(**{"node_modules/ok": _pkg("ok"), "node_modules/next": entry})
-    problems = npm_lock.lockfile_problems(lock)
-    assert len(problems) == 1 and problems[0].startswith("node_modules/next:") and why in problems[0]
-    reasons = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: lock)
-    assert reasons == [f"web/package-lock.json: {problems[0]}"]
-
-
-def test_an_alias_needs_the_same_alias_in_the_base() -> None:
-    """`name` comes from the PR: next -> evil, with evil's real tarball, is an injection."""
-    evil = {**_pkg("evil"), "name": "evil"}
-    lock = _lock(**{"node_modules/next": evil})
-    assert npm_lock.lockfile_problems(lock) == ["node_modules/next: new alias to evil"]
-    assert npm_lock.lockfile_problems(lock, base_text=_lock(**{"node_modules/next": _pkg("next")}))
-    assert npm_lock.lockfile_problems(lock, base_text=lock) == []          # an alias Dependabot kept
-    moved = {**_pkg("other"), "name": "evil"}                         # kept alias, wrong tarball
-    assert "is not" in npm_lock.lockfile_problems(_lock(**{"node_modules/next": moved}), lock)[0]
-
-
-@pytest.mark.parametrize("text", ["not json", "[]", json.dumps({"lockfileVersion": 1})])
-def test_an_unreadable_lockfile_is_refused(text: str) -> None:
-    assert npm_lock.lockfile_problems(text)
+@pytest.mark.parametrize("path", ["package-lock.json", "web/package-lock.json",
+                                  "web/sub/Package-Lock.json"])
+@pytest.mark.parametrize("code", ["M", "A", "D"])
+def test_an_npm_lockfile_is_refused_by_name(path: str, code: str) -> None:
+    """web/ uses pnpm: nothing checks a package-lock.json, so it never passes, whatever it
+    holds (a perfect registry lockfile included) and without loading any lockfile rules."""
+    good = json.dumps({"lockfileVersion": 3, "packages": {"": {}, "node_modules/next": {
+        "version": "1.0.0", "integrity": "sha512-abc",
+        "resolved": "https://registry.npmjs.org/next/-/next-1.0.0.tgz"}}})
+    [reason] = dg.offending([(code, path)], NO_CONTENT, lambda _: good, lambda _: good)
+    assert reason == f"{path}: {dg.NPM_LOCK_REFUSED}"
+    assert not any(glob.endswith("package-lock.json") for glob, _rule in dg.RULES)
+    assert not (ROOT / "scripts/npm_lock.py").exists()
 
 
 def _run(name: str, conclusion: str | None = "success", run_id: int = 1) -> dict:
@@ -215,16 +169,16 @@ def test_eligible_on_a_real_repo(repo: Path) -> None:
     _git(repo, "commit", "-qam", "bump")
     assert dg.eligible(base, _git(repo, "rev-parse", "HEAD"), cwd=repo) == []
 
-    (repo / "package-lock.json").write_text(_lock(**{"node_modules/x": _pkg("x")}))
+    (repo / "package-lock.json").write_text("{}")
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "lock")
     added = dg.eligible(base, _git(repo, "rev-parse", "HEAD"), cwd=repo)
-    assert added == ["package-lock.json: A (only modified files are allowed)"]
+    assert added == [f"package-lock.json: {dg.NPM_LOCK_REFUSED}"]
     base = _git(repo, "rev-parse", "HEAD")
-    (repo / "package-lock.json").write_text(_lock(**{"node_modules/x": {"resolved": "file:x"}}))
-    _git(repo, "commit", "-qam", "inject")
-    assert "is not https://registry.npmjs.org/x/" in dg.eligible(
-        base, _git(repo, "rev-parse", "HEAD"), cwd=repo)[0]
+    (repo / "package-lock.json").write_text('{"lockfileVersion": 3}')
+    _git(repo, "commit", "-qam", "change")
+    assert dg.eligible(base, _git(repo, "rev-parse", "HEAD"), cwd=repo) == [
+        f"package-lock.json: {dg.NPM_LOCK_REFUSED}"]
     base = _git(repo, "rev-parse", "HEAD")
 
     (repo / "infra/docker-compose.yml").write_text("services:\n  db:\n    image: postgres:16.17\n"
@@ -346,61 +300,10 @@ def test_eligible_refuses_a_fork_and_a_forged_author(monkeypatch: pytest.MonkeyP
 
 
 def test_lockfile_rules_that_cannot_be_loaded_are_a_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
-    """npm_lock.py lives beside the gate; a copy of the gate without it never passes a lockfile."""
-    monkeypatch.setitem(sys.modules, "npm_lock", None)           # import npm_lock -> ImportError
-    [reason] = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK)
-    assert "npm lockfile rules could not be loaded (ModuleNotFoundError)" in reason
+    """pnpm_gate.py lives beside the gate; a copy of the gate without it never passes a lockfile."""
+    monkeypatch.setitem(sys.modules, "pnpm_gate", None)          # import pnpm_gate -> ImportError
+    [reason] = dg.offending([("M", "web/pnpm-lock.yaml")], NO_CONTENT, NO_CONTENT)
+    assert "pnpm lockfile rules could not be loaded (ModuleNotFoundError)" in reason
     monkeypatch.setattr(dg.importlib, "import_module", lambda name: 1 / 0)   # any load failure
-    [reason] = dg.offending([("M", "web/package-lock.json")], NO_CONTENT, lambda _: GOOD_LOCK)
+    [reason] = dg.offending([("M", "web/pnpm-lock.yaml")], NO_CONTENT, NO_CONTENT)
     assert "could not be loaded (ZeroDivisionError)" in reason
-
-
-WASI = "node_modules/@tailwindcss/oxide-wasm32-wasi"
-BUNDLED = {"version": "1.0.0", "dev": True, "optional": True, "inBundle": True}
-
-
-def _bundle_lock(bundler: dict | None = None, **extra: dict) -> str:
-    """The shape of #45/#46: oxide-wasm32-wasi ships its dependencies in its own tarball."""
-    wasi = bundler if bundler is not None else {
-        **_pkg("@tailwindcss/oxide-wasm32-wasi"),
-        "bundleDependencies": ["@napi-rs/wasm-runtime", "@emnapi/core", "tslib"]}
-    return _lock(**{WASI: wasi,
-                    f"{WASI}/node_modules/@emnapi/core": BUNDLED,
-                    f"{WASI}/node_modules/@napi-rs/wasm-runtime": BUNDLED,
-                    f"{WASI}/node_modules/tslib": {**BUNDLED, "version": "2.8.1"},
-                    "node_modules/tslib": _pkg("tslib", "2.9.1"), **extra})
-
-
-def test_bundled_entries_pass_through_their_bundler() -> None:
-    nested = {f"{WASI}/node_modules/@napi-rs/wasm-runtime/node_modules/x": BUNDLED}
-    assert npm_lock.lockfile_problems(_bundle_lock(**nested)) == []
-
-
-@pytest.mark.parametrize(("bundler", "why"), [
-    ({**_pkg("@tailwindcss/oxide-wasm32-wasi")}, "declares no bundleDependencies"),
-    ({"resolved": "https://evil.example/wasi.tgz", "integrity": "sha512-x",
-      "bundleDependencies": ["tslib"]}, "which fails: "),
-    ({**_pkg("@tailwindcss/oxide-wasm32-wasi"), "integrity": "",
-      "bundleDependencies": ["tslib"]}, "no sha512 integrity"),
-])
-def test_bundled_entries_fail_with_a_bad_bundler(bundler: dict, why: str) -> None:
-    problems = npm_lock.lockfile_problems(_bundle_lock(bundler))
-    bundled = [p for p in problems if "/node_modules/" in p.split(":")[0]]
-    assert len(bundled) == 3 and all(why in p for p in bundled), problems
-
-
-@pytest.mark.parametrize(("key", "entry", "why"), [
-    ("node_modules/evil", {"version": "1.0.0"}, "resolved (none)"),          # no inBundle
-    (f"{WASI}/node_modules/evil", {"version": "1.0.0"}, "resolved (none)"),
-    ("node_modules/evil", BUNDLED, "no package above it bundles it"),        # top level
-    ("node_modules/ghost/node_modules/evil", BUNDLED, "ghost is not in the lockfile"),
-    (f"{WASI}/node_modules/evil", {**BUNDLED, "resolved": "https://evil.example/e.tgz"},
-     "is not https://registry.npmjs.org/evil/"),                             # own URL: checked
-    (f"{WASI}/node_modules/evil", {**BUNDLED, "integrity": "sha1-x"}, "resolved (none)"),
-    (f"{WASI}/node_modules/evil", {**BUNDLED, "link": True}, "resolved (none)"),
-    (f"{WASI}/node_modules/evil", {**BUNDLED, "inBundle": "true"}, "resolved (none)"),
-])
-def test_an_entry_without_resolved_is_refused_unless_bundled(key: str, entry: dict,
-                                                            why: str) -> None:
-    problems = npm_lock.lockfile_problems(_bundle_lock(**{key: entry}))
-    assert len(problems) == 1 and problems[0].startswith(f"{key}:") and why in problems[0]

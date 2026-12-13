@@ -1,4 +1,7 @@
 """Review tooling helpers: the Gemini reviewer and the web/ eslint hook (no network)."""
+import os
+import shutil
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -225,11 +228,14 @@ def test_the_opencode_reviewer_agent_denies_everything_but_reading() -> None:
     "web/.env.production", "infra/keycloak/.env.backup", "zz-probe.env", "web/.ENV",
     "infra/certs/server.pem", "server.key", "infra/keycloak/realm.p12", "cert.pfx",
     "C:\\Users\\pc\\.ssh\\id_rsa", ".ssh/id_ed25519.pub",
+    ".ssh/id_ecdsa", "C:\\Users\\pc\\.ssh\\id_ecdsa.pub", "backup/keys/id_dsa", "id_dsa.pub",
+    "infra/old/my_id_ecdsa_sk",
     ".playwright-mcp/secrets.env", ".playwright-mcp/page-1.png", "web/.playwright-mcp/x.yml"])
 def test_the_opencode_reviewer_agent_cannot_read_secret_files(path: str) -> None:
     """The .env deny rules exist, come after the read allow, and cover every depth (also
     private keys). The matcher here mirrors opencode 2.x; the real CLI was probed with decoy
-    files on 2026-12-12 (reviews/fix-backend-review-opencode-v2.md, PR "MCP verification")."""
+    files on 2026-12-12 (reviews/fix-backend-review-opencode-v2.md) and, for id_ecdsa / id_dsa,
+    on 2026-12-13 (PR of fix/backend-review-chain-web)."""
     rules = _reviewer_rules()
     assert ("read", "*.env", "deny") in rules and ("read", "*.env.*", "deny") in rules
     assert _effect(rules, "read", path) == "deny"
@@ -259,9 +265,97 @@ def test_the_claude_reviewer_cannot_read_keys_and_pnpm_audit_fails_loudly() -> N
     review = (Path(__file__).resolve().parents[1] / "scripts/review.ps1").read_text(encoding="ascii")
     deny = review.split('$deny = "')[1].split('"')[0].split(" ")
     for pattern in ("Read(**/*id_rsa*)", "Read(**/*id_ed25519*)", "Read(//**/*id_rsa*)",
-                    "Read(//**/*id_ed25519*)", "Read(**/*.pem)", "Read(**/.env)"):
+                    "Read(//**/*id_ed25519*)", "Read(**/*id_ecdsa*)", "Read(**/*id_dsa*)",
+                    "Read(//**/*id_ecdsa*)", "Read(//**/*id_dsa*)", "Read(**/*.pem)",
+                    "Read(**/.env)"):
         assert pattern in deny, pattern
     security = (Path(__file__).resolve().parents[1] / "scripts/security.ps1").read_text(encoding="ascii")
     audit = security.split("corepack pnpm audit --json")[1].split("docker run")[0]
     assert 'Test-Ran "pnpm audit" 1' in audit and "2>$null" not in audit
     assert audit.index("Test-Ran") < audit.index("Invoke-Report pnpm")
+
+
+REVIEW_PS1 = Path(__file__).resolve().parents[1] / "scripts" / "review.ps1"
+POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
+REVIEW_VARS = ("REVIEW_MODEL_BACKEND", "REVIEW_MODEL_BACKEND_FALLBACK", "REVIEW_MODEL_WEB",
+               "REVIEW_MODEL_WEB_FALLBACK", "REVIEW_MODEL_GEMINI", "REVIEW_MODEL_CLAUDE",
+               "REVIEW_AUTHOR_MODEL_BACKEND", "REVIEW_AUTHOR_MODEL_WEB")
+
+
+def _chain(tmp_path: Path, branch: str, *args: str, **env: str) -> subprocess.CompletedProcess:
+    """`review.ps1 -ShowChain` on `branch` of a scratch repository (no .env, no reviewer run)."""
+    def git(*cmd: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *cmd],
+                       cwd=tmp_path, check=True, capture_output=True)
+    if not (tmp_path / ".git").exists():
+        git("init", "-q", "-b", "main")
+        (tmp_path / "x.txt").write_text("x\n")
+        git("add", ".")
+        git("commit", "-qm", "base")
+    git("checkout", "-q", "-B", branch)
+    clean = {k: v for k, v in os.environ.items() if k not in REVIEW_VARS}
+    return subprocess.run([POWERSHELL, "-NoProfile", "-File", str(REVIEW_PS1), "-ShowChain", *args],
+                          cwd=tmp_path, env={**clean, **env}, capture_output=True, text=True,
+                          timeout=120, check=False)
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="needs PowerShell")
+@pytest.mark.parametrize("branch", ["feat/web-tasks", "fix/web-dates", "feat/backend-x",
+                                    "fix/backend-y", "docs/backend-z", "chore/backend-w"])
+@pytest.mark.parametrize("env", [
+    {},                                                           # the defaults
+    {"REVIEW_MODEL_WEB": "claude", "REVIEW_MODEL_BACKEND": "claude"},      # an old .env
+    {"REVIEW_MODEL_WEB": "claude/claude-sonnet-5-5", "REVIEW_MODEL_WEB_FALLBACK": "claude",
+     "REVIEW_MODEL_BACKEND_FALLBACK": "opencode/claude-haiku-5-5"},
+    {"REVIEW_AUTHOR_MODEL_WEB": "claude-sonnet-5-5", "REVIEW_AUTHOR_MODEL_BACKEND": "claude"},
+    # Claude under other names: Bedrock ids, a vendor prefix, a bare family name.
+    {"REVIEW_MODEL_WEB": "amazon-bedrock/anthropic.claude-sonnet-5-5-v1:0",
+     "REVIEW_MODEL_BACKEND": "opencode/amazon-bedrock/us.anthropic.claude-opus-5-5-v1:0",
+     "REVIEW_MODEL_WEB_FALLBACK": "litellm/sonnet-5-5", "REVIEW_MODEL_BACKEND_FALLBACK": "x/Opus"},
+    {"REVIEW_AUTHOR_MODEL_WEB": "opus", "REVIEW_AUTHOR_MODEL_BACKEND": "fable-5-2"},
+    {"REVIEW_AUTHOR_MODEL_WEB": "us.anthropic.claude-opus-5-5-v1:0",
+     "REVIEW_AUTHOR_MODEL_BACKEND": "anthropic/x", "REVIEW_MODEL_CLAUDE": "haiku"},
+])
+def test_a_claude_written_branch_never_gets_a_claude_reviewer(
+        tmp_path: Path, branch: str, env: dict[str, str]) -> None:
+    """web/ and the backend are both written by Claude Code sessions: the default chain is
+    opencode free models then Gemini, and no setting of REVIEW_MODEL_* brings Claude back."""
+    result = _chain(tmp_path, branch, **env)
+    chain = result.stdout.split()
+    assert result.returncode == 0 and chain, result.stderr
+    assert not [spec for spec in chain if "claude" in spec.lower()], chain
+    assert chain[-1] == "gemini/gemini-3.8-flash"
+    if not env:
+        assert chain == ["opencode/deepseek-v4.1-flash-free", "opencode/mimo-v2.6-flash-free",
+                         "gemini/gemini-3.8-flash"]
+    refused = _chain(tmp_path, branch, "-Reviewer", "claude", **env)
+    assert refused.returncode == 1 and "its reviewer is not Claude" in refused.stderr
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="needs PowerShell")
+def test_claude_reviews_only_code_a_non_claude_model_wrote(tmp_path: Path) -> None:
+    """claude -p stays at the end of the chain where the author is not a Claude model, and
+    the author's own model is still skipped."""
+    env = {"REVIEW_AUTHOR_MODEL_WEB": "opencode/deepseek-v4.1-flash-free"}
+    chain = _chain(tmp_path, "feat/web-tasks", **env).stdout.split()
+    assert chain == ["opencode/mimo-v2.6-flash-free", "gemini/gemini-3.8-flash",
+                     "claude/claude-sonnet-5-5"]                  # deepseek: the author, skipped
+    assert _chain(tmp_path, "feat/web-tasks", "-Reviewer", "claude", **env).stdout.split() == [
+        "claude/claude-sonnet-5-5"]
+    backend = _chain(tmp_path, "feat/backend-x", **env).stdout.split()     # its author: Claude
+    assert not [spec for spec in backend if "claude" in spec]
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="needs PowerShell")
+def test_a_named_reviewer_with_no_model_left_fails(tmp_path: Path) -> None:
+    """Both opencode entries are Claude models and are dropped: -Reviewer opencode must not
+    fall back to a bare `opencode` (whatever model that would be), and an empty chain is an
+    error, also for -ShowChain."""
+    env = {"REVIEW_MODEL_WEB": "opencode/claude-sonnet-5-5",
+           "REVIEW_MODEL_WEB_FALLBACK": "opencode/anthropic/claude-haiku-5-5"}
+    assert _chain(tmp_path, "feat/web-x", **env).stdout.split() == ["gemini/gemini-3.8-flash"]
+    refused = _chain(tmp_path, "feat/web-x", "-Reviewer", "opencode", **env)
+    assert refused.returncode == 1 and "no opencode model is left" in refused.stderr
+    only_author = {"REVIEW_AUTHOR_MODEL_WEB": "gemini-3.8-flash"}
+    shown = _chain(tmp_path, "feat/web-x", "-Reviewer", "gemini", **only_author)
+    assert shown.returncode == 1 and shown.stdout.split() == []

@@ -17,7 +17,6 @@ SEMGREP = {"results": [
 TRIVY = {"SchemaVersion": 2, "Results": [{"Target": "requirements.txt", "Vulnerabilities": [
     {"VulnerabilityID": "CVE-1", "PkgName": "lib", "InstalledVersion": "1.0",
      "FixedVersion": "1.1", "Severity": "MEDIUM"}]}]}
-NPM = {"vulnerabilities": {"uuid": {"severity": "critical", "via": [{"title": "overflow"}]}}}
 PNPM = {"advisories": {"1119441": {
     "findings": [{"version": "8.3.2", "paths": [".>@uipath/robot>uuid"]}], "id": 1119441,
     "title": "uuid: missing bounds check", "module_name": "uuid", "severity": "moderate",
@@ -55,9 +54,16 @@ def test_medium_does_not_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert code == 0 and "CVE-1" in text and "fixed: 1.1" in text
 
 
-def test_npm_critical_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    code, text = _run(tmp_path, monkeypatch, "npm", NPM, "--gate")
-    assert code == 1 and "CRITICAL" in text and "overflow" in text
+def test_the_npm_audit_format_is_no_longer_read(tmp_path: Path,
+                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """web/ uses pnpm: there is no npm parser, and an `npm audit` report handed to the pnpm
+    parser is "did not run" (exit 2), never a pass."""
+    npm_report = {"vulnerabilities": {"uuid": {"severity": "critical", "via": []}}}
+    assert "npm" not in security_report.PARSERS
+    with pytest.raises(SystemExit):
+        _run(tmp_path, monkeypatch, "npm", npm_report, "--gate")
+    code, text = _run(tmp_path, monkeypatch, "pnpm", npm_report, "--gate")
+    assert code == 2 and "did not run" in text
 
 
 def test_pnpm_moderate_is_reported_and_does_not_block(tmp_path: Path,
@@ -125,10 +131,11 @@ def test_an_empty_report_is_a_failure(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def test_a_bom_from_windows_powershell_is_read(tmp_path: Path,
                                                monkeypatch: pytest.MonkeyPatch) -> None:
-    report = tmp_path / "npm.json"
-    report.write_bytes(b"\xef\xbb\xbf" + json.dumps(NPM).encode())
+    report = tmp_path / "pnpm.json"
+    critical = {"advisories": {"1": {**PNPM["advisories"]["1119441"], "severity": "critical"}}}
+    report.write_bytes(b"\xef\xbb\xbf" + json.dumps(critical).encode())
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
-    assert security_report.main(["npm", str(report), "--gate"]) == 1      # read, and it blocks
+    assert security_report.main(["pnpm", str(report), "--gate"]) == 1      # read, and it blocks
 
 
 BANDIT = {"errors": [], "results": [
@@ -159,8 +166,6 @@ def test_only_paths_limits_what_blocks(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 @pytest.mark.parametrize(("tool", "data"), [
-    ("npm", {"error": {"code": "ENOTFOUND", "summary": "registry unreachable"}}),
-    ("npm", {"message": "lockfile missing"}),
     ("pnpm", {"error": {"code": "ERR_PNPM_AUDIT_BAD_RESPONSE", "message": "registry 503"}}),
     ("pnpm", {"vulnerabilities": {}}),
     ("semgrep", {"results": [], "errors": [{"level": "error", "message": "rule failed"}]}),

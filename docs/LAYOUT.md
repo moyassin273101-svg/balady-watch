@@ -140,8 +140,8 @@ infra/               docker-compose.yml (Postgres, Keycloak, Temporal, SeaweedFS
 scripts/             review.ps1 (independent review chain), review_gate.py (pre-push gate),
                      review_gemini.py, dependabot_gate.py (Dependabot PRs: dependency lines
                      + green checks, no review file, only the bot's own PR from this
-                     repository; npm_lock.py: its package-lock.json rules; pnpm_gate.py +
-                     pnpm_lock.py: its pnpm-lock.yaml rules), ci_paths.py (CI: integration and
+                     repository; pnpm_gate.py + pnpm_lock.py: its pnpm-lock.yaml rules; a
+                     package-lock.json is refused by name), ci_paths.py (CI: integration and
                      infra jobs only for the paths that need them),
                      hooks/eslint_web.py, hooks/file_size.py,
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the

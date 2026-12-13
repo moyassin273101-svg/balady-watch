@@ -11,15 +11,22 @@
   Reviewers are tried in order; a usage/rate limit, timeout, missing CLI or malformed answer
   moves on to the next one. The chain comes from env (or .env, REVIEW_* keys only):
 
-    feat|fix/backend-*  REVIEW_MODEL_BACKEND           opencode/deepseek-v4.1-flash-free
+    backend branches    REVIEW_MODEL_BACKEND           opencode/deepseek-v4.1-flash-free
                         REVIEW_MODEL_BACKEND_FALLBACK  opencode/mimo-v2.6-flash-free
-                        gemini/<REVIEW_MODEL_GEMINI>   gemini-3.8-flash (google-genai)
-                        claude/<REVIEW_MODEL_CLAUDE>   claude -p, read-only tools
-    feat|fix/web-*      REVIEW_MODEL_WEB               claude (= claude/<REVIEW_MODEL_CLAUDE>)
+    feat|fix/web-*      REVIEW_MODEL_WEB               opencode/deepseek-v4.1-flash-free
                         REVIEW_MODEL_WEB_FALLBACK      opencode/mimo-v2.6-flash-free
+    then, for both      gemini/<REVIEW_MODEL_GEMINI>   gemini-3.8-flash (google-genai)
+                        claude/<REVIEW_MODEL_CLAUDE>   claude -p, read-only tools; only when
+                                                       the author is not a Claude model
 
   A reviewer is never the model that wrote the code: candidates equal to
-  REVIEW_AUTHOR_MODEL_BACKEND / REVIEW_AUTHOR_MODEL_WEB are skipped.
+  REVIEW_AUTHOR_MODEL_BACKEND / REVIEW_AUTHOR_MODEL_WEB are skipped. Both sides are written
+  by Claude Code sessions today (the defaults), so no Claude model reviews them, whatever
+  REVIEW_MODEL_* says: a claude candidate is dropped from the chain, and -Reviewer claude is
+  refused. Set REVIEW_AUTHOR_MODEL_* to a non-Claude model id to get claude -p back.
+
+  -ShowChain prints the reviewers that would be tried for this branch, one per line, and
+  exits without running any (used by the tests).
 
   Fails closed: if every reviewer fails, nothing is written and the script exits 1 with the
   reason for each one. If opencode or codex asks for an interactive login, it stops at once
@@ -61,6 +68,7 @@ param(
     [switch]$Gate,         # called by the pre-push gate
     [switch]$OwnerApprove, # owner approval round instead of a review (see .DESCRIPTION)
     [switch]$ExtraRound,   # one AI round past the limit, by a logged owner decision (see .DESCRIPTION)
+    [switch]$ShowChain,    # print the reviewer chain for this branch and exit
     [string]$Reason = ""
 )
 $ErrorActionPreference = "Stop"
@@ -82,7 +90,7 @@ function Fail([string]$message) {
 
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 if ($branch -eq "main" -or $branch -eq "HEAD") { Fail "run the review from a feature branch, not '$branch'." }
-if (git status --porcelain -- . ":(exclude)reviews") {
+if (-not $ShowChain -and (git status --porcelain -- . ":(exclude)reviews")) {
     Fail "commit your changes first: the reviewer reads committed history ($Base...HEAD)."
 }
 
@@ -190,23 +198,44 @@ function Normalize-Spec([string]$spec) {
     if ($spec -eq "gemini") { return "gemini/$geminiModel" }
     return $spec
 }
-if ($isWeb) {
-    $author = Setting "REVIEW_AUTHOR_MODEL_WEB" ""
-    $chain = @((Setting "REVIEW_MODEL_WEB" "claude"), (Setting "REVIEW_MODEL_WEB_FALLBACK" "opencode/mimo-v2.6-flash-free"))
-} else {
-    $author = Setting "REVIEW_AUTHOR_MODEL_BACKEND" "claude-opus-5-5"
-    $chain = @((Setting "REVIEW_MODEL_BACKEND" "opencode/deepseek-v4.1-flash-free"),
-               (Setting "REVIEW_MODEL_BACKEND_FALLBACK" "opencode/mimo-v2.6-flash-free"),
-               "gemini", "claude")
+# The same chain for both sides: free opencode models, then Gemini, then claude -p.
+$side = if ($isWeb) { "WEB" } else { "BACKEND" }
+$author = Setting "REVIEW_AUTHOR_MODEL_$side" "claude-opus-5-5"
+$chain = @((Setting "REVIEW_MODEL_$side" "opencode/deepseek-v4.1-flash-free"),
+           (Setting "REVIEW_MODEL_${side}_FALLBACK" "opencode/mimo-v2.6-flash-free"),
+           "gemini", "claude")
+function Model-Of([string]$spec) { return ($spec -split "/")[-1] }
+# Any Claude model, however the id is written: claude/..., anthropic/claude-..., a Bedrock id
+# (us.anthropic.claude-...), or a bare family name (opus, sonnet, haiku, fable, mythos).
+function Is-Claude([string]$spec) {
+    return $spec -match '(?i)claude|anthropic|(^|[/._:\s-])(opus|sonnet|haiku|fable|mythos)([/._:\s-]|$)'
 }
-$chain = @($chain | ForEach-Object { Normalize-Spec $_ })
+function Is-Author([string]$spec) { return [bool]$author -and ((Model-Of $spec) -eq (Model-Of $author)) }
+# Code written by a Claude model is never reviewed by a Claude model (claude -p, or a Claude
+# model behind opencode), whatever REVIEW_MODEL_* says.
+$authorIsClaude = Is-Claude $author
+$chain = @($chain | ForEach-Object { Normalize-Spec $_ } | Select-Object -Unique)
+if ($authorIsClaude) { $chain = @($chain | Where-Object { -not (Is-Claude $_) }) }
 if ($Reviewer -ne "auto") {
+    if ($Reviewer -eq "claude" -and $authorIsClaude) {
+        Fail "-Reviewer claude: this branch is written by a Claude model ($author), so its reviewer is not Claude. Use opencode or gemini."
+    }
     $pick = @($chain | Where-Object { $_ -like "$Reviewer*" } | Select-Object -First 1)
+    if (-not $pick.Count -and $Reviewer -eq "opencode") {
+        Fail "-Reviewer opencode: no opencode model is left in this branch's chain (check REVIEW_MODEL_* in .env)."
+    }
     $chain = if ($pick.Count) { $pick } elseif ($Reviewer -eq "codex") { @("codex") } else { @(Normalize-Spec $Reviewer) }
+    if ($authorIsClaude -and @($chain | Where-Object { Is-Claude $_ }).Count) { Fail "-Reviewer ${Reviewer}: a Claude model cannot review this branch." }
 }
+if (-not $chain.Count) { Fail "no reviewer is left for this branch (check REVIEW_* in .env)." }
 # Specs go into a cmd line: allow only model-id characters.
 foreach ($spec in $chain) {
     if ($spec -notmatch '^[A-Za-z0-9._:/-]+$') { Fail "reviewer model '$spec' has characters a model id cannot have (check REVIEW_* in .env)." }
+}
+if ($ShowChain) {
+    $shown = @($chain | Where-Object { -not (Is-Author $_) })
+    $shown | ForEach-Object { Write-Output $_ }
+    if ($shown.Count) { exit 0 } else { exit 1 }
 }
 
 if ($Reviewer -eq "codex") {
@@ -330,7 +359,7 @@ function Invoke-Reviewer([string]$spec) {
         $model = $spec.Substring(7)
         # No shell: the diff is in the prompt. Read rules also cover Grep and Glob; .env and .playwright-mcp/
         # (secrets.env, screenshots) at any depth are denied so an injected instruction cannot copy secrets.
-        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**) Read(**/*.pem) Read(**/*.key) Read(**/*.p12) Read(**/*.pfx) Read(//**/*.pem) Read(//**/*.key) Read(//**/*.p12) Read(//**/*.pfx) Read(**/*id_rsa*) Read(**/*id_ed25519*) Read(//**/*id_rsa*) Read(//**/*id_ed25519*)"
+        $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**) Read(**/*.pem) Read(**/*.key) Read(**/*.p12) Read(**/*.pfx) Read(//**/*.pem) Read(//**/*.key) Read(//**/*.p12) Read(//**/*.pfx) Read(**/*id_rsa*) Read(**/*id_ed25519*) Read(//**/*id_rsa*) Read(//**/*id_ed25519*) Read(**/*id_ecdsa*) Read(**/*id_dsa*) Read(//**/*id_ecdsa*) Read(//**/*id_dsa*)"
         $denyArgs = ($deny -split " " | ForEach-Object { "`"$_`"" }) -join " "
         $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob --allowedTools Read,Grep,Glob --disallowedTools $denyArgs < `"$inlineFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
     } elseif ($spec -like "gemini/*") {
@@ -359,8 +388,6 @@ function Invoke-Reviewer([string]$spec) {
     return @{ status = "ok"; detail = ""; body = $body }
 }
 
-function Model-Of([string]$spec) { return ($spec -split "/")[-1] }
-
 # --- run the chain -------------------------------------------------------------------------------
 $attempts = New-Object System.Collections.Generic.List[string]
 $used = $null
@@ -368,7 +395,7 @@ $body = $null
 $treeBefore = (git status --porcelain --untracked-files=all | Out-String)
 try {
     foreach ($spec in $chain) {
-        if ($author -and ((Model-Of $spec) -eq (Model-Of $author))) {
+        if (Is-Author $spec) {
             $attempts.Add("${spec}: skipped, same model as the author ($author)")
             continue
         }

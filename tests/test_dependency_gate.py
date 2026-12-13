@@ -41,6 +41,105 @@ def test_a_version_bump_is_not_new(monkeypatch: pytest.MonkeyPatch) -> None:
     assert gate.added("base", "head") == ["npm:left-pad", "pip:requests"]
 
 
+PACKAGE = '{"dependencies": {"react": "19"}, "devDependencies": {"vitest": "3"}}'
+PNPM_LOCK = """lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      react:
+        specifier: ^19
+        version: 19.0.0
+    devDependencies:
+      vitest:
+        specifier: ^3
+        version: 3.0.0
+
+packages:
+
+  react@19.0.0:
+    resolution: {integrity: sha512-x}
+
+  vitest@3.0.0:
+    resolution: {integrity: sha512-y}
+
+snapshots:
+
+  react@19.0.0: {}
+
+  vitest@3.0.0: {}
+"""
+LEFT_PAD = "      left-pad:\n        specifier: ^1\n        version: 1.3.0\n"
+
+
+def _switch(monkeypatch: pytest.MonkeyPatch, head_package: str, head_lock: str) -> list[str]:
+    """npm -> pnpm: package-lock.json deleted, web/pnpm-lock.yaml new in the head."""
+    files = {("base", "web/package.json"): PACKAGE,
+             ("base", "web/package-lock.json"): '{"lockfileVersion": 3}',
+             ("head", "web/package.json"): head_package,
+             ("head", "web/pnpm-lock.yaml"): head_lock}
+    monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
+    return gate.added("base", "head")
+
+
+def test_a_lockfile_type_switch_with_the_same_direct_deps_is_not_new(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _switch(monkeypatch, PACKAGE, PNPM_LOCK) == []
+    files = {("base", "web/package.json"): PACKAGE, ("base", "web/pnpm-lock.yaml"): PNPM_LOCK,
+             ("head", "web/package.json"): PACKAGE}  # and back: pnpm -> npm
+    monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
+    assert gate.added("base", "head") == []
+
+
+def test_a_new_direct_dep_during_a_lockfile_switch_still_needs_vetting(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    package = PACKAGE.replace('"react": "19"', '"react": "19", "left-pad": "1"')
+    lock = PNPM_LOCK.replace("    devDependencies:", LEFT_PAD + "    devDependencies:")
+    assert _switch(monkeypatch, package, lock) == ["npm:left-pad"]
+    # in package.json only, or in the lockfile's importers only: still new
+    assert _switch(monkeypatch, package, PNPM_LOCK) == ["npm:left-pad"]
+    assert _switch(monkeypatch, PACKAGE, lock) == ["npm:left-pad"]
+
+
+def test_a_new_direct_dep_in_an_existing_pnpm_lockfile_is_new(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    lock = PNPM_LOCK.replace("    devDependencies:", LEFT_PAD + "    devDependencies:")
+    files = {("base", "web/package.json"): PACKAGE, ("base", "web/pnpm-lock.yaml"): PNPM_LOCK,
+             ("head", "web/package.json"): PACKAGE, ("head", "web/pnpm-lock.yaml"): lock}
+    monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
+    assert gate.added("base", "head") == ["npm:left-pad"]
+
+
+def test_a_package_one_project_has_is_still_new_in_another_project(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The root pnpm-lock.yaml is compared with its own base copy: vitest is web's direct
+    dependency already, but new for the root lockfile's project."""
+    root = PNPM_LOCK.replace("    devDependencies:\n      vitest:\n        specifier: ^3\n"
+                             "        version: 3.0.0\n", "")
+    assert gate.pnpm_deps(root) == {"react"}
+    files = {("base", "web/package.json"): PACKAGE, ("base", "pnpm-lock.yaml"): root,
+             ("head", "web/package.json"): PACKAGE, ("head", "pnpm-lock.yaml"): PNPM_LOCK}
+    monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
+    assert gate.added("base", "head") == ["npm:vitest"]
+    del files[("base", "pnpm-lock.yaml")]            # the root lockfile is new: a switch
+    assert gate.added("base", "head") == []
+
+
+def test_a_new_transitive_only_entry_is_not_new(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unchanged behavior: a package only under `packages`/`snapshots` (nobody's direct
+    dependency) needs no vetting, with or without a lockfile switch (pip-audit / npm audit
+    and the Dependabot gate's lockfile rules cover it)."""
+    lock = PNPM_LOCK.replace("snapshots:", "  loose-envify@1.4.0:\n    resolution: "
+                             "{integrity: sha512-z}\n\nsnapshots:") + "\n  loose-envify@1.4.0: {}\n"
+    assert "loose-envify" in lock
+    assert _switch(monkeypatch, PACKAGE, lock) == []
+    files = {("base", "web/package.json"): PACKAGE, ("base", "web/pnpm-lock.yaml"): PNPM_LOCK,
+             ("head", "web/package.json"): PACKAGE, ("head", "web/pnpm-lock.yaml"): lock}
+    monkeypatch.setattr(gate, "_show", lambda rev, path: files.get((rev, path)))
+    assert gate.added("base", "head") == []
+
+
 def test_nothing_new_needs_nothing() -> None:
     assert gate.problems([], "") == []
 

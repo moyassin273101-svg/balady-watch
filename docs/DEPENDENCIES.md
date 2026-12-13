@@ -13,6 +13,11 @@ dependabot_gate.py`). Transitive packages are checked by `pip-audit` and `npm au
 Security workflow (`docs/SECURITY.md`). Other manifests (Dockerfiles, compose images, GitHub
 Actions) are out of scope for this check: Dependabot, trivy and checkov cover them.
 
+Switching the lockfile type (npm → pnpm) with the same direct dependencies is not a new
+dependency: each manifest is compared with its own copy in the base branch, and a
+`pnpm-lock.yaml` the base does not have is compared with the direct packages the base
+already had. A package added together with the switch is still new.
+
 ## The checklist (copy into the PR body under `## New dependency`)
 For each package, on the `- Package(s):` line (the check reads only that line): name,
 version, `pip` or `npm`, and why it is needed. Then:

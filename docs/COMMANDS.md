@@ -15,6 +15,8 @@ powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push 
 powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets in .env)
 powershell -File scripts/infra.ps1 smoke   # functional checks of every service
 powershell -File scripts/infra.ps1 mcp-role   # read-only DB role for the Postgres MCP server (docs/MCP.md)
+powershell -File scripts/infra.ps1 backup  # encrypted backup outside the repo (docs/RECOVERY.md)
+powershell -File scripts/restore.ps1       # prove the newest backup restores (throwaway DBs)
 k6 run --no-usage-report tests/load/smoke.js  # local load smoke test (API on 127.0.0.1:8000)
 powershell -File scripts/security.ps1      # semgrep, bandit, pip-audit, pnpm audit, trivy, checkov (Docker)
 

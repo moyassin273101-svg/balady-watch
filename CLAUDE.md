@@ -102,3 +102,4 @@ cd web; pnpm install --frozen-lockfile; pnpm run lint; pnpm run build; pnpm test
 | `features/` | one handoff file per feature (`README.md` is the index) |
 | `MCP.md`, `ADDING_A_PORTAL.md`, `DEMO_SCRIPT.md` | MCP servers; a new portal; the demo |
 | `HANDOFF.md`, `API_HARDENING_REPORT.md` | project handoff notes; the hardening report |
+| `RECOVERY.md` | backup, restore check, owner steps, production plan |

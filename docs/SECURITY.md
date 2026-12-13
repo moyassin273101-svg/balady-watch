@@ -61,6 +61,12 @@ served when `APP_ENV=production` unless `API_DOCS=on` (for a staging that needs 
 them. Protecting them behind a sign-in was rejected: the Swagger UI would need its own OIDC
 client, and the contract is already in the repository.
 
+## Security domains beyond the 12 rules
+
+| Domain | Status | Evidence |
+|---|---|---|
+| **Recovery** (backup and restore) | Local: implemented and verified. Production: design only (provider deferred by the owner) | `docs/RECOVERY.md`. `scripts/backup.ps1`: online `pg_dump -Fc` of the app and Keycloak databases and the `documents` bucket, age-encrypted, outside the repository, SHA-256 manifest, 14-day retention. `scripts/restore.ps1`: restore into throwaway databases as an unprivileged role (a backup folder is not signed: `docs/RECOVERY.md` "Trust"), row counts and Alembic revision compared with the manifest, API smoke; the live database only with `-Target live`, a typed confirmation and never when `APP_ENV=production`. Tests: `tests/test_backup_core.py` (unit), `tests/test_backup_restore_pg.py` (integration, CI). Run of 2026-12-13: backup 10 s / 756 KB, `RESTORE CHECK PASSED` in 16 s. Open: scheduled task and off-machine copy are owner steps; no drill of a full live restore yet |
+
 ## Where each check runs
 
 | Tool (version, licence) | Checks | pre-commit | CI on every PR and `main` | Blocks |

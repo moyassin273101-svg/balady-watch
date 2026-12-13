@@ -26,12 +26,13 @@ push. The pre-push hook and CI's "Review gate" job refuse a code commit that no 
 and a last round with a `blocker` or `major` finding (`minor` and `nit` do not block).
 
 ## Who may review
-- Never the model that wrote the code. Backend chain: opencode `REVIEW_MODEL_BACKEND`
-  (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (mimo) → Gemini → `claude -p`.
+- Never the model that wrote the code. The chain, for backend and `web/` branches alike:
+  opencode `REVIEW_MODEL_<SIDE>` (deepseek) → `REVIEW_MODEL_<SIDE>_FALLBACK` (mimo) → Gemini.
+  Both sides are written by Claude Code sessions, so the script drops every Claude reviewer
+  and refuses `-Reviewer claude`; `review.ps1 -ShowChain` prints the chain.
 - **A non-Claude round is required** for: security controls (gates, hooks, workflows,
   reviewer permissions, security tooling), docs/tooling PRs, and every `web/` branch (written
-  by the frontend Claude Code session). Use `-Reviewer opencode` or `-Reviewer gemini` so the
-  chain cannot end at `claude -p`.
+  by the frontend Claude Code session). The default chain already is non-Claude.
 - Security-control changes never take an owner approval instead of the non-Claude round.
 
 ## When a reviewer is down

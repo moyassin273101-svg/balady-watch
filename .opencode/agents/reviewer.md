@@ -46,6 +46,12 @@ permissions:
   - action: read
     resource: "*id_ed25519*"
     effect: deny
+  - action: read
+    resource: "*id_ecdsa*"
+    effect: deny
+  - action: read
+    resource: "*id_dsa*"
+    effect: deny
   # the Playwright secrets file, screenshots and snapshots
   - action: read
     resource: "*.playwright-mcp/*"

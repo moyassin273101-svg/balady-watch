@@ -37,8 +37,8 @@ always apply). How to run a round: skill `review-round`. Owner approval: skill
   `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
-  opencode deepseek → another OpenCode Zen free model → Gemini → `claude -p`; never the
-  author's model), fix, re-run — **at most 3 AI rounds** (the review + two fix rounds; a fix
+  opencode deepseek → another OpenCode Zen free model → Gemini; never the author's model
+  and never a Claude model for Claude-written code), fix, re-run — **at most 3 AI rounds** (the review + two fix rounds; a fix
   after the third needs the owner's approval round). Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
 - If a reviewer CLI asks for an interactive login, stop and tell the owner.
@@ -78,9 +78,16 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 
 | Branch | Order |
 |---|---|
-| `feat/backend-*`, `fix/backend-*` (written by Claude) | `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) → `claude -p` (`REVIEW_MODEL_CLAUDE`, read-only tools) |
-| `feat/web-*`, `fix/web-*` (written by the frontend Claude Code session since 2026-12-06) | the script's default is still `claude -p` read-only (`REVIEW_MODEL_WEB`) → `opencode run` `REVIEW_MODEL_WEB_FALLBACK` (mimo), from when OpenCode wrote `web/`. A Claude-written branch needs a reviewer that is not Claude: run `review.ps1 -Reviewer opencode` or `-Reviewer gemini` (as #73 did). Changing the default chain is an open owner decision. |
+| backend branches (written by the backend Claude Code session) | `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) |
+| `feat/web-*`, `fix/web-*` (written by the frontend Claude Code session since 2026-12-06) | the same: `REVIEW_MODEL_WEB` (deepseek) → `REVIEW_MODEL_WEB_FALLBACK` (mimo) → Gemini |
 
+- **No Claude reviewer for Claude-written code** (2026-12-13). `claude -p`
+  (`REVIEW_MODEL_CLAUDE`, read-only tools) is the last link of the chain only when the side's
+  author model (`REVIEW_AUTHOR_MODEL_BACKEND` / `REVIEW_AUTHOR_MODEL_WEB`, both a Claude model
+  by default) is not a Claude model. Otherwise every Claude candidate is dropped, whatever
+  `REVIEW_MODEL_*` says (an old `.env` with `REVIEW_MODEL_WEB=claude` included), and
+  `-Reviewer claude` is refused. `review.ps1 -ShowChain` prints the chain of the current
+  branch without running it (`tests/test_review_tools.py`).
 - Usage/rate limits, timeouts and malformed answers move to the next reviewer; a candidate
   equal to the author model (`REVIEW_AUTHOR_MODEL_*`) is skipped. The file header records
   who reviewed and why it moved on. If every reviewer fails, nothing is recorded and the
@@ -91,7 +98,7 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   that line without the owner's decision in the conversation, and never a second one.
 - If opencode or codex asks for an interactive login, the review stops: the owner logs in.
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (opencode 2.x rules: everything
-  denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob, and `.env`, `.playwright-mcp/`, key and certificate files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*id_rsa*`, `*id_ed25519*`) denied;
+  denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob, and `.env`, `.playwright-mcp/`, key and certificate files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*id_rsa*`, `*id_ed25519*`, `*id_ecdsa*`, `*id_dsa*`) denied, as in the opencode agent (probed on the real CLI with decoy files, 2026-12-13);
   Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
 - **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]` from a
   branch of this repository (never a fork; GitHub's PR data, not the commit author), every

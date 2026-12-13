@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web) |
-| Last updated | 2026-12-13, backfilled from the code on `main` as the example for this folder |
+| Last updated | 2026-12-13, backfilled from the code on `main` as the example for this folder; §5 checked against `web/src` by the frontend session the same day |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §3, §6; `docs/API_CONTRACT_P2.md` (cases, agent steps, robot runs, event stream) |
 
@@ -76,31 +76,68 @@ A signed-in user's 403 writes `access.denied` (entity `case`); an out-of-scope 4
 deliberately not audited (`docs/AUDIT.md` "Refused attempts").
 
 ## 5. UI screens and states
-Route `/cases/[id]`: `web/src/app/cases/[id]/page.tsx` (a non-integer id is `notFound()`),
-`case-detail-client.tsx` (loading and errors), `case-detail.tsx` (the view).
+Checked against `web/src` on 2026-12-13. Route `/cases/[id]`:
+`web/src/app/cases/[id]/page.tsx` (an id that is not an integer is `notFound()`: Next's
+default 404 page, the app has no `not-found.tsx`), `case-detail-client.tsx` (loading and
+errors), `case-detail.tsx` (the view). The link «العودة إلى الحالات» is above every state.
 
-Sections: header (asset kind, state, reference, branch, days-left badge); timeline «مسار
-الخطوات»; task panel; agent panel «نشاط الوكيل» with a live-connection badge; robot panel
-«الروبوت». `documents[]` is returned by the API but not rendered yet.
+Sections, in this order:
+- **Header:** asset kind, case state, reference, branch name and code, days-left badge.
+- **Timeline «مسار الخطوات»:** every step with its type, its state (مكتملة، الحالية، لم
+  تبدأ، متجاوزة، الخطوة التالية), the assignee's name and the completion time.
+- **Task panel «مهمتك في هذه الحالة»:** only when the signed-in user has a task to act on
+  in this case (rules below); otherwise it is not rendered. An email link
+  `/cases/{id}#task-{taskId}` scrolls to it.
+- **Agent panel «نشاط الوكيل»:** the newest 50 agent steps (time, decision, summary, tool,
+  confidence) and the live-connection badge. Always rendered.
+- **Robot panel «الروبوت»:** rendered only when the case has an open robot step, or at least
+  one run, or the runs request failed.
+
+`documents[]` is returned by the API but not rendered.
 
 | State | What the user sees |
 |---|---|
-| Loading | «جارٍ التحميل…» |
-| Empty | agent panel: «لا توجد قرارات للوكيل بعد.»; robot panel: «لم يُشغَّل الروبوت لهذه الحالة بعد.» |
-| Error (network / 5xx) | «تعذّر عرض هذه الصفحة», the API's message and «إعادة المحاولة» |
-| 403 and 404 | «هذه الحالة غير موجودة.», no retry (4xx is never retried); link «العودة إلى الحالات» |
-| Stream lost | badge «انقطع الاتصال، جارٍ إعادة الاتصال…»; the page keeps the last data |
+| Not signed in, session ended, suspended account | the app shell's sign-in screen (`components/layout/app-shell.tsx`) with the reason, not the page. A 401 renews the token silently and repeats the request once; only a second 401 ends the session |
+| Loading | «جارٍ التحميل…» (the agent panel shows the same text while its steps load) |
+| Empty | agent panel: «لا توجد قرارات للوكيل بعد.»; robot panel with an open robot step and no run: «لم يُشغَّل الروبوت لهذه الحالة بعد.»; a run without steps: «لا توجد خطوات بعد.» |
+| Error (network / 5xx) | after 3 automatic retries (1 s, 2 s, 4 s): «تعذّر عرض هذه الصفحة», the API's message (or «تعذّر الاتصال بالخادم…» when it was not reached) and «إعادة المحاولة» |
+| 403 and 404 | «تعذّر عرض هذه الصفحة» with «هذه الحالة غير موجودة.», at once and without a retry button (`isNotFoundError` in `lib/query-retry.ts`). The API's own `detail` is not shown, so a user without any role reads the same text as for a missing case |
+| 422 (an integer id the API refuses: 0, negative, above 32 bits) | the error box with the API's message and «إعادة المحاولة», not retried automatically |
+| 429 | repeated once after `Retry-After` when the wait is short (`lib/rate-limit.ts`); otherwise the error box with the API's message and «إعادة المحاولة» |
+| Robot runs request failed | the message inside the robot panel, no retry button; the rest of the page stays |
+| Stream | badge «جارٍ الاتصال…», then «مباشر»; lost: «انقطع الاتصال، جارٍ إعادة الاتصال…» (back-off up to 30 s, a 5xx included) and the page keeps the last data; refused for good (a 4xx, or a second 401 after one silent renew): no badge and the message in red in the agent panel; closed or cancelled case: no badge |
 
 Live updates: `hooks/use-case-live.ts` opens the stream (`lib/case-stream.ts`, a fetch-based
-SSE client that sends the Bearer token and `Last-Event-ID`); `task` and `case` events refetch
-the case, robot events refetch the runs. No stream for a closed or cancelled case. The robot
-panel also polls the runs every 5 s while one is active.
+SSE client that sends the Bearer token and `Last-Event-ID`). `agent_step` events are merged
+into the agent panel by id; `task` and `case` events refetch the case; `robot_run` and
+`robot_step` events refetch the runs (one refetch per 300 ms burst). No stream for a closed
+or cancelled case. The robot panel also polls the runs every 5 s while one is queued, ready
+or running.
 
-Actions follow what the API returns, never a role check in the browser:
-- task panel only for the task's assignee, or for an escalated task when the user holds
-  `tasks:complete_escalated` (`lib/human-tasks.ts`); a `human` step shows «تم التنفيذ», an
-  `approval` step «اعتماد» / «رفض»; evidence upload when the step has `requires_evidence`;
-- «تشغيل الروبوت» only when the open task has `can_run_robot`.
+**What each role sees.** Every role that can read the case sees the same header, timeline,
+agent panel and robot runs (with screenshots). The browser never checks a role name: the
+task panel and the robot buttons follow the task's assignee, the `permissions` of `GET /me`
+and the task's `can_run_robot`. The API checks every action again.
+
+| Who | Task panel | Robot buttons |
+|---|---|---|
+| The task's assignee (any role) | yes, for the first task of the timeline they can act on | no |
+| `licensing_manager`, not the assignee | only for an `escalated` task (`tasks:complete_escalated` in `permissions`) | no (see §8) |
+| `admin`, not the assignee | no: `permissions` holds `*:*`, which the browser does not expand, so an escalated task shows no panel although the API would accept the action (§8) | no |
+| The portal account's robot operator (`can_run_robot`) | no | «تشغيل الروبوت» on the open robot step (disabled while a run of the step is active); on a run of that step: «تشغيل على جهازي» when it is `ready` and this tab did not launch it, «إلغاء التشغيل» when it is `queued` or `ready` |
+| `viewer`, anyone else | no | no |
+
+The task panel's form (`components/tasks/task-action-form.tsx`, `lib/human-tasks.ts`):
+- a `human` step in `assigned`, `rejected` or `escalated`: an optional note and «تم التنفيذ»;
+  a returned task shows «سبب الإرجاع»;
+- an `approval` step in `assigned` or `escalated`: «اعتماد» / «رفض» (the note is mandatory
+  to reject);
+- a task handed to a person (`check_result.handoff`, any step type) in `assigned` or
+  `escalated`: the hand-off reason, a mandatory note and «تسجيل القرار وإغلاق المهمة»;
+- «إرفاق الإثبات» when the step has `requires_evidence` (not on approvals): PDF, JPEG, PNG
+  or WEBP up to 10 MB, checked in the browser and again by the API; the button stays
+  disabled until a file is picked. The picker does not look at `documents:create` (§8).
+A failed action shows the API's message under the form; nothing is retried.
 
 ## 6. Tests that prove it
 
@@ -112,7 +149,7 @@ Actions follow what the API returns, never a role check in the browser:
 | Stream | `tests/test_case_stream.py`: `test_stream_follows_the_branch_scope`, `test_stream_resumes_after_last_event_id`, `test_stream_takes_the_token_from_the_header_only`, `test_stream_closes_when_the_token_expires` |
 | Robot button | `tests/test_robots.py::test_case_detail_shows_the_button_to_the_account_operator_only` |
 | Rate limit | `tests/test_rate_limit.py`: `test_reads_and_writes_count_separately`, `test_every_operation_documents_the_429_with_retry_after` |
-| Web | `web/src/lib/case-stream.test.ts`, `query-retry.test.ts`, `human-tasks.test.ts` (library tests; no component test of the page yet) |
+| Web | `web/src/lib/`: `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `human-tasks.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts` (library tests; no component test of the page yet) |
 
 ## 7. Security notes
 - **IDOR/BOLA:** the case id is a plain integer, so scope is checked on every read; out of
@@ -135,6 +172,14 @@ Actions follow what the API returns, never a role check in the browser:
 - The run card shows its cancel button from `can_run_robot`, not from the run's
   `can_cancel` flag the contract describes, so a licensing manager (`robots:cancel_any`) has
   no cancel button on this page. Frontend follow-up.
+- An `admin` who is not the assignee gets no task panel for an escalated task: the page
+  looks for `tasks:complete_escalated` in `permissions`, and an admin's list holds `*:*`.
+  Frontend follow-up.
+- A failed `GET /cases/{id}/agent-steps` is not shown: the agent panel reads «لا توجد
+  قرارات للوكيل بعد.» as if the case had none. Frontend follow-up.
+- The evidence picker is shown to any assignee of a step with `requires_evidence`; a role
+  without `documents:create` (`procurement`, `regional_manager`, `finance_approver`) gets the API's 403 message on upload.
+- An id that is not an integer shows Next's default 404 page (English), not an Arabic one.
 - Stream events may arrive twice or out of id order: the client applies them as upserts.
 - No component or end-to-end test of the page in `web/`.
 - Rate limits are counted per API process (a shared store is a production decision,

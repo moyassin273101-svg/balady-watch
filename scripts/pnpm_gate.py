@@ -1,6 +1,6 @@
 """pnpm-lock.yaml rules of the Dependabot gate (scripts/dependabot_gate.py; docs/SECURITY.md).
 
-The same guarantees as for package-lock.json, in the terms of a pnpm lockfile (version 9):
+The guarantees against lockfile injection, in the terms of a pnpm lockfile (version 9):
   - every `packages` key is `<name>@<semver>`: no named registry, URL, git, `file:`, runtime or
     crate key; its `resolution` is `{integrity: sha512-…}` and nothing else (no tarball, git
     repo or directory), and the hash of a package the base already had does not change;

@@ -7,9 +7,10 @@ A PR opened by dependabot[bot] needs no reviews/<branch>.md when:
   - every commit in base..head is authored by dependabot[bot] (a person's push: normal gate);
   - it only modifies dependency lines: package.json version strings, pyproject.toml requirement
     strings, `image:` lines in docker-compose files, `uses:` lines in .github/workflows, and
-    package-lock.json, where every package must resolve to https://registry.npmjs.org/<its
-    own name>/ with a sha512 integrity (no lockfile injection), and pnpm-lock.yaml under the
-    same guarantees (scripts/pnpm_gate.py); no added/deleted/renamed file;
+    pnpm-lock.yaml, where every package must resolve to the npm registry under its own name
+    with a sha512 integrity (no lockfile injection; scripts/pnpm_gate.py); no
+    added/deleted/renamed file. A package-lock.json is always refused, by name: web/ uses
+    pnpm, and nothing checks an npm lockfile any more;
   - every CI and Security check on the head commit is green.
 
 Two entry points, both run from the default branch's copy of this file, never the PR's:
@@ -53,7 +54,6 @@ _IMAGE = re.compile(r"^\s*image:\s*\S+(\s+#.*)?$")
 _USES = re.compile(r"^\s*(-\s+)?uses:\s*\S+(\s+#.*)?$")
 # path glob -> regex every added/removed line must match (None: checked as a whole lockfile)
 RULES: tuple[tuple[str, re.Pattern[str] | None], ...] = (
-    ("package-lock.json", None), ("*/package-lock.json", None),
     ("pnpm-lock.yaml", None), ("*/pnpm-lock.yaml", None),
     ("package.json", _NPM), ("*/package.json", _NPM),
     ("pyproject.toml", re.compile(rf'^\s*"{_REQUIREMENT}[^"]*",?\s*$')),
@@ -105,20 +105,20 @@ def new_keys(lines: list[str]) -> set[str]:
     return keys["+"] ^ keys["-"]
 
 
+NPM_LOCK = "package-lock.json"
+NPM_LOCK_REFUSED = ("an npm lockfile is not accepted: web/ uses pnpm (pnpm-lock.yaml) and "
+                    "nothing checks a package-lock.json")
+
+
 def lock_problems(path: str, content_of: Callable[[str], str], base_of: Callable[[str], str],
                   messages: str) -> list[str]:
-    """The lockfile rules (npm_lock.py; pnpm_gate.py + pnpm_lock.py), loaded only when a
-    lockfile changed. Rules that cannot be loaded (a copy of this file without them) are a
-    refusal."""
-    pnpm = path.endswith("pnpm-lock.yaml")
+    """The pnpm lockfile rules (pnpm_gate.py + pnpm_lock.py), loaded only when a lockfile
+    changed. Rules that cannot be loaded (a copy of this file without them) are a refusal."""
     try:
-        rules = importlib.import_module("pnpm_gate" if pnpm else "npm_lock")
+        rules = importlib.import_module("pnpm_gate")
     except Exception as error:  # noqa: BLE001 - any load failure means "not eligible"
-        return [f"the {'pnpm' if pnpm else 'npm'} lockfile rules could not be loaded "
-                f"({type(error).__name__})"]
-    if pnpm:
-        return rules.lock_problems(path, content_of, base_of, messages)
-    return rules.lockfile_problems(content_of(path), base_of(path))
+        return [f"the pnpm lockfile rules could not be loaded ({type(error).__name__})"]
+    return rules.lock_problems(path, content_of, base_of, messages)
 
 
 def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
@@ -130,7 +130,9 @@ def offending(status: Iterable[tuple[str, str]], patch_of: Callable[[str], str],
     reasons: list[str] = []
     for code, path in status:
         allowed, rule = rule_for(path)
-        if code != "M":
+        if path.rsplit("/", 1)[-1].lower() == NPM_LOCK:
+            reasons.append(f"{path}: {NPM_LOCK_REFUSED}")
+        elif code != "M":
             reasons.append(f"{path}: {code} (only modified files are allowed)")
         elif not allowed:
             reasons.append(f"{path}: not a dependency file")

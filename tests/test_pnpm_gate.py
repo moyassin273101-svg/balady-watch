@@ -1,4 +1,4 @@
-"""pnpm-lock.yaml in the Dependabot gate: the package-lock.json guarantees, for pnpm."""
+"""pnpm-lock.yaml in the Dependabot gate: no lockfile injection."""
 
 from __future__ import annotations
 

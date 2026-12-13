@@ -108,7 +108,7 @@ jobs:
             echo "eligible=no" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # Its lockfile rules live in modules beside it (also the base's copies).
-          for module in npm_lock.py pnpm_gate.py pnpm_lock.py; do
+          for module in pnpm_gate.py pnpm_lock.py; do
             git show "$BASE_SHA:scripts/$module" > "$RUNNER_TEMP/gate/$module" 2>/dev/null \
               || rm -f "$RUNNER_TEMP/gate/$module"
           done

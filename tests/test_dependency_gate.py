@@ -1,5 +1,6 @@
 """scripts/dependency_gate.py (rule 11): a new direct dependency needs its vetting in the PR body."""
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -180,9 +181,45 @@ def test_the_template_section_passes_the_gate_only_when_filled() -> None:
 
 def test_main_exit_codes(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     monkeypatch.setattr(gate, "added", lambda b, h: ["pip:requests"])
+    monkeypatch.setattr(gate, "npm_lockfiles", lambda rev: [])
     monkeypatch.setenv("PR_BODY", "no section")
     assert gate.main(["x", "b", "h"]) == 1
     assert "::error::" in capsys.readouterr().out
     monkeypatch.setenv("PR_BODY", VETTED)
     assert gate.main(["x", "b", "h"]) == 0
     assert gate.main(["x"]) == 2
+
+
+def test_a_package_lock_json_in_the_tree_fails_the_check(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, tmp_path: Path) -> None:
+    """web/ uses pnpm and nothing vets an npm lockfile: one that reappears is never accepted
+    silently, even with no new dependency and a vetted body."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                               *args], cwd=tmp_path, capture_output=True, text=True,
+                              check=True).stdout.strip()
+    git("init", "-q")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web/pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    (tmp_path / "web/package-lock.json").write_text("{}")
+    (tmp_path / "Package-Lock.json").write_text("{}")
+    git("add", ".")
+    git("commit", "-qm", "npm lockfile")
+    head = git("rev-parse", "HEAD")
+    monkeypatch.chdir(tmp_path)
+    assert gate.npm_lockfiles(base) == []
+    assert gate.npm_lockfiles(head) == ["Package-Lock.json", "web/package-lock.json"]
+    monkeypatch.setenv("PR_BODY", VETTED)
+    assert gate.main(["x", base, base]) == 0
+    assert gate.main(["x", base, head]) == 1
+    out = capsys.readouterr().out
+    assert "::error::web/package-lock.json: an npm lockfile is not accepted" in out
+
+
+def test_this_repository_has_no_npm_lockfile() -> None:
+    tracked = subprocess.run(["git", "ls-files"], cwd=Path(__file__).resolve().parents[1],
+                             capture_output=True, text=True, check=True).stdout.splitlines()
+    assert [p for p in tracked if p.rsplit("/", 1)[-1].lower() == "package-lock.json"] == []

@@ -11,9 +11,13 @@ base; a pnpm lockfile that is new in the PR (npm -> pnpm) is compared with the d
 packages the base already had, so a lockfile switch with the same direct dependencies adds
 nothing.
 
+A package-lock.json anywhere in the PR's tree fails the check: web/ uses pnpm, nothing
+vets or audits an npm lockfile, so one that reappears is never accepted silently.
+
     dependency_gate.py <base_sha> <head_sha>     PR body in the PR_BODY environment variable
 
-Exit 0: nothing new, or vetted. Exit 1: a new dependency without its vetting (listed).
+Exit 0: nothing new, or vetted. Exit 1: a new dependency without its vetting (listed), or
+a package-lock.json in the tree.
 Run from the base branch's copy in CI (.github/workflows/dependency-vetting.yml).
 """
 
@@ -103,6 +107,14 @@ def added(base: str, head: str) -> list[str]:
     return sorted(new)
 
 
+def npm_lockfiles(rev: str) -> list[str]:
+    """Every package-lock.json tracked at a revision (there must be none: web/ uses pnpm)."""
+    result = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev],  # noqa: S603,S607
+                            capture_output=True, text=True, encoding="utf-8", check=True)
+    return sorted(path for path in result.stdout.splitlines()
+                  if path.rsplit("/", 1)[-1].lower() == "package-lock.json")
+
+
 def section(body: str) -> str:
     """The text of the "## New dependency" section (up to the next ## heading), without
     HTML comments (the template's hints)."""
@@ -141,6 +153,8 @@ def main(argv: list[str]) -> int:
         return 2
     new = added(argv[1], argv[2])
     found = problems(new, os.environ.get("PR_BODY", ""))
+    found += [f"{path}: an npm lockfile is not accepted (web/ uses pnpm: delete it and use "
+              "`pnpm install`)" for path in npm_lockfiles(argv[2])]
     if not new:
         print("No new direct dependency.")
     for p in found:

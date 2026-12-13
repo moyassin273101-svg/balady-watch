@@ -5,7 +5,6 @@ the local run judge the same way.
     python scripts/security_report.py semgrep  semgrep.json  --gate
     python scripts/security_report.py bandit   bandit.json   --gate --only-paths changed.txt
     python scripts/security_report.py trivy    trivy.json    --gate
-    python scripts/security_report.py npm      npm.json      --gate
     python scripts/security_report.py pnpm     pnpm.json     --gate
     python scripts/security_report.py pip-audit pip-audit.json
     python scripts/security_report.py checkov  checkov.json
@@ -84,19 +83,6 @@ def _trivy(data: dict) -> list[Finding]:
     return found
 
 
-def _npm(data: dict) -> list[Finding]:
-    if "error" in data or "vulnerabilities" not in data:
-        raise ToolFailed(f"npm audit did not run: {data.get('error', data)}"[:300])
-    found: list[Finding] = []
-    for name, v in data["vulnerabilities"].items():
-        titles = [x["title"] for x in v.get("via", []) if isinstance(x, dict) and "title" in x]
-        sev = v.get("severity", "info").upper()
-        found.append(Finding(sev, f"web/{name}", name, "; ".join(titles)
-                             or "via " + ", ".join(map(str, v.get("via", []))),
-                             sev in BLOCKING, "web/package-lock.json"))
-    return found
-
-
 def _pnpm(data: dict) -> list[Finding]:
     """`pnpm audit --json`: {"advisories": {id: {...}}, "metadata": {...}}."""
     if "error" in data or not isinstance(data.get("advisories"), dict):
@@ -144,8 +130,7 @@ def load(path: Path) -> list:
 
 
 PARSERS: dict[str, Callable[..., list[Finding]]] = {
-    "semgrep": _semgrep, "bandit": _bandit, "trivy": _trivy, "npm": _npm,
-    "pnpm": _pnpm,
+    "semgrep": _semgrep, "bandit": _bandit, "trivy": _trivy, "pnpm": _pnpm,
     "pip-audit": _pip_audit, "checkov": _checkov,
 }
 

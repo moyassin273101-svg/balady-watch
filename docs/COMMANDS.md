@@ -1,0 +1,63 @@
+# Commands
+
+Every command of the project (moved from `CLAUDE.md`, which keeps the daily ones). Windows
+PowerShell, Python 3.11 installed with `uv`, Docker Desktop for the local infrastructure.
+Stop the infrastructure you started when you are done: `powershell -File scripts/infra.ps1 down`.
+
+## Backend
+
+```powershell
+uv venv --python 3.11 --seed .venv; .\.venv\Scripts\Activate.ps1   # Python comes from uv, not `py`
+pip install -e ".[dev]"              # only with (.venv) showing in the prompt
+Copy-Item .env.example .env          # then set GEMINI_API_KEY (or another provider)
+powershell -File scripts/setup-dev.ps1   # once per clone: enables the pre-push hook
+
+powershell -File scripts/infra.ps1 up      # local infra (fills missing secrets in .env)
+powershell -File scripts/infra.ps1 smoke   # functional checks of every service
+powershell -File scripts/infra.ps1 mcp-role   # read-only DB role for the Postgres MCP server (docs/MCP.md)
+k6 run --no-usage-report tests/load/smoke.js  # local load smoke test (API on 127.0.0.1:8000)
+powershell -File scripts/security.ps1      # semgrep, bandit, pip-audit, pnpm audit, trivy, checkov (Docker)
+
+alembic upgrade head                 # schema (also run by init/seed/import and API startup)
+alembic revision -m "add x"          # new migration: write upgrade AND downgrade by hand
+python cli.py seed --reset           # demo data (20 branches)
+python cli.py import samples/licenses_sample.xlsx
+python cli.py status
+python cli.py check
+python cli.py add-license cert.pdf --branch RYD-001
+python cli.py create-admin admin@deraah.test   # first admin (roles live in the platform DB)
+python cli.py set-robot-operator you@deraah.test   # robot_operator role + balady_main operator/Nafath owner
+python cli.py test-llm               # check the configured LLM provider
+python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
+python cli.py export-openapi         # regenerate openapi.json after any API change
+python cli.py worker                 # case engine (Temporal workflows + relay); needs infra up
+python cli.py demo-users --yes       # the demo's users in the local Keycloak (password from KC_DEMO_PASSWORD)
+python cli.py demo-seed --yes        # rebuild the local DB with the management demo (docs/DEMO_SCRIPT.md)
+python cli.py demo-run               # play the demo's people beside the worker
+powershell -File scripts/infra.ps1 up -Observability   # + Langfuse on http://localhost:3001
+
+uvicorn api.main:app --reload        # API at http://127.0.0.1:8000/docs
+streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501
+
+pytest                               # unit tests (integration excluded by default)
+pytest -m integration                # needs Postgres/Temporal (CI, or after docker compose up)
+pytest tests/test_rules.py -q        # one file
+```
+
+## Web (`web/`, pnpm)
+
+The package manager is pnpm at the exact version in `web/package.json` `"packageManager"`,
+run through corepack. There is no `package-lock.json`; never run `npm install` there.
+Details and the dependency settings: `web/README.md`; skill `web-commands`.
+
+```powershell
+corepack enable                      # once per machine
+pnpm install --frozen-lockfile       # in web/
+pnpm run dev                         # http://localhost:3000
+pnpm run lint
+pnpm run typecheck
+pnpm run build                       # needs NEXT_PUBLIC_API_URL and NEXT_PUBLIC_S3_URL (web/README.md)
+pnpm test
+pnpm audit                           # CI blocks on high and critical
+pnpm run gen:api                     # regenerate src/types/api.d.ts from ../openapi.json
+```

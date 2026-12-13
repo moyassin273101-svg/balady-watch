@@ -1,7 +1,7 @@
 # Review checklist
 
-Used by Codex (`scripts/review.ps1`) and humans to review every PR diff.
-Rules come from `CLAUDE.md`, `AGENTS.md` and `docs/DESIGN.md` (v2).
+Used by the independent reviewers (`scripts/review.ps1`) and humans to review every PR diff.
+Rules come from `AGENTS.md`, `CLAUDE.md`, `docs/CODE_RULES.md` and `docs/DESIGN.md` (v2).
 
 For each finding give: severity (**blocker** / **major** / **minor** / **nit**),
 `file:line`, the rule broken (section + item number below), what goes wrong, and a fix.
@@ -63,7 +63,7 @@ Do not report style preferences that are not on this list as blockers.
 2. Response models are explicit (Pydantic); status codes are meaningful.
 3. Breaking changes to existing endpoints are called out in the PR description.
 
-## 7. Code rules (CLAUDE.md)
+## 7. Code rules (`docs/CODE_RULES.md`)
 1. Type hints on every function signature (params and return).
 2. User-facing messages (alerts, API `detail`, end-user CLI output, emails) are in Arabic;
    code, identifiers, comments, docstrings and commit messages are in English.
@@ -83,7 +83,7 @@ Do not report style preferences that are not on this list as blockers.
 4. Tests needing Postgres or Temporal are marked `@pytest.mark.integration`.
 5. Tests pin dates (`today=`), not the real clock.
 
-## 9. MCP verification (AGENTS.md "MCP workflow")
+## 9. MCP verification (skill `mcp-workflow`)
 1. Flag (**major**) a PR whose "MCP verification" section is missing or empty. Also flag one
    that ticks a step as done without evidence: libraries named, tables checked, roles and
    screens used, p95/error rate numbers, CI state. "N/A" needs a reason.
@@ -91,3 +91,18 @@ Do not report style preferences that are not on this list as blockers.
    k6 p95 numbers before and after, or with a p95 regression above 20% left unexplained.
 3. A secret value, token, password or customer/license row in the PR, screenshots, k6 output
    or logs (**blocker**).
+
+## 10. Feature handoff and Claude's security review
+1. A feature PR (it adds a feature, or changes what one does, who may use it, its endpoints,
+   data or screens) without an added or updated `docs/features/<feature>.md` linked in the
+   PR (**major**). "N/A" needs a reason (refactor, tooling, docs).
+2. A handoff file that contradicts the diff: roles that do not match `app/authz.py` POLICY,
+   a missing or wrong `/api/v1` path, a missing error status, an audit action the code does
+   not write, tests that do not exist (**major**).
+3. A PR that changes code without the "Security review (Claude, extra layer)" section, or
+   with a finding neither fixed nor justified (**major**). That section is the author's own
+   model: it never counts as the independent review.
+4. Customer data, a real license number, a token or exploitable detail of an unfixed
+   weakness in a handoff file or the PR (**blocker**): the repository is public.
+5. `CLAUDE.md` or `AGENTS.md` over 120 lines, or a procedure pasted into them instead of a
+   skill or a doc (**major**; `tests/test_instruction_files.py`).

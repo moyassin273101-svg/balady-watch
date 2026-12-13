@@ -13,6 +13,11 @@ pytest
 ```
 <!-- Extra manual steps (docker compose, CLI commands, URLs). -->
 
+## Feature handoff
+<!-- Skill `feature-handoff`. A feature PR adds or updates docs/features/<feature>.md
+     (template: docs/features/TEMPLATE.md) and links it here. Otherwise: "N/A: <why>". -->
+- File: <!-- docs/features/<feature>.md, or N/A: refactor / tooling / docs -->
+
 ## API contract
 - [ ] No API change
 - [ ] API changed and `openapi.json` regenerated (`python cli.py export-openapi`)
@@ -41,14 +46,14 @@ pytest
 - Package(s): <!-- name, version, pip or npm, why it is needed -->
 - [ ] Maintained (release in the last 12 months, more than one maintainer or an organization)
 - [ ] License compatible (MIT/BSD/Apache-2.0/ISC/MPL-2.0; no GPL/AGPL/SSPL/unknown)
-- [ ] No known vulnerability (`pip-audit` / `npm audit`, GitHub advisories)
+- [ ] No known vulnerability (`pip-audit` / `pnpm audit`, GitHub advisories)
 - [ ] Popular and the real package (name checked for typosquatting, publisher verified)
 - [ ] No install scripts / telemetry, or they are disabled and documented
 - [ ] Version pinned or bounded; lockfile updated
 - [ ] No existing dependency or the standard library already does it
 
 ## MCP verification
-<!-- AGENTS.md "MCP workflow (mandatory)". Give evidence (what was checked, numbers,
+<!-- Skill `mcp-workflow` (AGENTS.md "MCP workflow (mandatory)"). Give evidence (what was checked, numbers,
      screenshots described), or N/A with the reason. Name any server that was unavailable. -->
 - [ ] Context7: docs checked for <libraries>
 - [ ] Postgres: schema/data checked (or N/A + why)
@@ -57,6 +62,13 @@ pytest
 - [ ] semgrep: `security.ps1 -Only semgrep -Baseline origin/main`: new ERROR findings none, or each false positive explained per `docs/SECURITY.md`
 - [ ] k6: p95/error rate before → after (or N/A + why)
 - [ ] GitHub: CI green, PR-Agent and security alerts handled
+
+## Security review (Claude, extra layer)
+<!-- Skill `pr-security-review`: Claude Code's /security-review on the branch diff, for every
+     PR that changes code. Each finding fixed or justified. The author's own model: it never
+     replaces the independent review below. Docs-only: "N/A: docs only". -->
+- Command: <!-- /security-review (Claude Code <version>) on origin/main...<head sha> -->
+- Findings: <!-- 0, or a numbered list: severity, file:line, fixed in <commit> / justified: why -->
 
 ## Codex review
 - Review file: `reviews/<branch>.md`

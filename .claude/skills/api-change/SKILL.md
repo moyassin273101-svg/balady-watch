@@ -1,0 +1,52 @@
+---
+name: api-change
+description: Add or change an API endpoint, request or response schema: /api/v1 additive-only rules, route guards and branch scope, 404 for out-of-scope, Arabic errors, audit, rate limits, and regenerating openapi.json in the same PR.
+---
+
+# API change
+
+`openapi.json` at the repo root is the contract between the backend and `web/`. The frontend
+session consumes it (generated types), never edits it and never mocks an endpoint that
+contradicts it; a missing endpoint is requested from the backend. Contract text:
+`docs/API_CONTRACT_P2.md`.
+
+## Versioning (`api/versioning.py`)
+- Every router is mounted under `/api/v1`. The old unversioned path is a hidden, deprecated
+  alias (`Deprecation: true`, `Link: ...; rel="successor-version"`); aliases are removed only
+  with the owner's approval. Robot callbacks answer at `/rpa/...` and `/api/v1/rpa/...`.
+- **v1 is additive only:** a new endpoint, a new optional request field, a new response
+  field, a new enum value the client tolerates. Removing or renaming a field or endpoint,
+  making an optional field required, changing a type or what a status code means is
+  **breaking**: it goes to `/api/v2` and is called out in the PR.
+
+## Every route
+1. **Guard:** `require(resource, action)` / `require_global(...)` (or `get_principal`, then
+   it narrows its data itself). Never trust roles from the Keycloak token. A new resource or
+   action goes into `app/authz.py` POLICY with tests.
+2. **Scope:** narrow queries with `principal.branch_scope(...)` and `tenant_id`. An object of
+   another branch or tenant answers **404** with the same Arabic message as a missing one;
+   403 means the role lacks the action.
+3. **Input:** Pydantic models with limits (`DbId`, `max_length`, `extra="forbid"` where it
+   fits); uploads checked by content and size.
+4. **Output:** an explicit `response_model` in `api/schemas*.py` (files at the size limit:
+   add a new schema file). Datetimes use `UtcDateTime`.
+5. **Errors:** `detail` in Modern Standard Arabic; document 401/403/404/422/429 (every
+   operation documents the 429 with `Retry-After`). No trace, path or SQL in a response.
+6. **Thin layer:** the route calls a service in `app/services/`; no business logic in `api/`.
+7. **Changing routes (POST/PUT/PATCH/DELETE):** audit them (skill `audit`). A change the live
+   panel shows calls `events.emit()` in the same transaction, ids only.
+8. **Rate limits** stay on (`api/ratelimit.py`); expensive or anonymous routes get a stricter
+   one.
+
+## Before the PR
+```powershell
+python cli.py export-openapi          # regenerate openapi.json; CI fails if it is stale
+pytest tests/test_route_guards.py tests/test_authz_matrix.py tests/test_authz_scope.py tests/test_audit_api.py -q
+```
+- The route walk covers a new route automatically; a route that only `get_principal` guards
+  gets its own scope test.
+- A list, search or dashboard endpoint: k6 before and after (skill `mcp-workflow`).
+- Tick "API contract" in the PR template; tell the frontend session under "Requests to other
+  owners" when it must regenerate its types (`pnpm run gen:api`).
+- A feature PR documents its endpoints in `docs/features/<feature>.md` (skill
+  `feature-handoff`).

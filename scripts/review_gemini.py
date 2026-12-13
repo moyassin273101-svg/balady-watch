@@ -1,7 +1,7 @@
 """Gemini reviewer for scripts/review.ps1 (google-genai SDK, key GEMINI_API_KEY from env/.env).
 
 Gemini cannot open repo files, so the prompt carries the review instructions, the team rules
-(AGENTS.md, CLAUDE.md, docs/REVIEW_CHECKLIST.md) and the diff. Never sends .env or secrets.
+(AGENTS.md, CLAUDE.md, docs/CODE_RULES.md, docs/REVIEW_CHECKLIST.md) and the diff. Never sends .env or secrets.
 
 Exit codes: 0 review written to --out; 3 quota/rate limit; 4 no API key; 1 other error.
 The key is never printed.
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTEXT_FILES = ("AGENTS.md", "CLAUDE.md", "docs/REVIEW_CHECKLIST.md")
+CONTEXT_FILES = ("AGENTS.md", "CLAUDE.md", "docs/CODE_RULES.md", "docs/REVIEW_CHECKLIST.md")
 LIMIT_MARKERS = ("429", "RESOURCE_EXHAUSTED", "quota", "rate limit", "Rate limit")
 
 

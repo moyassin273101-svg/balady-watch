@@ -146,7 +146,11 @@ scripts/             review.ps1 (independent review chain), review_gate.py (pre-
                      hooks/eslint_web.py, hooks/file_size.py,
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
                      Security workflow's checks locally; docs/SECURITY.md),
-                     infra.ps1 (up/down/reset/status/logs/smoke/mcp-role), smoke_infra.py,
+                     infra.ps1 (up/down/reset/status/logs/smoke/mcp-role/backup), smoke_infra.py,
+                     backup.ps1 + backup_run.py (backup: backup_core.py paths, retention,
+                     manifest, log; backup_pg.py Postgres tools; backup_crypto.py age),
+                     restore.ps1 + restore_run.py + restore_smoke.py (restore check into
+                     throwaway databases; docs/RECOVERY.md),
                      mcp_readonly_role.sql (bw_mcp_readonly for the Postgres MCP server),
                      dependency_gate.py (rule 11: a new direct dependency is vetted in the PR body),
                      instruction_files.py (CLAUDE.md and AGENTS.md within 120 lines; skills

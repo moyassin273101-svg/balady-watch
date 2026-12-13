@@ -15,7 +15,8 @@ duplicate logic there.
 - **File size (AGENTS.md "File size"):** code files (`.py`, `.ts`, `.tsx`) ≤ 300 lines, test
   files ≤ 500, a function or component ≤ 60 lines. Exempt: `openapi.json`,
   `web/src/types/api.d.ts`, `alembic/versions/`, `web/src/schemas/generated/*.gen.ts` (generated Zod schemas: that folder only, no
-  sub-folders, not hand-written or test files). Files already over the limit
+  sub-folders, not test files; the hook goes by the name, so a hand-written file under such
+  a name is a review violation). Files already over the limit
   (`app/services/robots.py`, `api/schemas.py`, `app/extractor.py`, `scripts/review_gate.py`,
   `app/services/users.py`) must not grow: move the part you change to a new file. The
   pre-commit hook `file-size` refuses new or growing oversized files.
@@ -73,7 +74,8 @@ Small files keep reviews and agent edits reliable. Reviewers reject a violation.
 - A function or a React component: **at most 60 lines**.
 - Exempt: `openapi.json`, `web/src/types/api.d.ts`, `alembic/versions/`,
   `web/src/schemas/generated/*.gen.ts` (generated Zod schemas: that folder only, no
-  sub-folders, not hand-written or test files).
+  sub-folders, not test files; the hook goes by the name, so a hand-written file under such
+  a name is a review violation).
 - Files over the limit today **must not grow**: `app/services/robots.py`, `api/schemas.py`,
   `app/extractor.py`, `scripts/review_gate.py`, `app/services/users.py`,
   `web/.../case-detail.tsx`. To change one, move the part you change to a new file (the

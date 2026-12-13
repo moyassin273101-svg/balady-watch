@@ -1,5 +1,5 @@
 """Create licenses from AI-extracted certificate data."""
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy.orm import Session
 
@@ -78,33 +78,37 @@ def create_from_extraction(session: Session, branch: Branch, data: dict,
                            source_file: str | None = None,
                            actor: audit.Actor = audit.SYSTEM) -> License:
     """Validate extractor output and persist a License (audited: asset.create). Commits.
-    The one-step path (the deprecated POST /licenses/upload and the CLI): the branch's
-    current license of the kind is archived like in the reviewed upload, but nobody can be
-    asked about a running case, so that case raises SupersedeError and nothing is saved.
+    The one-step path (the deprecated POST /licenses/upload and the CLI): nobody reviews
+    what the model read, so it never archives a license. When the branch already has a
+    current license of the kind it raises SupersedeError (use the reviewed upload) and
+    saves nothing.
 
     Raises ExtractionError (Arabic message) if dates are missing or invalid.
     """
     expiry = _parse_date(data.get("expiry_date"), "تاريخ الانتهاء", required=True)
     issue = _parse_date(data.get("issue_date"), "تاريخ الإصدار", required=False)
-    lic_type = data.get("type")
+    lic_type = data.get("type") if data.get("type") in asset_kinds() else "other"
+    number = str(data["number"]).strip() if data.get("number") else None
+    problems = field_problems(lic_type, number, issue, expiry)
+    if problems:
+        raise ExtractionError("؛ ".join(problems))
+    supersede.lock_branch(session, branch.tenant_id, branch.id)
+    if supersede.current_versions(session, branch.tenant_id, branch.id, lic_type):
+        raise supersede.SupersedeError(
+            "لهذا الفرع ترخيص حالٍ من النوع نفسه؛ استخدم رفع الشهادة مع المراجعة ليُؤرشَف "
+            "الترخيص السابق بعد التأكد من البيانات.")
     lic = License(
         tenant_id=branch.tenant_id,
         branch_id=branch.id,
-        type=lic_type if lic_type in asset_kinds() else "other",
-        number=data.get("number"),
+        type=lic_type,
+        number=number,
         issue_date=issue,
         expiry_date=expiry,
         source_file=source_file,
     )
     session.add(lic)
     session.flush()
-    try:
-        archived = supersede.supersede(session, lic, actor, datetime.utcnow())
-    except supersede.SupersedeError:
-        session.rollback()
-        raise
     audit.record(session, branch.tenant_id, actor, "asset.create", "asset", lic.id,
-                 after={**asset_fields(lic), "source": "extraction",
-                        "supersedes": [a.id for a in archived]})
+                 after={**asset_fields(lic), "source": "extraction"})
     session.commit()
     return lic

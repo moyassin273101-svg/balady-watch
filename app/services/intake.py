@@ -7,6 +7,9 @@
    imported row validate them; the license is created, the branch's current license of the
    kind is archived (app/services/supersede.py) and the file becomes the license's document.
 
+Replacing a license that has a running case ends or moves that case, so it also needs
+assets:update on the branch (the licensing manager), not only assets:create.
+
 A draft is its uploader's (a tenant-wide admin may also confirm it): anyone else, another
 branch scope or another tenant gets the same 404 as a missing draft. It expires after 24
 hours. The file's content and the extracted values are never logged.
@@ -191,6 +194,10 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
     current = supersede.current_versions(session, tid, draft.branch_id, fields.kind)
     if any(a.number == number and a.expiry_date == fields.expiry_date for a in current):
         raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409, "unchanged")
+    affected = supersede.plan(session, tid, draft.branch_id, fields.kind, fields.expiry_date)
+    if affected.case is not None and not principal.can("assets", "update", draft.branch_id):
+        raise IntakeError("للترخيص الحالي حالة تجديد مفتوحة، وحفظ ترخيص جديد يغلقها أو ينقلها؛ "
+                          "هذا الإجراء لمدير التراخيص.", 403)
     actor = audit.actor_of(principal)
     new = Asset(tenant_id=tid, branch_id=draft.branch_id, kind=fields.kind, number=number,
                 issue_date=fields.issue_date, expiry_date=fields.expiry_date, status="active")

@@ -8,7 +8,8 @@ The old license's running renewal case (at most one) is never left on an archive
 - otherwise (a correction, or an older certificate) the platform cannot know what the case
   should become, so the caller must say: `transfer` (the case continues on the new
   license) or `cancel`. Without an answer nothing is saved (SupersedeError, 409).
-A robot working on the case right now blocks all three: wait for it to finish.
+A robot working on the case right now blocks all three: wait for it to finish. Who may do
+this is the caller's concern: app/services/intake.py asks for assets:update on the branch.
 """
 from dataclasses import dataclass
 from datetime import date, datetime

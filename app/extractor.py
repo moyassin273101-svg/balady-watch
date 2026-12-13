@@ -276,7 +276,7 @@ def parse_json(text: str) -> dict:
     if not t.startswith("{"):
         start, end = t.find("{"), t.rfind("}")
         t = t[start:end + 1] if start != -1 and end > start else t
-    detail = f"model reply (first 500 chars):\n{text[:500]}"
+    detail = f"model reply of {len(text)} chars (not logged: it holds certificate data)"
     try:
         data = json.loads(t)
     except json.JSONDecodeError:

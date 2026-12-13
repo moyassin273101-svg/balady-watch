@@ -27,8 +27,8 @@ suspended / cancelled licenses (P2), editing a license by hand.
 | Role | Permissions used (`resource:action`) | Sees | May do |
 |---|---|---|---|
 | `admin` | `*:*`, `license_drafts:manage` | everything in the tenant | all of the below; confirm another user's draft |
-| `licensing_manager` | `assets:read`, `assets:create`, `assets:update`, `cases:read` | licenses and documents in the grant's scope | upload and confirm, set a status |
-| `branch_officer` | `assets:read`, `assets:create`, `cases:read` | the same, on their branch | upload and confirm; **not** set a status (403) |
+| `licensing_manager` | `assets:read`, `assets:create`, `assets:update`, `cases:read` | licenses and documents in the grant's scope | upload and confirm, also when the replaced license has a running case; set a status |
+| `branch_officer` | `assets:read`, `assets:create`, `cases:read` | the same, on their branch | upload and confirm; **not** when the replaced license has a running case (403: that closes or moves the case), **not** set a status (403) |
 | every other role with `assets:read` | `assets:read` (+ `cases:read`) | licenses, history, documents and links in scope | nothing that changes data (403) |
 
 ## 3. API endpoints
@@ -42,7 +42,7 @@ suspended / cancelled licenses (P2), editing a license by hand.
 | `GET /api/v1/assets/{asset_id}/documents` | `assets:read` on the branch | path | `AssetDocument[]` | presigned links, 5 minutes; case files only with `cases:read` |
 | `GET /api/v1/assets` | `assets:read` | new query `include_archived` (default false) | `AssetItem[]`: new `superseded_at`, `superseded_by_id`, `status_reason` | history of a branch and kind: `branch_code` + `kind` + `include_archived=true` |
 | `GET /api/v1/dashboard/summary` | `assets:read` | | `DashboardSummary`: new `suspended`, `cancelled` | archived licenses are not counted |
-| `POST /api/v1/licenses/upload` | `assets:create` | unchanged | unchanged | **deprecated**; still works, now also supersedes; 409 when a running case needs a decision |
+| `POST /api/v1/licenses/upload` | `assets:create` | unchanged | unchanged | **deprecated**; still works for a branch's first license of a kind. It never archives (nobody reviews its fields): 409 when a current license of the kind exists. Same field rules as confirm |
 
 **The running case of the license being replaced** (`app/services/supersede.py`):
 
@@ -61,7 +61,7 @@ extracted date; the rule is evaluated again at confirm with the confirmed date.
 |---|---|---|
 | 400 | empty file | `الملف فارغ` |
 | 401 | no, bad or expired token | |
-| 403 | the role lacks the action on that branch; suspended account | `غير مسموح لك ...` |
+| 403 | the role lacks the action on that branch; confirm would end or move a running case and the caller lacks `assets:update`; suspended account | `غير مسموح لك ...` / `... هذا الإجراء لمدير التراخيص.` |
 | 404 | branch, draft or license missing, another user's draft, outside the branch scope or tenant | `هذه المسودة غير موجودة` / `هذا الترخيص غير موجود` / `هذا الفرع غير موجود` |
 | 409 | draft already confirmed; the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
 | 410 | the draft expired (24 hours) | `انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد` |
@@ -104,6 +104,7 @@ web: to be filled by the frontend session. Flow the API expects:
 |---|---|
 | Extract stores the file under a random key and creates nothing; content sniffing; size; failed reading keeps nothing | `tests/test_license_intake.py` |
 | Draft ownership, tenant-wide admin, another tenant, expiry, lost branch access | `tests/test_license_intake.py::test_a_draft_*` |
+| The old one-step upload never archives | `test_the_old_one_step_upload_works_but_never_archives` |
 | Confirm validation, duplicate, document link, audit | `tests/test_license_intake.py::test_confirm_*`, `test_the_same_license_twice_is_refused` |
 | Civil Defense through the same flow; the dependency rule re-evaluated | `test_civil_defense_uses_the_same_flow_and_the_rule_is_checked_again` |
 | One current license per branch and kind, history kept, nothing deleted | `tests/test_asset_versions.py::test_one_current_license_*` |
@@ -121,9 +122,11 @@ web: to be filled by the frontend session. Flow the API expects:
 - **Uploads:** the type comes from the first bytes, never the name or the declared content
   type; 20 MB; the S3 key is made by the server from 24 random bytes, the uploaded file
   name is only kept for display.
+- **Ending a case** through a new license needs `assets:update` on the branch, not only
+  `assets:create` (`test_replacing_a_license_with_a_running_case_is_the_managers`).
 - **Rate limits:** extract counts against the LLM limits (per user and per tenant).
-- **Logs and audit:** no file content, extracted value or presigned URL is logged or
-  written to `audit_log`; `document.links` keeps document ids.
+- **Logs and audit:** no file content, extracted value, model reply or presigned URL is
+  logged or written to `audit_log`; `document.links` keeps document ids.
 - **Download links** are presigned S3 URLs valid for 5 minutes: anyone holding one can use
   it until it expires.
 

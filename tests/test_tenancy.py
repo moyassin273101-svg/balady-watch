@@ -82,7 +82,7 @@ def test_importer_matches_branches_within_tenant(session, branch, tmp_path) -> N
 
 def test_new_rows_take_the_branch_tenant(session) -> None:
     other = _other_tenant_branch(session)
-    lic = create_from_extraction(session, other, {"type": "balady", "expiry_date": "2027-01-01"})
+    lic = create_from_extraction(session, other, {"type": "signboard", "expiry_date": "2027-01-01"})
     assert lic.tenant_id == OTHER
 
 

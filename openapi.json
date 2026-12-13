@@ -8132,7 +8132,7 @@
             "KeycloakBearer": []
           }
         ],
-        "summary": "One-step certificate upload (replaced by POST /licenses/extract and POST /licenses/drafts/{draft_id}/confirm)"
+        "summary": "One-step certificate upload (replaced by POST /licenses/extract and POST /licenses/drafts/{draft_id}/confirm; 409 when the branch already has a current license of the kind)"
       }
     },
     "/api/v1/me": {

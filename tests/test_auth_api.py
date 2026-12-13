@@ -149,7 +149,7 @@ def _upload(api_client, who: str, code: str):
 def test_officer_uploads_only_to_own_branch(api_client: TestClient, world: dict[str, int],
                                             monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.extractor.extract",
-                        lambda _p: {"type": "balady", "expiry_date": "2028-01-01"})
+                        lambda _p: {"type": "signboard", "expiry_date": "2028-01-01"})
     assert _upload(api_client, OFFICER, "RYD-001").status_code == 201
     other = _upload(api_client, OFFICER, "JED-014")
     assert other.status_code == 404                       # outside scope looks missing

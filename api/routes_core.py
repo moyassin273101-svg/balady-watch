@@ -100,7 +100,8 @@ def list_licenses(status: LicenseStatus | None = None,
 @router.post("/licenses/upload", response_model=UploadResult, status_code=201,
              deprecated=True,
              summary="One-step certificate upload (replaced by POST /licenses/extract and "
-                     "POST /licenses/drafts/{draft_id}/confirm)")
+                     "POST /licenses/drafts/{draft_id}/confirm; 409 when the branch already "
+                     "has a current license of the kind)")
 def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
                    principal: Principal = Depends(require("assets", "create")),
                    db: Session = Depends(get_db)) -> UploadResult:

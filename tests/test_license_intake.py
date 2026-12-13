@@ -250,18 +250,55 @@ def test_civil_defense_uses_the_same_flow_and_the_rule_is_checked_again(
     assert len(second["superseded_asset_ids"]) == 1          # the older CD was archived
 
 
-def test_the_old_one_step_upload_still_works_and_supersedes(
+def test_the_old_one_step_upload_works_but_never_archives(
         api_client, session, people, reads, memory_storage, monkeypatch, tmp_path) -> None:  # noqa: ANN001
-    assert confirm(api_client, extract(api_client).json()["draft_id"]).status_code == 201
+    def upload(answer: dict):  # noqa: ANN202
+        monkeypatch.setattr("app.extractor.extract", lambda _path: answer)
+        return api_client.post("/api/v1/licenses/upload", data={"branch_code": "RYD-001"},
+                               headers=auth(OFFICER),
+                               files={"file": ("cert.pdf", PDF, "application/pdf")})
     newer = (SOON + timedelta(days=365)).isoformat()
-    monkeypatch.setattr("app.extractor.extract", lambda _path: {
-        "type": "balady", "number": "B-101", "expiry_date": newer})
-    r = api_client.post("/api/v1/licenses/upload", data={"branch_code": "RYD-001"},
-                        headers=auth(OFFICER),
-                        files={"file": ("cert.pdf", PDF, "application/pdf")})
-    assert r.status_code == 201, r.text
+    assert upload({"type": "balady", "number": "B-100",
+                   "expiry_date": SOON.isoformat()}).status_code == 201
+    refused = upload({"type": "balady", "number": "B-101", "expiry_date": newer})
+    assert refused.status_code == 409 and "المراجعة" in refused.json()["detail"]
+    assert upload({"type": "signboard", "number": "S-1",
+                   "expiry_date": "1447-01-01"}).status_code == 422       # same field rules
     session.expire_all()
-    old, new = session.query(Asset).order_by(Asset.id).all()
-    assert old.superseded_by_id == new.id and new.superseded_at is None
+    [only] = session.query(Asset).all()
+    assert only.superseded_at is None
     spec = api_client.get("/openapi.json").json()
     assert spec["paths"]["/api/v1/licenses/upload"]["post"]["deprecated"] is True
+
+
+def test_replacing_a_license_with_a_running_case_is_the_managers(
+        api_client, session, people, reads, memory_storage, grant) -> None:  # noqa: ANN001
+    from app.models import Case
+    from app.services.case_opening import open_due_cases
+    grant("manager@intake.test", "licensing_manager", "branch", "RYD-001")
+    branch = session.query(Branch).filter_by(code="RYD-001").one()
+    old = Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
+                expiry_date=date.today() + timedelta(days=20))
+    session.add(old)
+    session.flush()
+    [case] = open_due_cases(session, date.today())
+    session.commit()
+    draft = extract(api_client).json()
+    assert draft["supersedes"]["open_case_id"] == case.id
+    assert draft["supersedes"]["case_rule"] == "close"
+    refused = confirm(api_client, draft["draft_id"])              # the branch officer
+    assert refused.status_code == 403 and "مدير التراخيص" in refused.json()["detail"]
+    session.expire_all()
+    assert session.query(Asset).count() == 1 and session.get(Case, case.id).state == "open"
+    mine = extract(api_client, who="manager@intake.test").json()
+    done = confirm(api_client, mine["draft_id"], who="manager@intake.test")
+    assert done.status_code == 201 and done.json()["superseded_asset_ids"] == [old.id]
+    session.expire_all()
+    assert session.get(Case, case.id).state == "closed"
+
+
+def test_a_bad_model_reply_is_not_written_to_the_log() -> None:
+    from app import extractor
+    with pytest.raises(extractor.ExtractorError) as failed:
+        extractor.parse_json("السجل التجاري 1010-FAKE-777 for the owner, not JSON")
+    assert "FAKE-777" not in failed.value.detail and "chars" in failed.value.detail

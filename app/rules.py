@@ -15,8 +15,18 @@ RULES: list[tuple[int, str, str]] = [
 RENEWAL_LEVELS: frozenset[str] = frozenset({"warn", "escalate", "critical"})
 
 
+# A license the authority suspended or cancelled is critical whatever its expiry date.
+STATUS_ALERTS: dict[str, str] = {
+    "suspended": "الترخيص موقوف من الجهة المُصدِرة: يلزم إجراء فوري لتفادي الغرامة أو الإغلاق",
+    "cancelled": "الترخيص ملغى من الجهة المُصدِرة: يلزم إجراء فوري لتفادي الغرامة أو الإغلاق",
+}
+NOT_VALID: frozenset[str] = frozenset(STATUS_ALERTS)
+
+
 def evaluate(lic: License, today: date | None = None) -> tuple[str, str] | None:
     """Return (level, message) for a license, or None if no alert is due."""
+    if lic.status in STATUS_ALERTS:
+        return "critical", STATUS_ALERTS[lic.status]
     days = lic.days_left(today)
     if days < 0:
         return "critical", f"منتهٍ منذ {-days} يوم!"
@@ -30,13 +40,18 @@ def check_dependencies(lic: License) -> list[str]:
     """Balady renewal usually needs a valid civil-defense certificate.
 
     The latest civil-defense certificate on the branch is the one that counts;
-    older expired records are ignored once a renewed one exists.
+    older expired records are ignored once a renewed one exists. Archived (superseded)
+    versions never count, and a suspended or cancelled certificate is not a valid one.
     """
     issues: list[str] = []
     if lic.type == "balady":
-        cd = [l for l in lic.branch.licenses if l.type == "civil_defense"]
+        cd = [l for l in lic.branch.licenses
+              if l.type == "civil_defense" and l.superseded_at is None]
+        valid = [c for c in cd if c.status not in NOT_VALID]
         if not cd:
             issues.append("لا توجد شهادة دفاع مدني مسجلة لهذا الفرع")
-        elif max(c.expiry_date for c in cd) < lic.expiry_date:
+        elif not valid:
+            issues.append("شهادة الدفاع المدني موقوفة أو ملغاة — عالجها أولاً")
+        elif max(c.expiry_date for c in valid) < lic.expiry_date:
             issues.append("شهادة الدفاع المدني تنتهي قبل ترخيص بلدي — جدّدها أولاً")
     return issues

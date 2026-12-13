@@ -1,0 +1,135 @@
+"""License intake (docs/features/license-intake.md): the certificate upload in two steps
+(extract, then confirm after review), a license's suspended / cancelled status and its
+documents with download links. Thin layer over app.services.intake, asset_status and
+asset_documents."""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from sqlalchemy.orm import Session
+
+from app.models import Asset, Branch, LicenseDraft
+from app.services import asset_documents, asset_status, intake, supersede
+from app.services.access import Principal
+
+from .audit_denied import audit_target
+from .deps import get_db, require
+from .schemas_common import DbId
+from .schemas_intake import (
+    AssetDocument,
+    AssetStatusChange,
+    AssetStatusOut,
+    ConfirmResult,
+    DraftConfirm,
+    LicenseDraftOut,
+)
+
+router = APIRouter(tags=["license intake"])
+ENVELOPE = 64 * 1024              # multipart boundaries and form fields around the file
+
+
+def _fail(db: Session, status: int, message: str) -> HTTPException:
+    db.rollback()
+    return HTTPException(status, detail=message)
+
+
+def _draft_out(db: Session, draft: LicenseDraft) -> dict:
+    branch = db.get(Branch, draft.branch_id)
+    fields = draft.extracted
+    expiry = intake.parse_iso(fields.get("expiry_date"))
+    found = supersede.plan(db, draft.tenant_id, draft.branch_id, fields["kind"], expiry)
+    old = found.asset
+    preview = None if old is None else {
+        "asset_id": old.id, "kind": old.kind, "number": old.number,
+        "expiry_date": old.expiry_date, "status": old.status,
+        "open_case_id": found.case.id if found.case else None, "case_rule": found.case_rule}
+    return {"draft_id": draft.id, "branch_code": branch.code, "filename": draft.filename,
+            "content_type": draft.content_type, "size": draft.size,
+            "created_at": draft.created_at, "expires_at": draft.expires_at,
+            "extracted": fields, "supersedes": preview}
+
+
+def _asset_out(asset: Asset) -> dict:
+    return {"id": asset.id, "kind": asset.kind, "number": asset.number,
+            "branch_id": asset.branch_id, "branch_code": asset.branch.code,
+            "issue_date": asset.issue_date, "expiry_date": asset.expiry_date,
+            "days_left": asset.days_left(), "status": asset.status}
+
+
+@router.post("/licenses/extract", response_model=LicenseDraftOut, status_code=201)
+def extract_license(request: Request, branch_code: Annotated[str, Form(max_length=64)],
+                    kind: Annotated[str | None, Form(max_length=64)] = None,
+                    file: UploadFile = File(...),
+                    principal: Principal = Depends(require("assets", "create")),
+                    db: Session = Depends(get_db)) -> dict:
+    """Step 1 of the certificate upload. PDF, JPEG, PNG or WEBP up to 20 MB, recognised by
+    its content. The file is stored and read by the vision model; the answer is a draft to
+    review. **No license is created.** `kind` fixes the kind instead of the model's guess."""
+    if int(request.headers.get("content-length") or 0) > intake.MAX_BYTES + ENVELOPE:
+        raise HTTPException(413, detail="حجم الملف أكبر من 20 ميجابايت")
+    data = file.file.read(intake.MAX_BYTES + 1)
+    try:
+        draft = intake.extract_draft(db, principal, branch_code, file.filename or "", data,
+                                     kind)
+    except intake.IntakeError as e:
+        raise _fail(db, e.status, e.message) from None
+    return _draft_out(db, draft)
+
+
+@router.get("/licenses/drafts/{draft_id}", response_model=LicenseDraftOut)
+def get_license_draft(draft_id: DbId,
+                      principal: Principal = Depends(require("assets", "create")),
+                      db: Session = Depends(get_db)) -> dict:
+    """The caller's own draft (a page reload during review). 404 for anyone else's."""
+    try:
+        return _draft_out(db, intake.get_draft(db, principal, draft_id))
+    except intake.IntakeError as e:
+        raise _fail(db, e.status, e.message) from None
+
+
+@router.post("/licenses/drafts/{draft_id}/confirm", response_model=ConfirmResult,
+             status_code=201)
+def confirm_license_draft(request: Request, draft_id: DbId, body: DraftConfirm,
+                          principal: Principal = Depends(require("assets", "create")),
+                          db: Session = Depends(get_db)) -> dict:
+    """Step 2: create the license from the reviewed fields. The branch's current license
+    of the same kind is archived (never deleted) in the same transaction, and the file
+    becomes the new license's document. 409: the same license already exists, a robot is
+    working on the old license's case, or `case_action` is needed."""
+    audit_target(request, "license_draft", draft_id)
+    fields = intake.Fields(body.kind, body.number, body.issue_date, body.expiry_date,
+                           body.case_action)
+    try:
+        asset, archived = intake.confirm_draft(db, principal, draft_id, fields)
+    except intake.IntakeError as e:
+        raise _fail(db, e.status, e.message) from None
+    doc_id = intake.certificate_id(db, asset)
+    return {"asset": _asset_out(asset), "superseded_asset_ids": [a.id for a in archived],
+            "document_id": doc_id,
+            "dependency_warnings": intake.dependency_warnings(
+                db, asset.tenant_id, asset.branch_id)}
+
+
+@router.post("/assets/{asset_id}/status", response_model=AssetStatusOut, tags=["assets"])
+def set_asset_status(request: Request, asset_id: DbId, body: AssetStatusChange,
+                     principal: Principal = Depends(require("assets", "update")),
+                     db: Session = Depends(get_db)) -> Asset:
+    """Record that the authority suspended or cancelled the license (a critical alert is
+    raised at once), or that it is active again."""
+    audit_target(request, "asset", asset_id)
+    try:
+        return asset_status.set_status(db, principal, asset_id, body.status, body.reason)
+    except asset_status.StatusError as e:
+        raise _fail(db, e.status, e.message) from None
+
+
+@router.get("/assets/{asset_id}/documents", response_model=list[AssetDocument],
+            tags=["assets"])
+def get_asset_documents(asset_id: DbId,
+                        principal: Principal = Depends(require("assets", "read")),
+                        db: Session = Depends(get_db)) -> list[dict]:
+    """The license's certificate files and, with cases:read on the branch, the files of
+    its renewal cases. Each has a download link that works for five minutes."""
+    try:
+        return asset_documents.list_with_links(db, principal, asset_id)
+    except asset_status.StatusError as e:
+        raise _fail(db, e.status, e.message) from None

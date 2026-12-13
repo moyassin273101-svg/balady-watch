@@ -12,7 +12,14 @@ from app.timeutil import riyadh_today
 # Asset kinds are not fixed here: app.portals.asset_kinds() lists them (one per Portal
 # Adapter, plus the kinds tracked without a portal yet).
 
-ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired")
+# The license's own state. `suspended` and `cancelled` come from the authority (set by a
+# person today, by the daily robot feed later) and raise a critical alert at once.
+ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired", "suspended", "cancelled")
+# Statuses a person may set by hand (POST /assets/{id}/status); the others are the system's.
+MANUAL_STATUSES: tuple[str, ...] = ("active", "suspended", "cancelled")
+# Kinds with one current license per branch: a new one supersedes the old one. "other" is a
+# bucket of unrelated documents, so nothing is superseded there.
+VERSIONED_EXCEPT: frozenset[str] = frozenset({"other"})
 
 
 class Asset(TenantScoped, Base):
@@ -25,10 +32,19 @@ class Asset(TenantScoped, Base):
     expiry_date = Column(Date, nullable=False)
     status = Column(String, default="active")      # one of ASSET_STATUSES
     source_file = Column(String)
+    # Versions (license intake): a newer license of the same branch and kind archives this
+    # row. Archived is not a status: the row keeps the state it had, and is never deleted.
+    superseded_by_id = Column(Integer, ForeignKey("assets.id"), index=True)
+    superseded_at = Column(DateTime)
+    status_reason = Column(Text)                    # why it was suspended / cancelled
     branch = relationship("Branch", back_populates="assets")
     alerts = relationship("Alert", back_populates="asset")
 
     type = synonym("kind")  # pre-v2 name (licenses.type)
+
+    @property
+    def is_current(self) -> bool:
+        return self.superseded_at is None
 
     def days_left(self, today: date | None = None) -> int:
         return (self.expiry_date - (today or riyadh_today())).days

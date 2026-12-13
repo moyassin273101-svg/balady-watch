@@ -23,6 +23,7 @@ class AssetFilters:
     expires_within: int | None = None     # days from today, expired included
     expired: bool | None = None
     q: str | None = None                  # number or branch name/code, contains
+    include_archived: bool = False        # also the superseded versions (history)
 
 
 def _escape_like(text: str) -> str:
@@ -47,6 +48,8 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
          .where(Asset.tenant_id == tid, Branch.tenant_id == tid))
     if branch_ids is not None:
         q = q.where(Branch.id.in_(branch_ids))
+    if not f.include_archived:
+        q = q.where(Asset.superseded_at.is_(None))
     if f.kind:
         q = q.where(Asset.kind == f.kind)
     if f.branch_code:
@@ -79,7 +82,8 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
             "region_code": b.region.code if b.region else None,
             "issue_date": asset.issue_date, "expiry_date": asset.expiry_date,
             "days_left": asset.days_left(day), "status": asset.status,
-            "open_case_id": case_id,
+            "open_case_id": case_id, "superseded_at": asset.superseded_at,
+            "superseded_by_id": asset.superseded_by_id, "status_reason": asset.status_reason,
         })
     return items, total
 
@@ -88,12 +92,13 @@ def summary(session: Session, asset_branches: Collection[int] | None,
             case_branches: Collection[int] | None, today: date | None = None,
             now: datetime | None = None, tenant_id: str | None = None) -> dict[str, Any]:
     """Dashboard KPIs. Asset counts use the caller's assets scope, case/task counts the
-    cases scope (None = every branch)."""
+    cases scope (None = every branch). Archived (superseded) licenses are not counted."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
     at = now or datetime.utcnow()
     q = (select(func.count()).select_from(Asset).join(Branch, Asset.branch_id == Branch.id)
-         .where(Asset.tenant_id == tid, Branch.tenant_id == tid))
+         .where(Asset.tenant_id == tid, Branch.tenant_id == tid,
+                Asset.superseded_at.is_(None)))
     if asset_branches is not None:
         q = q.where(Branch.id.in_(asset_branches))
     window = day + timedelta(days=RENEWAL_WINDOW_DAYS)
@@ -102,6 +107,8 @@ def summary(session: Session, asset_branches: Collection[int] | None,
         "in_renewal_window": session.scalar(
             q.where(Asset.expiry_date >= day, Asset.expiry_date <= window)) or 0,
         "expired": session.scalar(q.where(Asset.expiry_date < day)) or 0,
+        "suspended": session.scalar(q.where(Asset.status == "suspended")) or 0,
+        "cancelled": session.scalar(q.where(Asset.status == "cancelled")) or 0,
         **case_counts(session, case_branches, at, tid),
         "generated_at": at,
     }

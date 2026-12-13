@@ -171,6 +171,86 @@
         "title": "AlertOut",
         "type": "object"
       },
+      "AssetDocument": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for the license's own certificate",
+            "title": "Case Id"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "download_url": {
+            "description": "Presigned link; stops working after expires_in",
+            "title": "Download Url",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Seconds the link works",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "filename",
+          "content_type",
+          "size",
+          "uploaded_at",
+          "uploaded_by",
+          "asset_id",
+          "case_id",
+          "download_url",
+          "expires_in"
+        ],
+        "title": "AssetDocument",
+        "type": "object"
+      },
       "AssetItem": {
         "properties": {
           "branch_code": {
@@ -253,6 +333,43 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why suspended / cancelled",
+            "title": "Status Reason"
+          },
+          "superseded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on an archived version (include_archived=true)",
+            "title": "Superseded At"
+          },
+          "superseded_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version after it",
+            "title": "Superseded By Id"
           }
         },
         "required": [
@@ -314,6 +431,68 @@
           "template_kind"
         ],
         "title": "AssetKindOut",
+        "type": "object"
+      },
+      "AssetStatusChange": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for suspended and cancelled",
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "suspended",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AssetStatusChange",
+        "type": "object"
+      },
+      "AssetStatusOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "status_reason"
+        ],
+        "title": "AssetStatusOut",
         "type": "object"
       },
       "AuditEntryOut": {
@@ -409,6 +588,39 @@
           "request_id"
         ],
         "title": "AuditEntryOut",
+        "type": "object"
+      },
+      "Body_extract_license_licenses_extract_post": {
+        "properties": {
+          "branch_code": {
+            "maxLength": 64,
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          }
+        },
+        "required": [
+          "branch_code",
+          "file"
+        ],
+        "title": "Body_extract_license_licenses_extract_post",
         "type": "object"
       },
       "Body_robot_file_rpa_runs__run_id__files_post": {
@@ -1087,6 +1299,48 @@
         "title": "CheckResult",
         "type": "object"
       },
+      "ConfirmResult": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/IntakeAsset"
+          },
+          "dependency_warnings": {
+            "description": "The Civil Defense rule for the branch's Balady license, re-evaluated after this change (Arabic)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependency Warnings",
+            "type": "array"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "superseded_asset_ids": {
+            "description": "Archived versions (never deleted)",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Superseded Asset Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset",
+          "superseded_asset_ids",
+          "document_id",
+          "dependency_warnings"
+        ],
+        "title": "ConfirmResult",
+        "type": "object"
+      },
       "CurrentStep": {
         "properties": {
           "assignee": {
@@ -1146,6 +1400,12 @@
             "title": "Assets Total",
             "type": "integer"
           },
+          "cancelled": {
+            "default": 0,
+            "description": "Cancelled by the authority",
+            "title": "Cancelled",
+            "type": "integer"
+          },
           "cases_active": {
             "title": "Cases Active",
             "type": "integer"
@@ -1169,6 +1429,12 @@
           "in_renewal_window": {
             "description": "Not expired, 90 days or fewer left",
             "title": "In Renewal Window",
+            "type": "integer"
+          },
+          "suspended": {
+            "default": 0,
+            "description": "Suspended by the authority",
+            "title": "Suspended",
             "type": "integer"
           },
           "tasks_overdue": {
@@ -1475,6 +1741,158 @@
         "title": "DocumentOut",
         "type": "object"
       },
+      "DocumentPerson": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "DocumentPerson",
+        "type": "object"
+      },
+      "DraftConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "case_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "transfer",
+                  "cancel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required only when the license being replaced has a running case and the new expiry date is not later",
+            "title": "Case Action"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "kind": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          }
+        },
+        "required": [
+          "kind",
+          "expiry_date"
+        ],
+        "title": "DraftConfirm",
+        "type": "object"
+      },
+      "DraftFields": {
+        "properties": {
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "kind": {
+            "description": "Asset kind key (GET /asset-kinds); `other` when unknown",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "uncertain_fields": {
+            "description": "Fields the user should check: unclear, missing or low confidence",
+            "items": {
+              "enum": [
+                "kind",
+                "number",
+                "issue_date",
+                "expiry_date"
+              ],
+              "type": "string"
+            },
+            "title": "Uncertain Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "number",
+          "issue_date",
+          "expiry_date",
+          "uncertain_fields"
+        ],
+        "title": "DraftFields",
+        "type": "object"
+      },
       "ErrorOut": {
         "description": "Every error the platform raises: one Arabic message for the user.",
         "properties": {
@@ -1584,6 +2002,135 @@
           "scope_code"
         ],
         "title": "GrantOut",
+        "type": "object"
+      },
+      "IntakeAsset": {
+        "properties": {
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_id": {
+            "title": "Branch Id",
+            "type": "integer"
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "number",
+          "branch_id",
+          "branch_code",
+          "issue_date",
+          "expiry_date",
+          "days_left",
+          "status"
+        ],
+        "title": "IntakeAsset",
+        "type": "object"
+      },
+      "LicenseDraftOut": {
+        "properties": {
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "extracted": {
+            "$ref": "#/components/schemas/DraftFields"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupersedePreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "draft_id",
+          "branch_code",
+          "filename",
+          "content_type",
+          "size",
+          "created_at",
+          "expires_at",
+          "extracted",
+          "supersedes"
+        ],
+        "title": "LicenseDraftOut",
         "type": "object"
       },
       "LicenseOut": {
@@ -3161,6 +3708,78 @@
           "permissions"
         ],
         "title": "RoleOut",
+        "type": "object"
+      },
+      "SupersedePreview": {
+        "description": "The branch's current license of the same kind, which confirming would archive.",
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "case_rule": {
+            "anyOf": [
+              {
+                "enum": [
+                  "close",
+                  "ask"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the extracted expiry date: `close` = the case is closed as renewed (new expiry is later); `ask` = confirm needs `case_action`. Recomputed at confirm from the confirmed expiry date",
+            "title": "Case Rule"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "open_case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its running renewal case, if any",
+            "title": "Open Case Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "kind",
+          "number",
+          "expiry_date",
+          "status",
+          "open_case_id",
+          "case_rule"
+        ],
+        "title": "SupersedePreview",
         "type": "object"
       },
       "TaskComplete": {
@@ -4983,7 +5602,7 @@
     },
     "/api/v1/assets": {
       "get": {
-        "description": "Licenses and other assets, soonest expiry first. Header X-Total-Count.",
+        "description": "Licenses and other assets, soonest expiry first. Header X-Total-Count. Archived\n(superseded) versions are left out unless include_archived=true.",
         "operationId": "get_assets_assets_get",
         "parameters": [
           {
@@ -5092,6 +5711,18 @@
                 }
               ],
               "title": "Expired"
+            }
+          },
+          {
+            "description": "Also the superseded versions (history)",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the superseded versions (history)",
+              "title": "Include Archived",
+              "type": "boolean"
             }
           },
           {
@@ -5229,6 +5860,274 @@
         ],
         "summary": "Get Assets",
         "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}/documents": {
+      "get": {
+        "description": "The license's certificate files and, with cases:read on the branch, the files of\nits renewal cases. Each has a download link that works for five minutes.",
+        "operationId": "get_asset_documents_assets__asset_id__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Asset Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetDocument"
+                  },
+                  "title": "Response Get Asset Documents Assets  Asset Id  Documents Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Asset Documents",
+        "tags": [
+          "license intake",
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}/status": {
+      "post": {
+        "description": "Record that the authority suspended or cancelled the license (a critical alert is\nraised at once), or that it is active again.",
+        "operationId": "set_asset_status_assets__asset_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Asset Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflicts with the current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Set Asset Status",
+        "tags": [
+          "license intake",
           "assets"
         ]
       }
@@ -6527,7 +7426,9 @@
                   "enum": [
                     "active",
                     "renewing",
-                    "expired"
+                    "expired",
+                    "suspended",
+                    "cancelled"
                   ],
                   "type": "string"
                 },
@@ -6629,14 +7530,164 @@
         "summary": "List Licenses"
       }
     },
-    "/api/v1/licenses/upload": {
+    "/api/v1/licenses/drafts/{draft_id}": {
+      "get": {
+        "description": "The caller's own draft (a page reload during review). 404 for anyone else's.",
+        "operationId": "get_license_draft_licenses_drafts__draft_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Draft Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflicts with the current state"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The link has expired or was already used"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get License Draft",
+        "tags": [
+          "license intake"
+        ]
+      }
+    },
+    "/api/v1/licenses/drafts/{draft_id}/confirm": {
       "post": {
-        "operationId": "upload_license_licenses_upload_post",
+        "description": "Step 2: create the license from the reviewed fields. The branch's current license\nof the same kind is archived (never deleted) in the same transaction, and the file\nbecomes the new license's document. 409: the same license already exists, a robot is\nworking on the old license's case, or `case_action` is needed.",
+        "operationId": "confirm_license_draft_licenses_drafts__draft_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Draft Id",
+              "type": "integer"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Body_upload_license_licenses_upload_post"
+                "$ref": "#/components/schemas/DraftConfirm"
               }
             }
           },
@@ -6647,7 +7698,150 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UploadResult"
+                  "$ref": "#/components/schemas/ConfirmResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflicts with the current state"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The link has expired or was already used"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Confirm License Draft",
+        "tags": [
+          "license intake"
+        ]
+      }
+    },
+    "/api/v1/licenses/extract": {
+      "post": {
+        "description": "Step 1 of the certificate upload. PDF, JPEG, PNG or WEBP up to 20 MB, recognised by\nits content. The file is stored and read by the vision model; the answer is a draft to\nreview. **No license is created.** `kind` fixes the kind instead of the model's guess.",
+        "operationId": "extract_license_licenses_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extract_license_licenses_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseDraftOut"
                 }
               }
             },
@@ -6775,7 +7969,170 @@
             "KeycloakBearer": []
           }
         ],
-        "summary": "Upload License"
+        "summary": "Extract License",
+        "tags": [
+          "license intake"
+        ]
+      }
+    },
+    "/api/v1/licenses/upload": {
+      "post": {
+        "deprecated": true,
+        "operationId": "upload_license_licenses_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_license_licenses_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflicts with the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body or file is too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unsupported file type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The LLM provider failed to read the certificate"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "One-step certificate upload (replaced by POST /licenses/extract and POST /licenses/drafts/{draft_id}/confirm)"
       }
     },
     "/api/v1/me": {

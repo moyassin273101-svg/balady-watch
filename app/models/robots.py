@@ -156,11 +156,15 @@ class RobotRunStep(TenantScoped, Base):
 
 
 class Document(TenantScoped, Base):
-    """A file of a case (DESIGN §9 documents). P2.2 writes the robot's files; P2.5 adds
-    uploads by people."""
+    """A file of a case (DESIGN §9 documents; P2.2 the robot's files, P2.5 uploads by
+    people) or a license's own certificate (license intake: `asset_id`, no case)."""
     __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("case_id IS NOT NULL OR asset_id IS NOT NULL", name="owner"),
+    )
     id = Column(Integer, primary_key=True)
-    case_id = Column(Integer, ForeignKey("cases.id"), nullable=False, index=True)
+    case_id = Column(Integer, ForeignKey("cases.id"), index=True)       # a case's file, or
+    asset_id = Column(Integer, ForeignKey("assets.id"), index=True)     # a license's own file
     kind = Column(String(32), nullable=False)              # "license_pdf", ...
     s3_key = Column(String(512), nullable=False)
     filename = Column(String(255), nullable=False)

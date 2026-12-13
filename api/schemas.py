@@ -168,6 +168,10 @@ class AssetItem(BaseModel):
     days_left: int = Field(description="expiry_date - today; negative when expired")
     status: str
     open_case_id: int | None = Field(description="The asset's running case, if any")
+    superseded_at: UtcDateTime | None = Field(
+        default=None, description="Set on an archived version (include_archived=true)")
+    superseded_by_id: int | None = Field(default=None, description="The version after it")
+    status_reason: str | None = Field(default=None, description="Why suspended / cancelled")
 
 
 class CurrentStep(BaseModel):
@@ -242,6 +246,8 @@ class DashboardSummary(BaseModel):
     assets_total: int
     in_renewal_window: int = Field(description="Not expired, 90 days or fewer left")
     expired: int
+    suspended: int = Field(default=0, description="Suspended by the authority")
+    cancelled: int = Field(default=0, description="Cancelled by the authority")
     cases_active: int
     cases_by_state: dict[str, int]
     tasks_overdue: int

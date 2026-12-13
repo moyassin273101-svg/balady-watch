@@ -202,7 +202,7 @@ def test_a_created_license_is_audited_under_its_actor(session: Session, branch: 
     assert (row.actor, row.entity, row.entity_id) == ("officer@deraah.test", "asset", str(lic.id))
     assert row.after == {"branch_id": branch.id, "kind": "balady", "number": "B-9",
                          "issue_date": None, "expiry_date": "2027-06-01",
-                         "source": "extraction"}
+                         "source": "extraction", "supersedes": []}
 
 
 def test_an_import_audits_each_change_and_its_summary(session: Session, tmp_path) -> None:

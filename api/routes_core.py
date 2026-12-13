@@ -16,6 +16,7 @@ from app.services import audit
 from app.services.access import Principal
 from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
+from app.services.supersede import SupersedeError
 from app.services.templates import TemplateMismatchError
 
 from .deps import FORBIDDEN, get_db, get_principal, require, require_global
@@ -38,7 +39,7 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 ALLOWED_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
-LicenseStatus = Literal["active", "renewing", "expired"]
+LicenseStatus = Literal["active", "renewing", "expired", "suspended", "cancelled"]
 
 # Every endpoint needs a Keycloak access token (Authorization: Bearer ...). What the user
 # may do comes from their roles in the platform DB (Casbin), limited to their scope.
@@ -86,7 +87,8 @@ def list_branches(principal: Principal = Depends(require("branches", "read")),
 def list_licenses(status: LicenseStatus | None = None,
                   principal: Principal = Depends(require("assets", "read")),
                   db: Session = Depends(get_db)) -> list[LicenseOut]:
-    q = db.query(License).filter(License.tenant_id == principal.tenant_id)
+    q = db.query(License).filter(License.tenant_id == principal.tenant_id,
+                                 License.superseded_at.is_(None))
     scope = principal.branch_scope("assets", "read")
     if scope is not None:
         q = q.filter(License.branch_id.in_(scope))
@@ -95,7 +97,10 @@ def list_licenses(status: LicenseStatus | None = None,
     return [_license_out(l) for l in q.order_by(License.expiry_date).all()]
 
 
-@router.post("/licenses/upload", response_model=UploadResult, status_code=201)
+@router.post("/licenses/upload", response_model=UploadResult, status_code=201,
+             deprecated=True,
+             summary="One-step certificate upload (replaced by POST /licenses/extract and "
+                     "POST /licenses/drafts/{draft_id}/confirm)")
 def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
                    principal: Principal = Depends(require("assets", "create")),
                    db: Session = Depends(get_db)) -> UploadResult:
@@ -133,6 +138,8 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
                                      actor=audit.actor_of(principal))
     except ExtractionError as e:
         raise HTTPException(422, detail=str(e)) from None
+    except SupersedeError as e:
+        raise HTTPException(409, detail=e.message) from None
     return UploadResult(license=_license_out(lic), extracted=data)
 
 

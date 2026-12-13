@@ -1,11 +1,11 @@
 """Create licenses from AI-extracted certificate data."""
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
 from app.models import Branch, License
 from app.portals import asset_kinds
-from app.services import audit
+from app.services import audit, supersede
 
 # Fields shown for review after extraction.
 REVIEW_FIELDS: tuple[str, ...] = ("type", "number", "issue_date", "expiry_date")
@@ -44,6 +44,29 @@ def _parse_date(value: object, label: str, required: bool) -> date | None:
         ) from None
 
 
+MAX_NUMBER = 64
+YEARS = (2000, 2100)            # outside it the date is a typo or an unconverted Hijri date
+
+
+def field_problems(kind: object, number: object, issue: date | None,
+                   expiry: date | None) -> list[str]:
+    """What is wrong with a license's fields (Arabic, one sentence each); empty when they
+    can be saved. The same rules for the reviewed upload and for an imported row."""
+    problems: list[str] = []
+    if kind not in asset_kinds():
+        problems.append("نوع الترخيص غير معروف")
+    if number is not None and len(str(number)) > MAX_NUMBER:
+        problems.append(f"رقم الترخيص أطول من {MAX_NUMBER} حرفًا")
+    if expiry is None:
+        problems.append("تاريخ الانتهاء مطلوب")
+    for label, value in (("تاريخ الانتهاء", expiry), ("تاريخ الإصدار", issue)):
+        if value is not None and not YEARS[0] <= value.year <= YEARS[1]:
+            problems.append(f"{label} خارج المدى المقبول ({YEARS[0]}–{YEARS[1]})")
+    if issue is not None and expiry is not None and issue > expiry:
+        problems.append("تاريخ الإصدار بعد تاريخ الانتهاء")
+    return problems
+
+
 def asset_fields(lic: License) -> dict[str, object]:
     """What audit_log keeps of a license (asset.create / asset.update)."""
     return {"branch_id": lic.branch_id, "kind": lic.type, "number": lic.number,
@@ -55,6 +78,9 @@ def create_from_extraction(session: Session, branch: Branch, data: dict,
                            source_file: str | None = None,
                            actor: audit.Actor = audit.SYSTEM) -> License:
     """Validate extractor output and persist a License (audited: asset.create). Commits.
+    The one-step path (the deprecated POST /licenses/upload and the CLI): the branch's
+    current license of the kind is archived like in the reviewed upload, but nobody can be
+    asked about a running case, so that case raises SupersedeError and nothing is saved.
 
     Raises ExtractionError (Arabic message) if dates are missing or invalid.
     """
@@ -72,7 +98,13 @@ def create_from_extraction(session: Session, branch: Branch, data: dict,
     )
     session.add(lic)
     session.flush()
+    try:
+        archived = supersede.supersede(session, lic, actor, datetime.utcnow())
+    except supersede.SupersedeError:
+        session.rollback()
+        raise
     audit.record(session, branch.tenant_id, actor, "asset.create", "asset", lic.id,
-                 after={**asset_fields(lic), "source": "extraction"})
+                 after={**asset_fields(lic), "source": "extraction",
+                        "supersedes": [a.id for a in archived]})
     session.commit()
     return lic

@@ -319,16 +319,16 @@ def _log_failure(action: str, provider: str, e: ExtractorError) -> None:
               exc_info=e.__cause__ is not None)
 
 
-def extract(file_path: str) -> dict:
-    """Read a certificate file and return the extracted fields as a dict."""
-    provider = current_provider()
-    path = Path(file_path)
-    mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+def extract(file_path: str = "upload", data: bytes | None = None, mime: str = "") -> dict:
+    """The extracted fields of a certificate: a file, or `data` with its sniffed `mime`."""
+    provider, path = current_provider(), Path(file_path)
+    mime = mime or mimetypes.guess_type(path.name)[0] or "image/jpeg"
     try:
         if mime not in SUPPORTED_MIME:
             raise ExtractorError("نوع الملف غير مدعوم — ارفع PDF أو صورة (PNG/JPG/WEBP)",
                                  kind="unsupported_file", detail=f"mime={mime} file={path.name}")
-        return parse_json(_run(provider, path.read_bytes(), mime, build_prompt()))
+        content = path.read_bytes() if data is None else data
+        return parse_json(_run(provider, content, mime, build_prompt()))
     except ExtractorError as e:
         _log_failure(f"extract({path.name})", provider, e)
         raise

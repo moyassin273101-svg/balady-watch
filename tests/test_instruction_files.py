@@ -97,10 +97,7 @@ def test_every_path_the_instruction_files_and_skills_name_exists() -> None:
                       r"\.(?:md|py|ps1|yml|json|toml|ts|tsx))`")
     for file in files:
         for found in path.findall(file.read_text(encoding="utf-8")):
-            if "<" in found or found.startswith("docs/features/") and "feature" in found.split("/")[-1]:
-                continue
-            base = ROOT / "docs" if file.name == "CLAUDE.md" and not (ROOT / found).exists() else ROOT
-            assert (base / found).exists() or (ROOT / found).exists(), (file.name, found)
+            assert (ROOT / found).exists(), (file.name, found)
 
 
 def test_the_feature_handoff_is_wired_into_the_pr_and_the_review() -> None:

@@ -20,6 +20,7 @@ pick a feature up without reading its whole history.
 
 | Feature | File | Screens | Main endpoints | Last updated |
 |---|---|---|---|---|
+| License intake (certificate upload with review, versions, suspended / cancelled, documents) | [`license-intake.md`](license-intake.md) | web: not built yet | `POST /api/v1/licenses/extract`, `POST /api/v1/licenses/drafts/{draft_id}/confirm`, `POST /api/v1/assets/{asset_id}/status`, `GET /api/v1/assets/{asset_id}/documents` | 2026-12-13 |
 | Case detail (one renewal case: timeline, tasks, agent activity, robot runs, live updates) | [`case-detail.md`](case-detail.md) | `/cases/[id]` | `GET /api/v1/cases/{case_id}` and its three related reads | 2026-12-13 (backfilled) |
 
 Features built before this rule (2026-12-13) get their file the next time a PR changes them:

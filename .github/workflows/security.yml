@@ -129,6 +129,8 @@ jobs:
         # web/package.json. The report script judges as it did for npm: high and critical
         # block, and a report without advisories (the audit did not run) fails the step.
         working-directory: web
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"   # never wait for a "download pnpm?" answer
         run: |
           corepack enable
           pnpm audit --json > ../.security/pnpm-audit.json || true

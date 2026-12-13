@@ -250,6 +250,8 @@ jobs:
           node-version: "22"
       - name: pnpm through corepack (the version pinned in web/package.json "packageManager")
         if: hashFiles('web/package.json') != ''
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"   # never wait for a "download pnpm?" answer
         run: |
           corepack enable
           echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"

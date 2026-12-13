@@ -1,0 +1,67 @@
+import type * as z from "zod";
+
+import * as gen from "@/schemas/generated/zod.gen";
+
+/**
+ * The API routes the web calls, with the Zod schema of each answer and of each JSON body
+ * (generated from ../openapi.json: `pnpm run gen:zod`). lib/api.ts refuses an answer that
+ * does not match and a route that is not listed here, so no screen renders unchecked data.
+ *
+ * A new endpoint: regenerate, then add its line. `response: null` = the answer has no body
+ * the web reads. Unknown extra fields are accepted (and dropped); a missing or wrongly
+ * typed field is refused.
+ */
+interface Route {
+  response: z.ZodType | null;
+  body?: z.ZodType;
+}
+
+export const ROUTES: Record<string, Route> = {
+  "GET /me": { response: gen.zMeMeGetResponse },
+  "GET /me/tasks": { response: gen.zGetMyTasksMeTasksGetResponse },
+  "GET /assets": { response: gen.zGetAssetsAssetsGetResponse },
+  "GET /branches": { response: gen.zListBranchesBranchesGetResponse },
+  "GET /dashboard/summary": { response: gen.zGetDashboardSummaryDashboardSummaryGetResponse },
+  "GET /cases": { response: gen.zGetCasesCasesGetResponse },
+  "GET /cases/{case_id}": { response: gen.zGetCaseDetailCasesCaseIdGetResponse },
+  "GET /cases/{case_id}/agent-steps": { response: gen.zGetCaseAgentStepsCasesCaseIdAgentStepsGetResponse },
+  "GET /cases/{case_id}/robot-runs": { response: gen.zGetCaseRobotRunsCasesCaseIdRobotRunsGetResponse },
+  "POST /documents": { response: gen.zUploadDocumentDocumentsPostResponse },
+  "POST /tasks/{task_id}/complete": { response: gen.zCompleteTaskTasksTaskIdCompletePostResponse, body: gen.zTaskComplete },
+  "POST /tasks/{task_id}/decide": { response: gen.zDecideTaskTasksTaskIdDecidePostResponse, body: gen.zTaskDecide },
+  "POST /tasks/{task_id}/robot-run": { response: gen.zStartRobotRunTasksTaskIdRobotRunPostResponse },
+  "POST /task-links/resolve": { response: gen.zResolveTaskLinkTaskLinksResolvePostResponse, body: gen.zTaskLinkResolve },
+  "POST /robot-runs/{run_id}/launch": { response: gen.zLaunchRobotRunRobotRunsRunIdLaunchPostResponse },
+  "POST /robot-runs/{run_id}/cancel": { response: null },
+  "POST /robot-runs/{run_id}/heartbeat": { response: null },
+  "GET /robots/diagnostics": { response: gen.zGetRobotDiagnosticsRobotsDiagnosticsGetResponse },
+  "GET /admin/robot-definitions": { response: gen.zListRobotDefinitionsAdminRobotDefinitionsGetResponse },
+  "POST /admin/robot-definitions": {
+    response: gen.zCreateRobotDefinitionAdminRobotDefinitionsPostResponse,
+    body: gen.zRobotDefinitionCreate,
+  },
+  "PATCH /admin/robot-definitions/{key}": {
+    response: gen.zUpdateRobotDefinitionAdminRobotDefinitionsKeyPatchResponse,
+    body: gen.zRobotDefinitionPatch,
+  },
+  "GET /admin/robot-steps": { response: gen.zListRobotStepsAdminRobotStepsGetResponse },
+  // No screen yet (P4): listed so the audit log and the user forms start out checked.
+  "GET /admin/audit-log": { response: gen.zListAuditLogAdminAuditLogGetResponse },
+  "GET /admin/users": { response: gen.zListUsersAdminUsersGetResponse },
+  "POST /admin/users": { response: gen.zCreateUserAdminUsersPostResponse, body: gen.zUserCreate },
+  "GET /admin/roles": { response: gen.zListRolesAdminRolesGetResponse },
+  "POST /admin/users/{user_id}/roles": { response: gen.zGrantRoleAdminUsersUserIdRolesPostResponse, body: gen.zGrantCreate },
+};
+
+const compiled = Object.entries(ROUTES).map(([name, route]) => {
+  const [method, template] = name.split(" ");
+  const pattern = template.replace(/\{[^}]+\}/g, "[^/]+");
+  return { name, method, test: new RegExp(`^${pattern}$`), route };
+});
+
+/** The route of a request ("GET /cases/{case_id}"), or null when the web does not know it. */
+export function findRoute(method: string, path: string): { name: string; route: Route } | null {
+  const bare = path.split(/[?#]/)[0];
+  const verb = method.toUpperCase();
+  return compiled.find((entry) => entry.method === verb && entry.test.test(bare)) ?? null;
+}

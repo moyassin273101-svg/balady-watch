@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/datetime";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
+import { assetSearch } from "@/schemas/forms";
 import type { AssetItem, BranchOut } from "@/types";
 
 import { AssetFilters } from "./filter-controls";
@@ -23,6 +24,7 @@ export default function AssetsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   useEffect(() => {
+    if (!assetSearch.safeParse(searchInput.trim()).success) return;
     const handle = window.setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(1);

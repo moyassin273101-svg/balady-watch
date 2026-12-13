@@ -111,3 +111,23 @@ describe("errorsFromSave", () => {
     expect(errorsFromSave(new Error("network"), false, t)).toEqual({ _form: "robot.manage.error.generic" });
   });
 });
+
+describe("validateForm (Zod schema of the body)", () => {
+  const filled = { ...initialFormState(DEFINITION), key: "balady_two" };
+
+  it("accepts a valid new robot and an unchanged edit", () => {
+    expect(validateForm(filled, t)).toEqual({});
+    expect(validateForm(initialFormState(DEFINITION), t, DEFINITION)).toEqual({});
+  });
+
+  it("puts the key rule under the key field", () => {
+    expect(validateForm({ ...filled, key: "Balady Renewal" }, t).key).toContain("validation.robotKey");
+  });
+
+  it("limits the names of a new robot and of an edit", () => {
+    expect(validateForm({ ...filled, display_name_ar: "ا".repeat(201) }, t).display_name_ar).toContain("validation.tooLong");
+    const edit = validateForm({ ...initialFormState(DEFINITION), process_name: "p".repeat(129) }, t, DEFINITION);
+    expect(edit.process_name).toContain('"max":128');
+    expect(validateForm({ ...initialFormState(DEFINITION), display_name_ar: " " }, t, DEFINITION).display_name_ar).toContain("required");
+  });
+});

@@ -2,6 +2,15 @@
 
 import { apiFetch } from "./api";
 import { can } from "./permissions";
+import { firstIssue } from "./validation";
+import {
+  evidenceUpload,
+  MAX_NOTE_LENGTH,
+  taskApproveForm,
+  taskCompleteForm,
+  taskHandoffForm,
+  taskRejectForm,
+} from "@/schemas/forms";
 import type { DocumentOut, MeOut, TaskOut } from "@/types";
 
 /**
@@ -43,7 +52,7 @@ export function myOpenTask(timeline: TaskOut[], me: Pick<MeOut, "id" | "permissi
   );
 }
 
-export const MAX_NOTE_LENGTH = 2000;
+export { MAX_NOTE_LENGTH };
 
 /**
  * Evidence on a task's form: "none" (the step needs none, or it is an approval), "pick"
@@ -75,12 +84,24 @@ export interface SubmitInput {
 export function blockReason(input: SubmitInput, decision?: "approve" | "reject"): string | null {
   const note = input.note.trim();
   if (note.length > MAX_NOTE_LENGTH) return "tasks.noteTooLong";
-  if (input.kind === "decide") return decision === "reject" && note === "" ? "tasks.rejectReasonRequired" : null;
+  if (input.kind === "decide") return noteIssue(input, decision);
   if (input.requiresEvidence && !input.hasEvidence) {
     return input.canUpload === false ? "tasks.evidenceNoPermission" : "tasks.evidenceFirst";
   }
-  if (input.kind === "handoff" && note === "") return "tasks.handoffReasonRequired";
-  return null;
+  return noteIssue(input);
+}
+
+/** What is wrong with the note for this action (an i18n key), by the form's Zod schema. */
+export function noteIssue(input: Pick<SubmitInput, "kind" | "note">, decision?: "approve" | "reject"): string | null {
+  const note = input.note.trim();
+  if (input.kind === "decide") {
+    const form = decision === "reject" ? taskRejectForm : taskApproveForm;
+    const issue = firstIssue(form.safeParse({ decision: decision ?? "approve", note: note === "" && decision !== "reject" ? null : note }));
+    return issue ? (issue.key === "validation.tooLong" ? "tasks.noteTooLong" : issue.key) : null;
+  }
+  const form = input.kind === "handoff" ? taskHandoffForm : taskCompleteForm;
+  const issue = firstIssue(form.safeParse({ note: note === "" && input.kind !== "handoff" ? null : note }));
+  return issue ? (issue.key === "validation.tooLong" ? "tasks.noteTooLong" : issue.key) : null;
 }
 
 export function jsonBody(body: unknown): RequestInit {
@@ -89,10 +110,11 @@ export function jsonBody(body: unknown): RequestInit {
 
 /** POST /documents: the evidence file of a case (PDF/JPEG/PNG/WEBP, 10 MB, checked again by the API). */
 export async function uploadEvidence(caseId: number, file: File): Promise<DocumentOut> {
+  const fields = evidenceUpload.parse({ case_id: caseId, kind: "evidence" });
   const form = new FormData();
   form.append("file", file);
-  form.append("case_id", String(caseId));
-  form.append("kind", "evidence");
+  form.append("case_id", String(fields.case_id));
+  form.append("kind", fields.kind);
   const { data } = await apiFetch<DocumentOut>("/documents", { method: "POST", body: form });
   return data;
 }

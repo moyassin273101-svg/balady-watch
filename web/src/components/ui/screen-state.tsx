@@ -3,7 +3,7 @@
 import { useTranslate } from "@refinedev/core";
 import { AlertTriangle, Inbox, Loader2, RotateCw } from "lucide-react";
 
-/** The three states every screen shows the same way: loading, empty and error. */
+/** The states every screen shows the same way: loading, empty and error (page or panel). */
 
 export function LoadingState({ label }: { label?: string }) {
   const t = useTranslate();
@@ -22,6 +22,31 @@ export function EmptyState({ message, hint }: { message: string; hint?: string }
       <Inbox className="mx-auto size-8 text-muted" aria-hidden />
       <p className="mt-3 font-medium text-ink">{message}</p>
       {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * A failed request inside a panel of a page that otherwise works: the message and a retry
+ * button. Shown instead of the panel's empty text, never together with it.
+ */
+export function PanelError({ message, onRetry, busy }: { message: string; onRetry: () => void; busy?: boolean }) {
+  const t = useTranslate();
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-danger-soft/40 px-4 py-3">
+      <p className="flex items-center gap-2 text-sm text-danger-ink">
+        <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden />
+        {message}
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={busy}
+        className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-60"
+      >
+        <RotateCw className={`size-4 ${busy ? "animate-spin" : ""}`} aria-hidden />
+        {t("app.retry")}
+      </button>
     </div>
   );
 }

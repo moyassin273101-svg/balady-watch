@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useTranslate } from "@refinedev/core";
 
+import { can } from "@/lib/permissions";
 import { useAuth } from "@/providers/auth-provider";
 import { useRobotDefinitions } from "./use-robot-definitions";
 import { useRobotJsProcesses } from "./use-robot-js-processes";
@@ -18,7 +19,7 @@ function mergeSaved(current: RobotDefinitionOut[], saved: RobotDefinitionOut): R
 export function useRobotsManagePage() {
   const t = useTranslate();
   const { status, user } = useAuth();
-  const canManage = user?.permissions.includes("robots:manage") ?? false;
+  const canManage = can(user?.permissions, "robots", "manage");
   const { definitions, steps, loading, error, reload, setDefinitions } = useRobotDefinitions(
     canManage,
     t("robot.manage.error.loadFailed"),

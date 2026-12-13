@@ -5,6 +5,7 @@ import {
   blockReason,
   completeTask,
   decideTask,
+  evidenceMode,
   isMyTask,
   myOpenTask,
   taskActionKind,
@@ -71,6 +72,40 @@ describe("isMyTask / myOpenTask", () => {
   });
 });
 
+describe("an admin's wildcard permissions", () => {
+  const admin = { id: 1, permissions: ["*:*", "robots:manage"] };
+  const other = { id: 9, name: "x", email: "x@x.test" };
+
+  it("acts on an escalated task assigned to someone else, as the API allows", () => {
+    expect(isMyTask(task({ state: "escalated", assignee: other }), admin)).toBe(true);
+    expect(myOpenTask([task({ id: 5, state: "escalated", assignee: other })], admin)?.id).toBe(5);
+  });
+
+  it("still does not act on someone else's task that is not escalated", () => {
+    expect(isMyTask(task({ state: "assigned", assignee: other }), admin)).toBe(false);
+  });
+});
+
+describe("evidenceMode", () => {
+  it("offers the picker only with documents:create", () => {
+    expect(evidenceMode("complete", true, ["tasks:complete", "documents:create"])).toBe("pick");
+    expect(evidenceMode("handoff", true, ["*:*"])).toBe("pick");
+    expect(evidenceMode("complete", true, ["documents:*"])).toBe("pick");
+  });
+
+  it("says who must attach it when the user may not upload (procurement)", () => {
+    expect(evidenceMode("complete", true, ["cases:read", "robots:read", "tasks:complete"])).toBe("no_permission");
+    expect(evidenceMode("handoff", true, [])).toBe("no_permission");
+    expect(evidenceMode("complete", true, undefined)).toBe("no_permission");
+  });
+
+  it("asks for nothing when the step needs no evidence, or on an approval", () => {
+    expect(evidenceMode("complete", false, [])).toBe("none");
+    expect(evidenceMode("complete", false, ["documents:create"])).toBe("none");
+    expect(evidenceMode("decide", true, [])).toBe("none");
+  });
+});
+
 describe("blockReason", () => {
   const base = { kind: "complete" as const, requiresEvidence: false, hasEvidence: false, note: "" };
 
@@ -78,6 +113,13 @@ describe("blockReason", () => {
     expect(blockReason({ ...base, requiresEvidence: true })).toBe("tasks.evidenceFirst");
     expect(blockReason({ ...base, requiresEvidence: true, hasEvidence: true })).toBeNull();
     expect(blockReason(base)).toBeNull();
+  });
+
+  it("names the missing upload permission instead of asking for a file that cannot be picked", () => {
+    const blocked = { ...base, requiresEvidence: true, canUpload: false };
+    expect(blockReason(blocked)).toBe("tasks.evidenceNoPermission");
+    expect(blockReason({ ...blocked, kind: "handoff", note: "مطابق" })).toBe("tasks.evidenceNoPermission");
+    expect(blockReason({ ...base, canUpload: false })).toBeNull();
   });
 
   it("needs a reason to close a hand-off", () => {

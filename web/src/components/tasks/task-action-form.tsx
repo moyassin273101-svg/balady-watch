@@ -6,7 +6,8 @@ import { useState } from "react";
 
 import { useTaskSubmit } from "@/hooks/use-task-submit";
 import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
-import { blockReason, MAX_NOTE_LENGTH, taskActionKind, type TaskActionKind } from "@/lib/human-tasks";
+import { blockReason, evidenceMode, MAX_NOTE_LENGTH, taskActionKind, type TaskActionKind } from "@/lib/human-tasks";
+import { useAuth } from "@/providers/auth-provider";
 import type { TaskOut } from "@/types";
 
 type FormTask = Pick<TaskOut, "state" | "step_type" | "check_result" | "requires_evidence"> & { id: number };
@@ -20,18 +21,21 @@ const NOTE_LABEL: Record<TaskActionKind, string> = {
 /**
  * A person's action on a task: "تم التنفيذ" (with evidence when the step requires it),
  * closing an agent hand-off (reason mandatory), or approve / reject (reason to reject).
- * Renders nothing when the task waits for nobody. The API re-checks every rule.
+ * Renders nothing when the task waits for nobody. The evidence picker is offered only to a
+ * user who may upload (`documents:create`); otherwise a note says who must attach it.
+ * The API re-checks every rule.
  */
 export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseId: number; onDone: () => void }) {
   const t = useTranslate();
+  const { user } = useAuth();
   const kind = taskActionKind(task);
   const [note, setNote] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
   const { pending, error, submit } = useTaskSubmit(onDone);
   if (!kind) return null;
 
-  const needsEvidence = kind !== "decide" && task.requires_evidence;
-  const input = { kind, requiresEvidence: needsEvidence, hasEvidence: evidence !== null, note };
+  const mode = evidenceMode(kind, task.requires_evidence, user?.permissions);
+  const input = { kind, requiresEvidence: mode !== "none", hasEvidence: evidence !== null, note, canUpload: mode !== "no_permission" };
   const send = (decision?: "approve" | "reject"): void =>
     void submit({ kind, taskId: task.id, caseId, note, evidence, decision });
   const hint = blockReason(input, kind === "decide" ? "reject" : undefined);
@@ -50,8 +54,13 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
           className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
         />
       </label>
+      {mode === "no_permission" && (
+        <p role="note" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-ink">
+          {t("tasks.evidenceNeedsUploader")}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-end gap-3">
-        {needsEvidence && <EvidencePicker file={evidence} onPick={setEvidence} />}
+        {mode === "pick" && <EvidencePicker file={evidence} onPick={setEvidence} />}
         {kind === "decide" ? (
           <DecideButtons pending={pending} input={input} onDecide={send} />
         ) : (

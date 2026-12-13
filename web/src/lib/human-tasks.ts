@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "./api";
+import { can } from "./permissions";
 import type { DocumentOut, MeOut, TaskOut } from "@/types";
 
 /**
@@ -32,7 +33,7 @@ export function taskActionKind(task: ActionTask): TaskActionKind | null {
 /** Is the signed-in user the one who acts on this task? The API still checks (403). */
 export function isMyTask(task: Pick<TaskOut, "state" | "assignee">, me: Pick<MeOut, "id" | "permissions">): boolean {
   if (task.assignee?.id === me.id) return true;
-  return task.state === "escalated" && me.permissions.includes("tasks:complete_escalated");
+  return task.state === "escalated" && can(me.permissions, "tasks", "complete_escalated");
 }
 
 /** The case's task the signed-in user can act on now (case page), if any. */
@@ -44,11 +45,30 @@ export function myOpenTask(timeline: TaskOut[], me: Pick<MeOut, "id" | "permissi
 
 export const MAX_NOTE_LENGTH = 2000;
 
+/**
+ * Evidence on a task's form: "none" (the step needs none, or it is an approval), "pick"
+ * (the file picker), or "no_permission": the step needs evidence but the user's roles do
+ * not hold `documents:create`, so POST /documents would answer 403. The form then says who
+ * must attach it instead of offering a picker that cannot work.
+ */
+export type EvidenceMode = "none" | "pick" | "no_permission";
+
+export function evidenceMode(
+  kind: TaskActionKind,
+  requiresEvidence: boolean,
+  permissions: readonly string[] | null | undefined,
+): EvidenceMode {
+  if (kind === "decide" || !requiresEvidence) return "none";
+  return can(permissions, "documents", "create") ? "pick" : "no_permission";
+}
+
 export interface SubmitInput {
   kind: TaskActionKind;
   requiresEvidence: boolean;
   hasEvidence: boolean;
   note: string;
+  /** False when the user may not upload (`evidenceMode` "no_permission"). Default: may. */
+  canUpload?: boolean;
 }
 
 /** Why the submit button stays disabled (an i18n key), or null when it can be pressed. */
@@ -56,7 +76,9 @@ export function blockReason(input: SubmitInput, decision?: "approve" | "reject")
   const note = input.note.trim();
   if (note.length > MAX_NOTE_LENGTH) return "tasks.noteTooLong";
   if (input.kind === "decide") return decision === "reject" && note === "" ? "tasks.rejectReasonRequired" : null;
-  if (input.requiresEvidence && !input.hasEvidence) return "tasks.evidenceFirst";
+  if (input.requiresEvidence && !input.hasEvidence) {
+    return input.canUpload === false ? "tasks.evidenceNoPermission" : "tasks.evidenceFirst";
+  }
   if (input.kind === "handoff" && note === "") return "tasks.handoffReasonRequired";
   return null;
 }

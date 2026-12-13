@@ -68,6 +68,65 @@ Notes:
   March 2026). Dependabot bumps the actions and the compose images; the scanner images in
   `security.yml`, `security-weekly.yml` and `security.ps1` are bumped by hand, together.
 
+## Public repository
+
+The repository is public (owner decision, 2026-12-12: free GitHub Actions minutes). Anyone can
+read everything that is or ever was committed, and anyone can open a pull request from a fork.
+Vulnerabilities are reported privately: [`SECURITY.md`](../SECURITY.md) (GitHub private
+vulnerability reporting), never in a public issue.
+
+**What is public.** The code, `docs/`, every review round in `reviews/`, PR descriptions and
+comments, commit messages, CI logs and the artifacts a workflow uploads, and the whole git
+history (deleting a file later does not unpublish it). So:
+
+- never commit customer data: branch names and addresses of a real chain, real license,
+  Commercial Register or Civil Defense numbers, certificate scans, people's names, emails or
+  phone numbers. Tests, samples, demo data and screenshots use invented values
+  (`@deraah.test`, the demo seed);
+- never commit a secret, also not in a review file, a doc example, a log pasted into a PR or a
+  test fixture (gitleaks runs in the pre-commit hook and on the full history in CI; a leaked
+  secret is rotated, not just removed);
+- a review round or a PR comment that describes an unfixed vulnerability is a public
+  disclosure: report it through `SECURITY.md` instead and reference the advisory.
+
+**What a fork's pull request can reach.** GitHub settings (owner): workflows of fork PRs need
+approval for every outside contributor; private vulnerability reporting is on; the `main`
+ruleset `protect-main` requires the Backend, Review gate, Secrets scan, Web, Security - code
+and Security - infra checks. The workflows keep these rules (`tests/test_public_repo_workflows.py`
+fails when one is broken):
+
+- PR workflows use `pull_request`, never `pull_request_target`: a fork's run gets a read-only
+  token and no secret. It runs the fork's own copy of the workflow and of
+  `scripts/review_gate.py`, so a green check on a fork's PR proves nothing by itself: the
+  owner approves the run, reads the diff (workflow and script changes included) and merges by
+  hand;
+- no expression (`${{ ... }}`) inside a `run:` script: PR titles, bodies and branch names
+  reach a script only as environment variables;
+- comment commands (`/review` ...) only from `OWNER`, `MEMBER` or `COLLABORATOR`;
+- the one workflow with a write token outside a PR run (`dependabot-gate.yml`, `statuses:
+  write`) runs the default branch's code, skips runs whose head repository is a fork, and its
+  script posts a status only for a PR that the API says was opened by `dependabot[bot]` from
+  a branch of this repository.
+
+| Workflow | Trigger | Token permissions | Secrets | Can a fork reach it? |
+| --- | --- | --- | --- | --- |
+| `ci.yml` (CI) | `pull_request`, `push` to `main` | `contents: read`; Review gate job: + `pull-requests: write` (owner-approval notice) | none | Yes, after approval: runs the fork's code with a read-only token (GitHub downgrades the write permission for forks), no secret. The Dependabot shortcut is refused for a fork. |
+| `security.yml` (Security) | `pull_request`, `push` to `main` | `contents: read` | none | Yes, after approval: read-only token, no secret; scanners run from pinned images. |
+| `dependency-vetting.yml` | `pull_request` (also `edited`) | `contents: read` | none | Yes, after approval: read-only; runs the base branch's copy of the script; the PR body goes through `env`. |
+| `pr-agent.yml` (PR Agent) | `pull_request`; `issue_comment` | `contents: read`, `issues: write`, `pull-requests: write` | `GEMINI_API_KEY` (+ the job token) | Automatic run: no, skipped for a fork PR. Comment command: only when the owner, a member or a collaborator types it; it then runs from the default branch with the secret and reads the fork's diff through the API (never checks out or runs it). The diff is untrusted text for the model: the token can only comment. |
+| `dependabot-gate.yml` | `workflow_run` (CI, Security completed) | `contents: read`, `pull-requests: read`, `checks: read`, `statuses: write` | none (job token) | No: the job is skipped unless the run's head repository is this repository and the branch is `dependabot/*`; the script then asks the API for the PR's author and head repository. Default-branch code only. |
+| `security-weekly.yml` | `schedule`, `workflow_dispatch` | `contents: read` | `SCAN_USER_PASSWORD` | No: never runs on a PR; manual runs need write access. In a fork it would run without the secret and stop at its first step. |
+
+A new workflow gets a row here and must pass the same test.
+
+**CI cost.** CI and Security run once per PR (`concurrency` on `github.ref`, a new push cancels
+the older run). The two heavy jobs, "Backend - integration" and "Infra", run only when the
+PR's paths need them (`scripts/ci_paths.py`, the base branch's copy, job "Changed paths": docs, reviews, `web/` and
+other workflows need neither; backend code needs integration only; `infra/`, `scripts/`,
+`pyproject.toml`, `ci.yml` and any unknown path need both; if the "Changed paths" job itself
+fails, both run). A job that is not needed reports "skipped", which the Dependabot gate counts as passed. The checks the ruleset requires are
+never filtered.
+
 ## Dependabot
 
 - **Grouping:** patch and minor updates of an ecosystem come in one PR; a semver-major
@@ -77,8 +136,9 @@ Notes:
   stack), `typescript` and `@types/node` (must match the Node version `web/` runs on). These
   are upgraded by a decision and a plan, not by Dependabot (`docs/DECISIONS.md` 2026-12-09).
   Their patch and minor updates still come.
-- **Review gate:** a PR opened by `dependabot[bot]` whose commits are all its own and that only
-  modifies dependency lines needs no `reviews/<branch>.md`. Allowed: version strings in
+- **Review gate:** a PR opened by `dependabot[bot]` from a branch of this repository (never a
+  fork: `pr_refusal` in `scripts/dependabot_gate.py`, from GitHub's own PR data) whose commits
+  are all its own and that only modifies dependency lines needs no `reviews/<branch>.md`. Allowed: version strings in
   `package.json` (no `npm:` alias, git, `file:` or URL), requirement strings in
   `pyproject.toml`, `image:` lines in docker-compose files, `uses:` lines in
   `.github/workflows`, and `package-lock.json` when **every** package in it resolves to
@@ -129,11 +189,15 @@ Notes:
   already there may change (a new, dropped or renamed dependency is refused), but the value
   of any existing key passes, `version` and `engines` included. Commit authorship
   (`dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>`) is free text in
-  git: it only catches a person's push to the branch; the real check is the PR's author login
-  from the GitHub API. The "Review gate" check is green on an eligible PR even while the
-  Dependabot status is pending or red: that status is the merge criterion (GitHub Free has
-  no required checks on a private repo). CI and Security have no path filters, so both
-  always run and the status cannot stay pending for a missing workflow.
+  git: it only catches a person's push to the branch; the real check is the PR as GitHub
+  reports it (`pr_refusal`): author login `dependabot[bot]` of type `Bot`, and a head
+  repository equal to this one (a fork can name its branch `dependabot/*`). The `status` entry
+  point reads it from the REST API, `eligible` from the workflow's event payload. The "Review
+  gate" check is green on an eligible PR even while the Dependabot status is pending or red:
+  that status is the merge criterion for a Dependabot PR. CI and Security have no workflow
+  path filters, so both always run; the integration and infra jobs may report "skipped"
+  (`scripts/ci_paths.py`), which counts as passed, so the status cannot stay pending for a
+  missing check.
 - **The owner reads the diff and merges by hand.** There is no auto-merge. Look at what the
   gate cannot judge: a version going *down* (Dependabot's grouping can pick an older
   release than the one pinned), a `uses:` moving to another owner, a new registry in the

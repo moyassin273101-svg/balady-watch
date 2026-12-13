@@ -8,7 +8,7 @@ Ignore `docs/archive/` (superseded design).
 
 | Who | Role | Owns (may edit) |
 |---|---|---|
-| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `agents/`, `orchestrator/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `docs/`) |
+| Claude Code | Backend + coordinator | `app/`, `api/`, `workflows/`, `agents/`, `orchestrator/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, `docs/`) |
 | OpenCode | Frontend (since 2026-12-06; was Kimi) | `web/` only (Next.js + Refine) |
 | Reviewers | Independent review (see "Review gate") | Nothing. Review diffs into `reviews/<branch>.md` through `scripts/review.ps1`; never edit code |
 | Mohamed (owner) | Product owner | Everything; the only one who merges into `main` |
@@ -120,7 +120,8 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (opencode 2.x rules: everything
   denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob and `.env` denied;
   Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.
-- **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]`, every
+- **Dependabot PRs** need no review file when the PR is opened by `dependabot[bot]` from a
+  branch of this repository (never a fork; GitHub's PR data, not the commit author), every
   commit is authored by it, and it only modifies dependency lines (`package.json` version
   strings, `package-lock.json`, `pyproject.toml` requirement strings, `image:` lines in
   docker-compose files, `uses:` lines in `.github/workflows`, and a `package-lock.json` whose
@@ -144,7 +145,8 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   sessions and coding-agent sessions. **Agents never run `-OwnerApprove`** and never
   write or edit an `owner` round. They tell the owner the exact command instead.
 - **PR-Agent** (GitHub Action, Gemini, `.pr_agent.toml`) adds `/describe`, `/review`,
-  `/improve` on every PR push. It is a second opinion; it does not replace the local review.
+  `/improve` on every push to a PR from a branch of this repository (a fork's PR: only by a
+  comment command from the owner or a collaborator; `docs/SECURITY.md` "Public repository"). It is a second opinion; it does not replace the local review.
 
 ### Security checks (part of the gate)
 

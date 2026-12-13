@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
 
+# One run per PR (github.ref = refs/pull/<n>/merge): a new push cancels the older run.
 concurrency:
   group: ci-${{ github.ref }}
   # Cancel superseded PR runs only; every push to main keeps its own completed run.
@@ -14,6 +15,40 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    # Path filter for the two heavy jobs only (integration, infra). The jobs the main ruleset
+    # requires (Backend, Review gate, Secrets scan, Web; Security's own) run on every PR.
+    # Fails open: a push to main, an unknown path, an error in the step or a failure of this
+    # whole job runs everything (the two jobs' `if` only skips on an explicit 'false').
+    name: Changed paths (integration and infra only when needed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      infra: ${{ steps.paths.outputs.infra }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2                # the merge commit and the base tip (HEAD^1)
+          persist-credentials: false
+      - name: Classify the PR's changed paths (scripts/ci_paths.py)
+        # The BASE branch's copy of the script (HEAD^1 of the merge commit), so a PR cannot
+        # loosen the filter for itself; without one (the PR that adds it) everything runs.
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          all() { printf 'backend=true\ninfra=true\n'; }
+          list="$RUNNER_TEMP/changed.txt"
+          rules="$RUNNER_TEMP/ci_paths.py"
+          if [ "$EVENT" = pull_request ] && git show "HEAD^1:scripts/ci_paths.py" > "$rules" \
+             && git diff --name-only HEAD^1 HEAD > "$list" \
+             && result=$(python3 "$rules" "$list"); then
+            echo "$result"
+          else
+            all
+          fi | tee -a "$GITHUB_OUTPUT"
+
   backend:
     name: Backend (unit tests + API contract)
     runs-on: ubuntu-latest
@@ -57,7 +92,10 @@ jobs:
         # .github/workflows/dependabot-gate.yml sets the commit status "Dependabot gate (CI +
         # Security green)" when CI and Security finish. The owner merges by hand once it is green.
         id: dependabot
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        # Never for a fork: the script refuses it too (pr_refusal reads the event payload).
+        if: >-
+          github.event.pull_request.user.login == 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -67,8 +105,8 @@ jobs:
           if ! git show "$BASE_SHA:scripts/dependabot_gate.py" > "$gate"; then
             echo "eligible=no" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          # Its pnpm-lock.yaml rules live in two modules beside it (also the base's copies).
-          for module in pnpm_gate.py pnpm_lock.py; do
+          # Its lockfile rules live in modules beside it (also the base's copies).
+          for module in npm_lock.py pnpm_gate.py pnpm_lock.py; do
             git show "$BASE_SHA:scripts/$module" > "$RUNNER_TEMP/gate/$module" 2>/dev/null \
               || rm -f "$RUNNER_TEMP/gate/$module"
           done
@@ -131,7 +169,10 @@ jobs:
   integration:
     name: "Backend - integration (Postgres + Temporal dev server)"
     runs-on: ubuntu-latest
-    needs: backend
+    needs: [backend, changes]
+    # Skipped (reported as skipped, not missing) only when "Changed paths" says the PR touches
+    # no backend path. If that job fails or gives no answer, this one still runs.
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.changes.outputs.backend != 'false' }}
     services:
       postgres:
         image: postgres:16
@@ -167,7 +208,8 @@ jobs:
   infra:
     name: Infra (docker compose up + smoke checks)
     runs-on: ubuntu-latest
-    needs: backend
+    needs: [backend, changes]
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.changes.outputs.infra != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -284,6 +285,11 @@ def test_a_gate_without_its_pnpm_modules_is_not_eligible(tmp_path: Path) -> None
     (repo / "pnpm-lock.yaml").write_text(_lock("15.1.2"))
     _git(repo, "commit", "-qam", "bump next\n\n" + SAID)
     head = _git(repo, "rev-parse", "HEAD")
+    event = tmp_path / "event.json"                  # the PR as GitHub reports it to the job
+    event.write_text(json.dumps({"pull_request": {
+        "user": {"login": dg.BOT, "type": "Bot"},
+        "head": {"sha": head, "repo": {"full_name": "o/r"}}}}), encoding="utf-8")
+    env = {**os.environ, "GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": "o/r"}
 
     def run(*modules: str) -> subprocess.CompletedProcess:
         for name in ("pnpm_gate.py", "pnpm_lock.py"):
@@ -291,7 +297,8 @@ def test_a_gate_without_its_pnpm_modules_is_not_eligible(tmp_path: Path) -> None
         for name in modules:
             shutil.copy(ROOT / "scripts" / name, gate)
         return subprocess.run([sys.executable, "-I", str(gate / "dependabot_gate.py"), "eligible",
-                               base, head], cwd=repo, capture_output=True, text=True, check=False)
+                               base, head], cwd=repo, env=env, capture_output=True, text=True,
+                              check=False)
     for modules in ((), ("pnpm_gate.py",)):
         result = run(*modules)
         assert result.returncode == 3, result.stderr
@@ -300,7 +307,8 @@ def test_a_gate_without_its_pnpm_modules_is_not_eligible(tmp_path: Path) -> None
     (gate / "pnpm_gate.py").write_text("def broken(:\n")
     (gate / "pnpm_gate.py").write_text("def broken(:\n")
     broken = subprocess.run([sys.executable, "-I", str(gate / "dependabot_gate.py"), "eligible",
-                             base, head], cwd=repo, capture_output=True, text=True, check=False)
+                             base, head], cwd=repo, env=env, capture_output=True, text=True,
+                              check=False)
     assert broken.returncode == 3 and "SyntaxError" in broken.stdout
 
 
@@ -309,6 +317,7 @@ def test_a_crash_of_the_gate_is_not_eligible(monkeypatch: pytest.MonkeyPatch,
     def crash(base: str, head: str) -> list[str]:
         raise RuntimeError("boom")
     monkeypatch.setattr(dg, "eligible", crash)
+    monkeypatch.setattr(dg, "pr_refusal", lambda pr, repo, head: None)
     assert dg.main(["eligible", "b", "h"]) == 3
     assert "the gate failed: RuntimeError: boom" in capsys.readouterr().out
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

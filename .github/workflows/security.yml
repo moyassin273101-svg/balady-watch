@@ -9,6 +9,8 @@ on:
   push:
     branches: [main]
 
+# One run per PR (github.ref = refs/pull/<n>/merge): a new push cancels the older run; every
+# push to main keeps its own completed run.
 concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

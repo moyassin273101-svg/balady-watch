@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 
+import { parseRouteId } from "@/lib/route-id";
+
 import { CaseDetailClient } from "./case-detail-client";
 
 // AppShell (a client component) calls usePathname() outside <Suspense>, so this route
@@ -9,7 +11,8 @@ export const instant = false;
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const caseId = Number(id);
-  if (!Number.isInteger(caseId)) notFound();
+  // Not an id the API can hold ("abc", "0", "1e3"): the Arabic not-found page, no request.
+  const caseId = parseRouteId(id);
+  if (caseId === null) notFound();
   return <CaseDetailClient id={caseId} />;
 }

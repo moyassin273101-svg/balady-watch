@@ -4,13 +4,23 @@ import { useCustom, useTranslate } from "@refinedev/core";
 import { Bot } from "lucide-react";
 import { useEffect } from "react";
 
+import { PanelError } from "@/components/ui/screen-state";
 import { useRobotSession } from "@/hooks/use-robot-session";
+import { panelErrorMessage, panelState } from "@/lib/panel-state";
 import { isActiveRun, openRobotTask } from "@/lib/robot";
 import { stopRobotSession } from "@/lib/robot-session";
 import type { CaseDetail, RobotRunDetail } from "@/types";
 
 import { RobotRunButton } from "./robot-run-button";
 import { RobotRunCard } from "./robot-run-card";
+
+/** Stop heartbeats once the run this tab launched has finished. */
+function useStopFinishedSession(runId: number | undefined, runs: RobotRunDetail[]): void {
+  const sessionRun = runId === undefined ? undefined : runs.find((run) => run.id === runId);
+  useEffect(() => {
+    if (sessionRun && !isActiveRun(sessionRun.status)) stopRobotSession();
+  }, [sessionRun]);
+}
 
 /** Poll the case's runs this often while one is queued/ready/running. */
 const POLL_MS = 5000;
@@ -38,13 +48,10 @@ export function CaseRobotPanel({ c, version }: { c: CaseDetail; version: number 
     if (version > 0) void refetch();
   }, [version, refetch]);
 
-  // Stop heartbeats once the run this tab launched has finished.
-  const sessionRun = session ? runs.find((run) => run.id === session.runId) : undefined;
-  useEffect(() => {
-    if (sessionRun && !isActiveRun(sessionRun.status)) stopRobotSession();
-  }, [sessionRun]);
+  useStopFinishedSession(session?.runId, runs);
 
   if (!task && runs.length === 0 && !query.isError) return null;
+  const state = panelState({ isLoading: query.isLoading, isError: query.isError, count: runs.length });
   const taskBusy = runs.some((run) => run.task_id === task?.id && isActiveRun(run.status));
 
   return (
@@ -56,23 +63,28 @@ export function CaseRobotPanel({ c, version }: { c: CaseDetail; version: number 
         </h2>
         {task && <RobotRunButton task={task} busy={taskBusy} onDone={refresh} />}
       </header>
-      <div className="space-y-3 p-4">
-        {query.isError && (
-          <p role="alert" className="text-sm text-danger-ink">
-            {query.error?.message ?? t("app.error")}
-          </p>
-        )}
-        {query.isSuccess && runs.length === 0 && <p className="text-sm text-muted">{t("robot.noRuns")}</p>}
-        {runs.map((run) => (
-          <RobotRunCard
-            key={run.id}
-            run={run}
-            canRun={Boolean(task?.can_run_robot) && run.task_id === task?.id}
-            launchedHere={session?.runId === run.id}
-            onChange={refresh}
-          />
-        ))}
-      </div>
+      {query.isError && (
+        <PanelError
+          message={panelErrorMessage(query.error, t("robot.loadError"))}
+          onRetry={refresh}
+          busy={query.isRefetching}
+        />
+      )}
+      {state !== "error" && (
+        <div className="space-y-3 p-4">
+          {state === "loading" && <p className="text-sm text-muted">{t("app.loading")}</p>}
+          {state === "empty" && <p className="text-sm text-muted">{t("robot.noRuns")}</p>}
+          {runs.map((run) => (
+            <RobotRunCard
+              key={run.id}
+              run={run}
+              canRun={Boolean(task?.can_run_robot) && run.task_id === task?.id}
+              launchedHere={session?.runId === run.id}
+              onChange={refresh}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

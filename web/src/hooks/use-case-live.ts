@@ -1,17 +1,23 @@
 "use client";
 
-import { useCustom } from "@refinedev/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCustom, useTranslate } from "@refinedev/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AGENT_STEPS_LIMIT, mergeAgentSteps, parseAgentStep } from "@/lib/agent-steps";
 import { openCaseStream, type StreamStatus } from "@/lib/case-stream";
 import { coalesce } from "@/lib/coalesce";
+import { panelErrorMessage } from "@/lib/panel-state";
 import type { AgentStepOut, CaseDetail } from "@/types";
 
 export interface CaseLive {
   /** Agent decisions, newest first: GET /cases/{id}/agent-steps merged with stream events. */
   steps: AgentStepOut[];
   stepsLoading: boolean;
+  /** The agent-steps request failed (the API's Arabic message, or a generic one): never "empty". */
+  stepsError: string | null;
+  /** Ask for the agent steps again (the retry button); `stepsRetrying` while it runs. */
+  stepsRetrying: boolean;
+  retrySteps: () => void;
   status: StreamStatus;
   /** Arabic message when the stream failed for good (e.g. 404, session ended). */
   error: string | null;
@@ -29,6 +35,7 @@ const REFETCH_QUIET_MS = 300;
  * `onCaseChanged` so the page refetches the case. Closed cases do not open the stream.
  */
 export function useCaseLive(c: Pick<CaseDetail, "id" | "state">, onCaseChanged: () => void): CaseLive {
+  const t = useTranslate();
   const final = FINAL_STATES.has(c.state);
   const { result, query } = useCustom<AgentStepOut[]>({
     url: `/cases/${c.id}/agent-steps?limit=${AGENT_STEPS_LIMIT}`,
@@ -72,5 +79,17 @@ export function useCaseLive(c: Pick<CaseDetail, "id" | "state">, onCaseChanged: 
 
   const rest = query.isSuccess ? result.data : null;
   const steps = useMemo(() => mergeAgentSteps(rest ?? [], streamed), [rest, streamed]);
-  return { steps, stepsLoading: query.isLoading, status: final ? "ended" : status, error, robotVersion };
+  const { refetch } = query;
+  const retrySteps = useCallback((): void => void refetch(), [refetch]);
+  const stepsError = query.isError ? panelErrorMessage(query.error, t("agent.loadError")) : null;
+  return {
+    steps,
+    stepsLoading: query.isLoading,
+    stepsRetrying: query.isRefetching,
+    stepsError,
+    retrySteps,
+    status: final ? "ended" : status,
+    error,
+    robotVersion,
+  };
 }

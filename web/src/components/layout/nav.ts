@@ -13,6 +13,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { canPermission } from "@/lib/permissions";
+
 export interface NavItem {
   href: string;
   labelKey: string;
@@ -38,7 +40,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText },
 ];
 
-/** The links the signed-in user may see, from `MeOut.permissions`. */
+/** The links the signed-in user may see, from `MeOut.permissions` (wildcards included). */
 export function visibleNavItems(permissions: readonly string[]): NavItem[] {
-  return NAV_ITEMS.filter((item) => !item.permission || permissions.includes(item.permission));
+  return NAV_ITEMS.filter((item) => !item.permission || canPermission(permissions, item.permission));
 }

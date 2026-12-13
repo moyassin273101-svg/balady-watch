@@ -3,11 +3,13 @@
 import { useTranslate } from "@refinedev/core";
 import { Cpu } from "lucide-react";
 
+import { PanelError } from "@/components/ui/screen-state";
 import { TONE_CLASSES } from "@/components/ui/status-badge";
 import type { CaseLive } from "@/hooks/use-case-live";
 import { agentToolLabel } from "@/lib/agent-steps";
 import { formatDateTime } from "@/lib/datetime";
 import { confidenceTone } from "@/lib/kpi";
+import { panelState } from "@/lib/panel-state";
 import type { AgentDecision, AgentStepOut } from "@/types";
 
 const DECISION_CLASSES: Record<AgentDecision, string> = {
@@ -21,6 +23,8 @@ const DECISION_CLASSES: Record<AgentDecision, string> = {
 /** "Agent activity": the Renewal Agent's decisions on the case, live while the case is open. */
 export function AgentPanel({ live }: { live: CaseLive }) {
   const t = useTranslate();
+  // A failed request is an error with a retry button, never the "no decisions yet" text.
+  const state = panelState({ isLoading: live.stepsLoading, isError: live.stepsError !== null, count: live.steps.length });
   return (
     <section className="rounded-xl border border-line bg-surface">
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
@@ -35,10 +39,15 @@ export function AgentPanel({ live }: { live: CaseLive }) {
           {live.error}
         </p>
       )}
+      {live.stepsError && (
+        <div className="border-b border-line">
+          <PanelError message={live.stepsError} onRetry={live.retrySteps} busy={live.stepsRetrying} />
+        </div>
+      )}
       <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto">
-        {live.steps.length === 0 && (
+        {(state === "loading" || state === "empty") && (
           <li className="px-4 py-6 text-center text-sm text-muted">
-            {live.stepsLoading ? t("app.loading") : t("agent.waiting")}
+            {state === "loading" ? t("app.loading") : t("agent.waiting")}
           </li>
         )}
         {live.steps.map((step) => (

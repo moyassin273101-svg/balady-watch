@@ -11,6 +11,8 @@ import { can } from "@/lib/permissions";
 import { useAuth } from "@/providers/auth-provider";
 import type { CaseDetail } from "@/types";
 
+import { CaseTypeBadge } from "./case-type-badge";
+
 /**
  * The case's license on the case page: a link to it and, when the authority suspended or
  * cancelled it, the status with its reason. CaseDetail carries no license status, so it is
@@ -37,5 +39,16 @@ function CaseAssetLine({ c }: { c: Pick<CaseDetail, "asset_id" | "asset_kind" | 
         {t("caseAsset.open")}
       </Link>
     </p>
+  );
+}
+
+/** The case page's title: the license kind, and which kind of case it is when not a renewal. */
+export function CaseTitle({ c }: { c: Pick<CaseDetail, "asset_kind" | "trigger"> }) {
+  const t = useTranslate();
+  return (
+    <>
+      <h1 className="text-2xl font-bold">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)}</h1>
+      <CaseTypeBadge trigger={c.trigger} />
+    </>
   );
 }

@@ -1,8 +1,8 @@
 # Review: feat/backend-case-triggers
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash); round 3: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Round 3 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -37,3 +37,19 @@ approve with nits
 - Defaults preserve backwards compatibility: `expiring` remains enabled with existing renewal templates while new situations default to disabled, so deployment introduces zero behavioural drift.
 - Unserved or disabled robot steps in `app/services/engine.py` fail open gracefully to the assigned person's follow-up step with full audit logging and Arabic timeline notes.
 - The scalar subquery refactor in `app/services/assets.py` ensures each asset appears exactly once even if multiple cases (e.g. renewal and suspension) run concurrently.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...75d12906ac81 on 2026-12-14 16:13._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Case triggers cleanly decouple license situation workflows (`expiring`, `suspended`, `cancelled`) from code, allowing tenant admins to link situation-specific templates and robots while keeping workflows safe by default on deploy.
+- Unserved or disabled robot steps gracefully fall back to human tasks on the timeline with explanatory Arabic copy (`NO_ROBOT_AR`) and write an audited `task.skip` event.
+- Asset listing deduplication via a correlated scalar subquery (`func.min(Case.id)`) cleanly handles multiple concurrent cases across distinct situations for a single asset without producing duplicate rows.
+- Migration 0020 provides a robust downgrade guard that prevents dropping columns or constraints while non-expiring cases or new robot actions exist.

@@ -62,13 +62,17 @@ def lock_branch(session: Session, tenant_id: str, branch_id: int) -> None:
 
 
 def current_versions(session: Session, tenant_id: str, branch_id: int, kind: str,
-                     exclude_id: int | None = None) -> list[Asset]:
-    """The branch's current (not archived) licenses of the kind, oldest expiry first. More
-    than one only in data that predates versions; none for kinds that keep no versions."""
-    if kind in VERSIONED_EXCEPT:
-        return []
+                     exclude_id: int | None = None, picked_id: int | None = None) -> list[Asset]:
+    """The branch's current (not archived) licenses of the kind that a new one replaces,
+    oldest expiry first. More than one only in data that predates versions. For a kind in
+    VERSIONED_EXCEPT ("other"): only the document the user picked (`picked_id`, which must
+    be a current one of this tenant, branch and kind), or none."""
     q = select(Asset).where(Asset.tenant_id == tenant_id, Asset.branch_id == branch_id,
                             Asset.kind == kind, Asset.superseded_at.is_(None))
+    if kind in VERSIONED_EXCEPT:
+        if picked_id is None:
+            return []
+        q = q.where(Asset.id == picked_id)
     if exclude_id is not None:
         q = q.where(Asset.id != exclude_id)
     return list(session.scalars(q.order_by(Asset.expiry_date, Asset.id)))
@@ -82,9 +86,9 @@ def running_case(session: Session, tenant_id: str, asset_ids: list[int]) -> Case
         Case.state.in_(ACTIVE_CASE_STATES)).order_by(Case.id)).first()
 
 
-def plan(session: Session, tenant_id: str, branch_id: int, kind: str,
-         expiry: date | None, exclude_id: int | None = None) -> Plan:
-    olds = current_versions(session, tenant_id, branch_id, kind, exclude_id)
+def plan(session: Session, tenant_id: str, branch_id: int, kind: str, expiry: date | None,
+         exclude_id: int | None = None, picked_id: int | None = None) -> Plan:
+    olds = current_versions(session, tenant_id, branch_id, kind, exclude_id, picked_id)
     case = running_case(session, tenant_id, [a.id for a in olds])
     rule = None
     if case is not None:
@@ -161,11 +165,13 @@ def _check_cases(session: Session, found: Plan, may_settle: bool) -> None:
 
 
 def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
-              case_action: str | None = None, may_settle: bool = True) -> list[Asset]:
+              case_action: str | None = None, may_settle: bool = True,
+              picked_id: int | None = None) -> list[Asset]:
     """Archive the branch's other current licenses of `new`'s kind, in the caller's
     transaction (flushes; the caller commits). `new` must already be flushed. Returns the
     archived rows. Audited: `asset.supersede` per archived row, and the case's row."""
-    found = plan(session, new.tenant_id, new.branch_id, new.kind, new.expiry_date, new.id)
+    found = plan(session, new.tenant_id, new.branch_id, new.kind, new.expiry_date, new.id,
+                 picked_id)
     _check_cases(session, found, may_settle)
     done, case_asset = None, found.case.asset_id if found.case is not None else None
     if found.case is not None:

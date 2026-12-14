@@ -18,6 +18,7 @@ PRESIGNED_SECONDS = 15 * 60
 class Storage(Protocol):
     def put(self, key: str, data: bytes, content_type: str) -> None: ...
     def url(self, key: str, seconds: int = PRESIGNED_SECONDS) -> str: ...
+    def delete(self, key: str) -> None: ...
 
 
 class StorageConfigError(RuntimeError):
@@ -91,6 +92,9 @@ class S3Storage:
         return self.client.generate_presigned_url(
             "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=seconds)
 
+    def delete(self, key: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=key)
+
 
 class MemoryStorage:
     """In-process store for tests and the offline demo."""
@@ -103,6 +107,9 @@ class MemoryStorage:
 
     def url(self, key: str, seconds: int = PRESIGNED_SECONDS) -> str:
         return f"memory://{key}?expires={seconds}"
+
+    def delete(self, key: str) -> None:
+        self.objects.pop(key, None)
 
 
 _storage: Storage | None = None

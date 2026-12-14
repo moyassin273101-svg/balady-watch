@@ -15,7 +15,8 @@ from app.services import audit, engine, robot_results
 from app.services import robots as svc
 from app.services.agent_checks import request_agent_run
 from app.services.checks import run_daily
-from app.services.importer import import_excel, write_template
+from app.services.import_cli import import_excel
+from app.services.importer import write_template
 from app.services.licenses import create_from_extraction
 from app.services.seed import seed_demo
 from app.services.storage import MemoryStorage, set_storage
@@ -209,19 +210,19 @@ def test_an_import_audits_each_change_and_its_summary(session: Session, tmp_path
     first = write_template(tmp_path / "a.xlsx", [
         ["RYD-100", "فرع الملقا", "الرياض", "بلدي", "B-1", "2027-03-01"],
         ["RYD-100", "فرع الملقا", "الرياض", "نوع غير معروف", "X-1", "2027-03-01"]])
-    again = write_template(tmp_path / "b.xlsx", [["RYD-100", "", "", "بلدي", "B-1", "2028-03-01"]])
+    again = write_template(tmp_path / "b.xlsx", [["RYD-100", "", "", "بلدي", "B-2", "2028-03-01"]])
     import_excel(session, first, actor=audit.CLI)
     import_excel(session, again, actor=audit.CLI)
     assert actions(session) == [
         ("branch.create", "cli", "success"), ("asset.create", "cli", "success"),
-        ("asset.import", "cli", "success"), ("asset.update", "cli", "success"),
-        ("asset.import", "cli", "success")]
-    update = rows(session, "asset.update")[0]
-    assert update.before == {"expiry_date": "2027-03-01"}
-    assert update.after == {"expiry_date": "2028-03-01", "source": "import"}
+        ("asset.import", "cli", "success"), ("asset.supersede", "cli", "success"),
+        ("asset.create", "cli", "success"), ("asset.import", "cli", "success")]
+    archived = rows(session, "asset.supersede")[0]
+    assert archived.before["expiry_date"] == "2027-03-01"          # the old row is not changed
+    assert archived.after["new_expiry_date"] == "2028-03-01"
     summary = rows(session, "asset.import")[0].after
     assert summary == {"file": "a.xlsx", "branches_created": 1, "licenses_created": 1,
-                       "licenses_updated": 0, "rows_refused": 1}
+                       "licenses_superseded": 0, "unchanged": 0, "rows_refused": 1}
 
 
 def test_the_demo_seed_is_audited_as_the_cli(session: Session) -> None:

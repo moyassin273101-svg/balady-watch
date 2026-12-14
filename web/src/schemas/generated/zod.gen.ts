@@ -326,7 +326,8 @@ export const zDraftConfirm = z.object({
     expiry_date: z.iso.date(),
     issue_date: z.iso.date().nullish(),
     kind: z.string().min(1).max(64),
-    number: z.string().max(64).nullish()
+    number: z.string().max(64).nullish(),
+    supersedes_asset_id: z.int().gte(1).lte(2147483647).nullish()
 });
 
 /**

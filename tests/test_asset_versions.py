@@ -83,10 +83,16 @@ def test_one_current_license_per_branch_and_kind_and_nothing_is_deleted(
     assert row.after["superseded_by_id"] == second.id
 
 
-def test_other_documents_are_never_superseded(session: Session, make) -> None:  # noqa: ANN001
-    first = make(kind="other", number="X-1")
-    renew(session, first, 400)
-    assert session.query(Asset).filter(Asset.superseded_at.isnot(None)).count() == 0
+def test_other_documents_are_replaced_only_when_picked(session: Session, make,  # noqa: ANN001
+                                                       branch: Branch) -> None:
+    health, lease = make(kind="other", number="H-1"), make(kind="other", number="L-1")
+    permit = make(kind="other", number="P-1", days=400)
+    supersede.supersede(session, permit, ACTOR, NOW)                  # a new document
+    assert health.superseded_at is None and lease.superseded_at is None
+    renewed = make(kind="other", number="H-2", days=500)
+    archived = supersede.supersede(session, renewed, ACTOR, NOW, picked_id=health.id)
+    assert archived == [health] and health.superseded_by_id == renewed.id
+    assert lease.superseded_at is None and permit.superseded_at is None
 
 
 def test_another_branch_is_not_touched(session: Session, make, branch: Branch) -> None:  # noqa: ANN001

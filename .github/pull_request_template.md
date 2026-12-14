@@ -45,7 +45,7 @@ pytest
      "Dependency vetting" check fails on a new package missing here or an unticked box. -->
 - Package(s): <!-- name, version, pip or npm, why it is needed -->
 - [ ] Maintained (release in the last 12 months, more than one maintainer or an organization)
-- [ ] License compatible (MIT/BSD/Apache-2.0/ISC/MPL-2.0; no GPL/AGPL/SSPL/unknown)
+- [ ] License compatible (MIT/BSD/Apache-2.0/ISC/MPL-2.0/PSF-2.0; no GPL/AGPL/SSPL/unknown)
 - [ ] No known vulnerability (`pip-audit` / `pnpm audit`, GitHub advisories)
 - [ ] Popular and the real package (name checked for typosquatting, publisher verified)
 - [ ] No install scripts / telemetry, or they are disabled and documented

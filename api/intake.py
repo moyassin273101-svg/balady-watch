@@ -97,7 +97,7 @@ def confirm_license_draft(request: Request, draft_id: DbId, body: DraftConfirm,
     working on the old license's case, or `case_action` is needed."""
     audit_target(request, "license_draft", draft_id)
     fields = intake.Fields(body.kind, body.number, body.issue_date, body.expiry_date,
-                           body.case_action)
+                           body.case_action, body.supersedes_asset_id)
     try:
         asset, archived = intake.confirm_draft(db, principal, draft_id, fields)
     except intake.IntakeError as e:

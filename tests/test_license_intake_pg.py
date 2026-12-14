@@ -64,3 +64,57 @@ def test_two_confirms_at_once_leave_one_current_license(pg_engine: Engine) -> No
         assert len(current) == 1                                 # one current license
         [old] = [a for a in rows if a.superseded_at is not None]
         assert old.superseded_by_id == current[0].id
+
+
+def test_a_full_excel_import_on_postgres(pg_engine: Engine) -> None:
+    """Preview then commit through the services: branches created, a license superseded,
+    one current license per branch and kind, and the import's audit rows."""
+    import io
+
+    from openpyxl import Workbook
+
+    from app.models import AuditLog, LicenseImport
+    from app.services import import_plan
+    from app.services.importer import HEADERS
+
+    upgrade_to_head(pg_engine)
+    later = date.today() + timedelta(days=400)
+    book = Workbook()
+    book.active.append(HEADERS)
+    for n in range(1, 41):                       # 40 branches, two licenses each
+        book.active.append([f"BR-{n:03d}", f"فرع {n}", "الرياض", "رخصة بلدي", f"B-{n}", later])
+        book.active.append([f"BR-{n:03d}", "", "", "دفاع مدني", f"CD-{n}",
+                            later + timedelta(days=30)])
+    book.active.append(["BR-001", "", "", "سفينة", "X", later])           # invalid
+    data = io.BytesIO()
+    book.save(data)
+    with Session(pg_engine) as s:
+        company = Company(tenant_id=T, name="Test Retail")
+        s.add(company)
+        s.flush()
+        first = Branch(tenant_id=T, company_id=company.id, code="BR-001", name="فرع 1")
+        s.add(first)
+        s.flush()
+        old = Asset(tenant_id=T, branch_id=first.id, kind="balady", number="B-OLD",
+                    expiry_date=date.today() + timedelta(days=200))
+        s.add(old)
+        user = create_user(s, T, "manager@import.test", None, audit.CLI)
+        grant_role(s, T, user.id, "licensing_manager", "global", None, audit.CLI)
+        s.commit()
+        principal = load_principal(s, s.get(User, user.id))
+        batch = import_plan.preview(s, principal, "licenses.xlsx", data.getvalue())
+        assert import_plan.counts(batch.plan) == {
+            "rows": 81, "valid": 80, "invalid": 1, "new_branches": 39, "new_licenses": 79,
+            "superseded": 1, "unchanged": 0}
+        assert s.query(Asset).count() == 1                        # the preview wrote nothing
+        result = import_plan.commit(s, principal, batch.id)
+        assert result["valid"] == 80
+        old_id, import_id = old.id, batch.id
+    with Session(pg_engine) as s:
+        assert s.query(Branch).count() == 40
+        assert s.query(Asset).filter(Asset.superseded_at.is_(None)).count() == 80
+        assert s.get(Asset, old_id).superseded_by_id is not None
+        assert {a.tenant_id for a in s.query(Asset)} == {T}
+        assert s.get(LicenseImport, import_id).committed_at is not None
+        actions = [a.action for a in s.query(AuditLog)]
+        assert actions.count("asset.import") == 1 and actions.count("asset.create") == 80

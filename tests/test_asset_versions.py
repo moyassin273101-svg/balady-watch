@@ -302,3 +302,23 @@ def test_the_asset_list_shows_history_only_when_asked(api_client, session, make,
                                             headers=auth(VIEWER)).json()] == [new.id]
     counts = api_client.get("/api/v1/dashboard/summary", headers=auth(VIEWER)).json()
     assert (counts["assets_total"], counts["suspended"], counts["cancelled"]) == (1, 0, 0)
+
+
+def test_ending_a_case_is_decided_on_the_plan_that_is_applied(session: Session, make) -> None:  # noqa: ANN001
+    old = make(days=30)
+    case = open_case_for(session, old)
+    new = make(days=400, number="B-2")
+    with pytest.raises(supersede.SupersedeError) as refused:
+        supersede.supersede(session, new, ACTOR, NOW, may_settle=False)
+    assert refused.value.status == 403 and case.state != "closed"
+    assert old.superseded_at is None
+
+
+def test_several_running_cases_are_never_settled_by_guessing(session: Session, make) -> None:  # noqa: ANN001
+    first, second = make(days=30), make(days=40, number="B-0")      # data before versions
+    assert len(open_due_cases(session, DAY)) == 2
+    new = make(days=400, number="B-2")
+    with pytest.raises(supersede.SupersedeError) as refused:
+        supersede.supersede(session, new, ACTOR, NOW)
+    assert refused.value.status == 409 and "أكثر من حالة" in refused.value.message
+    assert first.superseded_at is None and second.superseded_at is None

@@ -10,6 +10,7 @@ and their expiry date is updated.
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from typing import BinaryIO
 
 from openpyxl import Workbook, load_workbook
 from sqlalchemy.orm import Session
@@ -181,17 +182,30 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
     return report
 
 
-def write_template(path: str | Path, rows: list[list[object]] | None = None) -> Path:
-    """Write an .xlsx with the expected headers (and optional rows)."""
+def safe_cell(value: object) -> object:
+    """A value a spreadsheet program will not run as a formula when it opens a file we
+    wrote (formula injection): text starting with = + - @, tab or CR gets a leading quote."""
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
+def write_template(path: str | Path | BinaryIO,
+                   rows: list[list[object]] | None = None) -> Path | None:
+    """Write an .xlsx with the expected headers (and optional rows, made formula-safe) to a
+    path (returned) or to a binary stream."""
     wb = Workbook()
     ws = wb.active
     ws.title = "التراخيص"
     ws.sheet_view.rightToLeft = True
     ws.append(HEADERS)
     for r in rows or []:
-        ws.append(r)
+        ws.append([safe_cell(v) for v in r])
     for col, width in zip("ABCDEF", (12, 22, 16, 16, 18, 16), strict=True):
         ws.column_dimensions[col].width = width
+    if not isinstance(path, str | Path):
+        wb.save(path)
+        return None
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out)

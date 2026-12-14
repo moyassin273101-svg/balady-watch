@@ -22,7 +22,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 |---|---|---|---|---|
 | Case opened | `case.open` | who ran the check (user, `cli`), else `system` | `case_opening.open_case` | `test_audit_coverage.py` |
 | Case closed | `case.close` (+ `asset.renewed`) | `system` | `engine.close_case`, `renewal.apply_new_expiry` | `test_audit_coverage.py`, `test_renewal_close.py` |
-| Case cancelled | none: no operation cancels a case yet (the state exists only). Whoever adds it adds `case.cancel` | | | |
+| Case cancelled | `case.cancel` (reason `superseded`: a new license replaced the case's one and the user chose to cancel) | user | `supersede._end_case` | `test_asset_versions.py` |
 | Daily check | `check.run` | user or `cli` | `checks.run_daily` | `test_audit_api.py` |
 | Task done ("تم") | `task.complete` | user | `human_tasks.complete_task` | `test_human_tasks_api.py` |
 | Hand-off closed by a person | `task.human_decision` | user | `handoff.close_handoff` | `test_agent_followups.py` |
@@ -42,6 +42,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | License created | `asset.create` | user, `cli` | `intake.confirm_draft`, `licenses.create_from_extraction`, `importer` | `test_audit_coverage.py`, `test_license_intake.py` |
 | License edited | `asset.update` (expiry before/after) | user, `cli` | `importer` (the only edit today) | `test_audit_coverage.py` |
 | Excel import | `asset.import` (summary) + `branch.create`, `asset.create`, `asset.update` per row | `cli` | `importer.import_excel` | `test_audit_coverage.py` |
+| Excel import through the API | `asset.import_preview` (counts, nothing written), then on commit `asset.import` (counts) + `branch.create`, `asset.create`, `asset.supersede` per row | user | `import_plan.preview`, `import_plan.commit` | `test_import_api.py` |
 | Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |
 | Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
 | Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |

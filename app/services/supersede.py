@@ -38,9 +38,9 @@ class SupersedeError(Exception):
     """The new license cannot replace the old one as asked. Arabic message; `code` is
     DECISION_NEEDED when the caller must choose what happens to the running case."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(self, message: str, code: str | None = None, status: int = 409) -> None:
         super().__init__(message)
-        self.message, self.code, self.status = message, code, 409
+        self.message, self.code, self.status = message, code, status
 
 
 @dataclass(frozen=True)
@@ -140,12 +140,33 @@ def _settle_case(session: Session, case: Case, rule: str, new: Asset,
     return "transferred"
 
 
+NOT_ALLOWED = ("للترخيص الحالي حالة تجديد مفتوحة، وحفظ ترخيص جديد يغلقها أو ينقلها؛ "
+               "هذا الإجراء لمدير التراخيص.")
+
+
+def _check_cases(session: Session, found: Plan, may_settle: bool) -> None:
+    """Decided on the plan that is applied, not on an earlier read: the caller may end a
+    case only with `may_settle`, and several running cases (data that predates versions)
+    are never settled by guessing."""
+    if found.case is None:
+        return
+    if not may_settle:
+        raise SupersedeError(NOT_ALLOWED, status=403)
+    running = session.scalars(select(Case.id).where(
+        Case.tenant_id == found.case.tenant_id, Case.asset_id.in_([a.id for a in found.assets]),
+        Case.state.in_(ACTIVE_CASE_STATES))).all()
+    if len(running) > 1:
+        raise SupersedeError("للتراخيص الحالية من هذا النوع أكثر من حالة تجديد مفتوحة؛ أغلق "
+                             "الحالات الزائدة أولًا.")
+
+
 def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
-              case_action: str | None = None) -> list[Asset]:
+              case_action: str | None = None, may_settle: bool = True) -> list[Asset]:
     """Archive the branch's other current licenses of `new`'s kind, in the caller's
     transaction (flushes; the caller commits). `new` must already be flushed. Returns the
     archived rows. Audited: `asset.supersede` per archived row, and the case's row."""
     found = plan(session, new.tenant_id, new.branch_id, new.kind, new.expiry_date, new.id)
+    _check_cases(session, found, may_settle)
     done, case_asset = None, found.case.asset_id if found.case is not None else None
     if found.case is not None:
         done = _settle_case(session, found.case, found.case_rule or "ask", new, case_action,

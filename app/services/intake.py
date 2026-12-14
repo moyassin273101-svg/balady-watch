@@ -196,15 +196,16 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
         raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409, "unchanged")
     affected = supersede.plan(session, tid, draft.branch_id, fields.kind, fields.expiry_date)
     if affected.case is not None and not principal.can("assets", "update", draft.branch_id):
-        raise IntakeError("للترخيص الحالي حالة تجديد مفتوحة، وحفظ ترخيص جديد يغلقها أو ينقلها؛ "
-                          "هذا الإجراء لمدير التراخيص.", 403)
+        raise IntakeError(supersede.NOT_ALLOWED, 403)
     actor = audit.actor_of(principal)
     new = Asset(tenant_id=tid, branch_id=draft.branch_id, kind=fields.kind, number=number,
                 issue_date=fields.issue_date, expiry_date=fields.expiry_date, status="active")
     session.add(new)
     session.flush()
     try:
-        archived = supersede.supersede(session, new, actor, at, fields.case_action)
+        archived = supersede.supersede(
+            session, new, actor, at, fields.case_action,
+            may_settle=principal.can("assets", "update", draft.branch_id))
     except supersede.SupersedeError as e:
         raise IntakeError(e.message, e.status, e.code) from None
     doc = Document(tenant_id=tid, asset_id=new.id, kind=CERTIFICATE, s3_key=draft.s3_key,

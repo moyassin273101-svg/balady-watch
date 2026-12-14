@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | backend only, part 1 of 2 (certificate upload with review, versions, statuses, documents). Part 2: Excel import through the API |
-| Last updated | 2026-12-13, PR `feat/backend-license-intake` |
+| Status | backend only: certificate upload with review, versions, statuses, documents (part 1), Excel import through the API (part 2) |
+| Last updated | 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §2 (assets), `docs/web/FEATURE_GAPS.md` (P1 rows), `docs/DECISIONS.md` 2026-12-13 "License intake" |
 
@@ -19,15 +19,18 @@ Real license data gets into the platform safely.
   and a critical alert appears at once.
 - As anyone who may read a license, I download its documents.
 
-Out of scope here: Excel import through the API (part 2), the daily robot feed of
-suspended / cancelled licenses (P2), editing a license by hand.
+- As a licensing manager, I upload the Excel sheet of branches and licenses, see what
+  each row would do and which rows are wrong, and then commit the valid ones.
+
+Out of scope here: the daily robot feed of suspended / cancelled licenses (P2), editing a
+license by hand.
 
 ## 2. Roles
 
 | Role | Permissions used (`resource:action`) | Sees | May do |
 |---|---|---|---|
-| `admin` | `*:*`, `license_drafts:manage` | everything in the tenant | all of the below; confirm another user's draft |
-| `licensing_manager` | `assets:read`, `assets:create`, `assets:update`, `cases:read` | licenses and documents in the grant's scope | upload and confirm, also when the replaced license has a running case; set a status |
+| `admin` | `*:*`, `license_drafts:manage`, `imports:manage` | everything in the tenant | all of the below; confirm another user's draft; see or commit another user's import |
+| `licensing_manager` | `assets:read`, `assets:create`, `assets:update`, `imports:create`, `cases:read` | licenses and documents in the grant's scope | upload and confirm, also when the replaced license has a running case; set a status |
 | `branch_officer` | `assets:read`, `assets:create`, `cases:read` | the same, on their branch | upload and confirm; **not** when the replaced license has a running case (403: that closes or moves the case), **not** set a status (403) |
 | every other role with `assets:read` | `assets:read` (+ `cases:read`) | licenses, history, documents and links in scope | nothing that changes data (403) |
 
@@ -43,6 +46,27 @@ suspended / cancelled licenses (P2), editing a license by hand.
 | `GET /api/v1/assets` | `assets:read` | new query `include_archived` (default false) | `AssetItem[]`: new `superseded_at`, `superseded_by_id`, `status_reason` | history of a branch and kind: `branch_code` + `kind` + `include_archived=true` |
 | `GET /api/v1/dashboard/summary` | `assets:read` | | `DashboardSummary`: new `suspended`, `cancelled` | archived licenses are not counted |
 | `POST /api/v1/licenses/upload` | `assets:create` | unchanged | unchanged | **deprecated**; still works for a branch's first license of a kind. It never archives (nobody reviews its fields): 409 when a current license of the kind exists. Same field rules as confirm |
+| `GET /api/v1/imports/licenses/template` | `imports:create` | | `.xlsx` file | the header row the import expects |
+| `POST /api/v1/imports/licenses` | `imports:create` | multipart: `file` (.xlsx, 5 MB, 2000 rows) | `ImportPreview` (201) | parses and plans; writes **no** license or branch. Own rate limit (`RATE_LIMIT_IMPORT`) |
+| `GET /api/v1/imports/{import_id}` | `imports:create`, owner or tenant-wide admin | path | `ImportPreview` | re-read the preview |
+| `POST /api/v1/imports/{import_id}/commit` | same | path | `ImportResult` | writes the valid rows in one transaction: all or none |
+
+**Excel import.** Columns (first sheet, row 1): `كود الفرع`, `اسم الفرع`, `المدينة`,
+`نوع الترخيص`, `رقم الترخيص`, `تاريخ الانتهاء`. Each `ImportRow` is valid or not, with Arabic
+`reasons`, and says what the commit does: `new_license`, `supersede` (same rule as the
+upload) or `unchanged` (same number and expiry as the current license), plus `new_branch`.
+
+| A row is invalid when | |
+|---|---|
+| its branch is missing or outside the caller's scope | the same reason for both; creating a branch needs a tenant-wide grant |
+| the type is unknown, the expiry is missing or unreadable, a field breaks the field rules | same rules as confirm |
+| a cell holds a formula, or more than 200 characters | formulas are never evaluated and their cached values never trusted |
+| the same branch and kind appears twice in the file | |
+| the license it replaces has a running case and the new expiry is not later, or the caller lacks `assets:update` there | use the certificate upload |
+
+Commit computes the plan again; if any row would now do something else (data or
+permissions changed since the preview) it answers 409 and writes nothing. A failure while
+writing rolls everything back. An import expires after 24 hours and can be committed once.
 
 **The running case of the license being replaced** (`app/services/supersede.py`):
 
@@ -65,8 +89,8 @@ extracted date; the rule is evaluated again at confirm with the confirmed date.
 | 404 | branch, draft or license missing, another user's draft, outside the branch scope or tenant | `هذه المسودة غير موجودة` / `هذا الترخيص غير موجود` / `هذا الفرع غير موجود` |
 | 409 | draft already confirmed; the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
 | 410 | the draft expired (24 hours) | `انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد` |
-| 413 / 415 | file over 20 MB / not PDF, JPEG, PNG, WEBP by content | |
-| 422 | invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
+| 413 / 415 | file over 20 MB / not PDF, JPEG, PNG, WEBP by content; import: over 5 MB / not an .xlsx by content | |
+| 422 | import file refused: macro workbook (.xlsm), missing columns, over 2000 rows (3000 with blank rows), content over the unpacked budget, XML with DOCTYPE/ENTITY or not UTF-8; invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
 | 429 | rate limit (`RATE_LIMIT_LLM_USER`, `RATE_LIMIT_LLM_TENANT` on extract); `Retry-After` | |
 | 502 / 503 | the model failed to read the file / storage unavailable | |
 
@@ -81,6 +105,8 @@ case).
 | `documents` (+ `asset_id`; `case_id` optional) | insert on confirm; read for links | `tenant_id`, through the asset or its cases | `document.links` (ids only) |
 | `cases`, `tasks` | closed / cancelled / moved by supersede | through the asset | `case.close`, `case.cancel`, `case.transfer` (reason `superseded`) |
 | `alerts` | insert on suspend / cancel | `tenant_id` | (the `asset.status` row) |
+| `license_imports` (new, migration `0018`) | write on preview, commit | `tenant_id`, `created_by` | `asset.import_preview` (counts), `asset.import` (counts) |
+| `branches` | insert on commit (tenant-wide grant only) | `tenant_id` | `branch.create` |
 | S3 | `<tenant>/license-intake/<random>.<ext>` | key made by the server | |
 
 Archived is a **field, not a status**: `superseded_at` is set and `status` keeps the last
@@ -112,6 +138,9 @@ web: to be filled by the frontend session. Flow the API expects:
 | Archived rows leave checks, cases, lists, counts | `test_archived_licenses_leave_checks_lists_and_counts`, `test_the_asset_list_shows_history_only_when_asked` |
 | Suspended / cancelled: alert at once, daily repeat, scope, roles | `test_suspending_a_license_*`, `test_status_change_rules_and_scope` |
 | Documents with links, scope, audit without URLs | `test_documents_of_a_license_with_short_lived_links` |
+| Import preview: actions, invalid rows, nothing written; commit counts and audit; scope; ownership; changed data; all-or-nothing | `tests/test_import_api.py` |
+| Import file safety: not xlsx, .xlsm, DOCTYPE, limits, formulas, formula-safe output, template, rate limit | `tests/test_import_api.py` |
+| A full import and the concurrency lock on Postgres | `tests/test_license_intake_pg.py` (`-m integration`) |
 | Every role on every new route; guards; audited routes | `tests/test_authz_matrix.py`, `tests/test_route_guards.py`, `tests/test_audit_api.py` |
 | Migration up, down, up on SQLite and Postgres | `tests/test_migrations.py` (Postgres: `-m integration`) |
 
@@ -124,14 +153,29 @@ web: to be filled by the frontend session. Flow the API expects:
   name is only kept for display.
 - **Ending a case** through a new license needs `assets:update` on the branch, not only
   `assets:create` (`test_replacing_a_license_with_a_running_case_is_the_managers`).
-- **Rate limits:** extract counts against the LLM limits (per user and per tenant).
+- **Excel:** only .xlsx by content; refused before a cell is read: macro workbooks, more
+  than 200 parts, a part over 8 MB or 20 MB unpacked in total, any part that is XML with
+  DOCTYPE/ENTITY or not UTF-8. Reading visits at most 3000 rows and 50 columns whatever the
+  sheet claims; openpyxl in read-only mode; formulas (array formulas too) refused; the uploaded workbook is not stored, only its parsed text rows. Branch and
+  tenant never come from the file without the scope check on every row. Sheets the
+  platform writes prefix `= + - @` cells with a quote (formula injection).
+- **Rate limits:** the import upload has its own limit (`RATE_LIMIT_IMPORT`, 10/minute); extract counts against the LLM limits (per user and per tenant).
 - **Logs and audit:** no file content, extracted value, model reply or presigned URL is
   logged or written to `audit_log`; `document.links` keeps document ids.
 - **Download links** are presigned S3 URLs valid for 5 minutes: anyone holding one can use
   it until it expires.
 
 ## 8. Known limits and follow-ups
-- Excel import through the API is part 2 (preview, commit, template).
+- The CLI `python cli.py import` still uses the older rule (it changes the expiry date in
+  place instead of creating a new version). Moving it to the same plan is a follow-up.
+- An import does not set the issue date (the template has no such column) and does not
+  rename existing branches.
+- Previews are working data: a new upload removes the tenant's expired uncommitted previews
+  and keeps the uploader's newest five; a committed import keeps its plan and counts, not
+  the parsed cells.
+- `defusedxml` is not a declared dependency: the reader refuses DOCTYPE/ENTITY and non-UTF-8
+  XML parts itself. Declaring it (owner decision, `docs/DEPENDENCIES.md`) would add a
+  second layer.
 - Files of drafts that were never confirmed stay in S3: a cleanup job (and its retention
   period) is not built yet.
 - A model failure stops the upload: there is no "enter the fields by hand" path yet.

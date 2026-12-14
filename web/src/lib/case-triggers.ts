@@ -38,8 +38,12 @@ export function robotsFor(row: CaseTriggerOut, key: string): TriggerRobotOut[] {
   return takesRobot(row, key) ? row.robots.filter((robot) => robot.template_key === key) : [];
 }
 
-/** Choosing another template drops a robot that does not serve it (the API does the same). */
+/**
+ * Choosing another template drops a robot that does not serve it (the API does the same);
+ * going back to the saved template brings its saved robot back.
+ */
 export function withTemplate(row: CaseTriggerOut, draft: TriggerDraft, key: string): TriggerDraft {
+  if (key === row.template_key && draft.template_key !== key) return { ...draft, template_key: key, robot_definition_id: row.robot_definition_id };
   const kept = robotsFor(row, key).some((robot) => robot.id === draft.robot_definition_id);
   return { ...draft, template_key: key, robot_definition_id: kept ? draft.robot_definition_id : null };
 }
@@ -63,7 +67,7 @@ export function changesOf(row: CaseTriggerOut, draft: TriggerDraft): CaseTrigger
 export function draftIssue(row: CaseTriggerOut, draft: TriggerDraft): string | null {
   if (!templateOf(row, draft.template_key)) return "caseTriggers.templateNotOffered";
   const robot = draft.robot_definition_id;
-  if (robot === null || robot === row.robot_definition_id && draft.template_key === row.template_key) return null;
+  if (robot === null || (robot === row.robot_definition_id && draft.template_key === row.template_key)) return null;
   return robotsFor(row, draft.template_key).some((offer) => offer.id === robot) ? null : "caseTriggers.robotNotOffered";
 }
 

@@ -47,6 +47,8 @@ describe("what a row offers", () => {
   it("drops the robot when another template is chosen and keeps it for the same one", () => {
     expect(withTemplate(linked, draftOf(linked), "tpl_b")).toEqual({ template_key: "tpl_b", robot_definition_id: null, enabled: true });
     expect(withTemplate(linked, draftOf(linked), "tpl_a").robot_definition_id).toBe(5);
+    const away = withTemplate(linked, draftOf(linked), "tpl_b");
+    expect(withTemplate(linked, away, "tpl_a")).toEqual(draftOf(linked));
   });
 });
 

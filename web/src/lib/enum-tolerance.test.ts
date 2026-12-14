@@ -17,6 +17,7 @@ const row = z.object({
   kind: z.enum(["a", "b"]).nullish(),
   tags: z.array(z.enum(["x", "y"])).optional(),
   count: z.int().optional().default(0),
+  event: z.literal("row").optional(),
 });
 const list = z.array(row);
 
@@ -57,6 +58,7 @@ describe("parseTolerant", () => {
     ["an empty value", { id: 1, status: "" }],
     ["free text instead of a code", { id: 1, status: "x".repeat(65) }],
     ["an object where the enum is", { id: 1, status: { a: 1 } }],
+    ["another value where a literal is", { id: 1, status: "active", event: "other" }],
   ])("stays strict: %s is refused", (_name, input) => {
     expect(parseTolerant(row, input).success).toBe(false);
   });

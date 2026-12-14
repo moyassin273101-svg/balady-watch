@@ -34,11 +34,12 @@ function setAt(root: unknown, path: readonly PropertyKey[], value: string): bool
 /**
  * The issue as "a text value outside a list of text values", with a listed value to stand
  * in for it; null for every other problem (missing field, wrong type, empty or long text).
+ * A list of one is a literal (an event name, a fixed mode), not an enum: it stays strict.
  */
 function unknownEnum(issue: z.core.$ZodIssue, input: unknown): (UnknownEnum & { standIn: string }) | null {
   if (issue.code !== "invalid_value" || issue.path.length === 0) return null;
   const listed = issue.values.filter((item): item is string => typeof item === "string" && item !== "");
-  if (listed.length === 0 || listed.length !== issue.values.length) return null;
+  if (listed.length < 2 || listed.length !== issue.values.length) return null;
   const value = valueAt(input, issue.path);
   if (typeof value !== "string" || value === "" || value.length > MAX_VALUE_LENGTH) return null;
   return { path: [...issue.path], value, standIn: listed[0] };

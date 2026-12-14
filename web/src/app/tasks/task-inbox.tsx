@@ -20,11 +20,13 @@ const EMPTY_MESSAGES: Record<Filter, string> = {
 };
 
 /** GET /me/tasks returns open tasks; "submitted"/"checking" wait for verification. */
-const FILTER_STATES: Record<Filter, TaskState[]> = {
+const FILTER_STATES: Record<Filter, TaskState[] | null> = {
   active: ["assigned", "rejected", "escalated"],
   submitted: ["submitted", "checking"],
-  all: ["pending", "assigned", "submitted", "checking", "done", "rejected", "escalated", "cancelled", "skipped"],
+  // No state filter: a task in a state the web does not know yet stays in the list.
+  all: null,
 };
+const inFilter = (filter: Filter, state: TaskState): boolean => FILTER_STATES[filter]?.includes(state) ?? true;
 
 const FILTER_LABELS: Record<Filter, string> = {
   active: "tasks.filterActive",
@@ -38,8 +40,8 @@ export function TaskInbox() {
   // The API scopes tasks to the caller and orders them: overdue first, then nearest due date.
   // Loaded in pages («تحميل المزيد»); the tabs filter the rows loaded so far.
   const { query, rows: all, total, hasMore, loadingMore, loadMore } = usePagedList<MyTaskOut>("tasks");
-  const visible = all.filter((task) => FILTER_STATES[filter].includes(task.state));
-  const activeCount = all.filter((task) => FILTER_STATES.active.includes(task.state)).length;
+  const visible = all.filter((task) => inFilter(filter, task.state));
+  const activeCount = all.filter((task) => inFilter("active", task.state)).length;
 
   return (
     <section>

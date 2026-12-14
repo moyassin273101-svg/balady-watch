@@ -6,6 +6,6 @@ const ICONS = { robot: Bot, human: User, approval: CircleCheck, agent_check: Shi
 
 export function StepTypeIcon({ type, className = "size-4" }: { type: StepType; className?: string }) {
   // A step type the web does not know yet gets a neutral icon instead of breaking the page.
-  const Icon: LucideIcon = (ICONS as Record<string, LucideIcon | undefined>)[type] ?? Circle;
+  const Icon: LucideIcon = Object.hasOwn(ICONS, type) ? ICONS[type] : Circle;
   return <Icon className={className} aria-hidden />;
 }

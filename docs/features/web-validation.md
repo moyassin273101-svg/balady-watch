@@ -89,7 +89,8 @@ tested; there is no form yet (P4).
   the schemas are regenerated and a label is added to `ar.json`; the console warning says
   which. Logic that depends on a state treats an unknown one as "none of the known": a case
   in an unknown state is not counted as active, a robot run in one is not polled. Enum
-  values used as map keys and values inside a union are not covered (still a mismatch).
+  values used as map keys, values inside a union and fixed single values (literals such as
+  an event name) are not covered (still a mismatch).
   Asset `status` and `kind` are plain text in the contract and were never affected.
 - The file's type is the browser's (`File.type`); the API decides by the file's first bytes.
 - The stream's `task` and `case` events are not schema-checked (they only trigger a refetch).

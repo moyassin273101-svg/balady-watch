@@ -62,12 +62,13 @@ function RobotRunSteps({ steps }: { steps: RobotRunStepOut[] }) {
     <ul className="space-y-2">
       {steps.map((step) => {
         // A step status the web does not know yet: a neutral icon, the API's value as its label.
-        const Icon = STEP_ICON[step.status] ?? Circle;
+        const known = Object.hasOwn(STEP_ICON, step.status);
+        const Icon = known ? STEP_ICON[step.status] : Circle;
         const label = robotStepLabel(step);
         return (
           <li key={`${step.seq}-${step.status}`} className="text-sm">
             <div className="flex items-center gap-2">
-              <Icon className={`size-4 shrink-0 ${STEP_CLASS[step.status] ?? "text-muted"}`} aria-hidden />
+              <Icon className={`size-4 shrink-0 ${known ? STEP_CLASS[step.status] : "text-muted"}`} aria-hidden />
               <span className="min-w-0 flex-1 truncate">{label}</span>
               <span className="text-xs text-muted" title={formatDateTime(step.at)}>
                 {t(`robot.stepStatus.${step.status}`, step.status)}

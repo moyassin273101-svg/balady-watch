@@ -94,6 +94,10 @@ describe("review fields", () => {
   });
 });
 
+it("an empty expiry gives one message, not a second one about the issue date", () => {
+  expect(reviewIssues({ ...fields, issue_date: "2026-01-01", expiry_date: "" })).toEqual({ expiry_date: { key: "intake.expiryRequired" } });
+});
+
 describe("needsCaseDecision", () => {
   it.each([
     ["new expiry earlier than the old one", old, "2027-02-01", true],

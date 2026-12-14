@@ -142,7 +142,7 @@ export const draftConfirmForm = zDraftConfirm
   })
   .superRefine((value, ctx) => {
     // ISO dates compare as text.
-    if (value.issue_date !== null && value.issue_date > value.expiry_date) {
+    if (value.issue_date !== null && value.expiry_date !== "" && value.issue_date > value.expiry_date) {
       ctx.addIssue({ code: "custom", path: ["issue_date"], message: "intake.issueAfterExpiry" });
     }
   });

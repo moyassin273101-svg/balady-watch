@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import {
@@ -60,7 +60,10 @@ export function useLicenseUpload(draftId: number | null) {
   const [failure, setFailure] = useState<UploadFailure | null>(null);
   const [askCase, setAskCase] = useState<string | null>(null);
 
+  // The draft on screen: the address gets its id after an upload, which must not read it again.
+  const shownId = useRef<number | null>(null);
   const show = useCallback((next: LicenseDraftOut | null): void => {
+    shownId.current = next?.draft_id ?? null;
     setDraft(next);
     setFields(next ? reviewFieldsOf(next) : null);
   }, []);
@@ -73,7 +76,7 @@ export function useLicenseUpload(draftId: number | null) {
 
   // A reload during review: read the draft again (404 someone else's, 410 expired).
   useEffect(() => {
-    if (draftId === null) return;
+    if (draftId === null || shownId.current === draftId) return;
     let current = true;
     getDraft(draftId)
       .then((found) => current && show(found), (cause: unknown) => current && (setFailure(failureOf(cause)), router.replace(UPLOAD_PAGE)))
@@ -104,7 +107,11 @@ export function useLicenseUpload(draftId: number | null) {
     const outcome = await runConfirm(draft, fields, caseAction);
     setPending(false);
     setAskCase(outcome.kind === "ask" ? outcome.detail : null);
-    if (outcome.kind === "saved") setResult(outcome.result);
+    if (outcome.kind === "saved") {
+      setResult(outcome.result);
+      // The draft is used up: its id leaves the address, so a reload starts a new upload.
+      router.replace(UPLOAD_PAGE);
+    }
     if (outcome.kind === "failed") {
       setFailure(outcome.failure);
       // 410: the draft is gone, the person starts again (the message stays on screen).

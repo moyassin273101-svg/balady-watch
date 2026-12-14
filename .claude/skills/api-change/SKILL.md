@@ -49,7 +49,7 @@ pytest tests/test_route_guards.py tests/test_authz_matrix.py tests/test_authz_sc
 - **Regenerate the web outputs in the same PR** (owner decision 2026-12-14), whenever
   `openapi.json` changed:
   ```powershell
-  cd web; pnpm install --frozen-lockfile; pnpm run gen:api; pnpm run gen:zod
+  cd web; pnpm install --frozen-lockfile; pnpm run gen:api; pnpm run --if-present gen:zod
   ```
   Commit the two generated outputs, `web/src/types/api.d.ts` and
   `web/src/schemas/generated/*.gen.ts`. They are the **only** `web/` files the backend may

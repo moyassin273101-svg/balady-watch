@@ -46,7 +46,9 @@ duplicate logic there.
 - A sensitive operation calls `audit.record()` in the same transaction (who, what, outcome;
   never a token or a file's content). A new POST/PUT/PATCH/DELETE route is listed in
   `tests/test_audit_api.py` `CHANGING_ROUTES` with its action, and in `docs/AUDIT.md`.
-- Any API change regenerates `openapi.json` in the same PR (CI checks it).
+- Any API change regenerates `openapi.json` in the same PR (CI checks it) and, with it,
+  `web/src/types/api.d.ts` (and `web/src/schemas/generated/*.gen.ts` once `web/` has
+  `gen:zod`); the backend changes no other `web/` file.
 - A change the live panel must show (task, case, robot run/step, agent step) calls
   `app.services.events.emit()` in the same transaction, with ids only in the payload.
 - The agent's tools are exactly the five in `agents/renewal/tools.py`; it never gets a tool

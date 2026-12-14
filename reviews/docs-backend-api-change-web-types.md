@@ -1,6 +1,6 @@
 # Review: docs/backend-api-change-web-types
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -28,3 +28,23 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...89bb62a3
 - Note the precedence wrinkle behind finding 1: `web/AGENTS.md` says the root `AGENTS.md` wins, so the skill's caveat does not override AGENTS.md.
 - Merge-order risk worth a line in the skill: both the backend and the `balady-watch-web/` frontend worktree can touch `web/src/types/api.d.ts`; regenerate on a branch rebased on the latest `main` (or after the frontend's `web/` PR merges) or the second merge silently reintroduces stale types — nothing in CI compares `api.d.ts` to `openapi.json` today.
 - Good: nothing weakens a gate — the file-size exemption and `.gen.ts` naming rule are untouched, and no hook, workflow or required check is relaxed.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...97320be8666c on 2026-12-14 10:32._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** `docs/LAYOUT.md:173-174` — rule 6.1 (and 1.1): the "full map" still says `web/` is "owned by the frontend Claude Code session; the backend session does not edit it", while this diff gives the backend the two generated outputs in `AGENTS.md:12,112-114` and `CLAUDE.md:29` — and `CLAUDE.md` points at `docs/LAYOUT.md` as the full version of exactly that line. A reader who follows the pointer finds the old, absolute rule. Fix: change the `web/` line to "owned by the frontend session; the backend edits only the generated API outputs (`src/types/api.d.ts`, `src/schemas/generated/*.gen.ts`)" in the same PR.
+2. **[minor]** `docs/CODE_RULES.md:49` — rule 6.1: the code-rules list still reads "Any API change regenerates `openapi.json` in the same PR (CI checks it)". That file is one of the three `repo_context_files` PR-Agent is given (`.pr_agent.toml:7`) and is named by `docs/REVIEW_CHECKLIST.md:4` as a source of the rules, so every automated reviewer now sees the pre-change rule while the human-facing ones carry the new one. Fix: extend line 49 the same way §6.1 was extended ("…and, when `openapi.json` changed, `web/src/types/api.d.ts` (+ `*.gen.ts` once `web/` ships `gen:zod`); no other `web/` file").
+3. **[nit]** `AGENTS.md:112-114` — rule 6.1: the always-loaded text still states unconditionally that the PR regenerates *both* `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts`, but `web/package.json:6-14` has `gen:api` only and `web/src/schemas/` does not exist (`docs/DECISIONS.md:46`, 2026-12-13: "Nothing is generated into that folder yet"). The escape hatch lives only in the skill, the checklist and the template; round 1 asked for it here too, and `AGENTS.md` wins over the skill. Fix: "(the `gen:*` scripts `web/` has on `main`: `gen:api` today, `gen:zod` once its PR lands)".
+4. **[nit]** `.claude/skills/api-change/SKILL.md:52` — rule 6.1: the sequence `…; pnpm run gen:api; pnpm run gen:zod` ends on a failing command on today's tree (no `gen:zod` script), which an agent may read as "regeneration failed" and then work around. Fix: `pnpm run --if-present gen:zod` (the form `ci.yml:290` already uses) and keep the sentence that says so.
+
+### Notes
+- `AGENTS.md` is at exactly 120 lines after this change (limit in `tests/test_instruction_files.py`); there is no room for another line, so the next edit has to trim something. Round 1 flagged the same.
+- Round-1 finding on `.claude/skills/api-change/SKILL.md`'s description, `CLAUDE.md`'s layout line, the PR box and §6.1 are all addressed; the dependency-audit recipe in `docs/DEPENDENCIES.md:24-35` now gives a command that actually audits an uninstalled candidate.
+- `docs/DECISIONS.md:48` still puts the two owner decisions (web outputs, dependency audit) in one row and one commit — round-1 nit 4 was only partly taken (branch name added). Acceptable, but a later reader cannot cite one without the other.
+- `docs/REVIEW_CHECKLIST.md:67` ("CI checks `openapi.json` only") is accurate: `ci.yml` has no web-output staleness check, so this rule rests on review until the stale-schema test lands.
+- Nothing here weakens a gate, a hook, a workflow or the file-size exemption; `test_every_path_the_instruction_files_and_skills_name_exists` still passes for the new paths (`web/src/types/api.d.ts` and `web/package.json` exist; the glob is not matched by its regex).

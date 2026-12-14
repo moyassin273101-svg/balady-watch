@@ -171,7 +171,8 @@ SECURITY.md         security policy (public repo): private vulnerability reporti
                      telemetry), github (read-only), postgres (read-only role), context7
                      (docs/MCP.md; semgrep stays a CLI)
 web/                 Next.js + Refine frontend (pnpm): owned by the frontend Claude Code
-                     session; the backend session does not edit it
+                     session; the backend edits only the generated API outputs
+                     (src/types/api.d.ts, src/schemas/generated/*.gen.ts)
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
                      set-robot-operator, agent-check, worker, export-openapi); cli_demo.py:

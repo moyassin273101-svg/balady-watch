@@ -53,7 +53,8 @@ def _check(adapters: Iterable[PortalAdapter]) -> None:
                                        "account": {}, "robot": {}}
     for a in adapters:
         problems = a.problems()
-        values = {"key": [a.key], "asset_kind": [a.asset_kind], "template": [a.template.kind],
+        values = {"key": [a.key], "asset_kind": [a.asset_kind],
+                  "template": [t.kind for t in a.templates],
                   "account": [a.account.key], "robot": [r.key for r in a.robots]}
         for what, keys in values.items():
             for k in keys:
@@ -85,7 +86,17 @@ def adapter_for_kind(kind: str) -> PortalAdapter | None:
 
 
 def templates() -> list[TemplateDef]:
-    return [a.template for a in adapters()]
+    """Every template: each adapter's renewal first, then its situation templates."""
+    return [t for a in adapters() for t in a.templates]
+
+
+def template_def(kind: str) -> TemplateDef | None:
+    return next((t for t in templates() if t.kind == kind), None)
+
+
+def templates_for(asset_kind: str, trigger: str) -> list[TemplateDef]:
+    """The templates an admin may link to this kind and situation (the allow-list)."""
+    return [t for t in templates() if t.asset_kind == asset_kind and t.trigger == trigger]
 
 
 def kind_labels() -> dict[str, str]:

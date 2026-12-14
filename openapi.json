@@ -1020,6 +1020,17 @@
             },
             "title": "Timeline",
             "type": "array"
+          },
+          "trigger": {
+            "default": "expiring",
+            "description": "The license situation that opened the case",
+            "enum": [
+              "expiring",
+              "suspended",
+              "cancelled"
+            ],
+            "title": "Trigger",
+            "type": "string"
           }
         },
         "required": [
@@ -1202,6 +1213,17 @@
           "template_kind": {
             "title": "Template Kind",
             "type": "string"
+          },
+          "trigger": {
+            "default": "expiring",
+            "description": "The license situation that opened the case",
+            "enum": [
+              "expiring",
+              "suspended",
+              "cancelled"
+            ],
+            "title": "Trigger",
+            "type": "string"
           }
         },
         "required": [
@@ -1285,6 +1307,155 @@
           "data"
         ],
         "title": "CaseStreamStateEvent",
+        "type": "object"
+      },
+      "CaseTriggerOut": {
+        "properties": {
+          "asset_kind": {
+            "title": "Asset Kind",
+            "type": "string"
+          },
+          "asset_kind_ar": {
+            "title": "Asset Kind Ar",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "robot_definition_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Robot Definition Id"
+          },
+          "robot_usable": {
+            "description": "False when a robot is linked but is disabled now: new cases skip the robot step and a person does the work",
+            "title": "Robot Usable",
+            "type": "boolean"
+          },
+          "robots": {
+            "description": "Active robots that fit a template",
+            "items": {
+              "$ref": "#/components/schemas/TriggerRobotOut"
+            },
+            "title": "Robots",
+            "type": "array"
+          },
+          "template_key": {
+            "title": "Template Key",
+            "type": "string"
+          },
+          "templates": {
+            "description": "The allowed templates",
+            "items": {
+              "$ref": "#/components/schemas/TriggerTemplateOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          },
+          "trigger": {
+            "enum": [
+              "expiring",
+              "suspended",
+              "cancelled"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          },
+          "trigger_ar": {
+            "title": "Trigger Ar",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of the admin who changed it last; null for the default row",
+            "title": "Updated By"
+          }
+        },
+        "required": [
+          "id",
+          "asset_kind",
+          "asset_kind_ar",
+          "trigger",
+          "trigger_ar",
+          "template_key",
+          "robot_definition_id",
+          "robot_usable",
+          "enabled",
+          "updated_by",
+          "updated_at",
+          "templates",
+          "robots"
+        ],
+        "title": "CaseTriggerOut",
+        "type": "object"
+      },
+      "CaseTriggerPatch": {
+        "additionalProperties": false,
+        "description": "Only the fields sent change. There is no delete: send enabled=false. A new\ntemplate_key without robot_definition_id clears the robot.",
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "robot_definition_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null removes the robot",
+            "title": "Robot Definition Id"
+          },
+          "template_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Key"
+          }
+        },
+        "title": "CaseTriggerPatch",
         "type": "object"
       },
       "CheckResult": {
@@ -1832,6 +2003,20 @@
               }
             ],
             "title": "Number"
+          },
+          "supersedes_asset_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kind `other` only: the current document of this branch that the new one replaces. Omit it for a new document (nothing is archived). Other kinds replace the current license of the kind automatically and refuse this field",
+            "title": "Supersedes Asset Id"
           }
         },
         "required": [
@@ -2918,7 +3103,9 @@
                   "submit_renewal",
                   "check_status",
                   "verify_payment",
-                  "download_license"
+                  "download_license",
+                  "lift_suspension",
+                  "reissue_license"
                 ],
                 "type": "string"
               },
@@ -2995,7 +3182,9 @@
               "submit_renewal",
               "check_status",
               "verify_payment",
-              "download_license"
+              "download_license",
+              "lift_suspension",
+              "reissue_license"
             ],
             "title": "Action",
             "type": "string"
@@ -3834,7 +4023,9 @@
                   "submit_renewal",
                   "check_status",
                   "verify_payment",
-                  "download_license"
+                  "download_license",
+                  "lift_suspension",
+                  "reissue_license"
                 ],
                 "type": "string"
               },
@@ -4326,6 +4517,66 @@
         "title": "TaskStreamEvent",
         "type": "object"
       },
+      "TriggerRobotOut": {
+        "properties": {
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "template_key": {
+            "description": "The template whose robot step it can serve",
+            "title": "Template Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "display_name_ar",
+          "template_key"
+        ],
+        "title": "TriggerRobotOut",
+        "type": "object"
+      },
+      "TriggerTemplateOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name_ar": {
+            "title": "Name Ar",
+            "type": "string"
+          },
+          "robot_step_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The step a robot can be linked to; null: the template (renewal) uses each step's robot from the robot registry",
+            "title": "Robot Step Key"
+          }
+        },
+        "required": [
+          "key",
+          "name_ar",
+          "robot_step_key"
+        ],
+        "title": "TriggerTemplateOut",
+        "type": "object"
+      },
       "UploadResult": {
         "properties": {
           "extracted": {
@@ -4624,6 +4875,222 @@
           }
         ],
         "summary": "List Audit Log",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/case-triggers": {
+      "get": {
+        "description": "One row per license kind and situation that has a template. Missing rows are created\nwith their defaults: expiring enabled (today's renewal), the others disabled.",
+        "operationId": "list_case_triggers_admin_case_triggers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseTriggerOut"
+                  },
+                  "title": "Response List Case Triggers Admin Case Triggers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "List Case Triggers",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/case-triggers/{trigger_id}": {
+      "patch": {
+        "description": "Change the template, the robot, or enable/disable. New cases only: a running case\nkeeps the template and the robot it started with.",
+        "operationId": "update_case_trigger_admin_case_triggers__trigger_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trigger_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Trigger Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseTriggerPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseTriggerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unknown link, or a robot that is not this tenant's"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Update Case Trigger",
         "tags": [
           "admin"
         ]

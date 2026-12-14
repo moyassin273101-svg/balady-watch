@@ -208,6 +208,7 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("DELETE", "/admin/users/{user_id}/roles/{grant_id}"): "user_role.revoke",
     ("POST", "/admin/robot-definitions"): "robot_definition.create",
     ("PATCH", "/admin/robot-definitions/{key}"): "robot_definition.update",
+    ("PATCH", "/admin/case-triggers/{trigger_id}"): "case_trigger.update",
     ("PUT", "/admin/portal-accounts/{key}"): "portal_account.update",
     ("POST", "/tasks/{task_id}/robot-run"): "robot_run.start",
     ("POST", "/robot-runs/{run_id}/launch"): "robot_run.launch",

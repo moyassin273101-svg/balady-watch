@@ -29,6 +29,7 @@ from app.models import (
 )
 from app.services import audit
 from app.services.events import emit
+from app.templates import EXPIRING
 
 CASE_ACTIONS: tuple[str, ...] = ("transfer", "cancel")
 DECISION_NEEDED = "case_decision_required"
@@ -62,13 +63,17 @@ def lock_branch(session: Session, tenant_id: str, branch_id: int) -> None:
 
 
 def current_versions(session: Session, tenant_id: str, branch_id: int, kind: str,
-                     exclude_id: int | None = None) -> list[Asset]:
-    """The branch's current (not archived) licenses of the kind, oldest expiry first. More
-    than one only in data that predates versions; none for kinds that keep no versions."""
-    if kind in VERSIONED_EXCEPT:
-        return []
+                     exclude_id: int | None = None, picked_id: int | None = None) -> list[Asset]:
+    """The branch's current (not archived) licenses of the kind that a new one replaces,
+    oldest expiry first. More than one only in data that predates versions. For a kind in
+    VERSIONED_EXCEPT ("other"): only the document the user picked (`picked_id`, which must
+    be a current one of this tenant, branch and kind), or none."""
     q = select(Asset).where(Asset.tenant_id == tenant_id, Asset.branch_id == branch_id,
                             Asset.kind == kind, Asset.superseded_at.is_(None))
+    if kind in VERSIONED_EXCEPT:
+        if picked_id is None:
+            return []
+        q = q.where(Asset.id == picked_id)
     if exclude_id is not None:
         q = q.where(Asset.id != exclude_id)
     return list(session.scalars(q.order_by(Asset.expiry_date, Asset.id)))
@@ -79,12 +84,13 @@ def running_case(session: Session, tenant_id: str, asset_ids: list[int]) -> Case
         return None
     return session.scalars(select(Case).where(
         Case.tenant_id == tenant_id, Case.asset_id.in_(asset_ids),
-        Case.state.in_(ACTIVE_CASE_STATES)).order_by(Case.id)).first()
+        Case.trigger == EXPIRING, Case.state.in_(ACTIVE_CASE_STATES))
+        .order_by(Case.id)).first()
 
 
-def plan(session: Session, tenant_id: str, branch_id: int, kind: str,
-         expiry: date | None, exclude_id: int | None = None) -> Plan:
-    olds = current_versions(session, tenant_id, branch_id, kind, exclude_id)
+def plan(session: Session, tenant_id: str, branch_id: int, kind: str, expiry: date | None,
+         exclude_id: int | None = None, picked_id: int | None = None) -> Plan:
+    olds = current_versions(session, tenant_id, branch_id, kind, exclude_id, picked_id)
     case = running_case(session, tenant_id, [a.id for a in olds])
     rule = None
     if case is not None:
@@ -144,29 +150,42 @@ NOT_ALLOWED = ("للترخيص الحالي حالة تجديد مفتوحة، �
                "هذا الإجراء لمدير التراخيص.")
 
 
-def _check_cases(session: Session, found: Plan, may_settle: bool) -> None:
+OTHER_CASE = ("للترخيص الحالي حالة رفع إيقاف أو إعادة إصدار مفتوحة؛ أنهِ هذه الحالة أولًا ثم "
+              "احفظ الترخيص الجديد.")
+
+
+def _check_cases(session: Session, tenant_id: str, found: Plan, may_settle: bool) -> None:
     """Decided on the plan that is applied, not on an earlier read: the caller may end a
     case only with `may_settle`, and several running cases (data that predates versions)
-    are never settled by guessing."""
+    are never settled by guessing. A running case of another situation (lifting a
+    suspension, reissuing) is never settled here: it is finished first."""
+    other = session.scalars(select(Case.id).where(
+        Case.tenant_id == tenant_id, Case.asset_id.in_([a.id for a in found.assets]),
+        Case.trigger != EXPIRING, Case.state.in_(ACTIVE_CASE_STATES))).first() \
+        if found.assets else None
+    if other is not None:
+        raise SupersedeError(OTHER_CASE)
     if found.case is None:
         return
     if not may_settle:
         raise SupersedeError(NOT_ALLOWED, status=403)
     running = session.scalars(select(Case.id).where(
         Case.tenant_id == found.case.tenant_id, Case.asset_id.in_([a.id for a in found.assets]),
-        Case.state.in_(ACTIVE_CASE_STATES))).all()
+        Case.trigger == EXPIRING, Case.state.in_(ACTIVE_CASE_STATES))).all()
     if len(running) > 1:
         raise SupersedeError("للتراخيص الحالية من هذا النوع أكثر من حالة تجديد مفتوحة؛ أغلق "
                              "الحالات الزائدة أولًا.")
 
 
 def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
-              case_action: str | None = None, may_settle: bool = True) -> list[Asset]:
+              case_action: str | None = None, may_settle: bool = True,
+              picked_id: int | None = None) -> list[Asset]:
     """Archive the branch's other current licenses of `new`'s kind, in the caller's
     transaction (flushes; the caller commits). `new` must already be flushed. Returns the
     archived rows. Audited: `asset.supersede` per archived row, and the case's row."""
-    found = plan(session, new.tenant_id, new.branch_id, new.kind, new.expiry_date, new.id)
-    _check_cases(session, found, may_settle)
+    found = plan(session, new.tenant_id, new.branch_id, new.kind, new.expiry_date, new.id,
+                 picked_id)
+    _check_cases(session, new.tenant_id, found, may_settle)
     done, case_asset = None, found.case.asset_id if found.case is not None else None
     if found.case is not None:
         done = _settle_case(session, found.case, found.case_rule or "ask", new, case_action,

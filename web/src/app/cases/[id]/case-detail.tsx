@@ -9,6 +9,7 @@ import { CaseTaskPanel } from "@/components/tasks/case-task-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
+import { CaseAssetStatus } from "@/components/cases/case-asset-status";
 import { formatDateTime } from "@/lib/datetime";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
@@ -79,6 +80,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
             </span>{" "}
             • {c.branch_name} ({c.branch_code})
           </p>
+          <CaseAssetStatus c={c} />
         </div>
         <StatusBadge tone={toneFromDaysLeft(c.days_left)}>{daysLeftText(c.days_left, t)}</StatusBadge>
       </header>

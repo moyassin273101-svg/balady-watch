@@ -17,8 +17,10 @@ from app.timeutil import riyadh_today
 ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired", "suspended", "cancelled")
 # Statuses a person may set by hand (POST /assets/{id}/status); the others are the system's.
 MANUAL_STATUSES: tuple[str, ...] = ("active", "suspended", "cancelled")
-# Kinds with one current license per branch: a new one supersedes the old one. "other" is a
-# bucket of unrelated documents, so nothing is superseded there.
+# One current license per branch and kind: a new one supersedes the old one. The kinds
+# below are the exception (owner, 2026-12-14): "other" holds different documents of a branch
+# (health certificate, permit, lease...), so a new one archives only the document the user
+# explicitly picks as replaced (`supersedes_asset_id`), or none.
 VERSIONED_EXCEPT: frozenset[str] = frozenset({"other"})
 
 

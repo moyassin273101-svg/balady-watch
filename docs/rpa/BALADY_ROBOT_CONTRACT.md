@@ -21,6 +21,11 @@
   **bumps it**, in the same PR as this document, the mock robot and
   `tests/test_robots.py`. Version history: 2 = attended robots (2026-12-07); 3 =
   `out_ContractVersion` / `out_RobotVersion` (2026-12-08).
+- **Reserved actions (owner, 2026-12-14):** `lift_suspension` and `reissue_license` are in
+  §2 and §4 but **no robot implements them yet**. They do not change an argument of the
+  existing actions, so the version stays **3**; the bump ships with the first robot PR for
+  them. Until then the platform never sends them unless an admin links a robot to those
+  steps, and the case's person step carries the work.
 - The platform sends its version in the input (`contract_version`, §3). The robot checks it
   (`INVALID_INPUT` on another major) and **echoes the version it implements** as
   `out_ContractVersion`, with its own version as `out_RobotVersion` (the version of the
@@ -112,6 +117,8 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
 | `check_status` | 8 | log in, open the request, read its status and notes | any change |
 | `verify_payment` | 7 | log in, open the request/bill, read whether the bill is paid | any change |
 | `download_license` | 9 | log in, download the issued license PDF, read the new expiry date | any change |
+| `lift_suspension` | (suspended license) | **not implemented by the robot yet**: log in, open the suspended license, submit the request to lift the suspension | payment |
+| `reissue_license` | (cancelled license) | **not implemented by the robot yet**: log in, submit the request to issue the license again | payment |
 
 **Safety (DESIGN §10):** the robot never pays, never deletes or cancels anything on the
 portal. The renewal form has **no pledges**, so the robot never ticks a terms/pledge
@@ -156,6 +163,8 @@ All values are strings:
 | `check_status` | `request_number`, `portal_status` (text as shown), `status` (mapped: `submitted` \| `under_review` \| `returned` \| `approved` \| `rejected` \| `issued`), `portal_notes` |
 | `verify_payment` | `sadad_bill_number`, `paid` (`"true"`/`"false"`), `paid_at` (as shown) |
 | `download_license` | `license_number`, `new_expiry_date` (as shown, Hijri or Gregorian), `file_id` (from the files callback) |
+| `lift_suspension` | `request_number`, `portal_status` (not implemented by the robot yet) |
+| `reissue_license` | `request_number`, `portal_status` (not implemented by the robot yet) |
 
 **Versions (every result, `done` or `failed`, §0):** the process output arguments
 **`out_ContractVersion`** (String, the contract version the robot implements, `"3"`) and

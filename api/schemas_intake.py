@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .schemas_common import UtcDateTime
+from .schemas_common import DbId, UtcDateTime
 
 ManualStatus = Literal["active", "suspended", "cancelled"]
 CaseAction = Literal["transfer", "cancel"]
@@ -56,6 +56,11 @@ class DraftConfirm(BaseModel):
     case_action: CaseAction | None = Field(
         default=None, description="Required only when the license being replaced has a "
                                   "running case and the new expiry date is not later")
+    supersedes_asset_id: DbId | None = Field(
+        default=None, description="Kind `other` only: the current document of this branch "
+                                  "that the new one replaces. Omit it for a new document "
+                                  "(nothing is archived). Other kinds replace the current "
+                                  "license of the kind automatically and refuse this field")
 
 
 class IntakeAsset(BaseModel):

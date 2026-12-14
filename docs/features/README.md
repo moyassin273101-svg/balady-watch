@@ -20,7 +20,8 @@ pick a feature up without reading its whole history.
 
 | Feature | File | Screens | Main endpoints | Last updated |
 |---|---|---|---|---|
-| License intake (certificate upload with review, versions, suspended / cancelled, documents) | [`license-intake.md`](license-intake.md) | web: not built yet | `POST /api/v1/licenses/extract`, `POST /api/v1/licenses/drafts/{draft_id}/confirm`, `POST /api/v1/assets/{asset_id}/status`, `GET /api/v1/assets/{asset_id}/documents`, `POST /api/v1/imports/licenses`, `POST /api/v1/imports/{import_id}/commit` | 2026-12-13 |
+| License intake (certificate upload with review, versions, suspended / cancelled, documents, Excel import) | [`license-intake.md`](license-intake.md) | built (backend and web) | `POST /api/v1/licenses/extract`, `POST /api/v1/licenses/drafts/{draft_id}/confirm`, `POST /api/v1/assets/{asset_id}/status`, `GET /api/v1/assets/{asset_id}/documents`, `POST /api/v1/imports/licenses`, `POST /api/v1/imports/{import_id}/commit` | 2026-12-14 |
+| Case triggers (admin links each license situation to a case template and a robot) | [`case-triggers.md`](case-triggers.md) | web: not built yet | `GET /api/v1/admin/case-triggers`, `PATCH /api/v1/admin/case-triggers/{trigger_id}` | 2026-12-14 |
 | Case detail (one renewal case: timeline, tasks, agent activity, robot runs, live updates) | [`case-detail.md`](case-detail.md) | `/cases/[id]` | `GET /api/v1/cases/{case_id}` and its three related reads | 2026-12-13 (backfilled) |
 | Web session (sign-in, tokens in memory only, silent sign-in after a reload, sign-out) | [`web-session.md`](web-session.md) | sign-in screen, `/auth/callback`, `/auth/silent-callback` | Keycloak only (no platform endpoint) | 2026-12-13 |
 | Web validation (Zod: forms before sending, API answers before rendering) | [`web-validation.md`](web-validation.md) | every form and every screen that shows API data | none changed (schemas generated from `openapi.json`) | 2026-12-13 |

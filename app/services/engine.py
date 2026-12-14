@@ -46,12 +46,16 @@ from app.services.handoff import (
     set_case_state,
     touch,
 )
+from app.services.robot_definitions import linked_robot
+from app.templates import EXPIRING
 
 PERSON_STEPS: tuple[str, ...] = ("human", "approval")
 ENGINE_TOOL = "workflow"
 # After a failed model call the agent check is tried again this much later (not at once:
 # the failure's own event would wake the workflow straight away).
 MODEL_RETRY_SECONDS = 5 * 60
+NO_ROBOT_AR = ("لا يوجد روبوت مفعَّل مربوط بهذه الخطوة؛ تُنفَّذ يدويًا في الخطوة التالية: "
+               "{next}")
 REJECTED_AR = "رفض الوكيل هذه الخطوة: {reason}. تلزم مراجعة وقرار من شخص"
 
 
@@ -103,6 +107,34 @@ def start_task(session: Session, case: Case, step: TemplateStep, at: datetime) -
     set_case_state(session, case, "waiting_human" if step.type in PERSON_STEPS
                    else "in_progress")
     return task
+
+
+def _unserved(session: Session, case: Case, task: Task) -> bool:
+    """A robot step of a suspended/cancelled case that waits for a robot nobody linked (or
+    one that was disabled since): nothing would ever run it."""
+    if (case.trigger == EXPIRING or task.step.type != "robot" or task.state != "pending"
+            or linked_robot(session, case) is not None):
+        return False
+    return session.scalars(select(RobotRun.id).where(
+        RobotRun.tenant_id == case.tenant_id, RobotRun.task_id == task.id)).first() is None
+
+
+def _skip_unserved(session: Session, case: Case, task: Task, at: datetime) -> Task | None:
+    """The robot step becomes the person's work: it is skipped with the reason on the
+    timeline, and the next step (a person's, by the adapter's rule) starts. Flushes."""
+    step = task.step
+    task.state, task.completed_at = "skipped", at
+    session.flush()
+    follow = next_step(case)
+    record_agent_step(session, case.tenant_id, case.id, tool=ENGINE_TOOL, task_id=task.id,
+                      summary_ar=NO_ROBOT_AR.format(next=follow.name if follow else "—"),
+                      decision="info", confidence=1.0, at=at, commit=False)
+    audit.record(session, case.tenant_id, audit.SYSTEM, "task.skip", "task", task.id,
+                 before={"state": "pending"},
+                 after={"state": "skipped", "reason": "no_robot_linked", "case_id": case.id,
+                        "step": step.key})
+    emit(session, case.tenant_id, case.id, "task", {"task_id": task.id})
+    return start_task(session, case, follow, at) if follow is not None else None
 
 
 def close_case(session: Session, case: Case, at: datetime) -> None:
@@ -197,6 +229,12 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
             session.commit()
             return Next("closed")
         task = start_task(session, case, step, at)
+    if _unserved(session, case, task):
+        task = _skip_unserved(session, case, task, at)
+        if task is None:
+            close_case(session, case, at)
+            session.commit()
+            return Next("closed")
     if (task.state == "rejected" and task.step.type in ("agent_check", "robot")
             and not is_handoff(task)):
         _hand_rejected(session, task, at)

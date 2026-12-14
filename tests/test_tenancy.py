@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.models import Alert, Branch, Company, License, RenewalJob, Tenant
 from app.services import dashboard
 from app.services.checks import run_checks
-from app.services.importer import import_excel, write_template
+from app.services.import_cli import import_excel
+from app.services.importer import write_template
 from app.services.licenses import create_from_extraction
 from app.services.seed import seed_demo
 from app.services.tenants import UnknownTenantError, ensure_tenant

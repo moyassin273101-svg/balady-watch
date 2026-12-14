@@ -47,7 +47,7 @@ from app.services import audit, nafath
 from app.services.access import Principal
 from app.services.audit import Actor
 from app.services.events import emit
-from app.services.robot_definitions import definitions_by_step
+from app.services.robot_definitions import case_definitions
 from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
 from app.services.robot_guards import after_finish, awaits_check, next_definition
 from app.services.robot_settings import RpaSettings, insecure_urls, rpa_settings  # noqa: F401
@@ -214,7 +214,7 @@ def request_run(session: Session, principal: Principal, task_id: int,
     if task.step.type != "robot" or task.state not in OPEN_TASK_STATES:
         raise RobotError("هذه الخطوة ليست خطوة روبوت مفتوحة", 409)
     definition = next_definition(
-        session, task, definitions_by_step(session, tid, task.case.template.kind))
+        session, task, case_definitions(session, task.case))
     if definition is None:
         raise RobotError("لا يوجد روبوت معرَّف لهذه الخطوة", 409)
     account = accounts_by_key(session, tid).get(definition.account_key)

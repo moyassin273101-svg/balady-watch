@@ -1,4 +1,4 @@
-"""The shape of renewal workflow templates defined in code (DESIGN §2, §3). Each portal's
+"""The shape of the case workflow templates defined in code (DESIGN §2, §3). Each portal's
 template lives in its Portal Adapter (app/portals/adapters/); app.portals.registry lists them.
 
 Each template is a plain list of steps whose fields are exactly the `template_steps`
@@ -23,6 +23,17 @@ class StepDef:
     check_strategy: str | None = None
 
 
+# The license situations that can open a case (owner, 2026-12-14). The list is code: an
+# admin links each situation of a kind to a template and a robot (case_triggers), and cannot
+# invent a situation.
+EXPIRING, SUSPENDED, CANCELLED = "expiring", "suspended", "cancelled"
+TRIGGERS: tuple[str, ...] = (EXPIRING, SUSPENDED, CANCELLED)
+TRIGGER_LABELS_AR: dict[str, str] = {
+    EXPIRING: "اقتراب الانتهاء (90 يومًا أو أقل)", SUSPENDED: "رخصة موقوفة",
+    CANCELLED: "رخصة ملغاة",
+}
+
+
 @dataclass(frozen=True)
 class TemplateDef:
     kind: str
@@ -30,7 +41,7 @@ class TemplateDef:
     name: str
     version: int
     steps: tuple[StepDef, ...]
-
+    trigger: str = EXPIRING        # the situation this template handles (one of TRIGGERS)
 
 
 # A case opens when an asset of a kind with a template has this many days left or fewer.

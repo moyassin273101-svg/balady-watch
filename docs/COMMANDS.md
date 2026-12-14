@@ -26,6 +26,7 @@ python cli.py seed --reset           # demo data (20 branches)
 python cli.py import samples/licenses_sample.xlsx
 python cli.py status
 python cli.py check
+python cli.py intake-cleanup         # daily: unconfirmed uploads and previews past INTAKE_CLEANUP_DAYS
 python cli.py add-license cert.pdf --branch RYD-001
 python cli.py create-admin admin@deraah.test   # first admin (roles live in the platform DB)
 python cli.py set-robot-operator you@deraah.test   # robot_operator role + balady_main operator/Nafath owner

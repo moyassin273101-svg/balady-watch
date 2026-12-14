@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import extractor, rules
-from app.models import DRAFT_TTL, Asset, Branch, Document, LicenseDraft
+from app.models import DRAFT_TTL, VERSIONED_EXCEPT, Asset, Branch, Document, LicenseDraft
 from app.portals import asset_kinds
 from app.services import audit, supersede
 from app.services.access import Principal
@@ -54,6 +54,7 @@ class Fields:
     issue_date: date | None
     expiry_date: date
     case_action: str | None = None           # supersede.CASE_ACTIONS, when asked
+    supersedes_asset_id: int | None = None   # kind "other" only: the document it replaces
 
 
 def branch_for(session: Session, principal: Principal, branch_code: str) -> Branch:
@@ -190,11 +191,20 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
     problems = field_problems(fields.kind, number, fields.issue_date, fields.expiry_date)
     if problems:
         raise IntakeError("؛ ".join(problems), 422)
+    picked = fields.supersedes_asset_id
+    if picked is not None and fields.kind not in VERSIONED_EXCEPT:
+        raise IntakeError("اختيار المستند المستبدَل متاح للمستندات الأخرى فقط؛ الترخيص الجديد "
+                          "يحل تلقائيًا محل الترخيص الحالي من النوع نفسه", 422)
     supersede.lock_branch(session, tid, draft.branch_id)
-    current = supersede.current_versions(session, tid, draft.branch_id, fields.kind)
+    if picked is not None and not supersede.current_versions(
+            session, tid, draft.branch_id, fields.kind, picked_id=picked):
+        raise IntakeError("المستند المراد استبداله غير موجود", 404)
+    current = supersede.current_versions(session, tid, draft.branch_id, fields.kind,
+                                         picked_id=picked)
     if any(a.number == number and a.expiry_date == fields.expiry_date for a in current):
         raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409, "unchanged")
-    affected = supersede.plan(session, tid, draft.branch_id, fields.kind, fields.expiry_date)
+    affected = supersede.plan(session, tid, draft.branch_id, fields.kind, fields.expiry_date,
+                              picked_id=picked)
     if affected.case is not None and not principal.can("assets", "update", draft.branch_id):
         raise IntakeError(supersede.NOT_ALLOWED, 403)
     actor = audit.actor_of(principal)
@@ -205,7 +215,7 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
     try:
         archived = supersede.supersede(
             session, new, actor, at, fields.case_action,
-            may_settle=principal.can("assets", "update", draft.branch_id))
+            may_settle=principal.can("assets", "update", draft.branch_id), picked_id=picked)
     except supersede.SupersedeError as e:
         raise IntakeError(e.message, e.status, e.code) from None
     doc = Document(tenant_id=tid, asset_id=new.id, kind=CERTIFICATE, s3_key=draft.s3_key,

@@ -90,7 +90,9 @@ app/
     supersede.py     supersede(): a new license archives the old one; the running case rule
     asset_status.py  set_status(): suspended / cancelled + alert; asset_documents.py: links
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
-    importer.py      import_excel(): bulk branches + licenses from .xlsx (CLI)
+    importer.py      the import sheet's columns, cell helpers, write_template();
+                     import_cli.py: import_excel() of the CLI, on the same plan as the API;
+                     intake_cleanup.py: cleanup() of unconfirmed uploads and previews
     import_file.py   read_rows(): the uploaded .xlsx read safely; import_plan.py: preview(),
                      commit() of the API import
     seed.py          seed_demo(): 20 demo branches; seed_base() without cases
@@ -104,7 +106,8 @@ app/
     access.py        Principal: can()/branch_scope() from grants (Casbin + scope)
     audit.py         record(): audit_log rows (append-only; outcome + request id),
                      record_denied(), page() (docs/AUDIT.md)
-    case_opening.py  open_case(), open_due_cases() (audited: case.open)
+    case_opening.py  open_case(), open_due_cases(), open_for_status() (audited: case.open)
+    case_triggers.py the admin's links: situation → template, robot (case_trigger.update)
     robot_settings.py  rpa_settings(): RPA_* env, insecure_urls()
 api/
   main.py            FastAPI app: lifespan, middleware, the routers mounted by versioning.py
@@ -115,6 +118,7 @@ api/
                      per client address for anonymous calls; 429 + Retry-After
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
+  admin_triggers.py  /admin/case-triggers (case_triggers:manage)
   audit_denied.py    a signed-in user's 403 = an access.denied audit row (rule 10)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents
@@ -180,7 +184,8 @@ web/                 Next.js + Refine frontend (pnpm): owned by the frontend Cla
 openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
                      set-robot-operator, agent-check, worker, export-openapi); cli_demo.py:
-                     demo-users, demo-seed, demo-run (docs/DEMO_SCRIPT.md)
+                     demo-users, demo-seed, demo-run (docs/DEMO_SCRIPT.md); cli_intake.py:
+                     intake-cleanup (daily)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases
@@ -191,7 +196,9 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0015 case_events.request_id: the API request id for Temporal
                      → 0016 audit_log.outcome + request_id
                      → 0017 license intake: asset versions, license_drafts, documents.asset_id
-                     → 0018 license_imports: an Excel import waiting for its commit)
+                     → 0018 license_imports: an Excel import waiting for its commit
+                     → 0019 intake cleanup marks: file_deleted_at, purged_at
+                     → 0020 case_triggers; cases.trigger and robot_definition_id)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

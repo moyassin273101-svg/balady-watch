@@ -16,6 +16,7 @@ tenant-wide grant, the same license appears twice in the file, or the license it
 has a running case and the new expiry is not later (that needs a person's decision: use
 the certificate upload).
 """
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
@@ -203,6 +204,43 @@ def _essence(plan: list[dict[str, Any]]) -> list[tuple]:
     return [(p["row"], p["valid"], p["action"], p["new_branch"]) for p in plan]
 
 
+def apply_plan(session: Session, tid: str, actor: audit.Actor, plan: list[dict[str, Any]],
+               rows: list[dict[str, Any]], at: datetime, ref: dict[str, Any],
+               may_settle: Callable[[int], bool], company_id: int | None = None) -> None:
+    """Write a plan's valid rows in the caller's transaction (flushes; the caller commits or
+    rolls back): new branches, new licenses, and the supersede of the ones they replace.
+    The API commit and the CLI import both write through here. `ref` names the import in
+    each audit row."""
+    by_row = {r["row"]: r for r in rows}
+    branches = {b.code: b for b in session.scalars(select(Branch).where(
+        Branch.tenant_id == tid))}
+    label = "import:" + str(next(iter(ref.values())))
+    for item in (p for p in plan if p["valid"] and p["action"] != "unchanged"):
+        source = by_row[item["row"]]
+        branch = branches.get(item["branch_code"])
+        if branch is None:
+            branch = Branch(tenant_id=tid, code=item["branch_code"], name=source["name"],
+                            company_id=company_id or _company(session, tid).id,
+                            city=source["city"] or None)
+            session.add(branch)
+            session.flush()
+            branches[branch.code] = branch
+            audit.record(session, tid, actor, "branch.create", "branch", branch.id,
+                         after={"code": branch.code, "name": branch.name,
+                                "city": branch.city, **ref})
+        new = Asset(tenant_id=tid, branch_id=branch.id, kind=item["kind"],
+                    number=item["number"], status="active",
+                    expiry_date=date.fromisoformat(item["expiry_date"]),
+                    source_file=label[:255])
+        session.add(new)
+        session.flush()
+        archived = supersede.supersede(session, new, actor, at,
+                                       may_settle=may_settle(branch.id))
+        audit.record(session, tid, actor, "asset.create", "asset", new.id,
+                     after={**asset_fields(new), "source": "import", **ref,
+                            "supersedes": [a.id for a in archived]})
+
+
 def commit(session: Session, principal: Principal, import_id: int,
            now: datetime | None = None) -> dict[str, int]:
     """Write the valid rows of a previewed import, all or nothing. Audited: `branch.create`,
@@ -217,35 +255,9 @@ def commit(session: Session, principal: Principal, import_id: int,
     plan = build_plan(session, principal, batch.rows)
     if _essence(plan) != _essence(batch.plan):
         raise LicenseImportError(CHANGED, 409)
-    by_row = {r["row"]: r for r in batch.rows}
-    branches = {b.code: b for b in session.scalars(select(Branch).where(
-        Branch.tenant_id == tid))}
     try:
-        for item in (p for p in plan if p["valid"] and p["action"] != "unchanged"):
-            source = by_row[item["row"]]
-            branch = branches.get(item["branch_code"])
-            if branch is None:
-                branch = Branch(tenant_id=tid, company_id=_company(session, tid).id,
-                                code=item["branch_code"], name=source["name"],
-                                city=source["city"] or None)
-                session.add(branch)
-                session.flush()
-                branches[branch.code] = branch
-                audit.record(session, tid, actor, "branch.create", "branch", branch.id,
-                             after={"code": branch.code, "name": branch.name,
-                                    "city": branch.city, "import_id": batch.id})
-            new = Asset(tenant_id=tid, branch_id=branch.id, kind=item["kind"],
-                        number=item["number"], status="active",
-                        expiry_date=date.fromisoformat(item["expiry_date"]),
-                        source_file=f"import:{batch.id}")
-            session.add(new)
-            session.flush()
-            archived = supersede.supersede(
-                session, new, actor, at,
-                may_settle=principal.can("assets", "update", branch.id))
-            audit.record(session, tid, actor, "asset.create", "asset", new.id,
-                         after={**asset_fields(new), "source": "import",
-                                "import_id": batch.id, "supersedes": [a.id for a in archived]})
+        apply_plan(session, tid, actor, plan, batch.rows, at, {"import_id": batch.id},
+                   lambda branch_id: principal.can("assets", "update", branch_id))
     except supersede.SupersedeError as e:
         session.rollback()
         raise LicenseImportError(e.message, e.status) from None

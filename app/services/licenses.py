@@ -51,7 +51,7 @@ YEARS = (2000, 2100)            # outside it the date is a typo or an unconverte
 def field_problems(kind: object, number: object, issue: date | None,
                    expiry: date | None) -> list[str]:
     """What is wrong with a license's fields (Arabic, one sentence each); empty when they
-    can be saved. The same rules for the reviewed upload and for an imported row."""
+    can be saved. The same rules for the reviewed upload and for a row of the API import."""
     problems: list[str] = []
     if kind not in asset_kinds():
         problems.append("نوع الترخيص غير معروف")

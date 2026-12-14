@@ -240,7 +240,9 @@ def commit(session: Session, principal: Principal, import_id: int,
                         source_file=f"import:{batch.id}")
             session.add(new)
             session.flush()
-            archived = supersede.supersede(session, new, actor, at)
+            archived = supersede.supersede(
+                session, new, actor, at,
+                may_settle=principal.can("assets", "update", branch.id))
             audit.record(session, tid, actor, "asset.create", "asset", new.id,
                          after={**asset_fields(new), "source": "import",
                                 "import_id": batch.id, "supersedes": [a.id for a in archived]})

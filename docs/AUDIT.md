@@ -22,7 +22,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 |---|---|---|---|---|
 | Case opened | `case.open` | who ran the check (user, `cli`), else `system` | `case_opening.open_case` | `test_audit_coverage.py` |
 | Case closed | `case.close` (+ `asset.renewed`) | `system` | `engine.close_case`, `renewal.apply_new_expiry` | `test_audit_coverage.py`, `test_renewal_close.py` |
-| Case cancelled | none: no operation cancels a case yet (the state exists only). Whoever adds it adds `case.cancel` | | | |
+| Case cancelled | `case.cancel` (reason `superseded`: a new license replaced the case's one and the user chose to cancel) | user | `supersede._end_case` | `test_asset_versions.py` |
 | Daily check | `check.run` | user or `cli` | `checks.run_daily` | `test_audit_api.py` |
 | Task done ("تم") | `task.complete` | user | `human_tasks.complete_task` | `test_human_tasks_api.py` |
 | Hand-off closed by a person | `task.human_decision` | user | `handoff.close_handoff` | `test_agent_followups.py` |

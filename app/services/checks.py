@@ -42,7 +42,8 @@ def run_checks(session: Session, today: date | None = None,
     day = today or riyadh_today()
     created: list[Alert] = []
     tid = current_tenant(tenant_id)
-    for lic in session.query(License).filter(License.tenant_id == tid).all():
+    for lic in session.query(License).filter(License.tenant_id == tid,
+                                             License.superseded_at.is_(None)).all():
         result = rules.evaluate(lic, day)
         if not result:
             continue

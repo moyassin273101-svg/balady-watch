@@ -1,0 +1,145 @@
+# License intake
+
+| | |
+|---|---|
+| Status | backend only, part 1 of 2 (certificate upload with review, versions, statuses, documents). Part 2: Excel import through the API |
+| Last updated | 2026-12-13, PR `feat/backend-license-intake` |
+| Owners | backend: backend session · web: frontend session |
+| Design | `docs/DESIGN.md` §2 (assets), `docs/web/FEATURE_GAPS.md` (P1 rows), `docs/DECISIONS.md` 2026-12-13 "License intake" |
+
+## 1. Purpose and user story
+Real license data gets into the platform safely.
+
+- As a branch officer or licensing manager, I upload a certificate (Balady, Civil Defense,
+  any kind), check what the model read, correct it and confirm, so that no wrong date is
+  saved without a person seeing it.
+- When the branch already has a license of that kind, the new one **supersedes** it: the old
+  row is archived with its files and stays in the history. Nothing is deleted.
+- As a licensing manager, I record that the authority suspended or cancelled a license,
+  and a critical alert appears at once.
+- As anyone who may read a license, I download its documents.
+
+Out of scope here: Excel import through the API (part 2), the daily robot feed of
+suspended / cancelled licenses (P2), editing a license by hand.
+
+## 2. Roles
+
+| Role | Permissions used (`resource:action`) | Sees | May do |
+|---|---|---|---|
+| `admin` | `*:*`, `license_drafts:manage` | everything in the tenant | all of the below; confirm another user's draft |
+| `licensing_manager` | `assets:read`, `assets:create`, `assets:update`, `cases:read` | licenses and documents in the grant's scope | upload and confirm, also when the replaced license has a running case; set a status |
+| `branch_officer` | `assets:read`, `assets:create`, `cases:read` | the same, on their branch | upload and confirm; **not** when the replaced license has a running case (403: that closes or moves the case), **not** set a status (403) |
+| every other role with `assets:read` | `assets:read` (+ `cases:read`) | licenses, history, documents and links in scope | nothing that changes data (403) |
+
+## 3. API endpoints
+
+| Method and path | Guard | Request (params / body schema) | Response schema | Notes |
+|---|---|---|---|---|
+| `POST /api/v1/licenses/extract` | `assets:create` on the branch | multipart: `branch_code`, `file`, optional `kind` | `LicenseDraftOut` (201) | PDF/JPEG/PNG/WEBP by content, 20 MB. Stores the file, reads it, creates **no** license. LLM rate limit |
+| `GET /api/v1/licenses/drafts/{draft_id}` | `assets:create`, owner or tenant-wide admin | path | `LicenseDraftOut` | re-read during review |
+| `POST /api/v1/licenses/drafts/{draft_id}/confirm` | same | `DraftConfirm` | `ConfirmResult` (201) | creates the license, archives the old one, links the file; one transaction |
+| `POST /api/v1/assets/{asset_id}/status` | `assets:update` on the branch | `AssetStatusChange` | `AssetStatusOut` | `active`, `suspended`, `cancelled`; a reason is required for the last two |
+| `GET /api/v1/assets/{asset_id}/documents` | `assets:read` on the branch | path | `AssetDocument[]` | presigned links, 5 minutes; case files only with `cases:read` |
+| `GET /api/v1/assets` | `assets:read` | new query `include_archived` (default false) | `AssetItem[]`: new `superseded_at`, `superseded_by_id`, `status_reason` | history of a branch and kind: `branch_code` + `kind` + `include_archived=true` |
+| `GET /api/v1/dashboard/summary` | `assets:read` | | `DashboardSummary`: new `suspended`, `cancelled` | archived licenses are not counted |
+| `POST /api/v1/licenses/upload` | `assets:create` | unchanged | unchanged | **deprecated**; still works for a branch's first license of a kind. It never archives (nobody reviews its fields): 409 when a current license of the kind exists. Same field rules as confirm |
+
+**The running case of the license being replaced** (`app/services/supersede.py`):
+
+| Situation | What happens |
+|---|---|
+| new expiry date is **later** than the old one | the case is closed (`closed`, open tasks cancelled): the renewal happened outside the platform |
+| new expiry date is not later | confirm needs `case_action`: `transfer` (the case continues on the new license) or `cancel`. Without it: 409, nothing saved |
+| a robot run of the case is queued, ready or running | 409, nothing saved: retry when it ends |
+
+`LicenseDraftOut.supersedes.case_rule` tells the screen which row applies for the
+extracted date; the rule is evaluated again at confirm with the confirmed date.
+
+**Errors**
+
+| Status | When | `detail` |
+|---|---|---|
+| 400 | empty file | `الملف فارغ` |
+| 401 | no, bad or expired token | |
+| 403 | the role lacks the action on that branch; confirm would end or move a running case and the caller lacks `assets:update`; suspended account | `غير مسموح لك ...` / `... هذا الإجراء لمدير التراخيص.` |
+| 404 | branch, draft or license missing, another user's draft, outside the branch scope or tenant | `هذه المسودة غير موجودة` / `هذا الترخيص غير موجود` / `هذا الفرع غير موجود` |
+| 409 | draft already confirmed; the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
+| 410 | the draft expired (24 hours) | `انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد` |
+| 413 / 415 | file over 20 MB / not PDF, JPEG, PNG, WEBP by content | |
+| 422 | invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
+| 429 | rate limit (`RATE_LIMIT_LLM_USER`, `RATE_LIMIT_LLM_TENANT` on extract); `Retry-After` | |
+| 502 / 503 | the model failed to read the file / storage unavailable | |
+
+## 4. Data touched
+Migration `0017_license_intake` (with downgrade; it refuses to drop documents that have no
+case).
+
+| Table | Read / write | Scope applied | Audit action |
+|---|---|---|---|
+| `license_drafts` (new) | write on extract, confirm | `tenant_id`, `created_by`, `branch_id` | `license_draft.create` |
+| `assets` (+ `superseded_by_id`, `superseded_at`, `status_reason`; statuses `suspended`, `cancelled`) | insert on confirm; old row marked | `tenant_id`, branch scope | `asset.create`, `asset.supersede`, `asset.status` |
+| `documents` (+ `asset_id`; `case_id` optional) | insert on confirm; read for links | `tenant_id`, through the asset or its cases | `document.links` (ids only) |
+| `cases`, `tasks` | closed / cancelled / moved by supersede | through the asset | `case.close`, `case.cancel`, `case.transfer` (reason `superseded`) |
+| `alerts` | insert on suspend / cancel | `tenant_id` | (the `asset.status` row) |
+| S3 | `<tenant>/license-intake/<random>.<ext>` | key made by the server | |
+
+Archived is a **field, not a status**: `superseded_at` is set and `status` keeps the last
+state the license had. Archived rows are left out of the daily check, case opening, lists
+and counts; `include_archived=true` shows them. A cancelled license opens no renewal case;
+a suspended one still does. Case events are emitted for the live panel when a case changes.
+
+## 5. UI screens and states
+web: to be filled by the frontend session. Flow the API expects:
+
+1. Upload screen: branch, optional kind, file → `POST /licenses/extract`.
+2. Review screen: the four fields, `uncertain_fields` highlighted, the file name, and a
+   banner when `supersedes` is set ("سيُؤرشَف الترخيص الحالي ..."). When
+   `supersedes.open_case_id` is set and the chosen expiry is not later than
+   `supersedes.expiry_date`, ask: move the case or cancel it (`case_action`).
+3. Confirm → `ConfirmResult`; show `dependency_warnings` when not empty.
+
+## 6. Tests that prove it
+
+| What | Test |
+|---|---|
+| Extract stores the file under a random key and creates nothing; content sniffing; size; failed reading keeps nothing | `tests/test_license_intake.py` |
+| Draft ownership, tenant-wide admin, another tenant, expiry, lost branch access | `tests/test_license_intake.py::test_a_draft_*` |
+| The old one-step upload never archives | `test_the_old_one_step_upload_works_but_never_archives` |
+| Confirm validation, duplicate, document link, audit | `tests/test_license_intake.py::test_confirm_*`, `test_the_same_license_twice_is_refused` |
+| Civil Defense through the same flow; the dependency rule re-evaluated | `test_civil_defense_uses_the_same_flow_and_the_rule_is_checked_again` |
+| One current license per branch and kind, history kept, nothing deleted | `tests/test_asset_versions.py::test_one_current_license_*` |
+| The running case: close, decision needed, transfer, cancel, robot busy | `tests/test_asset_versions.py` |
+| Archived rows leave checks, cases, lists, counts | `test_archived_licenses_leave_checks_lists_and_counts`, `test_the_asset_list_shows_history_only_when_asked` |
+| Suspended / cancelled: alert at once, daily repeat, scope, roles | `test_suspending_a_license_*`, `test_status_change_rules_and_scope` |
+| Documents with links, scope, audit without URLs | `test_documents_of_a_license_with_short_lived_links` |
+| Every role on every new route; guards; audited routes | `tests/test_authz_matrix.py`, `tests/test_route_guards.py`, `tests/test_audit_api.py` |
+| Migration up, down, up on SQLite and Postgres | `tests/test_migrations.py` (Postgres: `-m integration`) |
+
+## 7. Security notes
+- **IDOR / BOLA:** a draft of another user, branch scope or tenant is the same 404 as a
+  missing one; so is a license outside the scope (status, documents). Access is checked
+  again at confirm, not only at upload.
+- **Uploads:** the type comes from the first bytes, never the name or the declared content
+  type; 20 MB; the S3 key is made by the server from 24 random bytes, the uploaded file
+  name is only kept for display.
+- **Ending a case** through a new license needs `assets:update` on the branch, not only
+  `assets:create` (`test_replacing_a_license_with_a_running_case_is_the_managers`).
+- **Rate limits:** extract counts against the LLM limits (per user and per tenant).
+- **Logs and audit:** no file content, extracted value, model reply or presigned URL is
+  logged or written to `audit_log`; `document.links` keeps document ids.
+- **Download links** are presigned S3 URLs valid for 5 minutes: anyone holding one can use
+  it until it expires.
+
+## 8. Known limits and follow-ups
+- Excel import through the API is part 2 (preview, commit, template).
+- Files of drafts that were never confirmed stay in S3: a cleanup job (and its retention
+  period) is not built yet.
+- A model failure stops the upload: there is no "enter the fields by hand" path yet.
+- Versions are per branch and kind (kind `other` excluded). A branch with two real licenses
+  of one kind (for example two signboards) is not supported: the second would archive the
+  first. Owner decision needed before signboards are used that way.
+- No database constraint enforces "one current license per branch and kind" (data from
+  before this feature can hold several); the service locks the branch row while saving.
+- Suspending or cancelling a license does not touch its running case; the manager decides.
+- The repository is public: no customer data, real license numbers, tokens, or exploitable
+  detail of an unfixed weakness (report those through `SECURITY.md`).

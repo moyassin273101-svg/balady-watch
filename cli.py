@@ -26,6 +26,7 @@ from app.services.checks import run_daily
 from app.services.importer import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
+from app.services.supersede import SupersedeError
 from app.services.tenants import UnknownTenantError
 from app.services.users import UserAdminError, create_admin
 from app.tenancy import current_tenant
@@ -202,7 +203,7 @@ def add_license(file: str, branch: str = typer.Option(..., help="Branch code")) 
     con.print_json(data=d)
     try:
         lic = create_from_extraction(s, b, d, source_file=file, actor=audit.CLI)
-    except ExtractionError as e:
+    except (ExtractionError, SupersedeError) as e:
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1) from None
     con.print(f"[green]✔ Saved license #{lic.id} ({lic.days_left()} days left)[/]")
@@ -271,7 +272,8 @@ def status() -> None:
     t = Table(title="حالة التراخيص")
     for c in ["الفرع", "المدينة", "النوع", "ينتهي", "متبقي", "الحالة"]:
         t.add_column(c)
-    lics = s.query(License).filter(License.tenant_id == current_tenant()).all()
+    lics = s.query(License).filter(License.tenant_id == current_tenant(),
+                                   License.superseded_at.is_(None)).all()
     for l in sorted(lics, key=lambda x: x.expiry_date):
         d = l.days_left()
         color = "red" if d < 8 else "yellow" if d <= 60 else "green"

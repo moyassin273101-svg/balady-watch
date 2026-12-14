@@ -1,7 +1,14 @@
 """Database schema for Balady Watch (multi-tenant). Import models from here."""
 from app.db import DB_URL, Base, SessionLocal, engine, init_db
 from app.models.agent import AGENT_DECISIONS, EVENT_TYPES, AgentStep, CaseEvent
-from app.models.assets import ASSET_STATUSES, Alert, Asset, License
+from app.models.assets import (
+    ASSET_STATUSES,
+    MANUAL_STATUSES,
+    VERSIONED_EXCEPT,
+    Alert,
+    Asset,
+    License,
+)
 from app.models.auth import SCOPE_TYPES, AuditLog, Role, User, UserRole
 from app.models.cases import (
     ACTIONABLE_TASK_STATES,
@@ -16,6 +23,7 @@ from app.models.cases import (
     WorkflowTemplate,
     case_ref,
 )
+from app.models.intake import DRAFT_TTL, LicenseDraft
 from app.models.legacy import LEGACY_JOB_STATUSES, LegacyRenewalJob, RenewalJob
 from app.models.notify import NOTIFY_KINDS, NOTIFY_STATUSES, Notification
 from app.models.org import Branch, Company, Region
@@ -44,4 +52,5 @@ __all__ = [
     "Document", "PortalAccount", "RobotDefinition", "RobotRun", "RobotRunStep",
     "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
     "NOTIFY_KINDS", "NOTIFY_STATUSES", "Notification",
+    "DRAFT_TTL", "LicenseDraft", "MANUAL_STATUSES", "VERSIONED_EXCEPT",
 ]

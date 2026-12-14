@@ -28,6 +28,7 @@ class LicenseDraft(TenantScoped, Base):
     expires_at = Column(DateTime, nullable=False)
     confirmed_at = Column(DateTime)
     asset_id = Column(Integer, ForeignKey("assets.id"))   # the license it became
+    file_deleted_at = Column(DateTime)                    # cleanup removed the unconfirmed file
 
 
 class LicenseImport(TenantScoped, Base):
@@ -47,3 +48,4 @@ class LicenseImport(TenantScoped, Base):
     expires_at = Column(DateTime, nullable=False)
     committed_at = Column(DateTime)
     result = Column(JSON)                                 # the commit's counts
+    purged_at = Column(DateTime)                          # cleanup emptied rows and plan

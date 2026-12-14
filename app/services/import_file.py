@@ -4,8 +4,9 @@ Only .xlsx: the content is checked, not the name. Refused before a cell is read
 (check_archive): a file that is not a zip, a macro workbook (.xlsm), more than MAX_MEMBERS
 parts, a part over MAX_PART or MAX_UNZIPPED in total (openpyxl loads the shared strings and
 styles whole, so the budget is what a sheet of MAX_ROWS rows needs), and any XML part that
-is not UTF-8 or declares a DOCTYPE or ENTITY (openpyxl parses with the standard library
-unless defusedxml is installed, so entity expansion is stopped here).
+is not UTF-8 or declares a DOCTYPE or ENTITY. That is the first layer; the second is
+defusedxml, a declared dependency that openpyxl uses for every XML part when it is
+installed (`openpyxl.DEFUSEDXML`): without it read_rows refuses to open a workbook.
 Reading is bounded too: at most SCAN_ROWS sheet rows and SCAN_COLS columns are visited
 whatever the sheet claims (a "row 99999999999" would otherwise be padded with empty rows),
 and a value that is not plain text, a number or a date (a formula, an array formula) makes
@@ -18,6 +19,7 @@ import zipfile
 from datetime import date, datetime
 from typing import Any
 
+import openpyxl
 from openpyxl import load_workbook
 
 from app.services.importer import (
@@ -137,6 +139,8 @@ def read_rows(data: bytes) -> list[dict[str, Any]]:
     """The first sheet's data rows as text: row number, code, name, city, type, number,
     expiry (ISO or null) and the problems found while reading the row. Raises
     ImportFileError for a file that cannot be used at all (its content is never logged)."""
+    if not openpyxl.DEFUSEDXML:          # fail closed: never parse a workbook with plain expat
+        raise ImportFileError("قراءة ملفات Excel غير متاحة الآن؛ راجع مدير النظام")
     check_archive(data)
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=False)

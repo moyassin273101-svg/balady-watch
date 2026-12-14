@@ -7,7 +7,8 @@ from typer.testing import CliRunner
 
 import cli
 from app.models import Branch, Company, License
-from app.services.importer import HEADERS, ImportFileError, import_excel, write_template
+from app.services.import_cli import import_excel
+from app.services.importer import HEADERS, ImportFileError, write_template
 
 SAMPLE = "samples/licenses_sample.xlsx"
 
@@ -19,7 +20,7 @@ def test_imports_new_branches_and_licenses(session, tmp_path):
         ["JED-200", "فرع السلامة", "جدة", "commercial_register", 700123, "15/08/2027"],
     ])
     r = import_excel(session, path)
-    assert (r.branches_created, r.licenses_created, r.licenses_updated) == (2, 3, 0)
+    assert (r.branches_created, r.licenses_created, r.licenses_superseded) == (2, 3, 0)
     assert r.errors == []
     lics = {(l.branch.code, l.type): l for l in session.query(License).all()}
     assert lics[("RYD-100", "balady")].expiry_date == date(2027, 3, 1)
@@ -30,15 +31,45 @@ def test_imports_new_branches_and_licenses(session, tmp_path):
     assert session.query(Company).one().name == "Demo Retail"
 
 
-def test_reimport_updates_expiry_instead_of_duplicating(session, tmp_path):
+def test_reimport_creates_a_new_version_and_never_overwrites_the_expiry(session, tmp_path):
     p1 = write_template(tmp_path / "a.xlsx", [["RYD-100", "فرع الملقا", "الرياض", "بلدي", "B-1", "2027-03-01"]])
-    p2 = write_template(tmp_path / "b.xlsx", [["RYD-100", "", "", "بلدي", "B-1", "2028-03-01"]])
+    p2 = write_template(tmp_path / "b.xlsx", [["RYD-100", "", "", "بلدي", "B-2", "2028-03-01"]])
     import_excel(session, p1)
     r = import_excel(session, p2)
-    assert (r.branches_created, r.licenses_created, r.licenses_updated) == (0, 0, 1)
-    lic = session.query(License).one()
-    assert lic.expiry_date == date(2028, 3, 1)
-    assert lic.branch.name == "فرع الملقا"  # empty cells don't wipe existing data
+    assert (r.branches_created, r.licenses_created, r.licenses_superseded) == (0, 1, 1)
+    old, new = session.query(License).order_by(License.id).all()
+    assert old.expiry_date == date(2027, 3, 1) and old.number == "B-1"      # kept as it was
+    assert old.superseded_by_id == new.id and old.superseded_at is not None
+    assert new.expiry_date == date(2028, 3, 1) and new.superseded_at is None
+    assert new.branch.name == "فرع الملقا"
+    same = import_excel(session, p2)                                        # nothing to do
+    assert (same.licenses_created, same.unchanged) == (0, 1)
+    assert session.query(License).count() == 2
+
+
+def test_the_cli_import_applies_the_same_rules_as_the_api(session, branch, tmp_path):
+    from datetime import timedelta
+
+    from app.models import Asset, Case
+    from app.services.case_opening import open_due_cases
+    day = date.today()
+    session.add(Asset(tenant_id=branch.tenant_id, branch_id=branch.id, kind="balady",
+                      number="B-1", expiry_date=day + timedelta(days=30)))
+    session.flush()
+    [case] = open_due_cases(session, day)
+    session.commit()
+    later = (day + timedelta(days=400)).isoformat()
+    path = write_template(tmp_path / "in.xlsx", [
+        ["RYD-001", "", "", "بلدي", "B-2", (day + timedelta(days=30)).isoformat()],  # asks
+        ["RYD-001", "", "", "دفاع مدني", "CD-1", "1447-01-01"],                      # year
+    ])
+    r = import_excel(session, path)
+    assert r.licenses_created == 0 and [e.row for e in r.errors] == [2, 3]
+    assert "حالة تجديد" in r.errors[0].message
+    ok = write_template(tmp_path / "ok.xlsx", [["RYD-001", "", "", "بلدي", "B-2", later]])
+    assert import_excel(session, ok).licenses_superseded == 1
+    assert session.get(Case, case.id).state == "closed"                  # renewed
+    assert session.query(Asset).filter(Asset.superseded_at.is_(None)).count() == 1
 
 
 def test_existing_branch_is_reused(session, branch, tmp_path):
@@ -119,4 +150,4 @@ def test_cli_import_bad_file(monkeypatch, session_factory, tmp_path):
     bad.write_text("nope")
     result = CliRunner().invoke(cli.cli, ["import", str(bad)])
     assert result.exit_code == 1
-    assert "تعذّر فتح" in result.output
+    assert "xlsx" in result.output

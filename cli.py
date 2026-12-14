@@ -23,7 +23,7 @@ from app.migrations import SchemaStateError
 from app.models import Branch, License, RenewalJob, SessionLocal, init_db
 from app.services import audit
 from app.services.checks import run_daily
-from app.services.importer import ImportFileError, import_excel
+from app.services.import_cli import ImportFileError, import_excel
 from app.services.licenses import ExtractionError, create_from_extraction
 from app.services.seed import SeedError, seed_demo
 from app.services.supersede import SupersedeError
@@ -31,6 +31,7 @@ from app.services.tenants import UnknownTenantError
 from app.services.users import UserAdminError, create_admin
 from app.tenancy import current_tenant
 from cli_demo import register as register_demo
+from cli_intake import register as register_intake
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 # Full technical logs (with tracebacks) go to a file so the terminal stays readable.
@@ -57,6 +58,7 @@ COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "c
 
 
 register_demo(cli, con)
+register_intake(cli, con)
 
 
 def _init_db_or_exit() -> None:
@@ -104,7 +106,7 @@ def import_cmd(file: str,
         con.print(f"[red]✘ {e}[/]")
         raise typer.Exit(code=1) from None
     con.print(f"[green]✔ فروع جديدة: {r.branches_created} • تراخيص جديدة: "
-              f"{r.licenses_created} • تراخيص محدّثة: {r.licenses_updated}[/]")
+              f"{r.licenses_created} • منها بدل تراخيص سابقة: {r.licenses_superseded}[/]")
     for err in r.errors:
         con.print(f"[yellow]⚠ صف {err.row}: {err.message}[/]")
     if r.errors:

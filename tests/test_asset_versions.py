@@ -83,10 +83,10 @@ def test_one_current_license_per_branch_and_kind_and_nothing_is_deleted(
     assert row.after["superseded_by_id"] == second.id
 
 
-def test_other_documents_are_never_superseded(session: Session, make) -> None:  # noqa: ANN001
+def test_other_documents_keep_versions_like_every_kind(session: Session, make) -> None:  # noqa: ANN001
     first = make(kind="other", number="X-1")
-    renew(session, first, 400)
-    assert session.query(Asset).filter(Asset.superseded_at.isnot(None)).count() == 0
+    new = renew(session, first, 400)
+    assert first.superseded_by_id == new.id and new.superseded_at is None
 
 
 def test_another_branch_is_not_touched(session: Session, make, branch: Branch) -> None:  # noqa: ANN001

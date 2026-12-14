@@ -19,7 +19,7 @@ ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired", "suspended",
 MANUAL_STATUSES: tuple[str, ...] = ("active", "suspended", "cancelled")
 # Kinds with one current license per branch: a new one supersedes the old one. "other" is a
 # bucket of unrelated documents, so nothing is superseded there.
-VERSIONED_EXCEPT: frozenset[str] = frozenset({"other"})
+VERSIONED_EXCEPT: frozenset[str] = frozenset()      # owner 2026-12-14: every kind keeps versions
 
 
 class Asset(TenantScoped, Base):

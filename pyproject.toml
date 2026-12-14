@@ -31,6 +31,9 @@ dependencies = [
     "limits>=5.8,<6",       # rate limits (api/ratelimit.py): moving window, memory storage
     "streamlit>=1.40",
     "openpyxl>=3.1",
+    # openpyxl parses workbook XML with defusedxml when it is installed (entity expansion,
+    # external entities); app/services/import_file.py refuses to read a sheet without it.
+    "defusedxml>=0.7.1,<0.8",
     "boto3>=1.35",          # S3: robot screenshots and case documents (P2.2)
     # Agent Core (P2.3, agents/renewal/). google-genai>=3.7 keeps the resolver on a current
     # pydantic-ai instead of an old one that accepts google-genai 2.x.

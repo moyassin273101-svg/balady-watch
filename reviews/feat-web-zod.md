@@ -1,7 +1,8 @@
 # Review: feat/web-zod
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -67,3 +68,22 @@ approve with nits
 - `MAX_SEARCH_LENGTH = 100` (`web/src/schemas/forms.ts:102`) duplicates the max of the generated `assetSearch` right below it, which slightly contradicts the file header's "One source for the limits"; `forms.test.ts:147` keeps them in step, so it is guarded — deriving the number from `assetSearch` would remove the duplicate.
 - Verified in the diff and covered by `api-contract.test.ts`: an unlisted route is refused before anything is sent, a body that does not fit gives 422 + `INVALID_INPUT_MESSAGE`, an answer that does not fit gives `CONTRACT_MESSAGE` with the answer's own status, unknown fields are dropped, and `response: null` routes return `null` (the 204 case).
 - I opened `docs/features/web-validation/03-task-reason-required.png` (matches §5/§9); the other five screenshots are binary and could not be checked beyond their names, which agree with the §9 browser-check list.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...22b33ae62fcf on 2026-12-14 11:52._
+
+### Verdict
+owner approval
+
+### Reason
+Two merges of main (after #84 and #87) and regenerated files only (pnpm run gen:api, pnpm run gen:zod); no hand-written change since round 3
+
+### Approved commits
+- 22b33ae chore(web): regenerate API types and Zod schemas from openapi.json after #87 (Excel import)
+- 8f183cd Merge remote-tracking branch 'origin/main' into feat/web-zod
+- bdf2b33 chore(web): regenerate API types and Zod schemas from openapi.json after #84 (license intake)
+- 853486a Merge remote-tracking branch 'origin/main' into feat/web-zod
+
+### Findings
+None.

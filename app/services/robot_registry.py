@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import PortalAccount, RobotDefinition, Role, User, UserRole
+from app.models import ROBOT_ACTIONS, PortalAccount, RobotDefinition, Role, User, UserRole
 from app.portals.registry import adapters as portal_adapters
 from app.services import audit
 from app.services.audit import Actor
@@ -59,12 +59,13 @@ def _check_step(session: Session, tid: str, account_key: str, step_key: str,
     if account is None:
         raise RobotError("حساب البوابة هذا غير موجود", 422)
     adapter = adapter_for_account(account.portal)
-    step = next((s for s in adapter.template.steps if s.key == step_key), None) \
-        if adapter else None
+    step = next((s for t in adapter.templates for s in t.steps if s.key == step_key),
+                None) if adapter else None
     if step is None or not is_robot_step(step):
         raise RobotError("هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب", 422)
     spec = next((r for r in adapter.robots if r.step_key == step_key), None)
-    action = action or (spec.action if spec else None)
+    action = action or (spec.action if spec else
+                        step_key if step_key in ROBOT_ACTIONS else None)
     if action is None:
         raise RobotError("يجب تحديد الإجراء (action) لهذه الخطوة", 422)
     return action

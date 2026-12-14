@@ -106,7 +106,8 @@ app/
     access.py        Principal: can()/branch_scope() from grants (Casbin + scope)
     audit.py         record(): audit_log rows (append-only; outcome + request id),
                      record_denied(), page() (docs/AUDIT.md)
-    case_opening.py  open_case(), open_due_cases() (audited: case.open)
+    case_opening.py  open_case(), open_due_cases(), open_for_status() (audited: case.open)
+    case_triggers.py the admin's links: situation → template, robot (case_trigger.update)
     robot_settings.py  rpa_settings(): RPA_* env, insecure_urls()
 api/
   main.py            FastAPI app: lifespan, middleware, the routers mounted by versioning.py
@@ -117,6 +118,7 @@ api/
                      per client address for anonymous calls; 429 + Retry-After
   admin.py           /admin/*: users, role grants, roles catalog, audit log (global admin only)
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
+  admin_triggers.py  /admin/case-triggers (case_triggers:manage)
   audit_denied.py    a signed-in user's 403 = an access.denied audit row (rule 10)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents
@@ -195,7 +197,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0016 audit_log.outcome + request_id
                      → 0017 license intake: asset versions, license_drafts, documents.asset_id
                      → 0018 license_imports: an Excel import waiting for its commit
-                     → 0019 intake cleanup marks: file_deleted_at, purged_at)
+                     → 0019 intake cleanup marks: file_deleted_at, purged_at
+                     → 0020 case_triggers; cases.trigger and robot_definition_id)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

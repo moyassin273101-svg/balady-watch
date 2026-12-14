@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-RobotAction = Literal["submit_renewal", "check_status", "verify_payment", "download_license"]
+RobotAction = Literal["submit_renewal", "check_status", "verify_payment", "download_license",
+                      "lift_suspension", "reissue_license"]
 
 
 class RobotDefinitionOut(BaseModel):

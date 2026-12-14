@@ -49,8 +49,8 @@ def _operator(session: Session, run_or_task: RobotRun | Task) -> Principal | Non
         user = run_or_task.account.robot_operator
     else:
         tid = run_or_task.tenant_id
-        definition = next_definition(session, run_or_task, robots.definitions_by_step(
-            session, tid, run_or_task.case.template.kind))
+        definition = next_definition(session, run_or_task, robots.case_definitions(
+            session, run_or_task.case))
         account = (robots.accounts_by_key(session, tid).get(definition.account_key)
                    if definition is not None else None)
         user = account.robot_operator if account is not None else None

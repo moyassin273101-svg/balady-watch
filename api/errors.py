@@ -73,6 +73,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "revoke_role": (404, 409),
     "create_robot_definition": (409,),
     "update_robot_definition": (404, 409),
+    "update_case_trigger": (404,),
     "get_case_detail": (404,),
     "get_case_agent_steps": (404,),
     "get_case_robot_runs": (404,),

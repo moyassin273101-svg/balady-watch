@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import rules
 from app.models import MANUAL_STATUSES, Alert, Asset
-from app.services import audit
+from app.services import audit, case_opening
 from app.services.access import Principal
 
 
@@ -30,7 +30,8 @@ def asset_in_scope(session: Session, principal: Principal, asset_id: int) -> Ass
 def set_status(session: Session, principal: Principal, asset_id: int, status: str,
                reason: str | None = None, now: datetime | None = None) -> Asset:
     """Record that the license is suspended, cancelled, or active again. Audited
-    (`asset.status`); suspended and cancelled raise a critical alert. Commits."""
+    (`asset.status`); suspended and cancelled raise a critical alert and open the case the
+    admin linked to that situation, if any. Commits."""
     at = now or datetime.utcnow()
     asset = asset_in_scope(session, principal, asset_id)
     if not principal.can("assets", "update", asset.branch_id):
@@ -53,5 +54,8 @@ def set_status(session: Session, principal: Principal, asset_id: int, status: st
     audit.record(session, asset.tenant_id, audit.actor_of(principal), "asset.status",
                  "asset", asset.id, before=before,
                  after={"status": status, "status_reason": asset.status_reason})
+    # The case of the new situation, when the admin linked and enabled one for this kind
+    # (case_triggers); with no link the alert above is all that happens.
+    case_opening.open_for_status(session, asset, at, audit.actor_of(principal))
     session.commit()
     return asset

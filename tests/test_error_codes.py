@@ -87,6 +87,10 @@ def test_import_refusals_carry_their_codes(api_client: TestClient, session: Sess
 def test_other_errors_keep_their_shape(api_client: TestClient, people) -> None:  # noqa: ANN001
     missing = api_client.get("/api/v1/assets/999999", headers=auth(ADMIN))
     assert missing.status_code == 404 and set(missing.json()) == {"detail"}
+    from api.errors import CodedError, refusal
+    assert isinstance(refusal(409, "نص", "draft_expired"), CodedError)
+    for status, code in ((403, "draft_expired"), (429, "draft_expired"), (409, "unknown")):
+        assert not isinstance(refusal(status, "نص", code), CodedError)   # 403 stays audited
     schema = api_client.get("/openapi.json").json()["components"]["schemas"]["ErrorOut"]
     assert "code" in schema["properties"] and schema["required"] == ["detail"]
     assert all(code in schema["properties"]["code"]["description"] for code in ERROR_CODES)

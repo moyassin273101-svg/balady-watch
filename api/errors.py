@@ -43,6 +43,9 @@ ERROR_CODES: tuple[str, ...] = (
 )
 
 
+CODED_STATUSES: tuple[int, ...] = (409, 410)
+
+
 class CodedError(HTTPException):
     """A refusal with a machine-readable code: {"detail": "<Arabic>", "code": "<code>"}."""
 
@@ -52,8 +55,10 @@ class CodedError(HTTPException):
 
 
 def refusal(status: int, detail: str, code: str | None = None) -> HTTPException:
-    """The HTTP error of a service refusal, with its code when it has a known one."""
-    if code in ERROR_CODES:
+    """The HTTP error of a service refusal, with its code when it has a known one. Only a
+    409 or 410 carries a code: a 403 must stay a plain HTTPException so that its denial is
+    audited (api/audit_denied.py), and a 429 keeps its Retry-After header."""
+    if code in ERROR_CODES and status in CODED_STATUSES:
         return CodedError(status, detail, code)
     return HTTPException(status, detail=detail)
 

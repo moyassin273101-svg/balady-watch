@@ -1,6 +1,6 @@
 # Review: feat/web-zod
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -46,3 +46,24 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...17c32c11
 - The 3.0 rule-11 trail is fine in the diff (zod pinned, generator pinned, `overrides` in `pnpm-workspace.yaml` are not registry names), but the `## New dependency` section with the vetting checklist is PR-level and I cannot see it here — neither can I see "MCP verification" (§9.1), "Security review (Claude)" (§10.3) or `reviews/feat/web-zod.md`; the gate needs all four before a push.
 - Per `AGENTS.md` "Review gate", this branch touches a security control (the pre-commit hook), so it needs a non-Claude round (this one) *and* must not be carried by an owner approval instead; the same round must not be the second of a pair of fix rounds that leaves a `major` open.
 - Nice touch worth keeping: `generated.test.ts` compares the committed file *and* the folder listing, which is what makes the hook exemption reviewable rather than a blank cheque.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...12d5a5bd1d4c on 2026-12-14 09:17._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `web/src/lib/task-links.ts:55` — rule 1.2: an email link whose `token` is longer than 200 characters is only caught by `apiFetch`'s generic body check (`web/src/lib/api.ts:134-137`), so the page shows `taskLink.failed` («تعذّر فتح المهمة من الرابط. حاول مرة أخرى.») — a "try again" message that can never help, because `linkErrorKey` sends 422 to its `default`. The schema written and tested for exactly this case, `taskLinkForm` (`web/src/schemas/forms.ts:42`, `web/src/schemas/forms.test.ts:57-61`), is never called, while `docs/features/web-validation.md:37` presents it as a check the link page performs ("token 1 to 200 characters → the link's error message") and the empty-token case one line above does produce a specific key (`taskLink.missing`). Fix: in `openTaskLink`, validate `{ token }` with `taskLinkForm` before resolving and return a specific key (a `taskLink.invalid`/`validation.tooLong` message), as the `token === ""` branch already does; the call stays off the wire either way.
+
+2. **[nit]** `web/src/lib/api.ts:134` — rule 1.1: the guard `known.route.body && (sent === undefined || typeof sent === "string")` skips the contract check for every non-string body, not only `FormData` as the comment and `docs/features/web-validation.md:20-22` ("checks both") say. A caller that hands a plain object (no `JSON.stringify`), `URLSearchParams` or a `Blob` to a route that has a body schema gets it sent unchecked; no current caller does this (`jsonBody` always returns a string, `POST /documents` has no body schema). Fix: skip only `FormData` — `if (known.route.body && !(sent instanceof FormData))` and refuse when `sent` is not a string.
+
+3. **[nit]** `web/src/lib/contract-log.ts:4` — rule 10.2: `FIELD_NAME` accepts any lowercase snake_case path part as a field name, so a map key that happens to be a plain lowercase word is logged verbatim (the comment on lines 9-11 admits it), while `docs/features/web-validation.md:25-27` (and §7 "No value … is logged") states "never a value"; the test at `api-contract.test.ts:104` only covers an email key, which is rejected by the pattern. Fix: either log only paths that resolve to a known field of the schema, or state the exception in §4 of the handoff file.
+
+### Notes
+- I cannot see the PR body in this diff: it must carry the `## New dependency` checklist line for `zod` 4.6.7 and `@hey-api/openapi-ts` 0.99.0 (`docs/DEPENDENCIES.md`, enforced by `scripts/dependency_gate.py` — checklist 3.0), the "Security review (Claude, extra layer)" section (10.3) and "MCP verification" evidence (9.1). Unverified here, not a finding.
+- `generated.test.ts` runs `@hey-api/openapi-ts` inside the test suite and `web/README.md` requires Node ≥22.18, but `web/package.json` has no `engines` field. There is no `.github/workflows` in this worktree, so please confirm the CI `web` job runs ≥22.18; adding `engines` would fail locally with a clear message instead of a generator error.
+- `MAX_SEARCH_LENGTH = 100` (`web/src/schemas/forms.ts:102`) duplicates the max of the generated `assetSearch` right below it, which slightly contradicts the file header's "One source for the limits"; `forms.test.ts:147` keeps them in step, so it is guarded — deriving the number from `assetSearch` would remove the duplicate.
+- Verified in the diff and covered by `api-contract.test.ts`: an unlisted route is refused before anything is sent, a body that does not fit gives 422 + `INVALID_INPUT_MESSAGE`, an answer that does not fit gives `CONTRACT_MESSAGE` with the answer's own status, unknown fields are dropped, and `response: null` routes return `null` (the 204 case).
+- I opened `docs/features/web-validation/03-task-reason-required.png` (matches §5/§9); the other five screenshots are binary and could not be checked beyond their names, which agree with the §9 browser-check list.

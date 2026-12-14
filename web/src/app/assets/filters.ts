@@ -16,10 +16,12 @@ export function buildFilters(
   kind: string,
   search: string,
   expiry: string,
+  status = "all",
 ): { field: string; operator: "eq"; value: unknown }[] {
   const items: { field: string; operator: "eq"; value: unknown }[] = [];
   if (branch !== "all") items.push({ field: "branch_code", operator: "eq", value: branch });
   if (kind !== "all") items.push({ field: "kind", operator: "eq", value: kind });
+  if (status !== "all") items.push({ field: "status", operator: "eq", value: status });
   if (search !== "") items.push({ field: "q", operator: "eq", value: search });
   if (expiry === "expired") items.push({ field: "expired", operator: "eq", value: true });
   if (expiry !== "all" && expiry !== "expired") {

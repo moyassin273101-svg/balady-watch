@@ -73,6 +73,11 @@ export default function DashboardPage() {
           {cards.map((card) => <KpiCard key={card.labelKey} {...card} />)}
         </div>
       )}
+      {summary && summary.suspended + summary.cancelled > 0 && (
+        <Link href="/assets" className="mt-4 block rounded-lg bg-danger-soft px-4 py-3 text-sm font-medium text-danger-ink">
+          {t("dashboard.blockedLicenses", { suspended: summary.suspended, cancelled: summary.cancelled })}
+        </Link>
+      )}
       {query.isSuccess && cards.every((card) => card.value === 0) && (
         <div className="mt-6">
           <EmptyState message={t("dashboard.allClear")} hint={t("dashboard.allClearHint")} />

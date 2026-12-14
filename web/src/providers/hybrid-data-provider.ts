@@ -30,6 +30,7 @@ async function listAssets(filters: CrudFilter[] | undefined, pagination?: PageRe
       status: filterValue(filters, "status"),
       expires_within: filterValue(filters, "expires_within"),
       expired: filterValue(filters, "expired"),
+      include_archived: filterValue(filters, "include_archived"),
       q: filterValue(filters, "q"),
       limit,
       offset,

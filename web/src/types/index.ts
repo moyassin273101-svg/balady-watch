@@ -47,3 +47,14 @@ export type RobotStepOut = Schemas["RobotStepOut"];
 export type RenewalJobOut = Schemas["RenewalJobOut"];
 
 export * from "./timeline";
+export type AssetKindOut = Schemas["AssetKindOut"];
+export type LicenseDraftOut = Schemas["LicenseDraftOut"];
+export type DraftConfirm = Schemas["DraftConfirm"];
+export type ConfirmResult = Schemas["ConfirmResult"];
+export type SupersedePreview = Schemas["SupersedePreview"];
+export type AssetStatusOut = Schemas["AssetStatusOut"];
+export type AssetDocument = Schemas["AssetDocument"];
+export type ImportPreview = Schemas["ImportPreview"];
+export type ImportRow = Schemas["ImportRow"];
+export type ImportCounts = Schemas["ImportCounts"];
+export type ImportResult = Schemas["ImportResult"];

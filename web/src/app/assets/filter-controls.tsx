@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
 import { KINDS, EXPIRY_OPTIONS } from "./filters";
+import { ASSET_STATUSES, assetStatusKey } from "@/lib/asset-status";
 import { assetSearch, MAX_SEARCH_LENGTH } from "@/schemas/forms";
 import type { BranchOut } from "@/types";
 
@@ -9,6 +10,7 @@ type AssetFilterState = {
   branch: string;
   kind: string;
   expiry: string;
+  status: string;
   searchInput: string;
 };
 
@@ -16,6 +18,7 @@ type AssetFilterActions = {
   setBranch: (v: string) => void;
   setKind: (v: string) => void;
   setExpiry: (v: string) => void;
+  setStatus: (v: string) => void;
   setSearchInput: (v: string) => void;
   setPage: (p: number) => void;
 };
@@ -41,6 +44,7 @@ export function AssetFilters({
       <AssetBranchSelect value={filters.branch} onChange={resetPage(actions.setBranch)} branches={branches} />
       <AssetKindSelect value={filters.kind} onChange={resetPage(actions.setKind)} />
       <AssetExpirySelect value={filters.expiry} onChange={resetPage(actions.setExpiry)} />
+      <AssetStatusSelect value={filters.status} onChange={resetPage(actions.setStatus)} />
     </div>
   );
 }
@@ -131,6 +135,25 @@ function AssetExpirySelect({ value, onChange }: { value: string; onChange: (v: s
           <option key={option.value} value={option.value}>
             {t(option.key, "days" in option ? { days: option.days } : undefined)}
           </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AssetStatusSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useTranslate();
+  return (
+    <label className="flex items-center gap-2 text-sm text-muted">
+      <span className="sr-only">{t("assets.status")}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
+      >
+        <option value="all">{t("assets.allStatuses")}</option>
+        {ASSET_STATUSES.map((status) => (
+          <option key={status} value={status}>{t(assetStatusKey(status), status)}</option>
         ))}
       </select>
     </label>

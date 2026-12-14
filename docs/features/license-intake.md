@@ -166,22 +166,29 @@ web: to be filled by the frontend session. Flow the API expects:
   it until it expires.
 
 ## 8. Known limits and follow-ups
-- The CLI `python cli.py import` still uses the older rule (it changes the expiry date in
-  place instead of creating a new version). Moving it to the same plan is a follow-up.
+- The CLI `python cli.py import` writes through the same plan as the API import
+  (`app/services/import_cli.py`): same file checks and field rules, a new version that
+  archives the old one, an expiry never changed in place. It has no preview step and acts
+  for the whole tenant (the operator on the server).
 - An import does not set the issue date (the template has no such column) and does not
   rename existing branches.
 - Previews are working data: a new upload removes the tenant's expired uncommitted previews
   and keeps the uploader's newest five; a committed import keeps its plan and counts, not
   the parsed cells.
-- `defusedxml` is not a declared dependency: the reader refuses DOCTYPE/ENTITY and non-UTF-8
-  XML parts itself. Declaring it (owner decision, `docs/DEPENDENCIES.md`) would add a
-  second layer.
-- Files of drafts that were never confirmed stay in S3: a cleanup job (and its retention
-  period) is not built yet.
+- XML is checked twice: the reader refuses DOCTYPE/ENTITY and non-UTF-8 parts itself, and
+  `defusedxml` (a declared dependency) is the parser openpyxl uses; without it the reader
+  refuses to open a workbook.
+- **Cleanup** (`python cli.py intake-cleanup`, run daily by the host's scheduler, like
+  `check`; not a Temporal schedule, so it does not depend on the worker): the file of a
+  draft that was never confirmed is deleted from S3, and the cells of a preview that was
+  never committed are emptied, `INTAKE_CLEANUP_DAYS` (default 7) after they expired. The
+  rows stay, marked `file_deleted_at` / `purged_at`. A confirmed draft's file is the
+  license's certificate and is never touched. One `license_intake.cleanup` audit row per
+  tenant and run, counts only; a file the store refuses to delete is tried again next run.
 - A model failure stops the upload: there is no "enter the fields by hand" path yet.
-- Versions are per branch and kind (kind `other` excluded). A branch with two real licenses
-  of one kind (for example two signboards) is not supported: the second would archive the
-  first. Owner decision needed before signboards are used that way.
+- Versions are per branch and kind, every kind (owner, 2026-12-14: `other` keeps versions
+  too, and a branch has one signboard license): a second license of a kind archives the
+  first.
 - No database constraint enforces "one current license per branch and kind" (data from
   before this feature can hold several); the service locks the branch row while saving.
 - Suspending or cancelling a license does not touch its running case; the manager decides.

@@ -35,7 +35,6 @@ def test_draft_refusals_carry_their_codes(api_client: TestClient, session: Sessi
                                           reads, memory_storage) -> None:  # noqa: ANN001
     draft_id = extract(api_client).json()["draft_id"]
     assert confirm(api_client, draft_id).status_code == 201
-    coded(confirm(api_client, draft_id), 409, "draft_already_confirmed")
     again = extract(api_client).json()["draft_id"]
     coded(confirm(api_client, again), 409, "license_unchanged")
     session.query(LicenseDraft).filter_by(id=again).update(
@@ -75,8 +74,11 @@ def test_import_refusals_carry_their_codes(api_client: TestClient, session: Sess
     session.commit()
     coded(imports.commit(api_client, first), 409, "import_changed")
     second = imports.upload(api_client, data).json()["import_id"]
-    assert imports.commit(api_client, second).status_code == 200
-    coded(imports.commit(api_client, second), 409, "import_already_committed")
+    done = imports.commit(api_client, second)
+    assert done.status_code == 200
+    assert imports.commit(api_client, second).json() == done.json()        # asked again
+    coded(api_client.get(f"/api/v1/imports/{second}", headers=auth(imports.GLOBAL)),
+          409, "import_already_committed")
     third = imports.upload(api_client, data).json()["import_id"]
     session.query(LicenseImport).filter_by(id=third).update(
         {"expires_at": datetime.utcnow() - timedelta(minutes=1)})
@@ -155,3 +157,41 @@ def test_another_tenants_license_is_not_found(api_client: TestClient, session: S
     session.add(asset)
     session.commit()
     assert api_client.get(f"/api/v1/assets/{asset.id}", headers=auth(ADMIN)).status_code == 404
+
+
+# --- A lost answer can be asked for again ---------------------------------------------------
+
+
+def test_confirming_twice_answers_the_saved_result_and_changes_nothing(
+        api_client: TestClient, session: Session, people, reads, memory_storage) -> None:  # noqa: ANN001
+    branch = session.query(Branch).filter_by(code="RYD-001").one()
+    old = Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
+                expiry_date=date.today() + timedelta(days=200))
+    session.add(old)
+    session.commit()
+    draft_id = extract(api_client).json()["draft_id"]
+    open_ = api_client.get(f"/api/v1/licenses/drafts/{draft_id}", headers=auth(OFFICER)).json()
+    assert open_["confirmed_at"] is None and open_["result"] is None
+    assert open_["supersedes"]["asset_id"] == old.id
+    first = confirm(api_client, draft_id)
+    assert first.status_code == 201 and first.json()["superseded_asset_ids"] == [old.id]
+    rows = session.query(intake.AuditLog).count()
+
+    again = confirm(api_client, draft_id)
+    assert again.status_code == 200 and again.json() == first.json()
+    seen = api_client.get(f"/api/v1/licenses/drafts/{draft_id}", headers=auth(OFFICER))
+    assert seen.status_code == 200 and seen.json()["result"] == first.json()
+    assert seen.json()["confirmed_at"] is not None and seen.json()["supersedes"] is None
+    session.query(LicenseDraft).filter_by(id=draft_id).update(         # long after: still
+        {"expires_at": datetime.utcnow() - timedelta(days=30)})        # the saved result
+    session.commit()
+    assert confirm(api_client, draft_id).json() == first.json()
+    assert session.query(Asset).count() == 2
+    assert session.query(intake.AuditLog).count() == rows              # nothing written
+
+    # somebody else's confirmed draft is still not theirs to see
+    for who in (intake.OTHER, VIEWER):
+        r = confirm(api_client, draft_id, who=who)
+        assert r.status_code in (403, 404) and "asset" not in r.json()
+    assert api_client.get(f"/api/v1/licenses/drafts/{draft_id}",
+                          headers=auth(intake.OTHER)).status_code == 404

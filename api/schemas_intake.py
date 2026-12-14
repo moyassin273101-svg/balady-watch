@@ -44,6 +44,10 @@ class LicenseDraftOut(BaseModel):
     expires_at: UtcDateTime
     extracted: DraftFields
     supersedes: SupersedePreview | None
+    confirmed_at: UtcDateTime | None = Field(
+        None, description="Set once the draft was confirmed; then `result` is what the "
+                          "confirm answered and `supersedes` is null")
+    result: "ConfirmResult | None" = None
 
 
 class DraftConfirm(BaseModel):
@@ -116,3 +120,6 @@ class AssetDocument(BaseModel):
     case_id: int | None = Field(description="null for the license's own certificate")
     download_url: str = Field(description="Presigned link; stops working after expires_in")
     expires_in: int = Field(description="Seconds the link works")
+
+
+LicenseDraftOut.model_rebuild()

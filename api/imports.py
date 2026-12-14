@@ -73,7 +73,8 @@ def commit_license_import(request: Request, import_id: DbId,
                           principal: Principal = Depends(require("imports", "create")),
                           db: Session = Depends(get_db)) -> dict:
     """Write the preview's valid rows in one transaction: all of them or none. 409 when the
-    data changed since the preview (upload again), or the import was already committed."""
+    data changed since the preview (upload again). Idempotent: committing a committed
+    import again writes nothing and answers with the counts of its one commit."""
     audit_target(request, "import", import_id)
     try:
         return {"import_id": import_id,

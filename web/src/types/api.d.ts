@@ -539,7 +539,8 @@ export interface paths {
         /**
          * Commit License Import
          * @description Write the preview's valid rows in one transaction: all of them or none. 409 when the
-         *     data changed since the preview (upload again), or the import was already committed.
+         *     data changed since the preview (upload again). Idempotent: committing a committed
+         *     import again writes nothing and answers with the counts of its one commit.
          */
         post: operations["commit_license_import_imports__import_id__commit_post"];
         delete?: never;
@@ -574,7 +575,8 @@ export interface paths {
         };
         /**
          * Get License Draft
-         * @description The caller's own draft (a page reload during review). 404 for anyone else's.
+         * @description The caller's own draft (a page reload during review). 404 for anyone else's. Once
+         *     confirmed it says so: `confirmed_at` and `result` (what the confirm answered).
          */
         get: operations["get_license_draft_licenses_drafts__draft_id__get"];
         put?: never;
@@ -599,7 +601,8 @@ export interface paths {
          * @description Step 2: create the license from the reviewed fields. The branch's current license
          *     of the same kind is archived (never deleted) in the same transaction, and the file
          *     becomes the new license's document. 409: the same license already exists, a robot is
-         *     working on the old license's case, or `case_action` is needed.
+         *     working on the old license's case, or `case_action` is needed. Idempotent: confirming
+         *     a confirmed draft again changes nothing and answers 200 with the saved result.
          */
         post: operations["confirm_license_draft_licenses_drafts__draft_id__confirm_post"];
         delete?: never;
@@ -1740,7 +1743,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, license_unchanged, draft_already_confirmed, draft_expired, import_already_committed, import_expired, import_changed, asset_archived
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived
              * @default null
              */
             code: string | null;
@@ -1911,6 +1914,11 @@ export interface components {
         LicenseDraftOut: {
             /** Branch Code */
             branch_code: string;
+            /**
+             * Confirmed At
+             * @description Set once the draft was confirmed; then `result` is what the confirm answered and `supersedes` is null
+             */
+            confirmed_at?: string | null;
             /** Content Type */
             content_type: string;
             /**
@@ -1928,6 +1936,7 @@ export interface components {
             extracted: components["schemas"]["DraftFields"];
             /** Filename */
             filename: string;
+            result?: components["schemas"]["ConfirmResult"] | null;
             /** Size */
             size: number;
             supersedes: components["schemas"]["SupersedePreview"] | null;
@@ -5140,15 +5149,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description Conflicts with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
             /** @description The link has expired or was already used */
             410: {
                 headers: {
@@ -5204,6 +5204,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Already confirmed: nothing changed, the saved result again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmResult"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {

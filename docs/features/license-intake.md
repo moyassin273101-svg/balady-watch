@@ -88,7 +88,7 @@ extracted date; the rule is evaluated again at confirm with the confirmed date.
 | 401 | no, bad or expired token | |
 | 403 | the role lacks the action on that branch; confirm would end or move a running case and the caller lacks `assets:update`; suspended account | `غير مسموح لك ...` / `... هذا الإجراء لمدير التراخيص.` |
 | 404 | branch, draft or license missing, another user's draft, outside the branch scope or tenant | `هذه المسودة غير موجودة` / `هذا الترخيص غير موجود` / `هذا الفرع غير موجود` |
-| 409 | draft already confirmed; the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
+| 409 | the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
 | 410 | the draft expired (24 hours) | `انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد` |
 
 **Codes.** The 409 and 410 answers a screen branches on carry a stable `code` next to the
@@ -96,15 +96,22 @@ Arabic sentence: `{"detail": "<Arabic>", "code": "<code>"}` (`ErrorOut.code`,
 `api/errors.py` `ERROR_CODES`). Branch on the code, show the sentence. Codes are only ever
 added; other errors keep `{"detail"}` alone.
 
+**Idempotent confirm and commit.** A client that lost the answer asks again:
+`POST /licenses/drafts/{id}/confirm` on a draft that is already confirmed changes nothing
+and answers **200** (not 201) with the saved `ConfirmResult`, whatever the body says;
+`GET /licenses/drafts/{id}` of a confirmed draft answers with `confirmed_at` and `result`
+(and `supersedes: null`), also after the 24 hours. `POST /imports/{id}/commit` on a committed
+import answers 200 with the `ImportResult` of its one commit. Nothing is written or audited
+the second time; the ownership rule is unchanged (404 for anyone else).
+
 | `code` | Status | Route | Meaning |
 |---|---|---|---|
 | `case_decision_required` | 409 | confirm | send `case_action` (`transfer` / `cancel`) |
 | `case_robot_busy` | 409 | confirm, import commit | a robot is working on the old license's case; retry later |
 | `several_running_cases` | 409 | confirm, import commit | more than one running case on the old licenses |
 | `license_unchanged` | 409 | confirm | same number and expiry as the current license |
-| `draft_already_confirmed` | 409 | draft read, confirm | |
 | `draft_expired` | 410 | draft read, confirm | back to step 1 |
-| `import_already_committed` | 409 | import commit | |
+| `import_already_committed` | 409 | reading the preview (`GET /imports/{id}`) of a committed import | |
 | `import_changed` | 409 | import commit | data or permissions changed since the preview |
 | `import_expired` | 410 | import commit | back to the file step |
 | `asset_archived` | 409 | status change | the license has a newer version |

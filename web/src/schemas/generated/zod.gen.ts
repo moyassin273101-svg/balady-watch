@@ -951,12 +951,14 @@ export const zSupersedePreview = z.object({
  */
 export const zLicenseDraftOut = z.object({
     branch_code: z.string(),
+    confirmed_at: z.iso.datetime({ offset: true, local: true }).nullish(),
     content_type: z.string(),
     created_at: z.iso.datetime({ offset: true, local: true }),
     draft_id: z.int(),
     expires_at: z.iso.datetime({ offset: true, local: true }),
     extracted: zDraftFields,
     filename: z.string(),
+    result: zConfirmResult.nullish(),
     size: z.int(),
     supersedes: zSupersedePreview.nullable()
 });
@@ -1458,7 +1460,7 @@ export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostPath = z.object
 });
 
 /**
- * Successful Response
+ * Already confirmed: nothing changed, the saved result again
  */
 export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostResponse = zConfirmResult;
 

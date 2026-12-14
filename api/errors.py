@@ -34,9 +34,8 @@ ERROR_CODES: tuple[str, ...] = (
     "case_robot_busy",            # 409: a robot is working on the old license's case
     "several_running_cases",      # 409: more than one running case on the old licenses
     "license_unchanged",          # 409: same number and expiry as the current license
-    "draft_already_confirmed",    # 409
     "draft_expired",              # 410
-    "import_already_committed",   # 409
+    "import_already_committed",   # 409: reading the preview of a committed import
     "import_expired",             # 410
     "import_changed",             # 409: data or permissions changed since the preview
     "asset_archived",             # 409: the license has a newer version
@@ -138,7 +137,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "resolve_task_link": (404, 410),
     "upload_document": (404, 409, 413, 415),
     "extract_license": (404, 413, 415, 502, 503),
-    "get_license_draft": (404, 409, 410),
+    "get_license_draft": (404, 410),
     "confirm_license_draft": (404, 409, 410),
     "set_asset_status": (404, 409),
     "get_asset": (404,),

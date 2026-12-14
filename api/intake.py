@@ -4,7 +4,16 @@ documents with download links. Thin layer over app.services.intake, asset_status
 asset_documents."""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from sqlalchemy.orm import Session
 
 from app.models import Asset, Branch, LicenseDraft
@@ -45,10 +54,20 @@ def _draft_out(db: Session, draft: LicenseDraft) -> dict:
         "asset_id": old.id, "kind": old.kind, "number": old.number,
         "expiry_date": old.expiry_date, "status": old.status,
         "open_case_id": found.case.id if found.case else None, "case_rule": found.case_rule}
+    saved = intake.confirmed(db, draft)
     return {"draft_id": draft.id, "branch_code": branch.code, "filename": draft.filename,
             "content_type": draft.content_type, "size": draft.size,
             "created_at": draft.created_at, "expires_at": draft.expires_at,
-            "extracted": fields, "supersedes": preview}
+            "extracted": fields, "supersedes": None if saved else preview,
+            "confirmed_at": draft.confirmed_at,
+            "result": _result(db, *saved) if saved else None}
+
+
+def _result(db: Session, asset: Asset, archived: list[Asset]) -> dict:
+    return {"asset": _asset_out(asset), "superseded_asset_ids": [a.id for a in archived],
+            "document_id": intake.certificate_id(db, asset),
+            "dependency_warnings": intake.dependency_warnings(
+                db, asset.tenant_id, asset.branch_id)}
 
 
 def _asset_out(asset: Asset) -> dict:
@@ -82,7 +101,8 @@ def extract_license(request: Request, branch_code: Annotated[str, Form(max_lengt
 def get_license_draft(draft_id: DbId,
                       principal: Principal = Depends(require("assets", "create")),
                       db: Session = Depends(get_db)) -> dict:
-    """The caller's own draft (a page reload during review). 404 for anyone else's."""
+    """The caller's own draft (a page reload during review). 404 for anyone else's. Once
+    confirmed it says so: `confirmed_at` and `result` (what the confirm answered)."""
     try:
         return _draft_out(db, intake.get_draft(db, principal, draft_id))
     except intake.IntakeError as e:
@@ -90,26 +110,28 @@ def get_license_draft(draft_id: DbId,
 
 
 @router.post("/licenses/drafts/{draft_id}/confirm", response_model=ConfirmResult,
-             status_code=201)
-def confirm_license_draft(request: Request, draft_id: DbId, body: DraftConfirm,
+             status_code=201, responses={200: {
+                 "model": ConfirmResult,
+                 "description": "Already confirmed: nothing changed, the saved result again"}})
+def confirm_license_draft(request: Request, response: Response, draft_id: DbId,
+                          body: DraftConfirm,
                           principal: Principal = Depends(require("assets", "create")),
                           db: Session = Depends(get_db)) -> dict:
     """Step 2: create the license from the reviewed fields. The branch's current license
     of the same kind is archived (never deleted) in the same transaction, and the file
     becomes the new license's document. 409: the same license already exists, a robot is
-    working on the old license's case, or `case_action` is needed."""
+    working on the old license's case, or `case_action` is needed. Idempotent: confirming
+    a confirmed draft again changes nothing and answers 200 with the saved result."""
     audit_target(request, "license_draft", draft_id)
     fields = intake.Fields(body.kind, body.number, body.issue_date, body.expiry_date,
                            body.case_action, body.supersedes_asset_id)
     try:
-        asset, archived = intake.confirm_draft(db, principal, draft_id, fields)
+        asset, archived, created = intake.confirm_draft(db, principal, draft_id, fields)
     except intake.IntakeError as e:
         raise _fail(db, e) from None
-    doc_id = intake.certificate_id(db, asset)
-    return {"asset": _asset_out(asset), "superseded_asset_ids": [a.id for a in archived],
-            "document_id": doc_id,
-            "dependency_warnings": intake.dependency_warnings(
-                db, asset.tenant_id, asset.branch_id)}
+    if not created:
+        response.status_code = 200
+    return _result(db, asset, archived)
 
 
 @router.post("/assets/{asset_id}/status", response_model=AssetStatusOut, tags=["assets"])

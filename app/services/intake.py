@@ -164,9 +164,10 @@ def get_draft(session: Session, principal: Principal, draft_id: int,
     if not mine or not principal.can("assets", "create", draft.branch_id):
         raise IntakeError(NOT_FOUND, 404)
     if draft.confirmed_at is not None:
-        raise IntakeError("سبق تأكيد هذه المسودة", 409)
+        raise IntakeError("سبق تأكيد هذه المسودة", 409, "draft_already_confirmed")
     if draft.expires_at <= (now or datetime.utcnow()):
-        raise IntakeError("انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد", 410)
+        raise IntakeError("انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد", 410,
+                          "draft_expired")
     return draft
 
 
@@ -202,7 +203,8 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
     current = supersede.current_versions(session, tid, draft.branch_id, fields.kind,
                                          picked_id=picked)
     if any(a.number == number and a.expiry_date == fields.expiry_date for a in current):
-        raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409, "unchanged")
+        raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409,
+                          "license_unchanged")
     affected = supersede.plan(session, tid, draft.branch_id, fields.kind, fields.expiry_date,
                               picked_id=picked)
     if affected.case is not None and not principal.can("assets", "update", draft.branch_id):

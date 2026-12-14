@@ -352,6 +352,7 @@ export const zDraftFields = z.object({
  * Every error the platform raises: one Arabic message for the user.
  */
 export const zErrorOut = z.object({
+    code: z.string().nullish().default(null),
     detail: z.string(),
     request_id: z.string().nullish().default(null)
 });
@@ -1243,6 +1244,15 @@ export const zGetAssetsAssetsGetQuery = z.object({
  * Successful Response
  */
 export const zGetAssetsAssetsGetResponse = z.array(zAssetItem);
+
+export const zGetAssetAssetsAssetIdGetPath = z.object({
+    asset_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetAssetAssetsAssetIdGetResponse = zAssetItem;
 
 export const zGetAssetDocumentsAssetsAssetIdDocumentsGetPath = z.object({
     asset_id: z.int().gte(1).lte(2147483647)

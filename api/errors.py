@@ -18,18 +18,57 @@ import json
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
-from fastapi import routing
+from fastapi import HTTPException, Request, routing
 from fastapi.dependencies.models import Dependant
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from starlette.routing import BaseRoute
 
 from api.deps import get_principal
 
+# Refusals a screen branches on carry a stable `code` next to the Arabic sentence (the
+# sentence may be reworded; the code is part of the contract and is only ever added to).
+ERROR_CODES: tuple[str, ...] = (
+    "case_decision_required",     # 409: say what happens to the running renewal case
+    "case_robot_busy",            # 409: a robot is working on the old license's case
+    "several_running_cases",      # 409: more than one running case on the old licenses
+    "license_unchanged",          # 409: same number and expiry as the current license
+    "draft_already_confirmed",    # 409
+    "draft_expired",              # 410
+    "import_already_committed",   # 409
+    "import_expired",             # 410
+    "import_changed",             # 409: data or permissions changed since the preview
+    "asset_archived",             # 409: the license has a newer version
+)
+
+
+class CodedError(HTTPException):
+    """A refusal with a machine-readable code: {"detail": "<Arabic>", "code": "<code>"}."""
+
+    def __init__(self, status_code: int, detail: str, code: str) -> None:
+        super().__init__(status_code, detail=detail)
+        self.code = code
+
+
+def refusal(status: int, detail: str, code: str | None = None) -> HTTPException:
+    """The HTTP error of a service refusal, with its code when it has a known one."""
+    if code in ERROR_CODES:
+        return CodedError(status, detail, code)
+    return HTTPException(status, detail=detail)
+
+
+async def coded_error_handler(_request: Request, error: CodedError) -> JSONResponse:
+    return JSONResponse(status_code=error.status_code,
+                        content={"detail": error.detail, "code": error.code})
+
 
 class ErrorOut(BaseModel):
     """Every error the platform raises: one Arabic message for the user."""
     detail: str
+    code: str | None = Field(None, description="Only on refusals a screen branches on "
+                             "(409/410): a stable machine-readable code, one of "
+                             + ", ".join(ERROR_CODES))
     request_id: str | None = Field(None, description="Only on a 500: quote it to support "
                                    "(the trace is in the server log, never in the response)")
 
@@ -97,6 +136,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "get_license_draft": (404, 409, 410),
     "confirm_license_draft": (404, 409, 410),
     "set_asset_status": (404, 409),
+    "get_asset": (404,),
     "get_asset_documents": (404,),
     "preview_license_import": (413, 415),
     "get_license_import": (404, 409, 410),

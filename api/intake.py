@@ -8,11 +8,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from sqlalchemy.orm import Session
 
 from app.models import Asset, Branch, LicenseDraft
-from app.services import asset_documents, asset_status, intake, supersede
+from app.services import asset_documents, asset_status, assets, intake, supersede
 from app.services.access import Principal
 
 from .audit_denied import audit_target
 from .deps import get_db, require
+from .errors import refusal
+from .schemas import AssetItem
 from .schemas_common import DbId
 from .schemas_intake import (
     AssetDocument,
@@ -27,9 +29,10 @@ router = APIRouter(tags=["license intake"])
 ENVELOPE = 64 * 1024              # multipart boundaries and form fields around the file
 
 
-def _fail(db: Session, status: int, message: str) -> HTTPException:
+def _fail(db: Session, error: Exception) -> HTTPException:
+    """The service's refusal as an HTTP error (with its code, when it has one)."""
     db.rollback()
-    return HTTPException(status, detail=message)
+    return refusal(error.status, error.message, getattr(error, "code", None))
 
 
 def _draft_out(db: Session, draft: LicenseDraft) -> dict:
@@ -71,7 +74,7 @@ def extract_license(request: Request, branch_code: Annotated[str, Form(max_lengt
         draft = intake.extract_draft(db, principal, branch_code, file.filename or "", data,
                                      kind)
     except intake.IntakeError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None
     return _draft_out(db, draft)
 
 
@@ -83,7 +86,7 @@ def get_license_draft(draft_id: DbId,
     try:
         return _draft_out(db, intake.get_draft(db, principal, draft_id))
     except intake.IntakeError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None
 
 
 @router.post("/licenses/drafts/{draft_id}/confirm", response_model=ConfirmResult,
@@ -101,7 +104,7 @@ def confirm_license_draft(request: Request, draft_id: DbId, body: DraftConfirm,
     try:
         asset, archived = intake.confirm_draft(db, principal, draft_id, fields)
     except intake.IntakeError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None
     doc_id = intake.certificate_id(db, asset)
     return {"asset": _asset_out(asset), "superseded_asset_ids": [a.id for a in archived],
             "document_id": doc_id,
@@ -119,7 +122,18 @@ def set_asset_status(request: Request, asset_id: DbId, body: AssetStatusChange,
     try:
         return asset_status.set_status(db, principal, asset_id, body.status, body.reason)
     except asset_status.StatusError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None
+
+
+@router.get("/assets/{asset_id}", response_model=AssetItem, tags=["assets"])
+def get_asset(asset_id: DbId, principal: Principal = Depends(require("assets", "read")),
+              db: Session = Depends(get_db)) -> dict:
+    """One license, current or archived, as the list shows it. 404 when it does not exist
+    or is outside the caller's branches."""
+    try:
+        return assets.get_asset(db, principal, asset_id)
+    except asset_status.StatusError as e:
+        raise _fail(db, e) from None
 
 
 @router.get("/assets/{asset_id}/documents", response_model=list[AssetDocument],
@@ -132,4 +146,4 @@ def get_asset_documents(asset_id: DbId,
     try:
         return asset_documents.list_with_links(db, principal, asset_id)
     except asset_status.StatusError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None

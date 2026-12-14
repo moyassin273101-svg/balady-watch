@@ -124,7 +124,8 @@ def _settle_case(session: Session, case: Case, rule: str, new: Asset,
     """Apply the rule of the module docstring to the running case. Returns what was done."""
     if _robot_busy(session, case):
         raise SupersedeError("يعمل الروبوت الآن على حالة تجديد هذا الترخيص؛ أعد المحاولة بعد "
-                             "انتهائه.")
+                             "انتهائه.",
+                             "case_robot_busy")
     if rule == "close":
         _end_case(session, case, "closed", new, actor, at)
         return "closed"
@@ -161,7 +162,8 @@ def _check_cases(session: Session, found: Plan, may_settle: bool) -> None:
         Case.state.in_(ACTIVE_CASE_STATES))).all()
     if len(running) > 1:
         raise SupersedeError("للتراخيص الحالية من هذا النوع أكثر من حالة تجديد مفتوحة؛ أغلق "
-                             "الحالات الزائدة أولًا.")
+                             "الحالات الزائدة أولًا.",
+                             "several_running_cases")
 
 
 def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,

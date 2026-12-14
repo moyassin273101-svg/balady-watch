@@ -171,7 +171,7 @@ def _check_cases(session: Session, tenant_id: str, found: Plan, may_settle: bool
         raise SupersedeError(NOT_ALLOWED, status=403)
     running = session.scalars(select(Case.id).where(
         Case.tenant_id == found.case.tenant_id, Case.asset_id.in_([a.id for a in found.assets]),
-        Case.state.in_(ACTIVE_CASE_STATES))).all()
+        Case.trigger == EXPIRING, Case.state.in_(ACTIVE_CASE_STATES))).all()
     if len(running) > 1:
         raise SupersedeError("للتراخيص الحالية من هذا النوع أكثر من حالة تجديد مفتوحة؛ أغلق "
                              "الحالات الزائدة أولًا.")

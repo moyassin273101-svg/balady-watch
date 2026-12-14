@@ -90,9 +90,9 @@ def open_due_cases(session: Session, today: date | None = None,
                    tenant_id: str | None = None, commit: bool = True,
                    now: datetime | None = None, actor: Actor = audit.SYSTEM) -> list[Case]:
     """Open a case for every current (not archived) asset that is in a situation whose link
-    is enabled and has no running case of that situation: RENEWAL_WINDOW_DAYS or fewer left
-    (expired included, not cancelled by the authority), suspended, or cancelled. Safe to
-    re-run and to run in parallel. Commits unless commit=False (the caller commits)."""
+    is enabled: RENEWAL_WINDOW_DAYS or fewer left (expired included, not cancelled by the
+    authority) with no running renewal, or suspended / cancelled with no case of that
+    situation yet. Safe to re-run and to run in parallel. Commits unless commit=False (the caller commits)."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
     opened: list[Case] = []
@@ -101,13 +101,17 @@ def open_due_cases(session: Session, today: date | None = None,
         if link is None:
             continue
         tpl = ensure_template(session, link[0], tid)
-        running = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
-                                 Case.trigger == row.trigger,
-                                 Case.state.in_(ACTIVE_CASE_STATES))
+        # A renewal reopens while the license stays inside the window. A suspended or
+        # cancelled license gets its case once here: after that case ended, only a new
+        # status change (open_for_status) opens another, not every daily check.
+        handled = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
+                                 Case.trigger == row.trigger)
+        if row.trigger == EXPIRING:
+            handled = handled.where(Case.state.in_(ACTIVE_CASE_STATES))
         due = (session.query(Asset)
                .filter(Asset.tenant_id == tid, Asset.kind == row.asset_kind,
                        Asset.superseded_at.is_(None), *_situation(row.trigger, day),
-                       ~running)
+                       ~handled)
                .order_by(Asset.expiry_date, Asset.id).all())
         for asset in due:
             new = open_case(session, tid, tpl, asset, now, actor, row.trigger, link[1])

@@ -136,6 +136,10 @@ def test_no_robot_linked_makes_the_robot_step_a_persons_work(
     suspend(api_client, asset_id)
     found = cases_of(session, asset_id)
     assert set(found) == {"expiring", "suspended"}             # the renewal keeps running
+    listed = api_client.get("/assets", headers=auth(ADMIN)).json()
+    mine = [a for a in listed if a["id"] == asset_id]
+    assert len(mine) == 1 and mine[0]["open_case_id"] == found["expiring"].id
+    assert len(listed) == 3
     case = found["suspended"]
     assert (case.template.kind, case.robot_definition_id) == ("balady_suspension_lift", None)
     assert session.query(Alert).filter_by(tenant_id=T, asset_id=asset_id,
@@ -229,6 +233,9 @@ def test_the_daily_check_opens_the_case_of_a_license_already_cancelled(
     assert (case.asset_id, case.trigger, case.template.kind) == (
         asset_id, "cancelled", "balady_reissue")
     assert open_due_cases(session, today=TODAY) == []          # one per asset and situation
+    case.state = "closed"                # the case ended, the license is still cancelled:
+    session.commit()                     # the daily check does not open it again
+    assert open_due_cases(session, today=TODAY) == []
     suspend(api_client, asset_id, "cancelled")                 # same status again: no-op
     assert session.query(Case).filter_by(asset_id=asset_id, trigger="cancelled").count() == 1
 

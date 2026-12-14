@@ -46,7 +46,18 @@ pytest tests/test_route_guards.py tests/test_authz_matrix.py tests/test_authz_sc
 - The route walk covers a new route automatically; a route that only `get_principal` guards
   gets its own scope test.
 - A list, search or dashboard endpoint: k6 before and after (skill `mcp-workflow`).
-- Tick "API contract" in the PR template; tell the frontend session under "Requests to other
-  owners" when it must regenerate its types (`pnpm run gen:api`).
+- **Regenerate the web outputs in the same PR** (owner decision 2026-12-14), whenever
+  `openapi.json` changed:
+  ```powershell
+  cd web; pnpm install --frozen-lockfile; pnpm run gen:api; pnpm run gen:zod
+  ```
+  Commit the two generated outputs, `web/src/types/api.d.ts` and
+  `web/src/schemas/generated/*.gen.ts`. They are the **only** `web/` files the backend may
+  change: never fix a screen, a test or a hand-written schema there; if the new types break
+  the web build, say so under "Requests to other owners". A script that `web/package.json`
+  on `main` does not have yet (e.g. `gen:zod` before its PR merges) does not apply: say so
+  in the PR.
+- Tick "API contract" in the PR template and name the new endpoints and schemas for the
+  frontend session under "Requests to other owners".
 - A feature PR documents its endpoints in `docs/features/<feature>.md` (skill
   `feature-handoff`).

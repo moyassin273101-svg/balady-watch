@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
-import { CASE_STATES } from "@/lib/case-filters";
+import { boardStates } from "@/lib/case-filters";
 import { formatDate } from "@/lib/datetime";
 import { toneFromDaysLeft, type StatusTone } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
@@ -22,12 +22,12 @@ export function Kanban({ cases }: { cases: CaseItem[] }) {
   const t = useTranslate();
   return (
     <div className="flex gap-4 overflow-x-auto pb-4">
-      {CASE_STATES.map((state) => {
+      {boardStates(cases).map((state) => {
         const items = cases.filter((c) => c.state === state).sort((a, b) => a.days_left - b.days_left);
         return (
           <div key={state} className="flex w-72 shrink-0 flex-col rounded-xl bg-line/50 p-3">
             <h2 className="mb-3 flex items-center justify-between px-1 text-sm font-semibold">
-              {t(`caseStates.${state}`)}
+              {t(`caseStates.${state}`, state)}
               <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-muted">{items.length}</span>
             </h2>
             <ul className="space-y-2">

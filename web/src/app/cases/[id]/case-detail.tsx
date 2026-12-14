@@ -26,8 +26,15 @@ function timelineState(state: TaskOut["state"]): TimelineUiState {
       return "upcoming";
     case "pending":
       return "not_started";
-    default:
+    case "assigned":
+    case "submitted":
+    case "checking":
+    case "rejected":
+    case "escalated":
       return "active";
+    default:
+      // A state the web does not know yet: a neutral row labelled with the API's own value.
+      return "unknown";
   }
 }
 
@@ -43,6 +50,7 @@ function buildSteps(c: CaseDetailData): TimelineStepView[] {
       name: task.step_name,
       type: task.step_type,
       state: isCurrent ? "active" : timelineState(task.state),
+      rawState: task.state,
       assignee: task.assignee?.name ?? null,
       at: task.completed_at,
     };
@@ -93,6 +101,7 @@ const STEP_ICON: Record<TimelineStepView["state"], LucideIcon> = {
   not_started: Circle,
   skipped: SkipForward,
   upcoming: CircleDashed,
+  unknown: Circle,
 };
 
 function stepCircleClass(state: TimelineStepView["state"]): string {
@@ -138,9 +147,9 @@ function Timeline({ steps }: { steps: TimelineStepView[] }) {
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                   <StepTypeIcon type={step.type} className="size-3.5" />
-                  <span>{t(`stepTypes.${step.type}`)}</span>
+                  <span>{t(`stepTypes.${step.type}`, step.type)}</span>
                   <span aria-hidden>•</span>
-                  <span>{t(`stepStatus.${step.state}`)}</span>
+                  <span>{step.state === "unknown" ? step.rawState : t(`stepStatus.${step.state}`)}</span>
                   {step.assignee && (
                     <>
                       <span aria-hidden>•</span>

@@ -10,9 +10,9 @@ import { Card } from "./diagnostics-card";
 const TH = "px-3 py-2 text-start font-medium text-muted";
 const TD = "px-3 py-2";
 
-function runLabel(run: RobotRunItem | null, t: (key: string, options?: object) => string): string {
+function runLabel(run: RobotRunItem | null, t: (key: string, fallback?: string) => string): string {
   if (!run) return "—";
-  return `${run.case_ref ?? `#${run.id}`} • ${t(`robot.runStatus.${run.status}`)}`;
+  return `${run.case_ref ?? `#${run.id}`} • ${t(`robot.runStatus.${run.status}`, run.status)}`;
 }
 
 function EmptyRow({ cols, text }: { cols: number; text: string }) {
@@ -95,7 +95,7 @@ export function RobotsTable({ robots, localProcesses }: RobotsTableProps) {
                 <td className={TD} dir="ltr">{`${robot.provider} / ${robot.mode}`}</td>
                 <td className={TD}>{localCell(robot, localProcesses)}</td>
                 <td className={TD}>
-                  {robot.last_status ? t(`robot.runStatus.${robot.last_status}`) : "—"}
+                  {robot.last_status ? t(`robot.runStatus.${robot.last_status}`, robot.last_status) : "—"}
                   {robot.last_error_code && <span className="ms-1 font-mono text-xs" dir="ltr">({robot.last_error_code})</span>}
                 </td>
               </tr>

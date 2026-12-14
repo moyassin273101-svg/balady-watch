@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (web) |
-| Last updated | 2026-12-13: first version (`feat/web-zod`), checked in a browser as `licensing.manager` |
+| Last updated | 2026-12-14: unknown enum values are shown, not an error (`fix/web-enum-tolerance`); first version 2026-12-13 (`feat/web-zod`) |
 | Owners | web: frontend session · the contract (`openapi.json`) and the limits it carries: backend session |
 | Design | owner decision 2026-12-13 (Zod validation, "F item 2"); AGENTS.md "API contract" |
 
@@ -19,12 +19,21 @@ Every role. Nothing here grants or hides anything.
 ## 3. API endpoints
 No endpoint changed. Every route the web calls is listed in `web/src/lib/api-contract.ts`
 with the generated schema of its answer and of its JSON body. `apiFetch` (`web/src/lib/api.ts`)
-checks both and refuses a route that is not listed.
+checks both and refuses a route that is not listed. A route with a JSON body takes JSON
+text only: a missing body, an object, a Blob or URLSearchParams is refused before sending;
+FormData (the evidence upload) is checked by its caller.
 
 ## 4. Data touched
 None stored. A mismatch is logged to the browser console as `[api-contract]` with the route
-template (`GET /cases/{case_id}`), the field path and what was expected: never a value, an
-id, a query string or a token (`web/src/lib/contract-log.ts`).
+template (`GET /cases/{case_id}`), the field path and what was expected: never a field's
+value, an id, a query string or a token (`web/src/lib/contract-log.ts`). A path part that is
+not a snake_case field name (an array index, a map key such as an email or a number) is
+logged as a placeholder. One exception: a map key that is itself a plain lowercase word
+cannot be told from a field name and is logged as written.
+
+An enum value the web does not know is logged once per route, field and value as
+`[api-contract] unknown enum value` (a warning): the value itself when it reads like a code
+(`under_review`), otherwise a placeholder.
 
 ## 5. UI screens and states
 | Where | Check | What the user sees |
@@ -34,7 +43,8 @@ id, a query string or a token (`web/src/lib/contract-log.ts`).
 | Robot definition (admin) | key pattern, required fields, names 200 / 128, keys 64, action from the list | the message under each field; no request |
 | Assets search | 100 characters | the message under the search box; no request until it fits |
 | Cases and assets filters | published states, lengths and ranges of the query | an invalid value sends nothing (error state) |
-| Email task link | token 1 to 200 characters | the link's error message |
+| Email task link | token 1 to 200 characters, checked on the link page before sending | no token: «الرابط غير مكتمل…»; too long: «الرابط غير صالح: رمز المهمة فيه ليس بالصيغة الصحيحة…» |
+| Any screen, enum value the web does not know (a new case state, task state, step type, run status, agent decision) | accepted as sent when it is a text code of at most 64 characters; everything else in the answer stays strict | the screen as usual; the value itself is the label, in the neutral style (grey badge or icon); the cases board gets a column for it; logged once |
 | Any screen, answer not matching the contract | missing or wrongly typed field anywhere in the answer | the screen's error state with «تعذّر عرض البيانات لأن استجابة الخادم لا تطابق ما يتوقعه التطبيق…» and «إعادة المحاولة»; panels (agent steps, robot runs) show it in the panel |
 | Any screen, answer with fields the web does not know | accepted; the unknown fields are dropped | the screen as usual |
 | Live agent step (stream event) not matching | the event is ignored | nothing (the next refetch brings the step) |
@@ -49,6 +59,11 @@ tested; there is no form yet (P4).
   with a missing, null or wrongly typed field, another shape or no body is refused with the
   Arabic message; extra fields are accepted; one bad item refuses the list; the log holds no
   value; an unlisted route is refused; a body that does not fit is not sent.
+- `web/src/lib/enum-tolerance.test.ts`: an unknown enum value is kept (also nullable and in
+  an array) and logged once; a missing field, a wrong type, null, an empty or long text
+  beside it is still refused; an unknown value in a body the web sends is not sent; a
+  non-text body of a JSON route is refused; the board's extra column.
+- `web/src/lib/task-links.test.ts`: a token over 200 characters gets its message, no request.
 - `web/src/providers/hybrid-data-provider.test.ts`: invalid filters send nothing; malformed
   case list, case detail and dashboard summary are errors.
 - `web/src/schemas/generated.test.ts`: the committed schemas equal what the generator writes
@@ -70,9 +85,12 @@ tested; there is no form yet (P4).
   those, that file must follow (backend: say so in the PR).
 - A new endpoint: `pnpm run gen:api` and `pnpm run gen:zod` in `web/`, then one line in
   `api-contract.ts` when a screen calls it.
-- An enum value the web does not know (a new case state, a new task state) is a mismatch:
-  the screen shows the error state until the schemas are regenerated. Adding an enum value
-  therefore needs the web regenerated in the same release.
+- An enum value the web does not know is shown under the API's own code (not Arabic) until
+  the schemas are regenerated and a label is added to `ar.json`; the console warning says
+  which. Logic that depends on a state treats an unknown one as "none of the known": a case
+  in an unknown state is not counted as active, a robot run in one is not polled. Enum
+  values used as map keys and values inside a union are not covered (still a mismatch).
+  Asset `status` and `kind` are plain text in the contract and were never affected.
 - The file's type is the browser's (`File.type`); the API decides by the file's first bytes.
 - The stream's `task` and `case` events are not schema-checked (they only trigger a refetch).
 
@@ -91,3 +109,13 @@ Local demo stack, production build, `licensing.manager`.
 Screenshots (`docs/features/web-validation/`): `01-search-too-long-message`,
 `02-search-valid`, `03-task-reason-required`, `04-task-reason-valid`,
 `05-malformed-cases-error-state`, `06-malformed-case-detail-error-state` (`.png`).
+
+### 2026-12-14 (`fix/web-enum-tolerance`)
+Same stack and user; answers changed in the browser only (no data written).
+- Two cases answered with the state `on_hold`: the board shows a column «on_hold» with both
+  cards, no error state (`web-validation/07-unknown-case-state-list.png`).
+- A case answered with the state `on_hold`, a task state `paused` and a step type
+  `inspection`: the page renders, the values are their own labels, the step has the neutral
+  icon (`08-unknown-states-case-detail.png`). Console: one warning per route, field and value.
+- `/tasks/open` with a 201-character token: «الرابط غير صالح…», no request to
+  `/task-links/resolve` (`09-link-token-too-long.png`).

@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -53,7 +54,7 @@ def rows(client: TestClient, who: str = ADMIN) -> dict[str, dict]:
     return {row["trigger"]: row for row in r.json() if row["asset_kind"] == "balady"}
 
 
-def patch(client: TestClient, row_id: int, who: str = ADMIN, **body: object):  # noqa: ANN201
+def patch(client: TestClient, row_id: int, who: str = ADMIN, **body: object) -> Response:
     return client.patch(f"{URL}/{row_id}", json=body, headers=auth(who))
 
 

@@ -3,6 +3,7 @@ the renewal window (DESIGN §2), or one the authority suspended or cancelled. Wh
 and robot run, and whether a case opens at all, is the admin's link (case_triggers). Each
 opened case is written to audit_log (`case.open`) under whoever caused it."""
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import exists
 from sqlalchemy.exc import IntegrityError
@@ -64,7 +65,7 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
     return new
 
 
-def _situation(trigger: str, day: date) -> tuple:
+def _situation(trigger: str, day: date) -> tuple[Any, ...]:
     """The filter of the current assets that are in this situation on `day`."""
     if trigger == EXPIRING:
         return (Asset.status != "cancelled",

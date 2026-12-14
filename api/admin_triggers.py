@@ -41,7 +41,8 @@ def _out(db: Session, row: CaseTrigger) -> CaseTriggerOut:
         trigger=row.trigger, trigger_ar=TRIGGER_LABELS_AR[row.trigger],
         template_key=row.template_key, robot_definition_id=row.robot_definition_id,
         robot_usable=(row.robot_definition_id is None
-                      or any(r.id == row.robot_definition_id for _, r in robots)),
+                      or any(r.id == row.robot_definition_id and t.kind == row.template_key
+                             for t, r in robots)),
         enabled=row.enabled, updated_by=(editor.display_name or editor.email) if editor else None,
         updated_at=row.updated_at,
         templates=[{"key": t.kind, "name_ar": t.name,

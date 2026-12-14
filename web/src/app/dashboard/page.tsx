@@ -16,47 +16,50 @@ interface Kpi {
   iconClass: string;
 }
 
+/** The four KPI cards of a summary, each linking to the screen that explains its number. */
+function kpiCards(summary: DashboardSummary): Kpi[] {
+  return [
+    {
+      href: "/assets",
+      labelKey: "dashboard.assetsInWindow",
+      hintKey: "dashboard.assetsInWindowHint",
+      icon: Files,
+      value: summary.in_renewal_window,
+      iconClass: "bg-warning-soft text-warning-ink",
+    },
+    {
+      href: "/cases",
+      labelKey: "dashboard.activeCases",
+      hintKey: "dashboard.activeCasesHint",
+      icon: SquareKanban,
+      value: summary.cases_active,
+      iconClass: "bg-brand-soft text-brand",
+    },
+    {
+      href: "/tasks",
+      labelKey: "dashboard.overdue",
+      hintKey: "dashboard.overdueHint",
+      icon: AlarmClock,
+      value: summary.tasks_overdue,
+      iconClass: "bg-danger-soft text-danger-ink",
+    },
+    {
+      href: "/tasks",
+      labelKey: "dashboard.waitingHumans",
+      hintKey: "dashboard.waitingHumansHint",
+      icon: UserCheck,
+      value: summary.tasks_waiting_human,
+      iconClass: "bg-escalated-soft text-escalated-ink",
+    },
+  ];
+}
+
 export default function DashboardPage() {
   const t = useTranslate();
   const { result, query } = useCustom<DashboardSummary>({ url: "/dashboard/summary", method: "get" });
   const summary = result.data;
 
-  const cards: Kpi[] = summary
-    ? [
-        {
-          href: "/assets",
-          labelKey: "dashboard.assetsInWindow",
-          hintKey: "dashboard.assetsInWindowHint",
-          icon: Files,
-          value: summary.in_renewal_window,
-          iconClass: "bg-warning-soft text-warning-ink",
-        },
-        {
-          href: "/cases",
-          labelKey: "dashboard.activeCases",
-          hintKey: "dashboard.activeCasesHint",
-          icon: SquareKanban,
-          value: summary.cases_active,
-          iconClass: "bg-brand-soft text-brand",
-        },
-        {
-          href: "/tasks",
-          labelKey: "dashboard.overdue",
-          hintKey: "dashboard.overdueHint",
-          icon: AlarmClock,
-          value: summary.tasks_overdue,
-          iconClass: "bg-danger-soft text-danger-ink",
-        },
-        {
-          href: "/tasks",
-          labelKey: "dashboard.waitingHumans",
-          hintKey: "dashboard.waitingHumansHint",
-          icon: UserCheck,
-          value: summary.tasks_waiting_human,
-          iconClass: "bg-escalated-soft text-escalated-ink",
-        },
-      ]
-    : [];
+  const cards = summary ? kpiCards(summary) : [];
 
   return (
     <section>
@@ -72,6 +75,11 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map((card) => <KpiCard key={card.labelKey} {...card} />)}
         </div>
+      )}
+      {summary && summary.suspended + summary.cancelled > 0 && (
+        <Link href="/assets" className="mt-4 block rounded-lg bg-danger-soft px-4 py-3 text-sm font-medium text-danger-ink">
+          {t("dashboard.blockedLicenses", { suspended: summary.suspended, cancelled: summary.cancelled })}
+        </Link>
       )}
       {query.isSuccess && cards.every((card) => card.value === 0) && (
         <div className="mt-6">

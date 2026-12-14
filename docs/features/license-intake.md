@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | backend only: certificate upload with review, versions, statuses, documents (part 1), Excel import through the API (part 2) |
-| Last updated | 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
+| Status | built (backend and web): certificate upload with review, versions, statuses, documents (part 1), Excel import (part 2), web screens (`feat/web-license-intake`) |
+| Last updated | 2026-12-14: web screens (§5), checked in a browser as `licensing.manager` and `officer.ryd001`; backend 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §2 (assets), `docs/web/FEATURE_GAPS.md` (P1 rows), `docs/DECISIONS.md` 2026-12-13 "License intake" |
 
@@ -115,14 +115,105 @@ and counts; `include_archived=true` shows them. A cancelled license opens no ren
 a suspended one still does. Case events are emitted for the live panel when a case changes.
 
 ## 5. UI screens and states
-web: to be filled by the frontend session. Flow the API expects:
+Built by the frontend session (`feat/web-license-intake`). Every answer is checked against
+the generated Zod schemas and every form is validated before sending
+(`web/src/schemas/forms.ts`, [`web-validation.md`](web-validation.md)); the API stays the
+authority. What a role sees comes from `can()` on `GET /me` permissions; hiding is
+convenience only.
 
-1. Upload screen: branch, optional kind, file → `POST /licenses/extract`.
-2. Review screen: the four fields, `uncertain_fields` highlighted, the file name, and a
-   banner when `supersedes` is set ("سيُؤرشَف الترخيص الحالي ..."). When
-   `supersedes.open_case_id` is set and the chosen expiry is not later than
-   `supersedes.expiry_date`, ask: move the case or cancel it (`case_action`).
-3. Confirm → `ConfirmResult`; show `dependency_warnings` when not empty.
+| Route | Needs | Files |
+|---|---|---|
+| `/assets` (list) | `assets:read` | `web/src/app/assets/page.tsx`, `filter-controls.tsx` |
+| `/assets/upload` | `assets:create` | `web/src/app/assets/upload/` |
+| `/assets/import` | `imports:create` | `web/src/app/assets/import/` |
+| `/assets/{id}?branch=…&kind=…` | `assets:read` | `web/src/app/assets/[id]/` |
+
+**List.** Buttons «رفع شهادة» (`assets:create`) and «استيراد من Excel» (`imports:create`).
+The number links to the license page. Status is a coloured badge, the same everywhere
+(`web/src/lib/asset-status.ts`): نشط green, قيد التجديد teal, منتهية yellow, **موقوفة orange,
+ملغاة red**, an unknown status grey with the API's own text. A status filter was added.
+
+**Upload a certificate** (`/assets/upload`):
+1. Branch (the list is `GET /branches`, already limited to the user's scope), kind (the
+   kinds of `GET /asset-kinds`, or «يُحدَّد تلقائيًا من الشهادة») and the file →
+   `POST /licenses/extract`. The address becomes `?draft={id}`; a reload reads the draft
+   again (`GET /licenses/drafts/{id}`).
+2. Review: kind, number, issue date, expiry date, all editable. Fields in
+   `uncertain_fields` have an orange frame and «غير مؤكد: راجع هذا الحقل». When `supersedes`
+   is set, a notice «سيُؤرشَف الترخيص الحالي» compares current and new (number, expiry) and,
+   if the old license has a running case, says whether the case will be closed (new expiry
+   later) or a choice will be asked.
+3. «تأكيد وحفظ الترخيص» → `POST /licenses/drafts/{id}/confirm`. The dialog «نقل الحالة أو
+   إلغاؤها» (transfer / cancel) opens **before** sending when the old license has a running
+   case and the typed expiry is not later than the old one (the rule of
+   `app/services/supersede.py`), and also when the API answers 409 to a confirm sent without
+   `case_action` for such a license; the choice is sent as `case_action`.
+4. Result: what was saved, «أُرشف الترخيص السابق» when one was archived, the
+   `dependency_warnings` as a list, links to the license page and to another upload.
+
+**Excel import** (`/assets/import`): «تنزيل القالب» (`GET /imports/licenses/template`, sent
+with the user's token and saved as a file) → pick an .xlsx → «معاينة الملف»
+(`POST /imports/licenses`) → counts (rows, valid, invalid, new licenses, superseded,
+unchanged, new branches) and the rows table: what a valid row does, the API's Arabic
+reasons for an invalid one, a «فرع جديد» mark. Filter (all, valid, invalid, each action, new
+branch; starts on «غير الصالحة» when there are any) and pages of 25. «اعتماد الصفوف
+الصالحة (n)» → `POST /imports/{id}/commit` → the counts of the result.
+
+**License page** (`/assets/{id}`): kind, status badge, days left, number, branch, dates; a
+red notice with the reason when suspended or cancelled; «مؤرشف» with a link to the newer
+version when archived; a link to the running case (`cases:read`).
+- «تغيير وضع الترخيص» (`assets:update`, not for an archived version): نشط / موقوف / ملغى;
+  a reason is required for the last two (500 characters) → `POST /assets/{id}/status`.
+- «المستندات»: `GET /assets/{id}/documents`. The list is kept **without** its links; «تنزيل»
+  asks the API again at the click and opens the new link in a new tab cut off from the page
+  (`opener = null`). A link is never stored, cached or put in the page.
+- «الإصدارات»: `GET /assets?branch_code&kind&include_archived=true`, the current version
+  first, each with its status, expiry and archive time, and a link to its own page.
+
+**Case page.** Under the case header: a link «عرض الترخيص», and a red line with the status
+and reason when the case's license is suspended or cancelled (`assets:read`). The dashboard
+shows one line with the suspended and cancelled counts when either is above zero.
+
+| State | What the user sees |
+|---|---|
+| Missing permission for the page | the shared «ليست لديك صلاحية لعرض هذه الصفحة» (page guard and the page itself) |
+| File of another type, over the limit (20 MB certificate, 5 MB sheet), empty; no branch | the message under the field; **no request** |
+| Extract running | «جارٍ قراءة الشهادة… قد يستغرق ذلك دقيقة.», fields disabled |
+| Review: no expiry, year outside 2000–2100, issue after expiry, number over 64, no kind | the message under the field; the confirm button is disabled; no request |
+| 409 on confirm that is not the case question (same license already current, a robot is working) | the API's Arabic sentence above the form; the fields stay as typed |
+| 410 on reading or confirming a draft | «انتهت صلاحية هذه المسودة. ارفع الشهادة من جديد.» and step 1 |
+| 403 / 404 / 413 / 415 / 422 / 429 / 502 / 503 | the API's Arabic `detail` above the form (429 with the wait time) |
+| Import preview with invalid rows | counts with «غير صالحة» in red, the notice, the table filtered to them |
+| No valid row | the commit button is disabled («لا توجد صفوف صالحة للحفظ.») |
+| 409 on commit | «تغيّرت البيانات منذ المعاينة، فلم يُحفظ شيء. ارفع الملف من جديد…» and back to the file step |
+| 410 on commit | «انتهت صلاحية المعاينة. ارفع الملف من جديد.» and back to the file step |
+| License not found, outside the scope, or a link without branch and kind | «هذا الترخيص غير موجود.» (no retry button) |
+| Status change without a reason | the hint under the field; the save button is disabled |
+| Documents request failed | the message in the panel with «إعادة المحاولة»; the rest of the page works |
+| No documents / no earlier version | «لا توجد مستندات لهذا الترخيص.» / «لا توجد إصدارات سابقة لهذا الترخيص.» |
+| Download link could not be had | «تعذّر الحصول على رابط التنزيل…» under the file; the opened tab is closed |
+| Answer not matching the contract | the error state of [`web-validation.md`](web-validation.md) |
+
+The old one-step upload (`POST /licenses/upload`, deprecated) was never called by the web
+and is not in the web's route table: nothing to replace.
+
+**Browser check (2026-12-14).** Local stack, production build, `LLM_PROVIDER=fake` (the
+offline reader: no model was called), invented data only (a test branch `TST-901`, numbers
+`TEST-IMP-…` and `FAKE-0001`, a drawn "certificate"). Screenshots in `license-intake/`:
+- `licensing.manager`: list with both buttons (`01`); a .csv refused with no request (`02`);
+  preview with four invalid rows and their reasons (`03`); commit result (`04`); upload
+  validation with no request (`05`); review with uncertain fields and the replace notice
+  for a license with a running case (`06`, the uncertain marks were added to the answer in
+  the browser: the offline reader marks none); confirm result with «أُرشف الترخيص السابق»
+  (`07`); the case dialog, opened before anything was sent, then left without confirming
+  (`08`); status change needing a reason (`09`); the suspended license with its document
+  and versions (`10`); an archived version (`11`); the list filtered to موقوفة (`12`); a
+  commit answered 409 (forced in the browser) (`17`). Two clicks on «تنزيل» made two
+  requests and opened two signed links on the storage host; no link is in the page.
+- `officer.ryd001`: only «رفع شهادة» on the list; `/assets/import` shows the no-permission
+  page (`13`); the branch list holds only the officer's two branches (`14`); the test
+  branch's license by its link is «غير موجود»; the officer's own license page has no status
+  panel (`15`). Case page with a cancelled license (status forced in the browser) (`16`).
 
 ## 6. Tests that prove it
 
@@ -143,6 +234,8 @@ web: to be filled by the frontend session. Flow the API expects:
 | A full import and the concurrency lock on Postgres | `tests/test_license_intake_pg.py` (`-m integration`) |
 | Every role on every new route; guards; audited routes | `tests/test_authz_matrix.py`, `tests/test_route_guards.py`, `tests/test_audit_api.py` |
 | Migration up, down, up on SQLite and Postgres | `tests/test_migrations.py` (Postgres: `-m integration`) |
+| Web: file and field rules send nothing when invalid; the case question; trimmed bodies; status reason; documents kept without links and asked again per click; versions query; status colours and labels; pages by permission | `web/src/lib/license-intake.test.ts` |
+| Web: sheet rules; preview checked against the contract; 409 / 410 on commit; template download with the token; row filters and paging | `web/src/lib/license-import.test.ts` |
 
 ## 7. Security notes
 - **IDOR / BOLA:** a draft of another user, branch scope or tenant is the same 404 as a
@@ -195,5 +288,17 @@ web: to be filled by the frontend session. Flow the API expects:
 - No database constraint enforces "one current license per branch and kind" (data from
   before this feature can hold several); the service locks the branch row while saving.
 - Suspending or cancelling a license does not touch its running case; the manager decides.
+- Web: there is no `GET /assets/{id}`, so a license's page finds the license among the
+  versions of its branch and kind (the link carries both; up to 1000 rows are read). A kind without versions (`other`)
+  shows no version list.
+  The case page reads the same list to show the license status (`CaseDetail` has none).
+- Web: the API's 409 for "choose what happens to the case" carries no machine-readable code
+  (`case_decision_required` stays inside the service); the web recognises it as "409 on a
+  confirm without `case_action` for a license whose draft shows a running case". A code in
+  the answer would make this exact.
+- Web: `GET /imports/{id}` is not used: a reload of the import page starts again from the
+  file (the preview is cheap to redo). No screen lists a user's earlier imports.
+- Web: the kind of the file is the browser's (`File.type`, the `.xlsx` ending); the API
+  decides by content.
 - The repository is public: no customer data, real license numbers, tokens, or exploitable
   detail of an unfixed weakness (report those through `SECURITY.md`).

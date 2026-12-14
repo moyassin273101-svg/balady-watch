@@ -1,7 +1,8 @@
 # Review: docs/backend-api-change-web-types
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -74,3 +75,19 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...6593de55
 - Checked and fine: the new backticked paths still satisfy `tests/test_instruction_files.py::test_every_path_the_instruction_files_and_skills_call_exists` (`web/src/types/api.d.ts` and `web/package.json` exist; the `*.gen.ts` glob is not matched by its regex); the new skill `description` is 264 characters, one line, no `": "`; the `docs/DECISIONS.md` row is dated 2026-12-14, newest-last, and carries the real branch name (`reviews/docs-backend-api-change-web-types.md`); `web/package.json` has `packageManager: pnpm@12.27.0`, so `pnpm_gate` still passes and `--if-present` is available.
 - Nothing weakens a gate: the file-size exemption, the `*.gen.ts` naming rule, the hooks, the workflows and the 7 required checks are untouched; the "CI checks `openapi.json` only" sentence is about the staleness check and is accurate (round 2, note 5).
 - The rule now lives in eight places (`AGENTS.md`, `CLAUDE.md`, `docs/CODE_RULES.md`, `docs/LAYOUT.md`, `docs/REVIEW_CHECKLIST.md`, the `api-change` skill, the PR template, `docs/DECISIONS.md`) with three different formulations of the `gen:zod` condition ("once `web/` has it on `main`", "once `web/` has `gen:zod`", "where it exists"); they will drift the day that PR lands — worth one canonical sentence in the skill that the others point at.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...5991f4136523 on 2026-12-14 11:54._
+
+### Verdict
+owner approval
+
+### Reason
+docs-only merge of main into the branch (DECISIONS.md conflict, both rows kept); 3 AI rounds used
+
+### Approved commits
+- 5991f41 Merge remote-tracking branch 'origin/main' into docs/backend-api-change-web-types
+
+### Findings
+None.

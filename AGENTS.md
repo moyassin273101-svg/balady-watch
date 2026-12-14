@@ -110,11 +110,11 @@ or the PR. If a server is unavailable, say which one and why in the PR.
 `openapi.json` is the contract between backend and frontend. The backend regenerates it in
 the same PR as any API change (`python cli.py export-openapi`; CI checks it); `web/` consumes
 it and never edits or contradicts it. v1 is additive only (skill `api-change`). The same PR
-regenerates `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts` (`pnpm run
-gen:api`, `gen:zod`): the only `web/` files the backend may change.
+regenerates, never by hand, `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts`
+(the `gen:*` scripts `web/` has on `main`): the only `web/` files the backend may change.
 
 ## Locked decisions and environment
 
 Keycloak is identity only (roles and scopes live in the platform DB, Casbin); `tenant_id` on
-every table; the full list: `docs/DECISIONS.md` "Locked decisions". Windows + PowerShell,
-Python 3.11 from `uv`, Docker Desktop, pnpm through corepack for `web/`.
+every table; full list: `docs/DECISIONS.md` "Locked decisions". Windows + PowerShell, Python
+3.11 from `uv`, Docker Desktop, pnpm through corepack for `web/`.

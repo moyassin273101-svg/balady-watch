@@ -20,7 +20,7 @@ pytest
 
 ## API contract
 - [ ] No API change
-- [ ] API changed and `openapi.json` regenerated (`python cli.py export-openapi`)
+- [ ] API changed and `openapi.json` regenerated (`python cli.py export-openapi`), and the web outputs regenerated in `web/` (`pnpm run gen:api`, `pnpm run gen:zod` where it exists)
 - [ ] Breaking change for `web/` (describe below)
 
 ## Security non-negotiables

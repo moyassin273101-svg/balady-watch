@@ -139,7 +139,9 @@ def read_rows(data: bytes) -> list[dict[str, Any]]:
     """The first sheet's data rows as text: row number, code, name, city, type, number,
     expiry (ISO or null) and the problems found while reading the row. Raises
     ImportFileError for a file that cannot be used at all (its content is never logged)."""
-    if not openpyxl.DEFUSEDXML:          # fail closed: never parse a workbook with plain expat
+    # Fail closed: defusedxml must be the parser of every part. With lxml installed openpyxl
+    # would read half of them with lxml instead, so that is refused too.
+    if not openpyxl.DEFUSEDXML or openpyxl.LXML:
         raise ImportFileError("قراءة ملفات Excel غير متاحة الآن؛ راجع مدير النظام")
     check_archive(data)
     try:

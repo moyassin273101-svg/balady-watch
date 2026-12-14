@@ -107,7 +107,7 @@ def test_a_file_the_store_refuses_to_delete_is_tried_again(session, branch, user
 
 def test_the_number_of_days_comes_from_the_environment(monkeypatch) -> None:  # noqa: ANN001
     assert intake_cleanup.cleanup_days() == 7
-    for raw, days in (("30", 30), ("0", 0), ("-1", 7), ("soon", 7), ("9999", 7)):
+    for raw, days in (("30", 30), ("1", 1), ("0", 7), ("-1", 7), ("soon", 7), ("9999", 7)):
         monkeypatch.setenv("INTAKE_CLEANUP_DAYS", raw)
         assert intake_cleanup.cleanup_days() == days
 
@@ -135,6 +135,17 @@ def test_openpyxl_parses_with_defusedxml_and_the_reader_refuses_without_it(
     from openpyxl.xml import functions
     assert openpyxl.DEFUSEDXML is True
     assert functions.fromstring.__module__.startswith("defusedxml")
-    monkeypatch.setattr(openpyxl, "DEFUSEDXML", False)
-    with pytest.raises(ImportFileError):
-        import_file.read_rows(import_file.template_bytes())
+    assert openpyxl.LXML is False
+    for flag, value in (("DEFUSEDXML", False), ("LXML", True)):
+        with monkeypatch.context() as patch:
+            patch.setattr(openpyxl, flag, value)
+            with pytest.raises(ImportFileError):
+                import_file.read_rows(import_file.template_bytes())
+    assert import_file.read_rows(import_file.template_bytes()) == []
+
+
+def test_a_run_never_uses_zero_days(session, branch, user, memory_storage) -> None:  # noqa: ANN001
+    just_expired = draft(session, memory_storage, user, branch, "t/now.pdf", 0.01)
+    session.commit()
+    assert intake_cleanup.cleanup(session, now=NOW, days=0)["days"] == 1
+    assert just_expired.file_deleted_at is None and "t/now.pdf" in memory_storage.objects

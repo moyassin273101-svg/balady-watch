@@ -10,7 +10,7 @@ from app.services.intake_cleanup import cleanup
 def register(cli: typer.Typer, con: Console) -> None:
     @cli.command("intake-cleanup")
     def intake_cleanup(days: int | None = typer.Option(
-            None, min=0, max=365, help="Days after expiry (default: INTAKE_CLEANUP_DAYS, 7)"),
+            None, min=1, max=365, help="Days after expiry (default: INTAKE_CLEANUP_DAYS, 7)"),
     ) -> None:
         """Delete the files of unconfirmed uploads and the cells of uncommitted imports that
         expired more than N days ago. Run it daily. Confirmed files are never touched."""

@@ -14,8 +14,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models import Branch
 from app.services import audit, import_file, import_plan, supersede
 from app.services.importer import ImportFileError, RowError, _get_company
 
@@ -57,6 +59,10 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
         raise ImportFileError("حجم الملف أكبر من 5 ميجابايت")
     rows = import_file.read_rows(data)
     tid = ensure_tenant(session, tenant_id).id
+    codes = {r["code"] for r in rows}
+    for branch_id in sorted(session.scalars(select(Branch.id).where(
+            Branch.tenant_id == tid, Branch.code.in_(codes)))):
+        supersede.lock_branch(session, tid, branch_id)     # as the API commit does
     plan = import_plan.build_plan(session, _Operator(tid), rows)   # type: ignore[arg-type]
     counts = import_plan.counts(plan)
     try:

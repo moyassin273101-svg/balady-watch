@@ -9,7 +9,7 @@ is in `docs/`. The approved design is `docs/DESIGN.md` (v2); ignore `docs/archiv
 
 | Who | Role | Owns (may edit) |
 |---|---|---|
-| Claude Code, backend session (`balady-watch/`) | Backend + coordinator | `app/`, `api/`, `workflows/`, `agents/`, `orchestrator/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.claude/skills/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, `docs/`) |
+| Claude Code, backend session (`balady-watch/`) | Backend + coordinator | `app/`, `api/`, `workflows/`, `agents/`, `orchestrator/`, `infra/`, `alembic/`, `scripts/`, `tests/`, `cli.py`, `openapi.json`, repo config (`.github/`, `.githooks/`, `.claude/skills/`, `.opencode/agents/`, `.pre-commit-config.yaml`, `.gitleaks.toml`, `.pr_agent.toml`, `pyproject.toml`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, `docs/`); in `web/` only the two generated outputs of an API change ("API contract") |
 | Claude Code, frontend session (worktree `balady-watch-web/`) | Frontend | `web/` only (Next.js + Refine, pnpm), `web/`'s sections of `docs/features/` |
 | Reviewers (opencode, Gemini, Codex, `claude -p`) | Independent review | Nothing. They write rounds into `reviews/<branch>.md` through `scripts/review.ps1`; never edit code |
 | Mohamed (owner) | Product owner | Everything; the only one who merges into `main` |
@@ -109,10 +109,12 @@ or the PR. If a server is unavailable, say which one and why in the PR.
 
 `openapi.json` is the contract between backend and frontend. The backend regenerates it in
 the same PR as any API change (`python cli.py export-openapi`; CI checks it); `web/` consumes
-it and never edits or contradicts it. v1 is additive only (skill `api-change`).
+it and never edits or contradicts it. v1 is additive only (skill `api-change`). The same PR
+regenerates, never by hand, `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts`
+(`gen:api`; `gen:zod` once `web/` has it on `main`): the only `web/` files the backend may change.
 
 ## Locked decisions and environment
 
 Keycloak is identity only (roles and scopes live in the platform DB, Casbin); `tenant_id` on
-every table; the full list: `docs/DECISIONS.md` "Locked decisions". Windows + PowerShell,
-Python 3.11 from `uv`, Docker Desktop, pnpm through corepack for `web/`.
+every table; full list: `docs/DECISIONS.md` "Locked decisions". Windows + PowerShell, Python
+3.11 from `uv`, Docker Desktop, pnpm through corepack for `web/`.

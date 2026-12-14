@@ -1,0 +1,21 @@
+# Review: fix/backend-intake-hardening
+
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 1 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+
+## Round 1
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...04790d2ba478 on 2026-12-14 12:21._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** tests/test_importer.py:53 — rule 8.5: `day = date.today()` uses the system clock rather than a pinned date. Fix: use `TODAY` from `conftest` or pin a fixed date (e.g. `date(2026, 12, 14)`).
+2. **[nit]** app/services/import_cli.py:25 — rule 7.1: `from app.services.tenants import ensure_tenant` is placed after `__all__`. Fix: move the import up with the other module imports before `__all__`.
+
+### Notes
+- The defense-in-depth XML protection in `app/services/import_file.py` (combining `check_archive` with the `openpyxl.DEFUSEDXML` and `openpyxl.LXML` checks) provides robust coverage against entity expansion and parser switching.
+- `intake_cleanup.cleanup` properly utilizes `with_for_update(skip_locked=True)` on drafts and checks `Document` references to avoid deleting actively referenced files or racing against ongoing confirmations.
+- Alembic migration `0019_intake_cleanup_marks.py` uses `batch_alter_table` cleanly, keeping SQLite compatibility intact for test runs alongside PostgreSQL.

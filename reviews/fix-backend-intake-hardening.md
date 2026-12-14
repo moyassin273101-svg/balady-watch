@@ -1,8 +1,8 @@
 # Review: fix/backend-intake-hardening
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -19,3 +19,19 @@ approve with nits
 - The defense-in-depth XML protection in `app/services/import_file.py` (combining `check_archive` with the `openpyxl.DEFUSEDXML` and `openpyxl.LXML` checks) provides robust coverage against entity expansion and parser switching.
 - `intake_cleanup.cleanup` properly utilizes `with_for_update(skip_locked=True)` on drafts and checks `Document` references to avoid deleting actively referenced files or racing against ongoing confirmations.
 - Alembic migration `0019_intake_cleanup_marks.py` uses `batch_alter_table` cleanly, keeping SQLite compatibility intact for test runs alongside PostgreSQL.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...fa128d7c64c9 on 2026-12-14 13:52._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- The addition of `defusedxml` with fail-closed gating against `openpyxl.LXML` and lack of `openpyxl.DEFUSEDXML` provides solid defense-in-depth against XML entity expansion vulnerabilities.
+- Multi-tenancy and branch scope isolation for `supersedes_asset_id` on draft confirmation are properly validated via `supersede.current_versions`, correctly returning 404 on unowned or out-of-scope assets.
+- Unconfirmed drafts cleanup safely uses `with_for_update(skip_locked=True)` and verifies key uniqueness against `Document` rows before deletion, avoiding race conditions with concurrent draft confirmations.
+- API contract artifacts (`openapi.json` and `web/src/types/api.d.ts`) were correctly regenerated in lockstep.

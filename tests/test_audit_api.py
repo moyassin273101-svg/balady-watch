@@ -225,6 +225,10 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/rpa/runs/{run_id}/files"): "document.upload",
     ("POST", "/rpa/runs/{run_id}/result"): "robot_run.result",
     ("POST", "/licenses/upload"): "asset.create",
+    ("POST", "/licenses/extract"): "license_draft.create",
+    ("POST", "/licenses/drafts/{draft_id}/confirm"): "asset.create, asset.supersede, "
+                                                     "case.close, case.cancel, case.transfer",
+    ("POST", "/assets/{asset_id}/status"): "asset.status",
     ("POST", "/check"): "check.run, case.open",
 }
 

@@ -53,8 +53,9 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
 def open_due_cases(session: Session, today: date | None = None,
                    tenant_id: str | None = None, commit: bool = True,
                    now: datetime | None = None, actor: Actor = audit.SYSTEM) -> list[Case]:
-    """Open a case for every asset that has a template, has RENEWAL_WINDOW_DAYS or fewer
-    left (expired included) and no running case. Safe to re-run and to run in parallel.
+    """Open a case for every current asset (not archived, not cancelled by the authority)
+    that has a template, has RENEWAL_WINDOW_DAYS or fewer left (expired included) and no
+    running case. Safe to re-run and to run in parallel.
     Commits unless commit=False (the caller commits)."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
@@ -64,6 +65,7 @@ def open_due_cases(session: Session, today: date | None = None,
                                  Case.state.in_(ACTIVE_CASE_STATES))
         due = (session.query(Asset)
                .filter(Asset.tenant_id == tid, Asset.kind == tpl.asset_kind,
+                       Asset.superseded_at.is_(None), Asset.status != "cancelled",
                        Asset.expiry_date <= day + timedelta(days=RENEWAL_WINDOW_DAYS),
                        ~running)
                .order_by(Asset.expiry_date, Asset.id).all())

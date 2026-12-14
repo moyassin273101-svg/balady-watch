@@ -35,8 +35,11 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | Robot result (done, failed, contract mismatch) | `robot_run.result` | `robot` | `robot_results.record_result` | `test_audit_coverage.py` |
 | Tab closed, start or callback timeout | `robot_run.abandon`, `robot_run.timeout` | `system` | `robots.abandon`, `robots.sweep` | `test_audit_coverage.py` |
 | Document uploaded | `document.upload` | user, or `robot` | `documents.upload`, `robots.record_file` | `test_human_tasks_api.py`, `test_audit_coverage.py` |
-| Document downloaded | none: the API has no document download yet. Whoever adds it adds `document.download` | | | |
-| License created | `asset.create` | user, `cli` | `licenses.create_from_extraction`, `importer` | `test_audit_coverage.py` |
+| Document download links issued | `document.links` (document ids, never a URL) | user | `asset_documents.list_with_links` | `test_asset_versions.py` |
+| Certificate uploaded for review | `license_draft.create` | user | `intake.extract_draft` | `test_license_intake.py` |
+| License archived by a newer one | `asset.supersede`, and for its running case `case.close` / `case.cancel` / `case.transfer` (reason `superseded`) | user | `supersede.supersede` | `test_asset_versions.py` |
+| License suspended / cancelled / active again | `asset.status` | user | `asset_status.set_status` | `test_asset_versions.py` |
+| License created | `asset.create` | user, `cli` | `intake.confirm_draft`, `licenses.create_from_extraction`, `importer` | `test_audit_coverage.py`, `test_license_intake.py` |
 | License edited | `asset.update` (expiry before/after) | user, `cli` | `importer` (the only edit today) | `test_audit_coverage.py` |
 | Excel import | `asset.import` (summary) + `branch.create`, `asset.create`, `asset.update` per row | `cli` | `importer.import_excel` | `test_audit_coverage.py` |
 | Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |

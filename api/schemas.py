@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
 from .schemas_common import UtcDateTime
 
 
@@ -155,21 +156,6 @@ class Person(BaseModel):
     email: str
 
 
-class AssetItem(BaseModel):
-    id: int
-    kind: str = Field(description="Asset kind key (GET /asset-kinds)")
-    number: str | None
-    branch_id: int
-    branch_code: str
-    branch_name: str
-    region_code: str | None
-    issue_date: date | None
-    expiry_date: date
-    days_left: int = Field(description="expiry_date - today; negative when expired")
-    status: str
-    open_case_id: int | None = Field(description="The asset's running case, if any")
-
-
 class CurrentStep(BaseModel):
     name: str
     type: StepType
@@ -236,14 +222,3 @@ class CaseDocument(BaseModel):
 class CaseDetail(CaseItem):
     timeline: list[TaskOut] = Field(description="Every template step in seq order")
     documents: list[CaseDocument]
-
-
-class DashboardSummary(BaseModel):
-    assets_total: int
-    in_renewal_window: int = Field(description="Not expired, 90 days or fewer left")
-    expired: int
-    cases_active: int
-    cases_by_state: dict[str, int]
-    tasks_overdue: int
-    tasks_waiting_human: int = Field(description="assigned, rejected or escalated")
-    generated_at: UtcDateTime

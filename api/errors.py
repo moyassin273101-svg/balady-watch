@@ -77,7 +77,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "get_case_agent_steps": (404,),
     "get_case_robot_runs": (404,),
     "stream_case_events": (404,),
-    "upload_license": (404, 413, 415, 429, 502),
+    "upload_license": (404, 409, 413, 415, 429, 502),
     "check": (500,),
     "start_robot_run": (404, 409),
     "launch_robot_run": (404, 409),
@@ -93,6 +93,11 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "decide_task": (404, 409),
     "resolve_task_link": (404, 410),
     "upload_document": (404, 409, 413, 415),
+    "extract_license": (404, 413, 415, 502, 503),
+    "get_license_draft": (404, 409, 410),
+    "confirm_license_draft": (404, 409, 410),
+    "set_asset_status": (404, 409),
+    "get_asset_documents": (404,),
 }
 
 

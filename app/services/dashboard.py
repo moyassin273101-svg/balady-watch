@@ -106,7 +106,8 @@ class AlertRow:
 
 
 def _licenses(session: Session, tenant_id: str | None) -> Query:
-    return session.query(License).filter(License.tenant_id == current_tenant(tenant_id))
+    return session.query(License).filter(License.tenant_id == current_tenant(tenant_id),
+                                         License.superseded_at.is_(None))
 
 
 def _all_licenses(session: Session, tenant_id: str | None = None) -> list[License]:

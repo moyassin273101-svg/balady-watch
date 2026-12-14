@@ -45,7 +45,7 @@ def test_admin_can_do_anything_and_others_are_least_privilege() -> None:
 
 def test_permissions_listing() -> None:
     assert "assets:create" in permissions("branch_officer")
-    assert permissions("admin") == ["*:*", "robots:manage"]
+    assert permissions("admin") == ["*:*", "license_drafts:manage", "robots:manage"]
 
 
 def test_only_admins_manage_robots() -> None:

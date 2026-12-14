@@ -66,6 +66,11 @@ POLICY: list[tuple[str, str, str]] = [
     ("licensing_manager", "regions", "read"),
     ("licensing_manager", "assets", "read"),
     ("licensing_manager", "assets", "create"),
+    # Record that the authority suspended / cancelled a license (license intake).
+    ("licensing_manager", "assets", "update"),
+    # Confirm someone else's uploaded-certificate draft: tenant-wide admins only. Listed
+    # although "*" covers it, so the permission is visible.
+    ("admin", "license_drafts", "manage"),
     ("licensing_manager", "checks", "run"),
     ("licensing_manager", "legacy_jobs", "read"),
     ("regional_manager", "branches", "read"),

@@ -85,7 +85,10 @@ app/
     email_render.py  Jinja2 task email (Arabic RTL); task_links.py: one-time email links
     robot_mock.py    run_mock(): the mock robot server-side; robot_errors.py: RobotError
     assets.py        list_assets(), summary() (GET /assets, /dashboard/summary)
-    licenses.py      create_from_extraction(), uncertain_fields()
+    licenses.py      create_from_extraction(), uncertain_fields(), field_problems()
+    intake.py        extract_draft(), confirm_draft(): the reviewed certificate upload
+    supersede.py     supersede(): a new license archives the old one; the running case rule
+    asset_status.py  set_status(): suspended / cancelled + alert; asset_documents.py: links
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
     importer.py      import_excel(): bulk branches + licenses from .xlsx
     seed.py          seed_demo(): 20 demo branches; seed_base() without cases
@@ -113,9 +116,10 @@ api/
   audit_denied.py    a signed-in user's 403 = an access.denied audit row (rule 10)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents
+  intake.py          /licenses/extract, /licenses/drafts/{id}(/confirm), /assets/{id}/status|documents
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
   schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py,
-                     schemas_registry.py, schemas_tasks.py
+                     schemas_registry.py, schemas_tasks.py, schemas_assets.py, schemas_intake.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
   request_context.py X-Request-ID (validated or new), log fields, one access line per request
@@ -180,7 +184,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0012 one open task per step of a case → 0013 notifications + sla_stage
                      → 0014 tenants.workflow_key: case workflow ids per database
                      → 0015 case_events.request_id: the API request id for Temporal
-                     → 0016 audit_log.outcome + request_id)
+                     → 0016 audit_log.outcome + request_id
+                     → 0017 license intake: asset versions, license_drafts, documents.asset_id)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

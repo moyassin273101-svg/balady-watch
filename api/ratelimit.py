@@ -26,7 +26,8 @@ from limits.strategies import MovingWindowRateLimiter
 from .versioning import unversioned
 
 RATE_LIMITED = "تجاوزت عدد الطلبات المسموح به؛ يُرجى المحاولة بعد قليل."
-LLM_PATH = "/licenses/upload"         # the certificate upload: one LLM extraction per call
+# The certificate uploads: one LLM extraction per call (the old route and the reviewed one).
+LLM_PATHS = frozenset({"/licenses/upload", "/licenses/extract"})
 ADMIN_PREFIX = "/admin/"
 
 
@@ -105,7 +106,7 @@ def category(method: str, path: str) -> str:
     path = unversioned(path)
     if method == "GET":
         return "read"
-    if method == "POST" and path == LLM_PATH:
+    if method == "POST" and path in LLM_PATHS:
         return "llm"
     return "admin_write" if path.startswith(ADMIN_PREFIX) else "write"
 

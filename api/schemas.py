@@ -176,6 +176,8 @@ class CaseItem(BaseModel):
     region_code: str | None
     template_id: int
     template_kind: str
+    trigger: Literal["expiring", "suspended", "cancelled"] = Field(
+        "expiring", description="The license situation that opened the case")
     state: CaseState
     opened_at: UtcDateTime
     closed_at: UtcDateTime | None

@@ -25,6 +25,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/case-triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Case Triggers
+         * @description One row per license kind and situation that has a template. Missing rows are created
+         *     with their defaults: expiring enabled (today's renewal), the others disabled.
+         */
+        get: operations["list_case_triggers_admin_case_triggers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/case-triggers/{trigger_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Case Trigger
+         * @description Change the template, the robot, or enable/disable. New cases only: a running case
+         *     keeps the template and the robot it started with.
+         */
+        patch: operations["update_case_trigger_admin_case_triggers__trigger_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/portal-accounts/{key}": {
         parameters: {
             query?: never;
@@ -1413,6 +1455,13 @@ export interface components {
              * @description Every template step in seq order
              */
             timeline: components["schemas"]["TaskOut"][];
+            /**
+             * Trigger
+             * @description The license situation that opened the case
+             * @default expiring
+             * @enum {string}
+             */
+            trigger: "expiring" | "suspended" | "cancelled";
         };
         /** CaseDocument */
         CaseDocument: {
@@ -1477,6 +1526,13 @@ export interface components {
             template_id: number;
             /** Template Kind */
             template_kind: string;
+            /**
+             * Trigger
+             * @description The license situation that opened the case
+             * @default expiring
+             * @enum {string}
+             */
+            trigger: "expiring" | "suspended" | "cancelled";
         };
         /**
          * CaseStateEvent
@@ -1502,6 +1558,69 @@ export interface components {
             event: "case";
             /** Id */
             id: number;
+        };
+        /** CaseTriggerOut */
+        CaseTriggerOut: {
+            /** Asset Kind */
+            asset_kind: string;
+            /** Asset Kind Ar */
+            asset_kind_ar: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: number;
+            /** Robot Definition Id */
+            robot_definition_id: number | null;
+            /**
+             * Robot Usable
+             * @description False when a robot is linked but is disabled now: new cases skip the robot step and a person does the work
+             */
+            robot_usable: boolean;
+            /**
+             * Robots
+             * @description Active robots that fit a template
+             */
+            robots: components["schemas"]["TriggerRobotOut"][];
+            /** Template Key */
+            template_key: string;
+            /**
+             * Templates
+             * @description The allowed templates
+             */
+            templates: components["schemas"]["TriggerTemplateOut"][];
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "expiring" | "suspended" | "cancelled";
+            /** Trigger Ar */
+            trigger_ar: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Updated By
+             * @description Name of the admin who changed it last; null for the default row
+             */
+            updated_by: string | null;
+        };
+        /**
+         * CaseTriggerPatch
+         * @description Only the fields sent change. There is no delete: send enabled=false. A new
+         *     template_key without robot_definition_id clears the robot.
+         */
+        CaseTriggerPatch: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /**
+             * Robot Definition Id
+             * @description null removes the robot
+             */
+            robot_definition_id?: number | null;
+            /** Template Key */
+            template_key?: string | null;
         };
         /** CheckResult */
         CheckResult: {
@@ -2133,7 +2252,7 @@ export interface components {
              * Action
              * @description Default: the step's action (/admin/robot-steps)
              */
-            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license") | null;
+            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license") | null;
             /** Display Name Ar */
             display_name_ar: string;
             /**
@@ -2174,7 +2293,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license";
+            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license";
             /**
              * Contract Warning
              * @description Arabic warning: the last result had no or another contract version
@@ -2473,7 +2592,7 @@ export interface components {
              * Action
              * @description Default action for a robot on this step
              */
-            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license") | null;
+            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license") | null;
             /** Step Key */
             step_key: string;
             /** Step Name Ar */
@@ -2645,6 +2764,32 @@ export interface components {
             /** Id */
             id: number;
         };
+        /** TriggerRobotOut */
+        TriggerRobotOut: {
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /**
+             * Template Key
+             * @description The template whose robot step it can serve
+             */
+            template_key: string;
+        };
+        /** TriggerTemplateOut */
+        TriggerTemplateOut: {
+            /** Key */
+            key: string;
+            /** Name Ar */
+            name_ar: string;
+            /**
+             * Robot Step Key
+             * @description The step a robot can be linked to; null: the template (renewal) uses each step's robot from the robot registry
+             */
+            robot_step_key: string | null;
+        };
         /** UploadResult */
         UploadResult: {
             /** Extracted */
@@ -2739,6 +2884,155 @@ export interface operations {
             };
             /** @description Not allowed: role, scope or a suspended account */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    list_case_triggers_admin_case_triggers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseTriggerOut"][];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    update_case_trigger_admin_case_triggers__trigger_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseTriggerPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseTriggerOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unknown link, or a robot that is not this tenant's */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

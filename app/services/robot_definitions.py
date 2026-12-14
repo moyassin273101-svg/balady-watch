@@ -10,10 +10,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import RobotDefinition, RobotRun
+from app.models import Case, RobotDefinition, RobotRun
 from app.portals.base import ROBOT_ACTIONS, PortalAdapter
 from app.portals.registry import adapters as portal_adapters
-from app.templates import StepDef
+from app.templates import EXPIRING, StepDef
 from orchestrator.contract import ROBOT_CONTRACT_VERSION
 
 # Finished by the platform, not by a robot result: they say nothing about the robot's version.
@@ -38,10 +38,11 @@ def default_action(adapter: PortalAdapter, step: StepDef) -> str | None:
 
 def robot_steps() -> list[dict[str, Any]]:
     """Every step a robot can serve, per adapter template (the admin screen's dropdown)."""
-    return [{"template_kind": a.template.kind, "template_name_ar": a.template.name,
+    return [{"template_kind": t.kind, "template_name_ar": t.name,
              "step_key": s.key, "step_name_ar": s.name, "step_type": s.type,
              "account_key": a.account.key, "action": default_action(a, s)}
-            for a in portal_adapters() for s in a.template.steps if is_robot_step(s)]
+            for a in portal_adapters() for t in a.templates for s in t.steps
+            if is_robot_step(s)]
 
 
 def adapter_for_account(portal: str) -> PortalAdapter | None:
@@ -60,6 +61,24 @@ def definitions_by_step(session: Session, tid: str,
         RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
         RobotDefinition.account_key == adapter.account.key).order_by(RobotDefinition.id))
     return {d.step_key: d for d in rows if d.step_key in steps}
+
+
+def linked_robot(session: Session, case: Case) -> RobotDefinition | None:
+    """The robot the admin's link gave the case when it opened, while it is still active."""
+    if case.robot_definition_id is None:
+        return None
+    return session.scalars(select(RobotDefinition).where(
+        RobotDefinition.tenant_id == case.tenant_id, RobotDefinition.is_active.is_(True),
+        RobotDefinition.id == case.robot_definition_id)).first()
+
+
+def case_definitions(session: Session, case: Case) -> dict[str, RobotDefinition]:
+    """{step key: robot} for one case. A renewal uses each step's robot from the registry;
+    a case of another situation uses only the robot it started with (case_triggers)."""
+    if case.trigger == EXPIRING:
+        return definitions_by_step(session, case.tenant_id, case.template.kind)
+    robot = linked_robot(session, case)
+    return {robot.step_key: robot} if robot is not None else {}
 
 
 def version_warning(contract: str | None) -> str | None:

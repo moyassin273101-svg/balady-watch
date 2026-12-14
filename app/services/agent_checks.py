@@ -108,7 +108,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
         raise CheckError("طلب الروبوت متاح لخطوات تحقق الوكيل فقط")
     try:        # the same guards as the operator's button (robot_guards)
         definition = next_definition(
-            session, task, robots.definitions_by_step(session, tid, task.case.template.kind))
+            session, task, robots.case_definitions(session, task.case))
     except robots.RobotError as e:
         raise CheckError(e.message) from e
     if definition is None:

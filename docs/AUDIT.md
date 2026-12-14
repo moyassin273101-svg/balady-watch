@@ -46,6 +46,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | License intake cleanup | `license_intake.cleanup` per tenant and run: counts only (`failed` when a file could not be deleted) | `cli` / system | `intake_cleanup.cleanup` | `test_intake_hardening.py` |
 | Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |
 | Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
+| Case triggers | `case_trigger.update` (before/after); a robot step nobody serves: `task.skip` | admin; system | `case_triggers.update`, `engine` | `test_case_triggers.py` |
 | Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |
 | Demo data | `seed.demo`, `demo.seed`, `demo.keycloak_users` | `cli` | `seed`, `demo`, `demo_keycloak` | `test_audit_coverage.py` |
 | Refused attempt (403) | `access.denied`, outcome `denied` | user | `api/audit_denied.py` | `test_audit_api.py` |

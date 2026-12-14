@@ -20,6 +20,7 @@ runs a whole case on it. That test is the proof that the steps below are enough.
 | `key`, `name_ar` | portal id (`salama`) and Arabic name | `portal_accounts.portal`, UI |
 | `asset_kind`, `asset_label_ar` | the `assets.kind` it renews and its Arabic label | `GET /asset-kinds`, asset filters, dashboards, alerts |
 | `template` | the renewal workflow (`TemplateDef` with `StepDef`s), `template.asset_kind == asset_kind` | cases open at ≤ 90 days on this template |
+| `situation_templates` | optional: the templates of the other situations (`trigger="suspended"` / `"cancelled"`): exactly one robot step named after its contract action, then a person's step | the allow-list of `/admin/case-triggers`; the admin links and enables them (`docs/features/case-triggers.md`) |
 | `account` | `AccountSpec(key, name_ar, credential_asset)`: the portal login the robots use | `portal_accounts` row (one lock and one queue per account) |
 | `robots` | `RobotSpec(key, name_ar, action, step_key, process_name)` per robot: the **defaults**, seeded only when missing | `robot_definitions` (then admin-managed), the "تشغيل الروبوت" button |
 | `extraction` | `ExtractionSpec(document_name_ar, hints_ar, import_aliases)` | the certificate extraction prompt and the Excel import's type column |

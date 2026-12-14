@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, aliased, contains_eager
+from sqlalchemy.orm import Session, contains_eager
 
 from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Region
 from app.services.access import Principal
@@ -65,12 +65,14 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
     f = filters or AssetFilters()
-    running = aliased(Case)
-    q = (select(Asset, running.id)
+    # One running case per situation is allowed: the row shows the oldest (the renewal,
+    # when there is one), and the asset is listed once.
+    running = (select(func.min(Case.id)).where(
+        Case.asset_id == Asset.id, Case.tenant_id == tid,
+        Case.state.in_(ACTIVE_CASE_STATES)).correlate(Asset).scalar_subquery())
+    q = (select(Asset, running)
          .join(Branch, Asset.branch_id == Branch.id)
          .outerjoin(Region, (Branch.region_id == Region.id) & (Region.tenant_id == tid))
-         .outerjoin(running, (running.asset_id == Asset.id) & (running.tenant_id == tid)
-                    & running.state.in_(ACTIVE_CASE_STATES))
          .where(Asset.tenant_id == tid, Branch.tenant_id == tid))
     if branch_ids is not None:
         q = q.where(Branch.id.in_(branch_ids))

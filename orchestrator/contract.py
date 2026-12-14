@@ -53,6 +53,10 @@ OUTPUT_KEYS: dict[str, tuple[str, ...]] = {
     "check_status": ("request_number", "portal_status", "status", "portal_notes"),
     "verify_payment": ("sadad_bill_number", "paid", "paid_at"),
     "download_license": ("license_number", "new_expiry_date", "file_id"),
+    # Reserved (owner, 2026-12-14): in the contract, not implemented by the robot yet. The
+    # version bump comes with the first robot that implements them.
+    "lift_suspension": ("request_number", "portal_status"),
+    "reissue_license": ("request_number", "portal_status"),
 }
 
 # §6: error codes. TAB_CLOSED and LOCK_TIMEOUT are set by the platform, not the robot.

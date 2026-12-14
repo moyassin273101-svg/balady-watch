@@ -29,6 +29,7 @@ from app.models.tenancy import TenantScoped
 
 ROBOT_ACTIONS: tuple[str, ...] = (
     "submit_renewal", "check_status", "verify_payment", "download_license",
+    "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
 )
 ROBOT_MODES: tuple[str, ...] = ("attended", "unattended")
 ROBOT_PROVIDERS: tuple[str, ...] = ("uipath", "mock")

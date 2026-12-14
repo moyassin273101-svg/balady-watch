@@ -48,33 +48,23 @@ async function runConfirm(draft: LicenseDraftOut, fields: ReviewFields, caseActi
 }
 
 /**
- * The certificate upload in three steps: pick (branch, kind, file) → review the draft →
- * done. Nothing is saved before the confirm. `?draft=` in the address reopens a draft.
+ * The draft under review and what went wrong last. `?draft=` in the address reopens a draft
+ * after a reload (404 someone else's, 410 expired).
  */
-export function useLicenseUpload(draftId: number | null) {
+function useDraftOnScreen(draftId: number | null) {
   const router = useRouter();
   const [draft, setDraft] = useState<LicenseDraftOut | null>(null);
   const [fields, setFields] = useState<ReviewFields | null>(null);
-  const [result, setResult] = useState<ConfirmResult | null>(null);
   const [pending, setPending] = useState(draftId !== null);
   const [failure, setFailure] = useState<UploadFailure | null>(null);
-  const [askCase, setAskCase] = useState<string | null>(null);
-
   // The draft on screen: the address gets its id after an upload, which must not read it again.
   const shownId = useRef<number | null>(null);
+
   const show = useCallback((next: LicenseDraftOut | null): void => {
     shownId.current = next?.draft_id ?? null;
     setDraft(next);
     setFields(next ? reviewFieldsOf(next) : null);
   }, []);
-  const restart = useCallback((): void => {
-    show(null);
-    setResult(null);
-    setAskCase(null);
-    setFailure(null);
-    router.replace(UPLOAD_PAGE);
-  }, [router, show]);
-
   // A draft that is gone (404, 410) leaves the address; any other failure keeps it, so a
   // reload tries again and a draft that still exists is not lost.
   const failedToOpen = useCallback((cause: unknown): void => {
@@ -83,7 +73,6 @@ export function useLicenseUpload(draftId: number | null) {
     if (status === 404 || status === 410) router.replace(UPLOAD_PAGE);
   }, [router]);
 
-  // A reload during review: read the draft again (404 someone else's, 410 expired).
   useEffect(() => {
     if (draftId === null || shownId.current === draftId) return;
     let current = true;
@@ -94,6 +83,27 @@ export function useLicenseUpload(draftId: number | null) {
       current = false;
     };
   }, [draftId, show, failedToOpen]);
+
+  return { draft, fields, setFields, pending, setPending, failure, setFailure, show };
+}
+
+/**
+ * The certificate upload in three steps: pick (branch, kind, file) → review the draft →
+ * done. Nothing is saved before the confirm.
+ */
+export function useLicenseUpload(draftId: number | null) {
+  const router = useRouter();
+  const { draft, fields, setFields, pending, setPending, failure, setFailure, show } = useDraftOnScreen(draftId);
+  const [result, setResult] = useState<ConfirmResult | null>(null);
+  const [askCase, setAskCase] = useState<string | null>(null);
+
+  const restart = (): void => {
+    show(null);
+    setResult(null);
+    setAskCase(null);
+    setFailure(null);
+    router.replace(UPLOAD_PAGE);
+  };
 
   const extract = async (branch: string, kind: string | null, file: File): Promise<void> => {
     setPending(true);

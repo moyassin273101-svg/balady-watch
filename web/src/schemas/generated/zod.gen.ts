@@ -64,7 +64,10 @@ export const zAssetItem = z.object({
     number: z.string().nullable(),
     open_case_id: z.int().nullable(),
     region_code: z.string().nullable(),
-    status: z.string()
+    status: z.string(),
+    status_reason: z.string().nullish(),
+    superseded_at: z.iso.datetime({ offset: true, local: true }).nullish(),
+    superseded_by_id: z.int().nullish()
 });
 
 /**
@@ -75,6 +78,27 @@ export const zAssetKindOut = z.object({
     label_ar: z.string(),
     portal: z.string().nullable(),
     template_kind: z.string().nullable()
+});
+
+/**
+ * AssetStatusChange
+ */
+export const zAssetStatusChange = z.object({
+    reason: z.string().max(500).nullish(),
+    status: z.enum([
+        'active',
+        'suspended',
+        'cancelled'
+    ])
+});
+
+/**
+ * AssetStatusOut
+ */
+export const zAssetStatusOut = z.object({
+    id: z.int(),
+    status: z.string(),
+    status_reason: z.string().nullable()
 });
 
 /**
@@ -95,6 +119,15 @@ export const zAuditEntryOut = z.object({
         'failed'
     ]),
     request_id: z.string().nullable()
+});
+
+/**
+ * Body_extract_license_licenses_extract_post
+ */
+export const zBodyExtractLicenseLicensesExtractPost = z.object({
+    branch_code: z.string().max(64),
+    file: z.string(),
+    kind: z.string().max(64).nullish()
 });
 
 /**
@@ -187,11 +220,13 @@ export const zCheckResult = z.object({
  */
 export const zDashboardSummary = z.object({
     assets_total: z.int(),
+    cancelled: z.int().optional().default(0),
     cases_active: z.int(),
     cases_by_state: z.record(z.string(), z.int()),
     expired: z.int(),
     generated_at: z.iso.datetime({ offset: true, local: true }),
     in_renewal_window: z.int(),
+    suspended: z.int().optional().default(0),
     tasks_overdue: z.int(),
     tasks_waiting_human: z.int()
 });
@@ -251,6 +286,59 @@ export const zDocumentOut = z.object({
 });
 
 /**
+ * DocumentPerson
+ */
+export const zDocumentPerson = z.object({
+    email: z.string(),
+    id: z.int(),
+    name: z.string()
+});
+
+/**
+ * AssetDocument
+ */
+export const zAssetDocument = z.object({
+    asset_id: z.int(),
+    case_id: z.int().nullable(),
+    content_type: z.string(),
+    download_url: z.string(),
+    expires_in: z.int(),
+    filename: z.string(),
+    id: z.int(),
+    kind: z.string(),
+    size: z.int(),
+    uploaded_at: z.iso.datetime({ offset: true, local: true }),
+    uploaded_by: zDocumentPerson.nullable()
+});
+
+/**
+ * DraftConfirm
+ */
+export const zDraftConfirm = z.object({
+    case_action: z.enum(['transfer', 'cancel']).nullish(),
+    expiry_date: z.iso.date(),
+    issue_date: z.iso.date().nullish(),
+    kind: z.string().min(1).max(64),
+    number: z.string().max(64).nullish()
+});
+
+/**
+ * DraftFields
+ */
+export const zDraftFields = z.object({
+    expiry_date: z.iso.date().nullable(),
+    issue_date: z.iso.date().nullable(),
+    kind: z.string(),
+    number: z.string().nullable(),
+    uncertain_fields: z.array(z.enum([
+        'kind',
+        'number',
+        'issue_date',
+        'expiry_date'
+    ]))
+});
+
+/**
  * ErrorOut
  *
  * Every error the platform raises: one Arabic message for the user.
@@ -288,6 +376,31 @@ export const zGrantOut = z.object({
         'region',
         'branch'
     ])
+});
+
+/**
+ * IntakeAsset
+ */
+export const zIntakeAsset = z.object({
+    branch_code: z.string(),
+    branch_id: z.int(),
+    days_left: z.int(),
+    expiry_date: z.iso.date(),
+    id: z.int(),
+    issue_date: z.iso.date().nullable(),
+    kind: z.string(),
+    number: z.string().nullable(),
+    status: z.string()
+});
+
+/**
+ * ConfirmResult
+ */
+export const zConfirmResult = z.object({
+    asset: zIntakeAsset,
+    dependency_warnings: z.array(z.string()),
+    document_id: z.int().nullable(),
+    superseded_asset_ids: z.array(z.int())
 });
 
 /**
@@ -757,6 +870,36 @@ export const zRoleOut = z.object({
 });
 
 /**
+ * SupersedePreview
+ *
+ * The branch's current license of the same kind, which confirming would archive.
+ */
+export const zSupersedePreview = z.object({
+    asset_id: z.int(),
+    case_rule: z.enum(['close', 'ask']).nullable(),
+    expiry_date: z.iso.date(),
+    kind: z.string(),
+    number: z.string().nullable(),
+    open_case_id: z.int().nullable(),
+    status: z.string()
+});
+
+/**
+ * LicenseDraftOut
+ */
+export const zLicenseDraftOut = z.object({
+    branch_code: z.string(),
+    content_type: z.string(),
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    draft_id: z.int(),
+    expires_at: z.iso.datetime({ offset: true, local: true }),
+    extracted: zDraftFields,
+    filename: z.string(),
+    size: z.int(),
+    supersedes: zSupersedePreview.nullable()
+});
+
+/**
  * TaskComplete
  */
 export const zTaskComplete = z.object({
@@ -1027,6 +1170,7 @@ export const zGetAssetsAssetsGetQuery = z.object({
     status: z.string().max(32).nullish(),
     expires_within: z.int().gte(0).lte(3650).nullish(),
     expired: z.boolean().nullish(),
+    include_archived: z.boolean().optional().default(false),
     q: z.string().max(100).nullish(),
     limit: z.int().gte(1).lte(200).optional().default(50),
     offset: z.int().gte(0).lte(2147483647).optional().default(0)
@@ -1038,6 +1182,28 @@ export const zGetAssetsAssetsGetQuery = z.object({
  * Successful Response
  */
 export const zGetAssetsAssetsGetResponse = z.array(zAssetItem);
+
+export const zGetAssetDocumentsAssetsAssetIdDocumentsGetPath = z.object({
+    asset_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Response Get Asset Documents Assets  Asset Id  Documents Get
+ *
+ * Successful Response
+ */
+export const zGetAssetDocumentsAssetsAssetIdDocumentsGetResponse = z.array(zAssetDocument);
+
+export const zSetAssetStatusAssetsAssetIdStatusPostBody = zAssetStatusChange;
+
+export const zSetAssetStatusAssetsAssetIdStatusPostPath = z.object({
+    asset_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zSetAssetStatusAssetsAssetIdStatusPostResponse = zAssetStatusOut;
 
 /**
  * Response List Branches Branches Get
@@ -1167,7 +1333,9 @@ export const zListLicensesLicensesGetQuery = z.object({
     status: z.enum([
         'active',
         'renewing',
-        'expired'
+        'expired',
+        'suspended',
+        'cancelled'
     ]).nullish()
 });
 
@@ -1177,6 +1345,33 @@ export const zListLicensesLicensesGetQuery = z.object({
  * Successful Response
  */
 export const zListLicensesLicensesGetResponse = z.array(zLicenseOut);
+
+export const zGetLicenseDraftLicensesDraftsDraftIdGetPath = z.object({
+    draft_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetLicenseDraftLicensesDraftsDraftIdGetResponse = zLicenseDraftOut;
+
+export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostBody = zDraftConfirm;
+
+export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostPath = z.object({
+    draft_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostResponse = zConfirmResult;
+
+export const zExtractLicenseLicensesExtractPostBody = zBodyExtractLicenseLicensesExtractPost;
+
+/**
+ * Successful Response
+ */
+export const zExtractLicenseLicensesExtractPostResponse = zLicenseDraftOut;
 
 export const zUploadLicenseLicensesUploadPostBody = zBodyUploadLicenseLicensesUploadPost;
 

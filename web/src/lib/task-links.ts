@@ -2,6 +2,7 @@
 
 import { ApiError, apiFetch } from "./api";
 import { jsonBody } from "./human-tasks";
+import { taskLinkForm } from "@/schemas/forms";
 import type { TaskLinkOut } from "@/types";
 
 /**
@@ -53,6 +54,8 @@ export type LinkOutcome = { href: string } | { errorKey: string; detail: string 
 /** Resolve a link into where to go, or the message to show (a server-down detail is kept). */
 export async function openTaskLink(token: string): Promise<LinkOutcome> {
   if (token === "") return { errorKey: "taskLink.missing", detail: null };
+  // A token the API could never accept (TaskLinkResolve: at most 200 characters) is not sent.
+  if (!taskLinkForm.safeParse({ token }).success) return { errorKey: "taskLink.invalid", detail: null };
   try {
     return { href: taskHref(await resolveTaskLink(token)) };
   } catch (cause) {

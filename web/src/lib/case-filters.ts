@@ -34,3 +34,13 @@ export function buildCaseFilters(filter: CaseFilterState): EqFilter[] {
   }
   return items;
 }
+
+/**
+ * The board's columns: the known states in order, then any state the API sent that the web
+ * does not know yet (shown under its own code), so no case disappears from the board.
+ */
+export function boardStates(cases: readonly { state: string }[]): string[] {
+  const known: string[] = CASE_STATES;
+  const others = [...new Set(cases.map((c) => c.state))].filter((state) => !known.includes(state)).sort();
+  return [...known, ...others];
+}

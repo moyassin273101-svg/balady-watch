@@ -20,6 +20,12 @@ function refuse(status: number, message = "x"): () => Promise<never> {
 }
 
 describe("openTaskLink", () => {
+  it("a token longer than the API accepts gets its own message and is never sent", async () => {
+    expect(await openTaskLink("t".repeat(201))).toEqual({ errorKey: "taskLink.invalid", detail: null });
+    expect(await openTaskLink("t".repeat(200))).not.toHaveProperty("errorKey", "taskLink.invalid");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("a valid token leads to the task on its case page", async () => {
     fetchMock.mockResolvedValue({ data: { task_id: 5, case_id: 2 }, total: null });
     expect(await openTaskLink("valid-1")).toEqual({ href: "/cases/2#task-5" });

@@ -1,7 +1,8 @@
 "use client";
 
 import { findRoute } from "./api-contract";
-import { logContractMismatch } from "./contract-log";
+import { logContractMismatch, logUnknownEnums } from "./contract-log";
+import { parseTolerant } from "./enum-tolerance";
 import { API_BASE, API_URL } from "./endpoints";
 import { getAccessToken, getUserManager, renewSilently } from "./oidc";
 import { parseRetryAfter, RATE_LIMITED_MESSAGE, RATE_LIMITED_STATUS, rateLimitMessage } from "./rate-limit";
@@ -129,11 +130,14 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
     logContractMismatch("unlisted route", []);
     throw new ApiError(422, CONTRACT_MESSAGE);
   }
-  // A route with a JSON body: a missing body is checked too (only FormData is left to its caller).
+  // A route with a JSON body takes JSON text only: a missing body is checked too, and any
+  // other kind of body (an object, a Blob, URLSearchParams) is refused. FormData is the one
+  // exception, left to its caller (uploadEvidence checks its fields).
   const sent = init?.body ?? undefined;
-  if (known.route.body && (sent === undefined || typeof sent === "string")) {
+  if (known.route.body && !(sent instanceof FormData)) {
+    const isText = sent === undefined || typeof sent === "string";
     const json = typeof sent === "string" ? readJson(sent) : undefined;
-    if (!known.route.body.safeParse(json).success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
+    if (!isText || !known.route.body.safeParse(json).success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
   }
   const token = await getAccessToken();
   let response = await send(path, init, token);
@@ -160,14 +164,18 @@ function readJson(text: string): unknown {
   }
 }
 
-/** The answer as the contract describes it (extra fields dropped), or a contract error. */
+/**
+ * The answer as the contract describes it (extra fields dropped), or a contract error.
+ * Only an enum value the web does not know is let through as sent (lib/enum-tolerance.ts).
+ */
 function checked<T>(known: NonNullable<ReturnType<typeof findRoute>>, status: number, body: unknown): T {
   if (known.route.response === null) return null as T;
-  const parsed = known.route.response.safeParse(body);
+  const parsed = parseTolerant(known.route.response, body);
   if (!parsed.success) {
-    logContractMismatch(known.name, parsed.error.issues);
+    logContractMismatch(known.name, parsed.issues);
     throw new ApiError(status, CONTRACT_MESSAGE);
   }
+  logUnknownEnums(known.name, parsed.unknown);
   return parsed.data as T;
 }
 

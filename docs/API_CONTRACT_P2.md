@@ -16,7 +16,9 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 - **v1 changes are additive only:** a new endpoint, a new optional request field, a new
   response field, a new enum value the client must tolerate. Removing or renaming a field or
   an endpoint, making an optional field required, or changing a type or a status code's
-  meaning is **breaking** and goes to `/api/v2`, with v1 kept for one more release.
+  meaning is **breaking**: it never lands in one PR but as expand–contract under `/api/v1`
+  (add the new shape and deprecate the old one; `web/` moves; a later PR removes the old
+  one: skill `api-change`, owner decision 2026-12-14).
 - **Deprecated aliases (since 2026-12-11):** the old unversioned paths (`/cases`, `/me`, ...)
   run the same handlers with the same permissions for **one release**, hidden from
   `openapi.json`. Each answer carries `Deprecation: true` and

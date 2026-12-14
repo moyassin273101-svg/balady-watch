@@ -17,7 +17,16 @@ contradicts it; a missing endpoint is requested from the backend. Contract text:
 - **v1 is additive only:** a new endpoint, a new optional request field, a new response
   field, a new enum value the client tolerates. Removing or renaming a field or endpoint,
   making an optional field required, changing a type or what a status code means is
-  **breaking**: it goes to `/api/v2` and is called out in the PR.
+  **breaking** and is called out in the PR.
+- **A breaking change never lands in one PR** (owner decision 2026-12-14): expand–contract
+  under `/api/v1`, three PRs:
+  1. **Backend, expand:** add the new shape (field, endpoint, value) and keep the old one
+     working, marked deprecated in `openapi.json` (`deprecated=True`). Regenerated web types
+     still compile: the "Web" check stays green.
+  2. **Frontend, migrate:** `web/` moves to the new shape.
+  3. **Backend, contract:** a later PR removes the old shape, after step 2 is merged.
+  A PR that turns the required "Web" check red is not merged: if regenerated types break
+  the web build, the change was not additive; go back to step 1.
 
 ## Every route
 1. **Guard:** `require(resource, action)` / `require_global(...)` (or `get_principal`, then

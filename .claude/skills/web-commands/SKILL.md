@@ -6,7 +6,10 @@ description: Install, run, lint, type-check, build, test and audit the web/ fron
 # Web commands (`web/`, pnpm)
 
 `web/` is owned by the frontend Claude Code session (worktree `balady-watch-web/`). The
-backend session does not edit it; it asks under "Requests to other owners". Details:
+backend session edits only the generated API outputs there, in a PR that changes
+`openapi.json` (`src/types/api.d.ts`, and `src/schemas/generated/*.gen.ts` once `gen:zod`
+exists; skill `api-change`); anything else it asks for under "Requests to other owners".
+Details:
 `web/README.md`; supply-chain rules: `docs/SECURITY.md` "Dependabot".
 
 ## Commands (in `web/`)
@@ -21,6 +24,7 @@ pnpm run start
 pnpm test
 pnpm audit                         # CI blocks on high and critical
 pnpm run gen:api                   # regenerate src/types/api.d.ts from ../openapi.json
+pnpm run --if-present gen:zod      # regenerate src/schemas/generated/*.gen.ts (once it exists)
 ```
 `.env.local` (copy `.env.example`) **before** `pnpm run build`: `NEXT_PUBLIC_API_URL` and
 `NEXT_PUBLIC_S3_URL` are required and fixed at build time; a missing one stops the build.

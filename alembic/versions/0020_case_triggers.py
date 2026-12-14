@@ -89,11 +89,12 @@ def downgrade() -> None:
     bind = op.get_bind()
     others = bind.execute(sa.text(
         'SELECT count(*) FROM cases WHERE "trigger" <> \'expiring\'')).scalar()
-    action = sa.column("action")
-    robots = sum(bind.execute(
-        sa.select(sa.func.count()).select_from(sa.table(table, action))
-        .where(action.in_(NEW_ACTIONS[len(OLD_ACTIONS):]))).scalar()
-        for table in ACTION_TABLES)
+    added = NEW_ACTIONS[len(OLD_ACTIONS):]
+    robots = 0
+    for name in ACTION_TABLES:
+        table = sa.table(name, sa.column("action"))
+        robots += bind.execute(sa.select(sa.func.count()).select_from(table)
+                               .where(table.c.action.in_(added))).scalar()
     if others or robots:
         raise RuntimeError(
             f"cannot downgrade: {others} case(s) of a suspended/cancelled situation and "

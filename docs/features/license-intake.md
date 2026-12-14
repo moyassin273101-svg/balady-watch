@@ -279,7 +279,8 @@ offline reader: no model was called), invented data only (a test branch `TST-901
   before this feature can hold several); the service locks the branch row while saving.
 - Suspending or cancelling a license does not touch its running case; the manager decides.
 - Web: there is no `GET /assets/{id}`, so a license's page finds the license among the
-  versions of its branch and kind (the link carries both; at most 100 versions are read).
+  versions of its branch and kind (the link carries both; up to 1000 rows are read). A kind without versions (`other`)
+  shows no version list.
   The case page reads the same list to show the license status (`CaseDetail` has none).
 - Web: the API's 409 for "choose what happens to the case" carries no machine-readable code
   (`case_decision_required` stays inside the service); the web recognises it as "409 on a

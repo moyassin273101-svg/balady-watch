@@ -31,8 +31,11 @@ export function saveBlob(blob: Blob, filename: string): void {
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  // Released after the browser has started the download (revoking at once can cancel it).
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** POST /imports/licenses: parse and plan. Nothing is written. */

@@ -71,20 +71,29 @@ export function useLicenseUpload(draftId: number | null) {
     show(null);
     setResult(null);
     setAskCase(null);
+    setFailure(null);
     router.replace(UPLOAD_PAGE);
   }, [router, show]);
+
+  // A draft that is gone (404, 410) leaves the address; any other failure keeps it, so a
+  // reload tries again and a draft that still exists is not lost.
+  const failedToOpen = useCallback((cause: unknown): void => {
+    setFailure(failureOf(cause));
+    const status = cause instanceof ApiError ? cause.status : 0;
+    if (status === 404 || status === 410) router.replace(UPLOAD_PAGE);
+  }, [router]);
 
   // A reload during review: read the draft again (404 someone else's, 410 expired).
   useEffect(() => {
     if (draftId === null || shownId.current === draftId) return;
     let current = true;
     getDraft(draftId)
-      .then((found) => current && show(found), (cause: unknown) => current && (setFailure(failureOf(cause)), router.replace(UPLOAD_PAGE)))
+      .then((found) => current && show(found), (cause: unknown) => current && failedToOpen(cause))
       .finally(() => current && setPending(false));
     return () => {
       current = false;
     };
-  }, [draftId, show, router]);
+  }, [draftId, show, failedToOpen]);
 
   const extract = async (branch: string, kind: string | null, file: File): Promise<void> => {
     setPending(true);
@@ -113,9 +122,9 @@ export function useLicenseUpload(draftId: number | null) {
       router.replace(UPLOAD_PAGE);
     }
     if (outcome.kind === "failed") {
-      setFailure(outcome.failure);
       // 410: the draft is gone, the person starts again (the message stays on screen).
       if (outcome.failure.expired) restart();
+      setFailure(outcome.failure);
     }
   };
 

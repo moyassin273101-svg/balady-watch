@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiFetch, INVALID_INPUT_MESSAGE } from "./api";
 import { assetHref, assetStatusClass, isBlockedStatus } from "./asset-status";
 import {
-  certificateIssue, confirmDraft, extractLicense, freshDownloadUrl, isDownloadUrl, listAssetDocuments, listAssetVersions,
+  certificateIssue, confirmDraft, extractLicense, freshDownloadUrl, hasVersions, isDownloadUrl, listAssetDocuments, listAssetVersions,
   needsCaseDecision, reviewFieldsOf, reviewIssues, setAssetStatus, statusIssue,
 } from "./license-intake";
 import { canOpenPage } from "./page-permissions";
@@ -135,6 +135,7 @@ describe("status change", () => {
     ["cancel without a reason", "cancelled", "", "assetStatus.reasonRequired"],
     ["a reason over 500 characters", "cancelled", "س".repeat(501), "assetStatus.reasonTooLong"],
     ["active again needs no reason", "active", "", null],
+    ["active again ignores a long reason typed before", "active", "س".repeat(501), null],
   ] as const)("%s", (_name, status, reason, key) => {
     expect(statusIssue(status, reason)?.key ?? null).toBe(key);
   });
@@ -189,8 +190,18 @@ describe("versions and statuses", () => {
   it("asks for archived versions of the branch and kind, current first", async () => {
     fetchMock.mockResolvedValue({ data: [item(1, "2026-01-01T00:00:00"), item(3, null), item(2, "2026-06-01T00:00:00")], total: null } as never);
     const versions = await listAssetVersions("RYD-001", "balady");
-    expect(fetchMock.mock.calls[0][0]).toBe("/assets?kind=balady&branch_code=RYD-001&include_archived=true&limit=100&offset=0");
+    expect(fetchMock.mock.calls[0][0]).toBe("/assets?kind=balady&branch_code=RYD-001&include_archived=true&limit=200&offset=0");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(versions.map((v) => v.id)).toEqual([3, 2, 1]);
+  });
+
+  it("reads the next page when a page is full; kinds without versions show no version list", async () => {
+    const full = Array.from({ length: 200 }, (_, index) => item(index + 10, "2026-01-01T00:00:00"));
+    fetchMock.mockResolvedValueOnce({ data: full, total: null } as never).mockResolvedValueOnce({ data: [item(3, null)], total: null } as never);
+    const versions = await listAssetVersions("RYD-001", "balady");
+    expect([versions.length, versions[0].id]).toEqual([201, 3]);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("offset=200");
+    expect([hasVersions("balady"), hasVersions("other")]).toEqual([true, false]);
   });
 
   it("suspended and cancelled have their own colours and Arabic labels; an unknown status is neutral", () => {

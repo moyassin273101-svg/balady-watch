@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useLoad } from "@/hooks/use-load";
 import { assetHref, isBlockedStatus } from "@/lib/asset-status";
 import { formatDate, formatDateTime } from "@/lib/datetime";
-import { listAssetVersions } from "@/lib/license-intake";
+import { hasVersions, listAssetVersions } from "@/lib/license-intake";
 import { can } from "@/lib/permissions";
 import { isNotFoundError } from "@/lib/query-retry";
 import { toneFromDaysLeft } from "@/lib/status";
@@ -59,7 +59,7 @@ export function AssetPage({ id, branch, kind }: { id: number; branch: string; ki
               )}
               <AssetDocuments assetId={asset.id} />
             </div>
-            <AssetVersions versions={versions.data} currentId={asset.id} />
+            {hasVersions(asset.kind) && <AssetVersions versions={versions.data} currentId={asset.id} />}
           </div>
         </div>
       )}

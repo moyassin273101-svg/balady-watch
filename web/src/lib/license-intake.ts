@@ -92,12 +92,13 @@ export async function confirmDraft(draftId: number, fields: ReviewFields, caseAc
 
 /** The message key of a status change that cannot be sent, or null. */
 export function statusIssue(status: ManualStatus, reason: string): FieldIssue | null {
-  return firstIssue(assetStatusForm.safeParse({ status, reason }));
+  // The reason field is hidden for "active" and not sent: what was typed before does not count.
+  return firstIssue(assetStatusForm.safeParse({ status, reason: status === "active" ? "" : reason }));
 }
 
 /** POST /assets/{id}/status (assets:update): suspended and cancelled need a reason. */
 export async function setAssetStatus(assetId: number, status: ManualStatus, reason: string): Promise<AssetStatusOut> {
-  const body = assetStatusForm.safeParse({ status, reason });
+  const body = assetStatusForm.safeParse({ status, reason: status === "active" ? "" : reason });
   if (!body.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
   const sent = { status: body.data.status, reason: body.data.status === "active" ? null : body.data.reason };
   return (await apiFetch<AssetStatusOut>(`/assets/${assetId}/status`, jsonBody(sent))).data;
@@ -132,17 +133,33 @@ export async function freshDownloadUrl(assetId: number, documentId: number): Pro
   return url !== undefined && isDownloadUrl(url) ? url : null;
 }
 
-/** How many versions of one license are read (current and archived). */
-const VERSIONS_LIMIT = 100;
+/** One page of GET /assets (its `limit` allows up to 200) and how many pages are read at most. */
+const VERSIONS_PAGE = 200;
+const VERSIONS_MAX_PAGES = 5;
+
+/** app/models `VERSIONED_EXCEPT`: licenses of these kinds never replace each other. */
+const UNVERSIONED_KINDS: readonly string[] = ["other"];
+export function hasVersions(kind: string): boolean {
+  return !UNVERSIONED_KINDS.includes(kind);
+}
 
 /**
- * Every version of a branch's license of one kind, the current one first: GET /assets with
- * `include_archived`. There is no GET /assets/{id}: a license's page finds itself here.
+ * Every license of a branch and kind, current and archived, the current one first:
+ * GET /assets with `include_archived`. There is no GET /assets/{id}: a license's page finds
+ * itself here. For a kind with versions these are the versions of one license. The API
+ * orders by expiry date, so the pages are read to the end (at most 1000 rows).
  */
 export async function listAssetVersions(branchCode: string, kind: string): Promise<AssetItem[]> {
-  const query = assetFilters.safeParse({ branch_code: branchCode, kind, include_archived: true, limit: VERSIONS_LIMIT });
-  if (!query.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
-  const { data } = await apiFetch<AssetItem[]>(`/assets${buildQuery(query.data)}`);
+  const all: AssetItem[] = [];
+  for (let page = 0; page < VERSIONS_MAX_PAGES; page += 1) {
+    const query = assetFilters.safeParse({
+      branch_code: branchCode, kind, include_archived: true, limit: VERSIONS_PAGE, offset: page * VERSIONS_PAGE,
+    });
+    if (!query.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
+    const { data } = await apiFetch<AssetItem[]>(`/assets${buildQuery(query.data)}`);
+    all.push(...data);
+    if (data.length < VERSIONS_PAGE) break;
+  }
   // Current first, then the most recently archived.
-  return [...data].sort((a, b) => (a.superseded_at ?? "9").localeCompare(b.superseded_at ?? "9") * -1);
+  return all.sort((a, b) => (b.superseded_at ?? "9").localeCompare(a.superseded_at ?? "9"));
 }

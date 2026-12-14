@@ -186,9 +186,12 @@ web: to be filled by the frontend session. Flow the API expects:
   license's certificate and is never touched. One `license_intake.cleanup` audit row per
   tenant and run, counts only; a file the store refuses to delete is tried again next run.
 - A model failure stops the upload: there is no "enter the fields by hand" path yet.
-- Versions are per branch and kind, every kind (owner, 2026-12-14: `other` keeps versions
-  too, and a branch has one signboard license): a second license of a kind archives the
-  first.
+- Versions are per branch and kind (owner, 2026-12-14: a branch has one signboard license):
+  a second license of a kind archives the first. Kind `other` is the exception: it holds
+  different documents of a branch, so confirm archives only the document named in
+  `supersedes_asset_id` (a current `other` document of the same branch; 404 otherwise), or
+  nothing. The field is refused (422) for every other kind. An Excel import never replaces
+  an `other` document.
 - No database constraint enforces "one current license per branch and kind" (data from
   before this feature can hold several); the service locks the branch row while saving.
 - Suspending or cancelling a license does not touch its running case; the manager decides.

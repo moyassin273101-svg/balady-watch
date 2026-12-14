@@ -1687,6 +1687,11 @@ export interface components {
             kind: string;
             /** Number */
             number?: string | null;
+            /**
+             * Supersedes Asset Id
+             * @description Kind `other` only: the current document of this branch that the new one replaces. Omit it for a new document (nothing is archived). Other kinds replace the current license of the kind automatically and refuse this field
+             */
+            supersedes_asset_id?: number | null;
         };
         /** DraftFields */
         DraftFields: {

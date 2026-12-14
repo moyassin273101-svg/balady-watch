@@ -149,3 +149,73 @@ def test_a_run_never_uses_zero_days(session, branch, user, memory_storage) -> No
     session.commit()
     assert intake_cleanup.cleanup(session, now=NOW, days=0)["days"] == 1
     assert just_expired.file_deleted_at is None and "t/now.pdf" in memory_storage.objects
+
+
+# --- kind "other": only the document the user picks is replaced -------------------------
+
+OFFICER = "officer@other.test"
+PDF = b"%PDF-1.4\n% fake certificate\n"
+
+
+@pytest.fixture
+def other_docs(session: Session, branch: Branch, grant, monkeypatch, memory_storage):  # noqa: ANN001, ANN201
+    grant(OFFICER, "branch_officer", "branch", branch.code)
+    far = Branch(tenant_id=T, company_id=branch.company_id, code="JED-014", name="فرع التحلية")
+    session.add(far)
+    session.flush()
+    day = NOW.date()
+    rows = {name: Asset(tenant_id=T, branch_id=b.id, kind=kind, number=name,
+                        expiry_date=day + timedelta(days=200))
+            for name, b, kind in (("HEALTH", branch, "other"), ("LEASE", branch, "other"),
+                                  ("FAR", far, "other"), ("SIGN", branch, "signboard"))}
+    session.add_all(rows.values())
+    session.commit()
+    monkeypatch.setattr("app.extractor.extract", lambda *a, **k: {
+        "type": "other", "number": "NEW-1", "issue_date": None,
+        "expiry_date": (day + timedelta(days=600)).isoformat(), "confidence": 0.9,
+        "uncertain_fields": []})
+    return rows
+
+
+def save(client, kind: str = "other", number: str = "NEW-1", **fields):  # noqa: ANN001, ANN003, ANN202
+    from tests.conftest import auth
+    draft_id = client.post(
+        "/api/v1/licenses/extract", data={"branch_code": "RYD-001"}, headers=auth(OFFICER),
+        files={"file": ("cert.pdf", PDF, "application/octet-stream")}).json()["draft_id"]
+    body = {"kind": kind, "number": number,
+            "expiry_date": (NOW.date() + timedelta(days=600)).isoformat()} | fields
+    return client.post(f"/api/v1/licenses/drafts/{draft_id}/confirm", json=body,
+                       headers=auth(OFFICER))
+
+
+def test_a_new_other_document_archives_nothing(api_client, session, other_docs) -> None:  # noqa: ANN001
+    r = save(api_client)
+    assert r.status_code == 201, r.text
+    assert r.json()["superseded_asset_ids"] == []
+    session.expire_all()
+    assert session.query(Asset).filter(Asset.superseded_at.isnot(None)).count() == 0
+
+
+def test_only_the_picked_other_document_is_replaced(api_client, session, other_docs) -> None:  # noqa: ANN001
+    health = other_docs["HEALTH"]
+    r = save(api_client, supersedes_asset_id=health.id)
+    assert r.status_code == 201, r.text
+    assert r.json()["superseded_asset_ids"] == [health.id]
+    session.expire_all()
+    assert session.get(Asset, health.id).superseded_by_id == r.json()["asset"]["id"]
+    assert other_docs["LEASE"].superseded_at is None and other_docs["SIGN"].superseded_at is None
+
+
+def test_the_picked_document_is_validated(api_client, session, other_docs) -> None:  # noqa: ANN001
+    health, far, sign = other_docs["HEALTH"], other_docs["FAR"], other_docs["SIGN"]
+    assert save(api_client, supersedes_asset_id=far.id).status_code == 404       # other branch
+    assert save(api_client, supersedes_asset_id=sign.id).status_code == 404      # other kind
+    assert save(api_client, supersedes_asset_id=2147483647).status_code == 404   # missing
+    assert save(api_client, supersedes_asset_id=0).status_code == 422
+    assert save(api_client, supersedes_asset_id=health.id).status_code == 201
+    assert save(api_client, number="NEW-2",
+                supersedes_asset_id=health.id).status_code == 404               # archived now
+    refused = save(api_client, kind="signboard", number="S-2", supersedes_asset_id=sign.id)
+    assert refused.status_code == 422                       # other kinds replace on their own
+    session.expire_all()
+    assert far.superseded_at is None and sign.superseded_at is None

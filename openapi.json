@@ -1832,6 +1832,20 @@
               }
             ],
             "title": "Number"
+          },
+          "supersedes_asset_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kind `other` only: the current document of this branch that the new one replaces. Omit it for a new document (nothing is archived). Other kinds replace the current license of the kind automatically and refuse this field",
+            "title": "Supersedes Asset Id"
           }
         },
         "required": [

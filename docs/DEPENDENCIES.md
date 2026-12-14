@@ -27,7 +27,8 @@ version, `pip` or `npm` (the registry; `web/` installs with pnpm), and why it is
 
 1. **Maintained**: a release in the last 12 months; more than one maintainer, or an
    organization behind it. Open issues are answered.
-2. **License**: MIT, BSD, Apache-2.0, ISC or MPL-2.0. No GPL/AGPL/SSPL, no unknown license.
+2. **License**: MIT, BSD, Apache-2.0, ISC, MPL-2.0 or PSF-2.0 (the Python licence; owner,
+   2026-12-14). No GPL/AGPL/SSPL, no unknown license.
    Ask the owner for anything else.
 3. **No known vulnerability**: `pip-audit` / `pnpm audit` clean for the version; GitHub
    advisories checked (`mcp__github__check_dependency_vulnerabilities` or the advisory page).

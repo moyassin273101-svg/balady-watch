@@ -1,5 +1,7 @@
 "use client";
 
+import { findRoute } from "./api-contract";
+import { logContractMismatch } from "./contract-log";
 import { API_BASE, API_URL } from "./endpoints";
 import { getAccessToken, getUserManager, renewSilently } from "./oidc";
 import { parseRetryAfter, RATE_LIMITED_MESSAGE, RATE_LIMITED_STATUS, rateLimitMessage } from "./rate-limit";
@@ -49,6 +51,12 @@ export function errorMessage(status: number, body: unknown): string {
   }
   return STATUS_MESSAGES[status] ?? "تعذّر إكمال الطلب. حاول مرة أخرى.";
 }
+
+/** The server answered, but not in the shape the contract (openapi.json) promises. */
+export const CONTRACT_MESSAGE =
+  "تعذّر عرض البيانات لأن استجابة الخادم لا تطابق ما يتوقعه التطبيق. حدّث الصفحة، وإذا تكرّر الخطأ فأبلغ مسؤول النظام.";
+/** A value the form let through does not fit the contract: nothing was sent. */
+export const INVALID_INPUT_MESSAGE = "البيانات المدخلة غير صحيحة. راجع الحقول ثم أعد المحاولة.";
 
 export interface ApiResponse<T> {
   data: T;
@@ -110,8 +118,23 @@ async function send(path: string, init: RequestInit | undefined, token: string |
  *
  * A 429 is never repeated here: the error carries `retryAfter`, queries repeat once through
  * lib/query-retry.ts, and writes (complete, decide, upload, robot actions) show the message.
+ *
+ * Both directions are checked against the contract (lib/api-contract.ts): a JSON body that
+ * does not fit is not sent (422), and an answer that does not fit is never returned.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+  const known = findRoute(init?.method ?? "GET", path);
+  if (!known) {
+    // Not in the table: nothing is sent, so a write cannot happen with an unchecked answer.
+    logContractMismatch("unlisted route", []);
+    throw new ApiError(422, CONTRACT_MESSAGE);
+  }
+  // A route with a JSON body: a missing body is checked too (only FormData is left to its caller).
+  const sent = init?.body ?? undefined;
+  if (known.route.body && (sent === undefined || typeof sent === "string")) {
+    const json = typeof sent === "string" ? readJson(sent) : undefined;
+    if (!known.route.body.safeParse(json).success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
+  }
   const token = await getAccessToken();
   let response = await send(path, init, token);
 
@@ -126,7 +149,26 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
 
   const rawTotal = response.headers.get("X-Total-Count");
   const total = rawTotal === null ? null : Number(rawTotal);
-  return { data: body as T, total: Number.isFinite(total) ? total : null };
+  return { data: checked<T>(known, response.status, body), total: Number.isFinite(total) ? total : null };
+}
+
+function readJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The answer as the contract describes it (extra fields dropped), or a contract error. */
+function checked<T>(known: NonNullable<ReturnType<typeof findRoute>>, status: number, body: unknown): T {
+  if (known.route.response === null) return null as T;
+  const parsed = known.route.response.safeParse(body);
+  if (!parsed.success) {
+    logContractMismatch(known.name, parsed.error.issues);
+    throw new ApiError(status, CONTRACT_MESSAGE);
+  }
+  return parsed.data as T;
 }
 
 /** The signed-in user, their roles and permissions. */

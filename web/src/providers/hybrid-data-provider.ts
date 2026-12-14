@@ -1,8 +1,16 @@
 import type { BaseRecord, CrudFilter, DataProvider, GetListResponse } from "@refinedev/core";
 
-import { API_BASE, apiFetch, buildQuery } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, buildQuery, INVALID_INPUT_MESSAGE } from "@/lib/api";
 import { pageParams, type PageRequest } from "@/lib/paging";
+import { assetFilters, caseFilters } from "@/schemas/forms";
 import type { AssetItem, BranchOut, CaseDetail, CaseItem, MyTaskOut } from "@/types";
+
+/** The filters as the contract allows them; a value outside its limits sends nothing. */
+function checkedFilters<T>(schema: { safeParse: (value: unknown) => { success: boolean; data?: T } }, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
+  return parsed.data as T;
+}
 
 function filterValue(filters: CrudFilter[] | undefined, field: string): unknown {
   for (const filter of filters ?? []) {
@@ -14,33 +22,38 @@ function filterValue(filters: CrudFilter[] | undefined, field: string): unknown 
 
 async function listAssets(filters: CrudFilter[] | undefined, pagination?: PageRequest) {
   const { limit, offset } = pageParams(pagination);
-  const query = buildQuery({
-    kind: filterValue(filters, "kind"),
-    branch_code: filterValue(filters, "branch_code"),
-    region: filterValue(filters, "region"),
-    status: filterValue(filters, "status"),
-    expires_within: filterValue(filters, "expires_within"),
-    expired: filterValue(filters, "expired"),
-    q: filterValue(filters, "q"),
-    limit,
-    offset,
-  });
+  const query = buildQuery(
+    checkedFilters(assetFilters, {
+      kind: filterValue(filters, "kind"),
+      branch_code: filterValue(filters, "branch_code"),
+      region: filterValue(filters, "region"),
+      status: filterValue(filters, "status"),
+      expires_within: filterValue(filters, "expires_within"),
+      expired: filterValue(filters, "expired"),
+      q: filterValue(filters, "q"),
+      limit,
+      offset,
+    }),
+  );
   const { data, total } = await apiFetch<AssetItem[]>(`/assets${query}`);
   return { data, total: total ?? data.length };
 }
 
 async function listCases(filters: CrudFilter[] | undefined, pagination?: PageRequest) {
   const { limit, offset } = pageParams(pagination);
-  const query = buildQuery({
-    state: filterValue(filters, "state"),
-    branch_code: filterValue(filters, "branch_code"),
-    region: filterValue(filters, "region"),
-    asset_kind: filterValue(filters, "asset_kind"),
-    assignee_id: filterValue(filters, "assignee_id"),
-    overdue: filterValue(filters, "overdue"),
-    limit,
-    offset,
-  });
+  const state = filterValue(filters, "state");
+  const query = buildQuery(
+    checkedFilters(caseFilters, {
+      state: state === undefined || Array.isArray(state) ? state : [state],
+      branch_code: filterValue(filters, "branch_code"),
+      region: filterValue(filters, "region"),
+      asset_kind: filterValue(filters, "asset_kind"),
+      assignee_id: filterValue(filters, "assignee_id"),
+      overdue: filterValue(filters, "overdue"),
+      limit,
+      offset,
+    }),
+  );
   const { data, total } = await apiFetch<CaseItem[]>(`/cases${query}`);
   return { data, total: total ?? data.length };
 }

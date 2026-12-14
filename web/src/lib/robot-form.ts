@@ -1,4 +1,6 @@
 import { ApiError } from "@/lib/api";
+import { fieldIssues } from "@/lib/validation";
+import { robotCreateForm, robotPatchForm } from "@/schemas/forms";
 import type { RobotDefinitionOut, RobotDefinitionPatch } from "@/types";
 
 export interface FormErrors {
@@ -26,13 +28,14 @@ export type RobotTextField = Exclude<keyof RobotFormState, "is_active">;
 
 type Translate = (key: string, options?: object) => string;
 
-const REQUIRED_FIELDS: { field: RobotTextField; labelKey: string }[] = [
-  { field: "key", labelKey: "robot.manage.form.key" },
-  { field: "display_name_ar", labelKey: "robot.manage.form.displayNameAr" },
-  { field: "process_name", labelKey: "robot.manage.form.processLabel" },
-  { field: "step_key", labelKey: "robot.manage.form.stepKey" },
-  { field: "account_key", labelKey: "robot.manage.form.accountKey" },
-];
+const LABELS: Record<string, string> = {
+  key: "robot.manage.form.key",
+  display_name_ar: "robot.manage.form.displayNameAr",
+  process_name: "robot.manage.form.processLabel",
+  step_key: "robot.manage.form.stepKey",
+  account_key: "robot.manage.form.accountKey",
+  action: "robot.manage.form.action",
+};
 
 /** Form state for a new robot, or prefilled from the definition being edited. */
 export function initialFormState(definition?: RobotDefinitionOut): RobotFormState {
@@ -47,13 +50,22 @@ export function initialFormState(definition?: RobotDefinitionOut): RobotFormStat
   };
 }
 
-/** Required-field errors (empty object when the form is valid). */
-export function validateForm(form: RobotFormState, t: Translate): FormErrors {
+/**
+ * Field errors by the form's Zod schema (empty object when the form is valid): the body that
+ * would be sent is checked, so a new robot is checked as a whole and an edit only in what
+ * changed.
+ */
+export function validateForm(form: RobotFormState, t: Translate, definition?: RobotDefinitionOut): FormErrors {
+  const parsed = definition
+    ? robotPatchForm.safeParse(buildPatch(form, definition))
+    : robotCreateForm.safeParse(buildCreateBody(form));
+  if (parsed.success) return {};
   const errors: FormErrors = {};
-  for (const { field, labelKey } of REQUIRED_FIELDS) {
-    if (form[field].trim() === "") {
-      errors[field] = t("robot.manage.error.required", { field: t(labelKey) });
-    }
+  for (const [field, issue] of Object.entries(fieldIssues(parsed.error))) {
+    const label = LABELS[field];
+    const name = label ? t(label) : field;
+    const text = t(issue.key === "validation.required" ? "robot.manage.error.required" : issue.key, { ...issue.params, field: name });
+    errors[(label ? field : "_form") as keyof FormErrors] = text;
   }
   return errors;
 }
@@ -64,7 +76,7 @@ export function buildCreateBody(form: RobotFormState): Record<string, string> {
     key: form.key.trim(),
     display_name_ar: form.display_name_ar.trim(),
     process_name: form.process_name.trim(),
-    step_key: form.step_key,
+    step_key: form.step_key.trim(),
     account_key: form.account_key.trim(),
   };
   if (form.action) body.action = form.action;

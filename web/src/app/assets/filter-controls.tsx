@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
 import { KINDS, EXPIRY_OPTIONS } from "./filters";
+import { assetSearch, MAX_SEARCH_LENGTH } from "@/schemas/forms";
 import type { BranchOut } from "@/types";
 
 type AssetFilterState = {
@@ -46,6 +47,7 @@ export function AssetFilters({
 
 function AssetSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const t = useTranslate();
+  const tooLong = !assetSearch.safeParse(value.trim()).success;
   return (
     <label className="relative">
       <span className="sr-only">{t("assets.searchPlaceholder")}</span>
@@ -55,8 +57,14 @@ function AssetSearch({ value, onChange }: { value: string; onChange: (v: string)
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={t("assets.searchPlaceholder")}
+        aria-invalid={tooLong}
         className="w-56 rounded-lg border border-line bg-surface py-2 pe-3 ps-9 text-sm outline-none focus:border-brand"
       />
+      {tooLong && (
+        <span role="alert" className="absolute start-0 top-full mt-1 w-72 text-xs text-danger-ink">
+          {t("validation.searchTooLong", { max: MAX_SEARCH_LENGTH })}
+        </span>
+      )}
     </label>
   );
 }

@@ -42,9 +42,9 @@ describe("apiFetch 401 handling", () => {
   it("renews silently and retries once with the new token", async () => {
     oidc.getAccessToken.mockResolvedValue("old");
     oidc.renewSilently.mockResolvedValue("new");
-    fetchMock.mockResolvedValueOnce(reply(401)).mockResolvedValueOnce(reply(200, { ok: 1 }, { "X-Total-Count": "7" }));
+    fetchMock.mockResolvedValueOnce(reply(401)).mockResolvedValueOnce(reply(200, [], { "X-Total-Count": "7" }));
 
-    await expect(apiFetch("/me")).resolves.toEqual({ data: { ok: 1 }, total: 7 });
+    await expect(apiFetch("/branches")).resolves.toEqual({ data: [], total: 7 });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(authHeader(0)).toBe("Bearer old");
     expect(authHeader(1)).toBe("Bearer new");

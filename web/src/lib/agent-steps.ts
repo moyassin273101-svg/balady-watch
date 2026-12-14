@@ -1,4 +1,5 @@
 import { apiTime } from "@/lib/datetime";
+import { zAgentStepOut } from "@/schemas/generated/zod.gen";
 import type { AgentStepOut } from "@/types";
 
 /** Steps the agent panel keeps (the API pages agent steps by 50 by default). */
@@ -21,8 +22,8 @@ export function mergeAgentSteps(...lists: AgentStepOut[][]): AgentStepOut[] {
 /** The agent-steps item carried by an `agent_step` stream event; null if malformed. */
 export function parseAgentStep(data: string): AgentStepOut | null {
   try {
-    const step = JSON.parse(data) as AgentStepOut;
-    return typeof step?.id === "number" && typeof step.at === "string" ? step : null;
+    const step = zAgentStepOut.safeParse(JSON.parse(data));
+    return step.success ? step.data : null;
   } catch {
     return null;
   }

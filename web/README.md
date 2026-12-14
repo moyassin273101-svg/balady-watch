@@ -4,7 +4,8 @@ Next.js (App Router) + Refine + Tailwind frontend for Balady Watch. Arabic RTL f
 See `../docs/DESIGN.md` §6 for the screens and `../AGENTS.md` for team rules.
 
 The package manager is **pnpm**, at the exact version in `package.json` `"packageManager"`.
-Run it through corepack (it ships with Node.js 22 and 24): `corepack enable` once, then `pnpm`
+Run it through corepack (it ships with Node.js 22 and 24; `gen:zod` and the tests need Node
+22.18 or later, the generator's minimum): `corepack enable` once, then `pnpm`
 is that version in this folder. Do not use `npm install`: there is no `package-lock.json`.
 
 ```powershell
@@ -17,6 +18,7 @@ pnpm run build
 pnpm test
 pnpm audit         # CI blocks on high and critical (--audit-level high)
 pnpm run gen:api    # regenerate src/types/api.d.ts from ../openapi.json
+pnpm run gen:zod    # regenerate src/schemas/generated/zod.gen.ts (Zod schemas) from ../openapi.json
 ```
 
 The API contract is `../openapi.json` (read-only for this folder).

@@ -69,18 +69,18 @@ describe("a rate-limited GET query", () => {
   const getCases = () => apiFetch<number[]>("/cases").then((r) => r.data);
 
   it("repeats once after Retry-After and succeeds", async () => {
-    fetchMock.mockResolvedValueOnce(limited("5")).mockResolvedValueOnce(ok([1]));
+    fetchMock.mockResolvedValueOnce(limited("5")).mockResolvedValueOnce(ok([]));
     const result = client().fetchQuery({ queryKey: ["cases"], queryFn: getCases });
 
     await vi.advanceTimersByTimeAsync(4900);
     expect(fetchMock).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(200);
-    await expect(result).resolves.toEqual([1]);
+    await expect(result).resolves.toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("repeats only once: a second 429 shows its message", async () => {
-    fetchMock.mockResolvedValueOnce(limited("2")).mockResolvedValueOnce(limited("3")).mockResolvedValue(ok([1]));
+    fetchMock.mockResolvedValueOnce(limited("2")).mockResolvedValueOnce(limited("3")).mockResolvedValue(ok([]));
     const result = client().fetchQuery({ queryKey: ["cases"], queryFn: getCases }).catch((e: unknown) => e);
 
     await vi.advanceTimersByTimeAsync(60_000);

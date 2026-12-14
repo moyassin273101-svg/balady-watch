@@ -10,10 +10,13 @@ import {
   myOpenTask,
   taskActionKind,
   uploadEvidence,
+  MAX_NOTE_LENGTH,
+  noteIssue,
 } from "./human-tasks";
 import type { TaskOut } from "@/types";
 
-vi.mock("./api", () => ({ apiFetch: vi.fn() }));
+vi.mock("./oidc", () => ({ getAccessToken: vi.fn(), renewSilently: vi.fn(), getUserManager: () => null }));
+vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), apiFetch: vi.fn() }));
 const fetchMock = vi.mocked(apiFetch);
 
 function task(overrides: Partial<TaskOut>): TaskOut {
@@ -179,5 +182,26 @@ describe("task API calls", () => {
     expect(form.get("case_id")).toBe("3");
     expect(form.get("kind")).toBe("evidence");
     expect((form.get("file") as File).name).toBe("receipt.pdf");
+  });
+
+  it("sends nothing for a case id the API could not hold, with the Arabic message", async () => {
+    const file = new File(["x"], "receipt.pdf", { type: "application/pdf" });
+    await expect(uploadEvidence(0, file)).rejects.toMatchObject({ name: "ApiError", status: 422 });
+    await expect(uploadEvidence(0, file)).rejects.toThrow(/[\u0600-\u06FF]/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("noteIssue (the note by the form's schema)", () => {
+  it("names the reason a hand-off or a rejection needs", () => {
+    expect(noteIssue({ kind: "handoff", note: "  " })).toBe("tasks.handoffReasonRequired");
+    expect(noteIssue({ kind: "decide", note: "" }, "reject")).toBe("tasks.rejectReasonRequired");
+  });
+
+  it("accepts an empty optional note and refuses a note over the limit", () => {
+    expect(noteIssue({ kind: "complete", note: "" })).toBeNull();
+    expect(noteIssue({ kind: "decide", note: "" }, "approve")).toBeNull();
+    expect(noteIssue({ kind: "complete", note: "x".repeat(MAX_NOTE_LENGTH + 1) })).toBe("tasks.noteTooLong");
+    expect(noteIssue({ kind: "decide", note: "x".repeat(MAX_NOTE_LENGTH + 1) }, "approve")).toBe("tasks.noteTooLong");
   });
 });

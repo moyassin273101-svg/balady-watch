@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { useTaskSubmit } from "@/hooks/use-task-submit";
 import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
-import { blockReason, evidenceMode, MAX_NOTE_LENGTH, taskActionKind, type TaskActionKind } from "@/lib/human-tasks";
+import { blockReason, evidenceMode, MAX_NOTE_LENGTH, noteIssue, taskActionKind, type TaskActionKind } from "@/lib/human-tasks";
 import { useAuth } from "@/providers/auth-provider";
 import type { TaskOut } from "@/types";
 
@@ -38,7 +38,8 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
   const input = { kind, requiresEvidence: mode !== "none", hasEvidence: evidence !== null, note, canUpload: mode !== "no_permission" };
   const send = (decision?: "approve" | "reject"): void =>
     void submit({ kind, taskId: task.id, caseId, note, evidence, decision });
-  const hint = blockReason(input, kind === "decide" ? "reject" : undefined);
+  const noteHint = noteIssue(input, kind === "decide" ? "reject" : undefined);
+  const blocked = blockReason(input);
 
   return (
     <div className="mt-3 space-y-2 border-t border-line pt-3">
@@ -53,6 +54,7 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
           required={kind === "handoff"}
           className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
         />
+        {noteHint && <span className="mt-1 block text-xs text-muted">{t(noteHint)}</span>}
       </label>
       {mode === "no_permission" && (
         <p role="note" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-ink">
@@ -64,10 +66,9 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
         {kind === "decide" ? (
           <DecideButtons pending={pending} input={input} onDecide={send} />
         ) : (
-          <SubmitButton pending={pending} blocked={blockReason(input)} label={t(kind === "handoff" ? "tasks.closeHandoff" : "tasks.markDone")} onClick={() => send()} />
+          <SubmitButton pending={pending} blocked={blocked} hint={blocked !== null && blocked !== noteHint} label={t(kind === "handoff" ? "tasks.closeHandoff" : "tasks.markDone")} onClick={() => send()} />
         )}
       </div>
-      {hint && kind === "decide" && <p className="text-end text-xs text-muted">{t(hint)}</p>}
       {error && (
         <p role="alert" className="text-end text-sm text-danger-ink">
           {error}
@@ -116,11 +117,13 @@ const BUTTON = "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font
 interface SubmitButtonProps {
   pending: boolean;
   blocked: string | null;
+  /** Show the reason beside the button (the note's own reason is under the note). */
+  hint: boolean;
   label: string;
   onClick: () => void;
 }
 
-function SubmitButton({ pending, blocked, label, onClick }: SubmitButtonProps) {
+function SubmitButton({ pending, blocked, hint, label, onClick }: SubmitButtonProps) {
   const t = useTranslate();
   return (
     <>
@@ -128,7 +131,7 @@ function SubmitButton({ pending, blocked, label, onClick }: SubmitButtonProps) {
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
         {label}
       </button>
-      {blocked && <p className="w-full text-end text-xs text-muted">{t(blocked)}</p>}
+      {blocked && hint && <p className="w-full text-end text-xs text-muted">{t(blocked)}</p>}
     </>
   );
 }

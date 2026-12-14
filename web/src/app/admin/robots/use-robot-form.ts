@@ -62,7 +62,7 @@ export function useRobotForm(
   const handleSubmit = useCallback(
     async (e: React.FormEvent): Promise<void> => {
       e.preventDefault();
-      const invalid = validateForm(form, t);
+      const invalid = validateForm(form, t, definition);
       setErrors(invalid);
       if (Object.keys(invalid).length > 0) return;
       setSubmitting(true);

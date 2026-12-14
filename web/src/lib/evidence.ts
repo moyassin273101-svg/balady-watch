@@ -1,6 +1,7 @@
-/** Same limit and types as POST /documents (app/services/documents.py checks the content too). */
-export const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
-export const EVIDENCE_TYPES: readonly string[] = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+import { EVIDENCE_TYPES, evidenceFile, MAX_EVIDENCE_BYTES } from "@/schemas/forms";
+
+/** Same limit and types as POST /documents: schemas/forms.ts (the API checks the content too). */
+export { EVIDENCE_TYPES, MAX_EVIDENCE_BYTES };
 /** The file input's `accept` attribute (a hint only; validateEvidence decides). */
 export const EVIDENCE_ACCEPT = EVIDENCE_TYPES.join(",");
 
@@ -8,9 +9,9 @@ export type EvidenceError = "type" | "size";
 
 /** Accept PDF/JPEG/PNG/WEBP up to MAX_EVIDENCE_BYTES (the `accept` attribute is only a hint). */
 export function validateEvidence(file: Pick<File, "type" | "size">): EvidenceError | null {
-  if (!EVIDENCE_TYPES.includes(file.type)) return "type";
-  if (file.size > MAX_EVIDENCE_BYTES) return "size";
-  return null;
+  const parsed = evidenceFile.safeParse({ type: file.type, size: file.size });
+  if (parsed.success) return null;
+  return parsed.error.issues.some((issue) => issue.path[0] === "type") ? "type" : "size";
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * Types taken from the API contract (../openapi.json). Regenerate api.d.ts with
- * `npm run gen:api`; never edit it by hand.
+ * `pnpm run gen:api` (and the Zod schemas with `pnpm run gen:zod`); never edit it by hand.
  */
 import type { components } from "./api";
 

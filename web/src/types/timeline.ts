@@ -6,7 +6,7 @@ import type { StepType } from "./index";
  * the real states are TaskOut["state"].
  * The API contract has no `TimelineState` yet.
  */
-export type TimelineUiState = "done" | "active" | "not_started" | "skipped" | "upcoming";
+export type TimelineUiState = "done" | "active" | "not_started" | "skipped" | "upcoming" | "unknown";
 
 /** A step row rendered in the case timeline (demo data until GET /cases/{id} exists). */
 export interface TimelineStepView {
@@ -14,6 +14,8 @@ export interface TimelineStepView {
   name: string;
   type: StepType;
   state: TimelineUiState;
+  /** The task state as the API sent it: the label of a state the web does not know. */
+  rawState: string;
   assignee: string | null;
   /** ISO date-time for finished steps. */
   at: string | null;

@@ -21,6 +21,19 @@ dependency: each manifest is compared with its own copy in the base branch, and 
 `pnpm-lock.yaml` the base does not have is compared with the direct packages the base
 already had. A package added together with the switch is still new.
 
+## Comparing candidates (before the recommendation)
+Every comparison of dependencies (which package to use, whether to replace one) includes an
+audit and advisory check of **each** candidate before a recommendation is made (owner
+decision 2026-12-14), for the exact version that would be pinned:
+- `web/`: `pnpm audit` reads the lockfile, so a candidate that is not installed is not
+  covered by it. In a scratch copy of `web/` (never the working tree): `pnpm add
+  <pkg>@<version> --lockfile-only`, then `pnpm audit`; and the package's GitHub advisories.
+- Python: `pip-audit` on a requirements file naming the candidate and version; and its
+  advisories.
+
+The commands and their results go into the comparison itself (the PR body, or the message
+that makes the recommendation); a recommendation without them is not complete.
+
 ## The checklist (copy into the PR body under `## New dependency`)
 For each package, on the `- Package(s):` line (the check reads only that line): name,
 version, `pip` or `npm` (the registry; `web/` installs with pnpm), and why it is needed. Then:

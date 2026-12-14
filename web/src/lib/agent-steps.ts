@@ -1,4 +1,6 @@
 import { apiTime } from "@/lib/datetime";
+import { logUnknownEnums } from "@/lib/contract-log";
+import { parseTolerant } from "@/lib/enum-tolerance";
 import { zAgentStepOut } from "@/schemas/generated/zod.gen";
 import type { AgentStepOut } from "@/types";
 
@@ -22,8 +24,10 @@ export function mergeAgentSteps(...lists: AgentStepOut[][]): AgentStepOut[] {
 /** The agent-steps item carried by an `agent_step` stream event; null if malformed. */
 export function parseAgentStep(data: string): AgentStepOut | null {
   try {
-    const step = zAgentStepOut.safeParse(JSON.parse(data));
-    return step.success ? step.data : null;
+    const step = parseTolerant(zAgentStepOut, JSON.parse(data));
+    if (!step.success) return null;
+    logUnknownEnums("stream agent_step", step.unknown);
+    return step.data;
   } catch {
     return null;
   }

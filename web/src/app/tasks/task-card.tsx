@@ -52,7 +52,7 @@ function TaskSummary({ task, tone }: { task: MyTaskOut; tone: StatusTone }) {
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <StatusBadge tone={tone}>{t(`status.${tone}`)}</StatusBadge>
         <SlaStageBadge stage={task.sla_stage} />
-        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`)}</span>
+        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`, task.state)}</span>
         {task.requires_evidence && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
             <Paperclip className="size-3.5" aria-hidden />

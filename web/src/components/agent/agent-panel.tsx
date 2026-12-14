@@ -84,7 +84,7 @@ function AgentStepRow({ step }: { step: AgentStepOut }) {
         <span className="font-mono text-xs text-muted" dir="ltr">
           {formatDateTime(step.at)}
         </span>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DECISION_CLASSES[step.decision]}`}>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${Object.hasOwn(DECISION_CLASSES, step.decision) ? DECISION_CLASSES[step.decision] : "bg-canvas text-muted"}`}>
           {t(`decisions.${step.decision}`, step.decision)}
         </span>
       </div>

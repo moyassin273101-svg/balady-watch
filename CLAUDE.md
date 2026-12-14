@@ -26,7 +26,7 @@ agents/       renewal agent (Pydantic AI): exactly five tools, no pay / accept /
 orchestrator/ robot contract in code + the mock robot
 alembic/      migrations (0001 → 0019); scripts/  review, gates, security, infra, hooks
 tests/        pytest (unit: in-memory SQLite, no network; `integration` marker for CI)
-web/          Next.js + Refine (pnpm): the frontend session's; the backend never edits it
+web/          Next.js + Refine (pnpm): the frontend session's; backend: generated API outputs only
 dashboard/    Streamlit, FROZEN (bug fixes only)
 docs/         DESIGN.md, features/ (one handoff file per feature), SECURITY.md, ...
 openapi.json  generated API contract consumed by web/; cli.py: Typer CLI

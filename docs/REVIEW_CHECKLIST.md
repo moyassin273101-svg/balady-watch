@@ -61,7 +61,10 @@ Do not report style preferences that are not on this list as blockers.
 4. SLA reminders/escalations use timers; human waits use signals.
 
 ## 6. API contract
-1. Any API change regenerates `openapi.json` (`python cli.py export-openapi`) in the same PR.
+1. Any API change regenerates `openapi.json` (`python cli.py export-openapi`) in the same PR,
+   and with it the generated web outputs (`web/src/types/api.d.ts`; `web/src/schemas/generated/
+   *.gen.ts` once `web/` has `gen:zod`). The backend changes no other `web/` file. CI checks
+   `openapi.json` only; the web outputs are checked here until the stale-schema test lands.
 2. Response models are explicit (Pydantic); status codes are meaningful.
 3. Breaking changes to existing endpoints are called out in the PR description.
 

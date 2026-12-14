@@ -1,10 +1,11 @@
-import { Bot, CircleCheck, ShieldCheck, User } from "lucide-react";
+import { Bot, Circle, CircleCheck, ShieldCheck, User, type LucideIcon } from "lucide-react";
 
 import type { StepType } from "@/types";
 
 const ICONS = { robot: Bot, human: User, approval: CircleCheck, agent_check: ShieldCheck } as const;
 
 export function StepTypeIcon({ type, className = "size-4" }: { type: StepType; className?: string }) {
-  const Icon = ICONS[type];
+  // A step type the web does not know yet gets a neutral icon instead of breaking the page.
+  const Icon: LucideIcon = Object.hasOwn(ICONS, type) ? ICONS[type] : Circle;
   return <Icon className={className} aria-hidden />;
 }

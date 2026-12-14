@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { getUserManager } from "@/lib/oidc";
+import { clearSigninLeftovers, getUserManager } from "@/lib/oidc";
 import { safeReturnTo } from "@/lib/oidc-routes";
 
 export default function AuthCallbackPage() {
@@ -15,9 +15,12 @@ export default function AuthCallbackPage() {
     if (!userManager) return;
     void (async () => {
       try {
+        // The tokens go to memory; a client-side `replace` keeps this page's memory alive.
         const user = await userManager.signinRedirectCallback();
+        clearSigninLeftovers();
         router.replace(safeReturnTo(user.state));
       } catch {
+        clearSigninLeftovers();
         setError("تعذّر إكمال تسجيل الدخول. أعد المحاولة من صفحة الدخول.");
       }
     })();

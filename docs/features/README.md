@@ -22,6 +22,7 @@ pick a feature up without reading its whole history.
 |---|---|---|---|---|
 | License intake (certificate upload with review, versions, suspended / cancelled, documents) | [`license-intake.md`](license-intake.md) | web: not built yet | `POST /api/v1/licenses/extract`, `POST /api/v1/licenses/drafts/{draft_id}/confirm`, `POST /api/v1/assets/{asset_id}/status`, `GET /api/v1/assets/{asset_id}/documents` | 2026-12-13 |
 | Case detail (one renewal case: timeline, tasks, agent activity, robot runs, live updates) | [`case-detail.md`](case-detail.md) | `/cases/[id]` | `GET /api/v1/cases/{case_id}` and its three related reads | 2026-12-13 (backfilled) |
+| Web session (sign-in, tokens in memory only, silent sign-in after a reload, sign-out) | [`web-session.md`](web-session.md) | sign-in screen, `/auth/callback`, `/auth/silent-callback` | Keycloak only (no platform endpoint) | 2026-12-13 |
 
 Features built before this rule (2026-12-13) get their file the next time a PR changes them:
 cases list, assets and dashboard summary, my tasks and approvals, document upload, robot

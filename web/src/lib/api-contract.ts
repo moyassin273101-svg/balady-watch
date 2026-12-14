@@ -45,6 +45,12 @@ export const ROUTES: Record<string, Route> = {
     body: gen.zRobotDefinitionPatch,
   },
   "GET /admin/robot-steps": { response: gen.zListRobotStepsAdminRobotStepsGetResponse },
+  // Case triggers (docs/features/case-triggers.md).
+  "GET /admin/case-triggers": { response: gen.zListCaseTriggersAdminCaseTriggersGetResponse },
+  "PATCH /admin/case-triggers/{trigger_id}": {
+    response: gen.zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchResponse,
+    body: gen.zCaseTriggerPatch,
+  },
   // License intake (docs/features/license-intake.md). Multipart routes have no JSON body.
   "GET /asset-kinds": { response: gen.zGetAssetKindsAssetKindsGetResponse },
   "POST /licenses/extract": { response: gen.zExtractLicenseLicensesExtractPostResponse },

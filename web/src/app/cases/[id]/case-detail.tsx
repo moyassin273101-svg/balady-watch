@@ -9,6 +9,7 @@ import { CaseTaskPanel } from "@/components/tasks/case-task-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
+import { CaseTypeBadge } from "@/components/cases/case-type-badge";
 import { CaseAssetStatus } from "@/components/cases/case-asset-status";
 import { formatDateTime } from "@/lib/datetime";
 import { toneFromDaysLeft } from "@/lib/status";
@@ -70,6 +71,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)}</h1>
+            <CaseTypeBadge trigger={c.trigger} />
             <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs font-medium text-muted">
               {t(`caseStates.${c.state}`, c.state)}
             </span>

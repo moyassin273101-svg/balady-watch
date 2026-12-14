@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | backend only (part a); the admin screen is not built |
-| Last updated | 2026-12-14, `feat/backend-case-triggers` |
+| Status | built (backend part a, and the admin screen in web) |
+| Last updated | 2026-12-14: `feat/backend-case-triggers`; admin screen `feat/web-case-triggers` (§5), checked in a browser as `admin` and `licensing.manager` |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DECISIONS.md` 2026-12-14 (owner: the link is the admin's, not code); `docs/rpa/BALADY_ROBOT_CONTRACT.md` §0, §2, §4 (reserved actions) |
 
@@ -86,21 +86,54 @@ A deploy therefore changes nothing.
   changes only through the status endpoint.
 
 ## 5. UI screens and states
-Not built. Spec for the admin screen «ربط الروبوتات بحالات الرخص» (frontend session):
+Built by the frontend session (`feat/web-case-triggers`): route `/admin/case-triggers`,
+menu entry «ربط الروبوتات بحالات الرخص». Files: `web/src/app/admin/case-triggers/`
+(`case-triggers.tsx` the table, `trigger-row.tsx`, `use-trigger-row.ts`,
+`confirm-change-dialog.tsx`) and `web/src/lib/case-triggers.ts` (what a row offers, what
+is sent, the before/after lines).
 
-- One table from `GET /admin/case-triggers`: a row per `asset_kind_ar` × `trigger_ar`.
-  Columns: kind, situation, template (select from the row's `templates`), robot (select from
-  the row's `robots` filtered by `template_key == selected template`, plus «بدون روبوت»),
-  enabled (switch), last change (`updated_by`, `updated_at`).
-- A template whose `robot_step_key` is null (renewal): hide the robot select and say the
-  robots come from the robot registry screen.
-- `robot_usable: false`: warn that the linked robot is disabled and a person will do the step.
-- Save per row with `PATCH` (send only what changed); show the 422 `detail` next to the row.
-- Empty robot list: link to the robot registry screen (add a robot on the step
-  `robot_step_key`).
-- States: loading, empty (no kind has templates), error, 403 (not an admin: hide the menu
-  entry, the API refuses on its own).
-- Case screens: `trigger` tells which case type it is (label by `trigger`).
+- **Who:** the menu entry and the page need `can(permissions, "case_triggers", "manage")`
+  (the admin's `*:*`); everyone else gets the shared no-permission page and the list is
+  never requested. Convenience only: the API answers 403 on its own.
+- **Table** from `GET /admin/case-triggers`, a row per `asset_kind_ar` × `trigger_ar`:
+  template (the row's `templates`), robot, enabled (switch, with «لا تُفتح حالة لهذا الوضع،
+  ويصدر التنبيه فقط» when off), last change (`updated_by`, `updated_at`, or «لم يُغيَّر بعد»).
+- **Robots:** only the row's `robots` (the API lists active, compatible ones) whose
+  `template_key` is the chosen template, plus «بدون روبوت». Choosing another template drops
+  a robot that does not serve it. A template without a robot step (renewal) shows no select:
+  «روبوتات هذا القالب تُحدَّد في إدارة الروبوتات» with the link.
+- **Every change is confirmed.** A changed row is tinted and gets «حفظ» and «تراجع». «حفظ»
+  opens «تأكيد التغيير»: the kind and situation, and a table of each changed field with its
+  value before and after; nothing is sent before «تأكيد الحفظ». The `PATCH` carries only the
+  changed fields (with a new template the robot is always sent). Rows are saved one by one.
+- **Case screens:** a case opened by a suspension or cancellation shows «حالة رفع إيقاف» /
+  «حالة إعادة إصدار» beside the license kind on the board, the table and the case page
+  (`CaseTypeBadge`, by `trigger`); a renewal shows nothing; an unknown value is shown as sent.
+- **Robot registry form:** the action list gained «رفع الإيقاف» and «إعادة الإصدار».
+
+| State | What the user sees |
+|---|---|
+| Loading / list failed | the shared loading text / the error state with «إعادة المحاولة» |
+| No kind has templates | «لا توجد أنواع تراخيص لها قوالب حالات.» |
+| Not an admin | the shared «ليست لديك صلاحية لعرض هذه الصفحة»; no menu entry |
+| No active robot for the step | «لا يوجد روبوت مفعَّل لهذه الخطوة (step)» with a link to the robot registry |
+| Linked robot disabled (`robot_usable: false`) | the select shows «روبوت غير مفعَّل» and «الروبوت المربوط غير مفعَّل: سينفّذ أحد الموظفين هذه الخطوة.» |
+| A choice the row does not offer | the message next to the row; «حفظ» disabled; no request |
+| 422 / 404 / 429 on save | the API's Arabic `detail` next to the row; the dialog closes and the choices stay |
+| Saved | the row shows the new values and the new last change; its buttons go |
+
+**Browser check (2026-12-14).** Local stack, production build, invented data only (two
+test robots added through the local API; the test branch of the license-intake check).
+Screenshots in `case-triggers/`:
+- `admin`: the table with the defaults (`01`); a changed row (`02`); the confirmation with
+  before and after (`03`), no request before it and none after «رجوع»; the saved row, the
+  request body being only `robot_definition_id` and `enabled` (`04`); a robot disabled
+  between choosing and confirming: 422 and its sentence next to the row (`05`); the linked
+  robot disabled in the registry: the warning (`06`). Each row offered only the robot of
+  its own step. A license suspended afterwards opened a case shown as «حالة رفع إيقاف» on
+  the cases list (`07`) and the case page (`08`).
+- `licensing.manager`: no menu entry, the no-permission page, no request for the list
+  (`09`); the API answered 403 to both routes with that user's token.
 
 ## 6. Tests that prove it
 
@@ -109,6 +142,7 @@ Not built. Spec for the admin screen «ربط الروبوتات بحالات ا
 | `tests/test_case_triggers.py` | defaults keep today's renewal; disabled → alert only; no robot → person's work; linked robot runs the step; robot disabled later; link change does not reach a running case; daily check; supersede refused; 403 for non-admins; every reference refused server-side; other tenant → 404; audit before/after; adapter rules |
 | `tests/test_authz_matrix.py`, `tests/test_audit_api.py`, `tests/test_api_errors.py` | the routes are in the role matrix, the changing-route audit list and the error documentation |
 | `tests/test_migrations.py` | 0020 upgrade equals the models, downgrade works |
+| `web/src/lib/case-triggers.test.ts` | Web: only the robots of the chosen template are offered; a new template drops its robot; only changed fields are sent; a choice the row does not offer sends nothing; the before/after lines; the page and its menu entry only with `case_triggers:manage` |
 
 ## 7. Security notes
 - Admin only, checked by the API (`require_global`); a region or branch admin is refused.
@@ -123,6 +157,9 @@ Not built. Spec for the admin screen «ربط الروبوتات بحالات ا
 - No robot implements `lift_suspension` / `reissue_license` yet: the contract version stays
   3 until the first robot PR for them. The agent's check of such a robot's result is part of
   that PR.
+- Web: after a refused save the row keeps the offers it was loaded with (a robot disabled
+  meanwhile stays listed until the page is reloaded). The robot registry form can add a
+  robot only when Robot JS lists its process; the step is named by its key in the hint.
 - Only the Balady adapter has the two templates; kinds without an adapter have no rows.
 - A robot disabled while its step waits is noticed the next time the case is stepped.
 - A reissue case does not create the new license: the person saves it through license intake

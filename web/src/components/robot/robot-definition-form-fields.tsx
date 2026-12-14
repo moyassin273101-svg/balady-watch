@@ -213,6 +213,8 @@ function ActionField({
         <option value="check_status">{t("actions.check_status")}</option>
         <option value="verify_payment">{t("actions.verify_payment")}</option>
         <option value="download_license">{t("actions.download_license")}</option>
+        <option value="lift_suspension">{t("actions.lift_suspension")}</option>
+        <option value="reissue_license">{t("actions.reissue_license")}</option>
       </select>
       {errors.action && <p className="mt-1 text-xs text-danger-ink">{errors.action}</p>}
     </div>

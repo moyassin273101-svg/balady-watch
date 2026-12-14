@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   SquareKanban,
   Store,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -29,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/tasks", labelKey: "nav.tasks", icon: ListTodo },
   { href: "/robots", labelKey: "nav.robots", icon: Monitor },
   { href: "/admin/robots", labelKey: "nav.manageRobots", icon: Settings },
+  { href: "/admin/case-triggers", labelKey: "nav.caseTriggers", icon: Workflow },
   { href: "/cases", labelKey: "nav.cases", icon: SquareKanban },
   { href: "/assets", labelKey: "nav.assets", icon: Files },
   { href: "/branches", labelKey: "nav.branches", icon: Store },

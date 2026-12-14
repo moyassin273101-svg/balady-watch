@@ -45,6 +45,20 @@ export const ROUTES: Record<string, Route> = {
     body: gen.zRobotDefinitionPatch,
   },
   "GET /admin/robot-steps": { response: gen.zListRobotStepsAdminRobotStepsGetResponse },
+  // License intake (docs/features/license-intake.md). Multipart routes have no JSON body.
+  "GET /asset-kinds": { response: gen.zGetAssetKindsAssetKindsGetResponse },
+  "POST /licenses/extract": { response: gen.zExtractLicenseLicensesExtractPostResponse },
+  "GET /licenses/drafts/{draft_id}": { response: gen.zGetLicenseDraftLicensesDraftsDraftIdGetResponse },
+  "POST /licenses/drafts/{draft_id}/confirm": {
+    response: gen.zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostResponse,
+    body: gen.zDraftConfirm,
+  },
+  "POST /assets/{asset_id}/status": { response: gen.zSetAssetStatusAssetsAssetIdStatusPostResponse, body: gen.zAssetStatusChange },
+  "GET /assets/{asset_id}/documents": { response: gen.zGetAssetDocumentsAssetsAssetIdDocumentsGetResponse },
+  "GET /imports/licenses/template": { response: null },
+  "POST /imports/licenses": { response: gen.zPreviewLicenseImportImportsLicensesPostResponse },
+  "GET /imports/{import_id}": { response: gen.zGetLicenseImportImportsImportIdGetResponse },
+  "POST /imports/{import_id}/commit": { response: gen.zCommitLicenseImportImportsImportIdCommitPostResponse },
   // No screen yet (P4): listed so the audit log and the user forms start out checked.
   "GET /admin/audit-log": { response: gen.zListAuditLogAdminAuditLogGetResponse },
   "GET /admin/users": { response: gen.zListUsersAdminUsersGetResponse },

@@ -101,7 +101,7 @@ async function dropSession(): Promise<void> {
 
 async function send(path: string, init: RequestInit | undefined, token: string | null): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
     return await fetch(`${API_BASE}${path}`, { ...init, headers });
@@ -139,21 +139,37 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
     const json = typeof sent === "string" ? readJson(sent) : undefined;
     if (!isText || !known.route.body.safeParse(json).success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
   }
-  const token = await getAccessToken();
-  let response = await send(path, init, token);
-
-  if (response.status === 401 && token) {
-    const renewed = await renewSilently();
-    if (renewed) response = await send(path, init, renewed);
-    if (response.status === 401) await dropSession();
-  }
-
+  const response = await authorized(path, init);
   const body = await readBody(response);
   if (!response.ok) throw toApiError(response, body);
 
   const rawTotal = response.headers.get("X-Total-Count");
   const total = rawTotal === null ? null : Number(rawTotal);
   return { data: checked<T>(known, response.status, body), total: Number.isFinite(total) ? total : null };
+}
+
+/** Send with the user's token; on a 401 renew it once and repeat, then end the session. */
+async function authorized(path: string, init?: RequestInit): Promise<Response> {
+  const token = await getAccessToken();
+  let response = await send(path, init, token);
+  if (response.status === 401 && token) {
+    const renewed = await renewSilently();
+    if (renewed) response = await send(path, init, renewed);
+    if (response.status === 401) await dropSession();
+  }
+  return response;
+}
+
+/**
+ * A file the API itself serves (the Excel import template): a GET of a listed route whose
+ * answer is not JSON. The bytes are returned as they are; errors are the API's Arabic ones.
+ */
+export async function apiDownload(path: string): Promise<Blob> {
+  const known = findRoute("GET", path);
+  if (!known || known.route.response !== null) throw new ApiError(422, CONTRACT_MESSAGE);
+  const response = await authorized(path, { headers: { Accept: "*/*" } });
+  if (!response.ok) throw toApiError(response, await readBody(response));
+  return response.blob();
 }
 
 function readJson(text: string): unknown {

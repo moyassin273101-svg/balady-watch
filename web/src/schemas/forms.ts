@@ -9,6 +9,8 @@
 import * as z from "zod";
 
 import {
+  zAssetStatusChange,
+  zDraftConfirm,
   zGetAssetsAssetsGetQuery,
   zGetCasesCasesGetQuery,
   zGrantCreate,
@@ -103,3 +105,63 @@ export const MAX_SEARCH_LENGTH = 100;
 export const assetSearch = zGetAssetsAssetsGetQuery.shape.q;
 export const assetFilters = zGetAssetsAssetsGetQuery;
 export const caseFilters = zGetCasesCasesGetQuery;
+
+// --- License intake (app/services/intake.py, app/services/licenses.py, api/intake.py) -------
+
+/** intake.py `MAX_BYTES = 20 * 1024 * 1024`; the same four types as evidence (`sniff()`). */
+export const MAX_CERTIFICATE_BYTES = 20 * 1024 * 1024;
+export const certificateFile = z.object({
+  type: z.enum(EVIDENCE_TYPES, "intake.fileType"),
+  size: z.number().min(1, "intake.fileEmpty").max(MAX_CERTIFICATE_BYTES, "intake.fileSize"),
+});
+
+/** The form fields of POST /licenses/extract: `branch_code` and optional `kind`, 64 characters each. */
+export const extractForm = z.object({
+  branch_code: z.string().trim().min(1, "intake.branchRequired").max(64),
+  kind: z.string().max(64).nullable(),
+});
+
+/** licenses.py `YEARS = (2000, 2100)`: outside it the date is a typo or an unconverted Hijri date. */
+export const LICENSE_YEARS = [2000, 2100] as const;
+const inYears = (value: string): boolean => {
+  const year = Number(value.slice(0, 4));
+  return year >= LICENSE_YEARS[0] && year <= LICENSE_YEARS[1];
+};
+const licenseDate = z.iso.date("intake.dateInvalid").refine(inYears, "intake.dateRange");
+
+/**
+ * DraftConfirm with the rules of licenses.py `field_problems`: expiry required, both dates
+ * inside LICENSE_YEARS, issue not after expiry, number at most `MAX_NUMBER = 64`.
+ */
+export const draftConfirmForm = zDraftConfirm
+  .extend({
+    kind: z.string().min(1, "intake.kindRequired").pipe(zDraftConfirm.shape.kind),
+    number: z.string().max(64, "intake.numberTooLong").nullable(),
+    expiry_date: z.string().min(1, "intake.expiryRequired").pipe(licenseDate),
+    issue_date: licenseDate.nullable(),
+  })
+  .superRefine((value, ctx) => {
+    // ISO dates compare as text.
+    if (value.issue_date !== null && value.expiry_date !== "" && value.issue_date > value.expiry_date) {
+      ctx.addIssue({ code: "custom", path: ["issue_date"], message: "intake.issueAfterExpiry" });
+    }
+  });
+
+/** asset_status.py `set_status`: a reason is required to suspend or cancel (AssetStatusChange: 500). */
+export const MAX_STATUS_REASON = 500;
+export const assetStatusForm = zAssetStatusChange
+  .extend({ reason: z.string().trim().max(MAX_STATUS_REASON, "assetStatus.reasonTooLong").nullable() })
+  .superRefine((value, ctx) => {
+    if (value.status !== "active" && (value.reason === null || value.reason === "")) {
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "assetStatus.reasonRequired" });
+    }
+  });
+
+// --- Excel import (app/services/import_file.py) ----------------------------------------------
+
+/** `MAX_BYTES = 5 * 1024 * 1024`; only .xlsx (the API decides by the content, not the name). */
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+export const importFile = z.object({
+  name: z.string().regex(/\.xlsx$/i, "licenseImport.fileType"),
+  size: z.number().min(1, "licenseImport.fileEmpty").max(MAX_IMPORT_BYTES, "licenseImport.fileSize"),
+});

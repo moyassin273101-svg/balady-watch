@@ -1,14 +1,20 @@
 "use client";
 
 import { useList, useTranslate } from "@refinedev/core";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileUp } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import { AssetStatusBadge } from "@/components/ui/asset-status-badge";
+import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/ui/form-bits";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { assetHref } from "@/lib/asset-status";
 import { formatDate } from "@/lib/datetime";
+import { can } from "@/lib/permissions";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
+import { useAuth } from "@/providers/auth-provider";
 import { assetSearch } from "@/schemas/forms";
 import type { AssetItem, BranchOut } from "@/types";
 
@@ -21,6 +27,7 @@ export default function AssetsPage() {
   const [branch, setBranch] = useState("all");
   const [kind, setKind] = useState("all");
   const [expiry, setExpiry] = useState<string>("all");
+  const [status, setStatus] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -32,7 +39,7 @@ export default function AssetsPage() {
     return () => window.clearTimeout(handle);
   }, [searchInput]);
 
-  const filters = useMemo(() => buildFilters(branch, kind, search, expiry), [branch, kind, search, expiry]);
+  const filters = useMemo(() => buildFilters(branch, kind, search, expiry, status), [branch, kind, search, expiry, status]);
   const { result, query } = useList<AssetItem>({
     resource: "assets",
     filters,
@@ -48,8 +55,8 @@ export default function AssetsPage() {
     <section>
       <AssetHeader total={total} showTotal={query.isSuccess} />
       <AssetFilters
-        filters={{ branch, kind, expiry, searchInput }}
-        actions={{ setBranch, setKind, setExpiry, setSearchInput, setPage }}
+        filters={{ branch, kind, expiry, status, searchInput }}
+        actions={{ setBranch, setKind, setExpiry, setStatus, setSearchInput, setPage }}
         branches={branches.result.data}
       />
       {query.isLoading && <LoadingState />}
@@ -72,13 +79,28 @@ export default function AssetsPage() {
 
 function AssetHeader({ total, showTotal }: { total: number; showTotal: boolean }) {
   const t = useTranslate();
+  const { user } = useAuth();
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold">{t("assets.title")}</h1>
         <p className="mt-1 text-sm text-muted">{t("assets.subtitle")}</p>
       </div>
-      {showTotal && <span className="text-sm font-medium text-muted">{t("assets.total", { count: total })}</span>}
+      <div className="flex flex-wrap items-center gap-3">
+        {showTotal && <span className="text-sm font-medium text-muted">{t("assets.total", { count: total })}</span>}
+        {can(user?.permissions, "imports", "create") && (
+          <Link href="/assets/import" className={BTN_SECONDARY}>
+            <FileSpreadsheet className="size-4" aria-hidden />
+            {t("assets.importExcel")}
+          </Link>
+        )}
+        {can(user?.permissions, "assets", "create") && (
+          <Link href="/assets/upload" className={BTN_PRIMARY}>
+            <FileUp className="size-4" aria-hidden />
+            {t("assets.uploadCertificate")}
+          </Link>
+        )}
+      </div>
     </header>
   );
 }
@@ -103,7 +125,9 @@ function AssetTable({ rows }: { rows: AssetItem[] }) {
             return (
               <tr key={a.id} className="hover:bg-canvas/60">
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-xs" dir="ltr">
-                  {a.number ?? "—"}
+                  <Link href={assetHref(a)} className="text-brand underline" title={t("assets.open")}>
+                    {a.number ?? t("assets.open")}
+                  </Link>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3">{t(`assetKinds.${a.kind}`, a.kind)}</td>
                 <td className="whitespace-nowrap px-4 py-3">
@@ -116,8 +140,8 @@ function AssetTable({ rows }: { rows: AssetItem[] }) {
                 <td className="whitespace-nowrap px-4 py-3">
                   <StatusBadge tone={assetTone}>{daysLeftText(a.days_left, t)}</StatusBadge>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-xs text-muted">
-                  {t(`assets.assetStatus.${a.status}`, a.status)}
+                <td className="whitespace-nowrap px-4 py-3">
+                  <AssetStatusBadge status={a.status} />
                 </td>
               </tr>
             );

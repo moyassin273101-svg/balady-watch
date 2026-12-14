@@ -98,6 +98,9 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "confirm_license_draft": (404, 409, 410),
     "set_asset_status": (404, 409),
     "get_asset_documents": (404,),
+    "preview_license_import": (413, 415),
+    "get_license_import": (404, 409, 410),
+    "commit_license_import": (404, 409, 410),
 }
 
 

@@ -90,7 +90,9 @@ app/
     supersede.py     supersede(): a new license archives the old one; the running case rule
     asset_status.py  set_status(): suspended / cancelled + alert; asset_documents.py: links
     dashboard.py     read-only queries for the dashboard (KPIs, action list, tables)
-    importer.py      import_excel(): bulk branches + licenses from .xlsx
+    importer.py      import_excel(): bulk branches + licenses from .xlsx (CLI)
+    import_file.py   read_rows(): the uploaded .xlsx read safely; import_plan.py: preview(),
+                     commit() of the API import
     seed.py          seed_demo(): 20 demo branches; seed_base() without cases
     demo.py          demo_seed(): the management demo, cases staged by the real engine (P2.6)
     demo_driver.py   the demo's people and robot operator through their services; run_live()
@@ -116,10 +118,12 @@ api/
   audit_denied.py    a signed-in user's 403 = an access.denied audit row (rule 10)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents
+  imports.py         /imports/licenses (preview), /imports/{id}(/commit), the template
   intake.py          /licenses/extract, /licenses/drafts/{id}(/confirm), /assets/{id}/status|documents
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
   schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py,
-                     schemas_registry.py, schemas_tasks.py, schemas_assets.py, schemas_intake.py
+                     schemas_registry.py, schemas_tasks.py, schemas_assets.py, schemas_intake.py,
+                     schemas_imports.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
   request_context.py X-Request-ID (validated or new), log fields, one access line per request
@@ -185,7 +189,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0014 tenants.workflow_key: case workflow ids per database
                      → 0015 case_events.request_id: the API request id for Temporal
                      → 0016 audit_log.outcome + request_id
-                     → 0017 license intake: asset versions, license_drafts, documents.asset_id)
+                     → 0017 license intake: asset versions, license_drafts, documents.asset_id
+                     → 0018 license_imports: an Excel import waiting for its commit)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

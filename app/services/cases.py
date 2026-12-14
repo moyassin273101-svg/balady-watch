@@ -94,7 +94,8 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
         "id": c.id, "ref": case_ref(c.id), "asset_id": asset.id, "asset_kind": asset.kind,
         "asset_number": asset.number, "branch_id": branch.id, "branch_code": branch.code,
         "branch_name": branch.name, "region_code": branch.region.code if branch.region else None,
-        "template_id": c.template_id, "template_kind": c.template.kind, "state": c.state,
+        "template_id": c.template_id, "template_kind": c.template.kind,
+        "trigger": c.trigger, "state": c.state,
         "opened_at": c.opened_at, "closed_at": c.closed_at, "expiry_date": asset.expiry_date,
         "days_left": asset.days_left(today),
         "current_step": None if current is None else {

@@ -1,5 +1,7 @@
-"""Opening renewal cases for assets inside the renewal window (DESIGN §2). Each opened case
-is written to audit_log (`case.open`) under whoever ran the check."""
+"""Opening cases for the license situations (app.templates.TRIGGERS): a license inside
+the renewal window (DESIGN §2), or one the authority suspended or cancelled. Which template
+and robot run, and whether a case opens at all, is the admin's link (case_triggers). Each
+opened case is written to audit_log (`case.open`) under whoever caused it."""
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import exists
@@ -7,30 +9,40 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Asset, Case, Task, WorkflowTemplate
-from app.services import audit
+from app.services import audit, case_triggers
 from app.services.audit import Actor
 from app.services.events import emit
-from app.services.templates import ensure_templates
-from app.templates import RENEWAL_WINDOW_DAYS
+from app.services.templates import ensure_template
+from app.templates import CANCELLED, EXPIRING, RENEWAL_WINDOW_DAYS, SUSPENDED
 from app.tenancy import current_tenant
 from app.timeutil import riyadh_today
 
+# The asset status that is a situation of its own.
+STATUS_TRIGGERS: dict[str, str] = {"suspended": SUSPENDED, "cancelled": CANCELLED}
 
-def has_running_case(session: Session, tenant_id: str, asset_id: int) -> bool:
-    return session.query(Case.id).filter(
+
+def has_running_case(session: Session, tenant_id: str, asset_id: int,
+                     trigger: str | None = None) -> bool:
+    """A running case of the asset (of one situation, or of any)."""
+    q = session.query(Case.id).filter(
         Case.tenant_id == tenant_id, Case.asset_id == asset_id,
-        Case.state.in_(ACTIVE_CASE_STATES)).first() is not None
+        Case.state.in_(ACTIVE_CASE_STATES))
+    if trigger is not None:
+        q = q.filter(Case.trigger == trigger)
+    return q.first() is not None
 
 
 def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
-              asset: Asset, now: datetime | None = None,
-              actor: Actor = audit.SYSTEM) -> Case | None:
+              asset: Asset, now: datetime | None = None, actor: Actor = audit.SYSTEM,
+              trigger: str = EXPIRING, robot_definition_id: int | None = None) -> Case | None:
     """Open a case for the asset at the template's first step (task `pending`, opened at
-    `now` or the clock), or None when the asset already has a running case (a parallel check
-    opened it first and won on the partial unique index). Other integrity errors re-raise."""
+    `now` or the clock), or None when the asset already has a running case of this situation
+    (a parallel check opened it first and won on the partial unique index). The case keeps
+    its situation and the linked robot. Other integrity errors re-raise."""
     first = min(template.steps, key=lambda s: s.seq)
     new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open",
-               opened_at=now or datetime.utcnow())
+               opened_at=now or datetime.utcnow(), trigger=trigger,
+               robot_definition_id=robot_definition_id)
     try:
         with session.begin_nested():
             session.add(new)
@@ -42,35 +54,63 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
             audit.record(session, tenant_id, actor, "case.open", "case", new.id,
                          after={"asset_id": asset.id, "asset_kind": asset.kind,
                                 "template": template.kind, "state": new.state,
+                                "trigger": trigger,
+                                "robot_definition_id": robot_definition_id,
                                 "expiry_date": asset.expiry_date.isoformat()})
     except IntegrityError:
-        if has_running_case(session, tenant_id, asset.id):
+        if has_running_case(session, tenant_id, asset.id, trigger):
             return None
         raise
     return new
 
 
+def _situation(trigger: str, day: date) -> tuple:
+    """The filter of the current assets that are in this situation on `day`."""
+    if trigger == EXPIRING:
+        return (Asset.status != "cancelled",
+                Asset.expiry_date <= day + timedelta(days=RENEWAL_WINDOW_DAYS))
+    return (Asset.status == next(s for s, t in STATUS_TRIGGERS.items() if t == trigger),)
+
+
+def open_for_status(session: Session, asset: Asset, now: datetime | None = None,
+                    actor: Actor = audit.SYSTEM) -> Case | None:
+    """The case of a license that has just become suspended or cancelled, when the admin's
+    link for its kind is enabled; otherwise None (the alert alone). Flushes."""
+    trigger = STATUS_TRIGGERS.get(asset.status)
+    if trigger is None or not asset.is_current:
+        return None
+    link = case_triggers.active_link(session, asset.tenant_id, asset.kind, trigger)
+    if link is None or has_running_case(session, asset.tenant_id, asset.id, trigger):
+        return None
+    template = ensure_template(session, link[0], asset.tenant_id)
+    return open_case(session, asset.tenant_id, template, asset, now, actor, trigger, link[1])
+
+
 def open_due_cases(session: Session, today: date | None = None,
                    tenant_id: str | None = None, commit: bool = True,
                    now: datetime | None = None, actor: Actor = audit.SYSTEM) -> list[Case]:
-    """Open a case for every current asset (not archived, not cancelled by the authority)
-    that has a template, has RENEWAL_WINDOW_DAYS or fewer left (expired included) and no
-    running case. Safe to re-run and to run in parallel.
-    Commits unless commit=False (the caller commits)."""
+    """Open a case for every current (not archived) asset that is in a situation whose link
+    is enabled and has no running case of that situation: RENEWAL_WINDOW_DAYS or fewer left
+    (expired included, not cancelled by the authority), suspended, or cancelled. Safe to
+    re-run and to run in parallel. Commits unless commit=False (the caller commits)."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
     opened: list[Case] = []
-    for tpl in ensure_templates(session, tid):
+    for row in case_triggers.ensure_defaults(session, tid):
+        link = case_triggers.active_link(session, tid, row.asset_kind, row.trigger)
+        if link is None:
+            continue
+        tpl = ensure_template(session, link[0], tid)
         running = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
+                                 Case.trigger == row.trigger,
                                  Case.state.in_(ACTIVE_CASE_STATES))
         due = (session.query(Asset)
-               .filter(Asset.tenant_id == tid, Asset.kind == tpl.asset_kind,
-                       Asset.superseded_at.is_(None), Asset.status != "cancelled",
-                       Asset.expiry_date <= day + timedelta(days=RENEWAL_WINDOW_DAYS),
+               .filter(Asset.tenant_id == tid, Asset.kind == row.asset_kind,
+                       Asset.superseded_at.is_(None), *_situation(row.trigger, day),
                        ~running)
                .order_by(Asset.expiry_date, Asset.id).all())
         for asset in due:
-            new = open_case(session, tid, tpl, asset, now, actor)
+            new = open_case(session, tid, tpl, asset, now, actor, row.trigger, link[1])
             if new is not None:
                 opened.append(new)
     if commit:

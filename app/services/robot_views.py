@@ -30,7 +30,7 @@ from app.services.robot_guards import button
 from app.services.robots import (
     account_by_key,
     accounts_by_key,
-    definitions_by_step,
+    case_definitions,
     insecure_urls,
     may_run,
     rpa_settings,
@@ -44,9 +44,9 @@ def annotate_robot_tasks(session: Session, principal: Principal,
                          detail: dict[str, Any]) -> dict[str, Any]:
     """Fill `robot` / `can_run_robot` on a case detail's robot steps (API contract Task)."""
     tid = principal.tenant_id
-    template = session.scalars(
-        select(Case).where(Case.tenant_id == tid, Case.id == detail["id"])).one().template
-    defs = definitions_by_step(session, tid, template.kind)
+    case = session.scalars(
+        select(Case).where(Case.tenant_id == tid, Case.id == detail["id"])).one()
+    template, defs = case.template, case_definitions(session, case)
     accounts = accounts_by_key(session, tid)
     steps = {s.id: s.key for s in template.steps}
     for t in detail["timeline"]:

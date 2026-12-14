@@ -33,6 +33,9 @@ POLICY: list[tuple[str, str, str]] = [
     # Robot registry (/admin/robot-definitions): tenant-wide admins only. Listed although
     # "*" covers it, so the permission is visible in the code and in /admin/roles.
     ("admin", "robots", "manage"),
+    # Case triggers (/admin/case-triggers): which template and robot run for which license
+    # situation. Tenant-wide admins only, listed for the same reason.
+    ("admin", "case_triggers", "manage"),
     # Renewal cases are visible to every role, limited to the grant's scope.
     *[(role, "cases", "read") for role in (
         "licensing_manager", "regional_manager", "finance_approver", "accountant",

@@ -5,10 +5,11 @@ app.portals.registry and never names a portal. See docs/ADDING_A_PORTAL.md.
 import re
 from dataclasses import dataclass, field
 
-from app.templates import TemplateDef
+from app.templates import EXPIRING, TRIGGERS, TemplateDef
 
 ROBOT_ACTIONS: tuple[str, ...] = (       # same list as app.models.robots (DB constraint)
     "submit_renewal", "check_status", "verify_payment", "download_license",
+    "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
 )
 _KEY = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 
@@ -53,10 +54,41 @@ class PortalAdapter:
     # The human step "approve Nafath" (optional): opened for the account's Nafath owner as
     # soon as a robot reports login_nafath_requested (app/services/nafath.py).
     nafath_step: str | None = None
+    # Templates of the other situations of this kind (suspended, cancelled): one robot step,
+    # then a person's step that also carries the work when no robot is linked. Which one
+    # runs, and with which robot, is the admin's link (case_triggers), not this file.
+    situation_templates: tuple[TemplateDef, ...] = field(default=())
+
+    @property
+    def templates(self) -> tuple[TemplateDef, ...]:
+        return (self.template, *self.situation_templates)
+
+    def _situation_problems(self) -> list[str]:
+        out: list[str] = []
+        if self.template.trigger != EXPIRING:
+            out.append(f"template {self.template.kind} must handle {EXPIRING!r}")
+        for t in self.situation_templates:
+            keys, seqs = [s.key for s in t.steps], [s.seq for s in t.steps]
+            robots = [s for s in sorted(t.steps, key=lambda s: s.seq) if s.type == "robot"]
+            if t.asset_kind != self.asset_kind:
+                out.append(f"template {t.kind} is for {t.asset_kind!r}, not {self.asset_kind!r}")
+            if t.trigger not in TRIGGERS or t.trigger == EXPIRING:
+                out.append(f"template {t.kind}: situation {t.trigger!r} is not allowed here")
+            if len(set(keys)) != len(keys) or len(set(seqs)) != len(seqs):
+                out.append(f"template {t.kind} repeats a step key or seq")
+            if len(robots) != 1 or robots[0].key not in ROBOT_ACTIONS:
+                out.append(f"template {t.kind} needs exactly one robot step, named after "
+                           "its robot action")
+            elif not any(s.type == "human" and s.seq > robots[0].seq for s in t.steps):
+                out.append(f"template {t.kind} needs a person's step after its robot step")
+        kinds = [t.kind for t in self.templates]
+        if len(set(kinds)) != len(kinds):
+            out.append("template kinds repeat")
+        return out
 
     def problems(self) -> list[str]:
         """What is wrong with this adapter on its own (empty = valid)."""
-        out: list[str] = []
+        out: list[str] = self._situation_problems()
         for name in ("key", "asset_kind"):
             if not _KEY.match(getattr(self, name)):
                 out.append(f"{name} {getattr(self, name)!r} must be snake_case")

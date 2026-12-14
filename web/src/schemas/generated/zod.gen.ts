@@ -214,6 +214,18 @@ export const zCallbackStepOut = z.object({
 });
 
 /**
+ * CaseTriggerPatch
+ *
+ * Only the fields sent change. There is no delete: send enabled=false. A new
+ * template_key without robot_definition_id clears the robot.
+ */
+export const zCaseTriggerPatch = z.object({
+    enabled: z.boolean().nullish(),
+    robot_definition_id: z.int().gte(1).lte(2147483647).nullish(),
+    template_key: z.string().min(1).max(64).nullish()
+});
+
+/**
  * CheckResult
  */
 export const zCheckResult = z.object({
@@ -554,7 +566,12 @@ export const zCaseItem = z.object({
         'cancelled'
     ]),
     template_id: z.int(),
-    template_kind: z.string()
+    template_kind: z.string(),
+    trigger: z.enum([
+        'expiring',
+        'suspended',
+        'cancelled'
+    ]).optional().default('expiring')
 });
 
 /**
@@ -632,7 +649,9 @@ export const zRobotDefinitionCreate = z.object({
         'submit_renewal',
         'check_status',
         'verify_payment',
-        'download_license'
+        'download_license',
+        'lift_suspension',
+        'reissue_license'
     ]).nullish(),
     display_name_ar: z.string().min(1).max(200),
     is_active: z.boolean().optional().default(true),
@@ -652,7 +671,9 @@ export const zRobotDefinitionOut = z.object({
         'submit_renewal',
         'check_status',
         'verify_payment',
-        'download_license'
+        'download_license',
+        'lift_suspension',
+        'reissue_license'
     ]),
     contract_warning: z.string().nullable(),
     display_name_ar: z.string(),
@@ -903,7 +924,9 @@ export const zRobotStepOut = z.object({
         'submit_renewal',
         'check_status',
         'verify_payment',
-        'download_license'
+        'download_license',
+        'lift_suspension',
+        'reissue_license'
     ]).nullable(),
     step_key: z.string(),
     step_name_ar: z.string(),
@@ -1061,7 +1084,12 @@ export const zCaseDetail = z.object({
     ]),
     template_id: z.int(),
     template_kind: z.string(),
-    timeline: z.array(zTaskOut)
+    timeline: z.array(zTaskOut),
+    trigger: z.enum([
+        'expiring',
+        'suspended',
+        'cancelled'
+    ]).optional().default('expiring')
 });
 
 /**
@@ -1071,6 +1099,48 @@ export const zTaskStreamEvent = z.object({
     data: zTaskOut,
     event: z.literal('task'),
     id: z.int()
+});
+
+/**
+ * TriggerRobotOut
+ */
+export const zTriggerRobotOut = z.object({
+    display_name_ar: z.string(),
+    id: z.int(),
+    key: z.string(),
+    template_key: z.string()
+});
+
+/**
+ * TriggerTemplateOut
+ */
+export const zTriggerTemplateOut = z.object({
+    key: z.string(),
+    name_ar: z.string(),
+    robot_step_key: z.string().nullable()
+});
+
+/**
+ * CaseTriggerOut
+ */
+export const zCaseTriggerOut = z.object({
+    asset_kind: z.string(),
+    asset_kind_ar: z.string(),
+    enabled: z.boolean(),
+    id: z.int(),
+    robot_definition_id: z.int().nullable(),
+    robot_usable: z.boolean(),
+    robots: z.array(zTriggerRobotOut),
+    template_key: z.string(),
+    templates: z.array(zTriggerTemplateOut),
+    trigger: z.enum([
+        'expiring',
+        'suspended',
+        'cancelled'
+    ]),
+    trigger_ar: z.string(),
+    updated_at: z.iso.datetime({ offset: true, local: true }),
+    updated_by: z.string().nullable()
 });
 
 /**
@@ -1131,6 +1201,24 @@ export const zListAuditLogAdminAuditLogGetQuery = z.object({
  * Successful Response
  */
 export const zListAuditLogAdminAuditLogGetResponse = z.array(zAuditEntryOut);
+
+/**
+ * Response List Case Triggers Admin Case Triggers Get
+ *
+ * Successful Response
+ */
+export const zListCaseTriggersAdminCaseTriggersGetResponse = z.array(zCaseTriggerOut);
+
+export const zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchBody = zCaseTriggerPatch;
+
+export const zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchPath = z.object({
+    trigger_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchResponse = zCaseTriggerOut;
 
 export const zSetPortalAccountPeopleAdminPortalAccountsKeyPutBody = zPortalAccountPeople;
 

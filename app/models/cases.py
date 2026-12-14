@@ -24,13 +24,15 @@ from sqlalchemy.orm import relationship
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.templates import EXPIRING, TRIGGERS
 
 STEP_TYPES: tuple[str, ...] = ("robot", "human", "approval", "agent_check")
 
 CASE_STATES: tuple[str, ...] = (
     "open", "in_progress", "waiting_human", "escalated", "closed", "cancelled",
 )
-# A case in one of these states still runs; at most one per asset (partial unique index).
+# A case in one of these states still runs; at most one per asset and situation (partial
+# unique index).
 ACTIVE_CASE_STATES: tuple[str, ...] = ("open", "in_progress", "waiting_human", "escalated")
 
 TASK_STATES: tuple[str, ...] = (
@@ -92,8 +94,9 @@ class Case(TenantScoped, Base):
     __tablename__ = "cases"
     __table_args__ = (
         CheckConstraint(_in("state", CASE_STATES), name="state"),
-        # One running case per asset.
-        Index("uq_cases_active_asset", "tenant_id", "asset_id", unique=True,
+        CheckConstraint(_in("trigger", TRIGGERS), name="trigger"),
+        # One running case per asset and situation.
+        Index("uq_cases_active_asset_trigger", "tenant_id", "asset_id", "trigger", unique=True,
               sqlite_where=text(_in("state", ACTIVE_CASE_STATES)),
               postgresql_where=text(_in("state", ACTIVE_CASE_STATES))),
     )
@@ -101,6 +104,10 @@ class Case(TenantScoped, Base):
     asset_id = Column(Integer, ForeignKey("assets.id"), nullable=False, index=True)
     template_id = Column(Integer, ForeignKey("workflow_templates.id"), nullable=False,
                          index=True)
+    # The situation that opened the case, and the robot linked to it at that moment: a
+    # later change of the admin's link (case_triggers) does not reach a running case.
+    trigger = Column(String(16), nullable=False, default=EXPIRING, server_default=EXPIRING)
+    robot_definition_id = Column(Integer, ForeignKey("robot_definitions.id"))
     temporal_workflow_id = Column(String(128))           # set from P2.4
     state = Column(String(16), nullable=False, default="open")
     opened_at = Column(DateTime, nullable=False, default=datetime.utcnow)

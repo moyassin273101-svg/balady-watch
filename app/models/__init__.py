@@ -40,6 +40,7 @@ from app.models.robots import (
     RobotRunStep,
 )
 from app.models.tenancy import Tenant, TenantScoped
+from app.models.triggers import CaseTrigger
 
 __all__ = [
     "ACTIONABLE_TASK_STATES", "ACTIVE_CASE_STATES", "CASE_STATES", "OPEN_TASK_STATES",
@@ -53,4 +54,5 @@ __all__ = [
     "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
     "NOTIFY_KINDS", "NOTIFY_STATUSES", "Notification",
     "DRAFT_TTL", "LicenseDraft", "LicenseImport", "MANUAL_STATUSES", "VERSIONED_EXCEPT",
+    "CaseTrigger",
 ]

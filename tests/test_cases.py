@@ -74,7 +74,8 @@ def test_templates_are_written_once_from_code(session: Session) -> None:
     steps = sorted(tpl.steps, key=lambda s: s.seq)
     assert [(s.seq, s.key, s.type) for s in steps] == [
         (s.seq, s.key, s.type) for s in BALADY_RENEWAL.steps]
-    assert session.query(TemplateStep).count() == len(BALADY_RENEWAL.steps)
+    assert session.query(TemplateStep).filter_by(template_id=tpl.id).count() == len(
+        BALADY_RENEWAL.steps)
     nafath = next(s for s in steps if s.key == "nafath_approval")
     assert nafath.sla_minutes == 5
 

@@ -13,12 +13,16 @@ frontend requests in PR #3 and PR #7, and the web mock types in
 
 - **Every path in this document is under `/api/v1`** (`GET /api/v1/cases`, ...). The
   headings below keep the short form; `openapi.json` lists the full `/api/v1` paths only.
-- **v1 changes are additive only:** a new endpoint, a new optional request field, a new
+- **v1 changes are additive only, with one exception (next point):** a new endpoint, a new optional request field, a new
   response field, a new enum value the client must tolerate. Removing or renaming a field or
   an endpoint, making an optional field required, or changing a type or a status code's
   meaning is **breaking**: it never lands in one PR but as expand–contract under `/api/v1`
   (add the new shape and deprecate the old one; `web/` moves; a later PR removes the old
   one: skill `api-change`, owner decision 2026-12-14).
+- **The only removal v1 allows** is that last step: a shape that went through
+  expand–contract. It is marked deprecated in `openapi.json`, no caller is left in `web/`
+  or in the robots, and one release has passed since it was deprecated. Nothing else is
+  removed or changed in place.
 - **Deprecated aliases (since 2026-12-11):** the old unversioned paths (`/cases`, `/me`, ...)
   run the same handlers with the same permissions for **one release**, hidden from
   `openapi.json`. Each answer carries `Deprecation: true` and

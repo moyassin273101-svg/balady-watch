@@ -14,7 +14,7 @@ contradicts it; a missing endpoint is requested from the backend. Contract text:
 - Every router is mounted under `/api/v1`. The old unversioned path is a hidden, deprecated
   alias (`Deprecation: true`, `Link: ...; rel="successor-version"`); aliases are removed only
   with the owner's approval. Robot callbacks answer at `/rpa/...` and `/api/v1/rpa/...`.
-- **v1 is additive only:** a new endpoint, a new optional request field, a new response
+- **v1 is additive only** (one exception, below)**:** a new endpoint, a new optional request field, a new response
   field, a new enum value the client tolerates. Removing or renaming a field or endpoint,
   making an optional field required, changing a type or what a status code means is
   **breaking** and is called out in the PR.
@@ -27,6 +27,11 @@ contradicts it; a missing endpoint is requested from the backend. Contract text:
   3. **Backend, contract:** a later PR removes the old shape, after step 2 is merged.
   A PR that turns the required "Web" check red is not merged: if regenerated types break
   the web build, the change was not additive; go back to step 1.
+- **The one exception to "additive only" is step 3**, and only when all of this holds:
+  the old shape is marked deprecated in `openapi.json` (step 1 is merged); no caller is
+  left in `web/` (step 2 is merged) or in the robots (robot contract, mock robot); and at
+  least one release has passed since it was deprecated. The removal PR says so and names
+  the three PRs. Anything else that removes or changes a shape is refused.
 
 ## Every route
 1. **Guard:** `require(resource, action)` / `require_global(...)` (or `get_principal`, then

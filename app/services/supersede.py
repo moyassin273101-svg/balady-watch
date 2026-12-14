@@ -165,7 +165,7 @@ def _check_cases(session: Session, tenant_id: str, found: Plan, may_settle: bool
         Case.trigger != EXPIRING, Case.state.in_(ACTIVE_CASE_STATES))).first() \
         if found.assets else None
     if other is not None:
-        raise SupersedeError(OTHER_CASE)
+        raise SupersedeError(OTHER_CASE, "other_case_running")
     if found.case is None:
         return
     if not may_settle:

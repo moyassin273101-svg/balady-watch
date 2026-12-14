@@ -109,6 +109,7 @@ the second time; the ownership rule is unchanged (404 for anyone else).
 | `case_decision_required` | 409 | confirm | send `case_action` (`transfer` / `cancel`) |
 | `case_robot_busy` | 409 | confirm, import commit | a robot is working on the old license's case; retry later |
 | `several_running_cases` | 409 | confirm, import commit | more than one running case on the old licenses |
+| `other_case_running` | 409 | confirm, import commit | a suspension-lift or reissue case runs on the old license; finish it first |
 | `license_unchanged` | 409 | confirm | same number and expiry as the current license |
 | `draft_expired` | 410 | draft read, confirm | back to step 1 |
 | `import_already_committed` | 409 | reading the preview (`GET /imports/{id}`) of a committed import | |

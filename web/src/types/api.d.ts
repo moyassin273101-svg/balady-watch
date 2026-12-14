@@ -1862,7 +1862,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived
              * @default null
              */
             code: string | null;

@@ -33,6 +33,7 @@ ERROR_CODES: tuple[str, ...] = (
     "case_decision_required",     # 409: say what happens to the running renewal case
     "case_robot_busy",            # 409: a robot is working on the old license's case
     "several_running_cases",      # 409: more than one running case on the old licenses
+    "other_case_running",         # 409: a suspension-lift or reissue case is running
     "license_unchanged",          # 409: same number and expiry as the current license
     "draft_expired",              # 410
     "import_already_committed",   # 409: reading the preview of a committed import

@@ -1,6 +1,6 @@
 # Review: docs/backend-api-change-web-types
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -48,3 +48,29 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...97320be8
 - `docs/DECISIONS.md:48` still puts the two owner decisions (web outputs, dependency audit) in one row and one commit — round-1 nit 4 was only partly taken (branch name added). Acceptable, but a later reader cannot cite one without the other.
 - `docs/REVIEW_CHECKLIST.md:67` ("CI checks `openapi.json` only") is accurate: `ci.yml` has no web-output staleness check, so this rule rests on review until the stale-schema test lands.
 - Nothing here weakens a gate, a hook, a workflow or the file-size exemption; `test_every_path_the_instruction_files_and_skills_name_exists` still passes for the new paths (`web/src/types/api.d.ts` and `web/package.json` exist; the glob is not matched by its regex).
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...6593de55b9c8 on 2026-12-14 10:37._
+
+### Verdict
+`approve with nits`
+
+### Findings
+
+1. **[minor]** `.claude/skills/web-commands/SKILL.md:8-9` — rule 6.1 (and 2.4): the skill that the backend session loads for anything in `web/` still says "`web/` is owned by the frontend Claude Code session … The backend session does not edit it; it asks under 'Requests to other owners'", which now contradicts `AGENTS.md:12,112-114`, `CLAUDE.md:29`, `docs/LAYOUT.md:173-175` and the new bullet in the `api-change` skill. This is the same class of staleness rounds 1 and 2 fixed in `docs/LAYOUT.md` and `docs/CODE_RULES.md`, and it is the worst place to leave it: the rule requires the backend to run `pnpm` inside `web/` (exactly this skill's job), so an agent that opens it first is told the opposite. Fix: "the backend edits only the generated API outputs (`src/types/api.d.ts`, and `src/schemas/generated/*.gen.ts` once `gen:zod` lands); anything else is requested under 'Requests to other owners'", and add `gen:zod` / the candidate-audit commands to its command block.
+
+2. **[minor]** `.claude/skills/api-change/SKILL.md:54-60` — rule 6.1: the new mandatory step can leave a backend PR permanently un-greenable, and the skill has no procedure for it. `Web (lint + build)` is a required check (`ci.yml:20,254-305`: install, lint, test, build, typecheck over `web/`), and once the regenerated `api.d.ts` is committed by the backend a type-breaking change fails `pnpm run typecheck`/`build` — yet the same bullet forbids the backend from touching a screen or a hand-written schema, and only says "say so under 'Requests to other owners'". "Say so" does not make the required check green (`docs/REVIEW_GATE.md:143`: the owner does not merge a red check). Fix: name the order explicitly — an additive v1 change keeps the build green and lands alone; a change whose types break `web/` lands after (or together with) the frontend's fix, and the owner decides if that means the types are regenerated in the backend PR only after the frontend PR merged.
+
+3. **[minor]** `docs/DEPENDENCIES.md:34-35` — rule 11 (3.0): the new rule accepts "the message that makes the recommendation" as the only record of the audit commands and their results. That evidence never reaches the repository or the PR body, so `docs/REVIEW_CHECKLIST.md` §3.0 (whose only hook is "an unvetted dependency (`docs/DEPENDENCIES.md`)") and `scripts/dependency_gate.py` (which parses the PR body only) cannot see it, and nobody can re-check later which version was audited against what. Fix: require the commands and a one-line result in the PR body (its `## New dependency` section, or a line in the `docs/DECISIONS.md` row); keep the conversation message as an extra, not as the place of record.
+
+4. **[nit]** `docs/REVIEW_CHECKLIST.md:65-66` — rule 6.1: the inline code span is broken across the line, so CommonMark renders it as `web/src/schemas/generated/ *.gen.ts` (with a space) — a path that does not exist — and it can neither be copied nor grepped. Fix: keep `web/src/schemas/generated/*.gen.ts` on one line.
+
+5. **[nit]** `docs/COMMANDS.md:49-65` — rule 6.1: that file calls itself "Every command of the project" and its Web section already owns `pnpm run gen:api` and `pnpm audit`, but the two commands this diff makes routine are missing: `pnpm run --if-present gen:zod` (or "`gen:zod` once `web/` has it") and the candidate audit (`pnpm add <pkg>@<version> --lockfile-only` in a scratch copy, then `pnpm audit`; `pip-audit -r` for Python). Fix: add them there, or make the section point at skills `api-change` / `adding-a-dependency`.
+
+### Notes
+- `AGENTS.md` stays at exactly 120/120 lines (`scripts/instruction_files.py`), so nothing more can be added there; the next edit to that file must trim. The reflow in "Locked decisions and environment" ("the full list" → "full list") is churn without a line saved — harmless, but it makes the always-loaded file's diff noisier than needed.
+- Round-1 and round-2 findings are addressed in this head: the conditional `gen:zod` wording in `AGENTS.md`, `docs/LAYOUT.md`, `docs/CODE_RULES.md`, §6.1, the PR box, the `--if-present` form, the executable candidate-audit recipe, and the skill description.
+- Checked and fine: the new backticked paths still satisfy `tests/test_instruction_files.py::test_every_path_the_instruction_files_and_skills_call_exists` (`web/src/types/api.d.ts` and `web/package.json` exist; the `*.gen.ts` glob is not matched by its regex); the new skill `description` is 264 characters, one line, no `": "`; the `docs/DECISIONS.md` row is dated 2026-12-14, newest-last, and carries the real branch name (`reviews/docs-backend-api-change-web-types.md`); `web/package.json` has `packageManager: pnpm@12.27.0`, so `pnpm_gate` still passes and `--if-present` is available.
+- Nothing weakens a gate: the file-size exemption, the `*.gen.ts` naming rule, the hooks, the workflows and the 7 required checks are untouched; the "CI checks `openapi.json` only" sentence is about the staleness check and is accurate (round 2, note 5).
+- The rule now lives in eight places (`AGENTS.md`, `CLAUDE.md`, `docs/CODE_RULES.md`, `docs/LAYOUT.md`, `docs/REVIEW_CHECKLIST.md`, the `api-change` skill, the PR template, `docs/DECISIONS.md`) with three different formulations of the `gen:zod` condition ("once `web/` has it on `main`", "once `web/` has `gen:zod`", "where it exists"); they will drift the day that PR lands — worth one canonical sentence in the skill that the others point at.

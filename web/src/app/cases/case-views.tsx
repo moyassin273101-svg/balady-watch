@@ -3,6 +3,7 @@
 import { useTranslate } from "@refinedev/core";
 import Link from "next/link";
 
+import { CaseTypeBadge } from "@/components/cases/case-type-badge";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { boardStates } from "@/lib/case-filters";
@@ -53,7 +54,7 @@ function CaseCard({ c }: { c: CaseItem }) {
           <span className="font-mono" dir="ltr">{c.ref}</span>
           <span>{c.branch_code}</span>
         </div>
-        <p className="mt-1 text-sm font-semibold">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)}</p>
+        <p className="mt-1 text-sm font-semibold">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)} <CaseTypeBadge trigger={c.trigger} /></p>
         <p className="text-xs text-muted">{c.branch_name}</p>
         {c.current_step && (
           <p className="mt-2 flex items-center gap-1.5 text-xs">
@@ -104,7 +105,7 @@ export function CaseTable({ cases }: { cases: CaseItem[] }) {
                 <td className="px-4 py-3">
                   {c.branch_name} <span className="text-xs text-muted">({c.branch_code})</span>
                 </td>
-                <td className="px-4 py-3">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)}</td>
+                <td className="px-4 py-3">{t(`assetKinds.${c.asset_kind}`, c.asset_kind)} <CaseTypeBadge trigger={c.trigger} /></td>
                 <td className="px-4 py-3">{t(`caseStates.${c.state}`, c.state)}</td>
                 <td className="px-4 py-3">{c.current_step?.name ?? "—"}</td>
                 <td className="px-4 py-3">{c.current_step?.assignee?.name ?? t("cases.unassigned")}</td>

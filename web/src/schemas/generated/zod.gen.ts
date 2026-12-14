@@ -131,6 +131,13 @@ export const zBodyExtractLicenseLicensesExtractPost = z.object({
 });
 
 /**
+ * Body_preview_license_import_imports_licenses_post
+ */
+export const zBodyPreviewLicenseImportImportsLicensesPost = z.object({
+    file: z.string()
+});
+
+/**
  * Body_robot_file_rpa_runs__run_id__files_post
  */
 export const zBodyRobotFileRpaRunsRunIdFilesPost = z.object({
@@ -376,6 +383,59 @@ export const zGrantOut = z.object({
         'region',
         'branch'
     ])
+});
+
+/**
+ * ImportCounts
+ */
+export const zImportCounts = z.object({
+    invalid: z.int(),
+    new_branches: z.int(),
+    new_licenses: z.int(),
+    rows: z.int(),
+    superseded: z.int(),
+    unchanged: z.int(),
+    valid: z.int()
+});
+
+/**
+ * ImportResult
+ */
+export const zImportResult = z.object({
+    counts: zImportCounts,
+    import_id: z.int()
+});
+
+/**
+ * ImportRow
+ */
+export const zImportRow = z.object({
+    action: z.enum([
+        'new_license',
+        'supersede',
+        'unchanged'
+    ]).nullable(),
+    branch_code: z.string(),
+    branch_name: z.string(),
+    expiry_date: z.iso.date().nullable(),
+    kind: z.string().nullable(),
+    new_branch: z.boolean(),
+    number: z.string().nullable(),
+    reasons: z.array(z.string()),
+    row: z.int(),
+    valid: z.boolean()
+});
+
+/**
+ * ImportPreview
+ */
+export const zImportPreview = z.object({
+    counts: zImportCounts,
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    expires_at: z.iso.datetime({ offset: true, local: true }),
+    filename: z.string(),
+    import_id: z.int(),
+    rows: z.array(zImportRow)
 });
 
 /**
@@ -1328,6 +1388,31 @@ export const zUploadDocumentDocumentsPostBody = zBodyUploadDocumentDocumentsPost
  * Successful Response
  */
 export const zUploadDocumentDocumentsPostResponse = zDocumentOut;
+
+export const zPreviewLicenseImportImportsLicensesPostBody = zBodyPreviewLicenseImportImportsLicensesPost;
+
+/**
+ * Successful Response
+ */
+export const zPreviewLicenseImportImportsLicensesPostResponse = zImportPreview;
+
+export const zGetLicenseImportImportsImportIdGetPath = z.object({
+    import_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetLicenseImportImportsImportIdGetResponse = zImportPreview;
+
+export const zCommitLicenseImportImportsImportIdCommitPostPath = z.object({
+    import_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zCommitLicenseImportImportsImportIdCommitPostResponse = zImportResult;
 
 export const zListLicensesLicensesGetQuery = z.object({
     status: z.enum([

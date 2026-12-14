@@ -28,6 +28,7 @@ from .versioning import unversioned
 RATE_LIMITED = "تجاوزت عدد الطلبات المسموح به؛ يُرجى المحاولة بعد قليل."
 # The certificate uploads: one LLM extraction per call (the old route and the reviewed one).
 LLM_PATHS = frozenset({"/licenses/upload", "/licenses/extract"})
+IMPORT_PATH = "/imports/licenses"     # parsing a whole workbook: stricter than a plain write
 ADMIN_PREFIX = "/admin/"
 
 
@@ -38,6 +39,7 @@ class Limits:
     admin_write: RateLimitItem        # writes under /admin, per user
     llm_user: RateLimitItem           # certificate upload (LLM), per user
     llm_tenant: RateLimitItem         # certificate upload (LLM), per tenant
+    imports: RateLimitItem            # Excel import preview, per user
     anonymous: RateLimitItem          # failed sign-ins, beacon, callbacks: per client address
     robot_callback: RateLimitItem     # per run and callback token
 
@@ -55,6 +57,7 @@ def settings() -> Limits:
         admin_write=_item("RATE_LIMIT_ADMIN_WRITE", "30/minute"),
         llm_user=_item("RATE_LIMIT_LLM_USER", "10/minute"),
         llm_tenant=_item("RATE_LIMIT_LLM_TENANT", "100/day"),
+        imports=_item("RATE_LIMIT_IMPORT", "10/minute"),
         anonymous=_item("RATE_LIMIT_ANONYMOUS", "120/minute"),
         robot_callback=_item("RATE_LIMIT_ROBOT_CALLBACK", "120/minute"),
     )
@@ -108,6 +111,8 @@ def category(method: str, path: str) -> str:
         return "read"
     if method == "POST" and path in LLM_PATHS:
         return "llm"
+    if method == "POST" and path == IMPORT_PATH:
+        return "imports"
     return "admin_write" if path.startswith(ADMIN_PREFIX) else "write"
 
 

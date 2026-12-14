@@ -71,6 +71,10 @@ POLICY: list[tuple[str, str, str]] = [
     # Confirm someone else's uploaded-certificate draft: tenant-wide admins only. Listed
     # although "*" covers it, so the permission is visible.
     ("admin", "license_drafts", "manage"),
+    # Excel import of licenses (preview + commit). A branch- or region-scoped manager
+    # imports rows of their branches only; creating a branch needs a tenant-wide grant.
+    ("licensing_manager", "imports", "create"),
+    ("admin", "imports", "manage"),           # see or commit another user's preview
     ("licensing_manager", "checks", "run"),
     ("licensing_manager", "legacy_jobs", "read"),
     ("regional_manager", "branches", "read"),

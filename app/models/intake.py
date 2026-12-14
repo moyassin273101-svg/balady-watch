@@ -28,3 +28,22 @@ class LicenseDraft(TenantScoped, Base):
     expires_at = Column(DateTime, nullable=False)
     confirmed_at = Column(DateTime)
     asset_id = Column(Integer, ForeignKey("assets.id"))   # the license it became
+
+
+class LicenseImport(TenantScoped, Base):
+    """An uploaded Excel sheet, parsed and waiting for its uploader to commit it (POST
+    /imports/licenses). `rows` holds the parsed cells (text only) and `plan` what the
+    preview said each row would do; nothing is written to assets before the commit."""
+    __tablename__ = "license_imports"
+    __table_args__ = (Index("ix_license_imports_tenant_id_created_by", "tenant_id",
+                            "created_by"),)
+    id = Column(Integer, primary_key=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    filename = Column(String(255), nullable=False)        # as uploaded, for display only
+    size = Column(Integer, nullable=False)
+    rows = Column(JSON, nullable=False)
+    plan = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    committed_at = Column(DateTime)
+    result = Column(JSON)                                 # the commit's counts

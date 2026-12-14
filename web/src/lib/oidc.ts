@@ -1,14 +1,15 @@
 "use client";
 
-import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { UserManager, type User } from "oidc-client-ts";
 
 import { KEYCLOAK_URL } from "./endpoints";
+import { buildOidcSettings, clearSigninState, purgeStoredUsers, restoreUser } from "./oidc-session";
 import { singleFlight } from "./single-flight";
 
 /**
  * Keycloak OIDC client for the browser (Authorization Code + PKCE, handled by
- * oidc-client-ts). Tokens live in sessionStorage so they are gone when the tab closes,
- * and are renewed silently in a hidden iframe while the Keycloak SSO session is alive.
+ * oidc-client-ts). The user's tokens are kept in memory only (lib/oidc-session.ts): a reload
+ * or a new tab signs in again silently while the Keycloak SSO session is alive.
  */
 const KEYCLOAK_REALM = process.env.NEXT_PUBLIC_KEYCLOAK_REALM ?? "deraah";
 const KEYCLOAK_CLIENT_ID = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID ?? "balady-web";
@@ -18,19 +19,33 @@ let manager: UserManager | null = null;
 /** The UserManager is browser-only; callers must handle `null` during prerender. */
 export function getUserManager(): UserManager | null {
   if (typeof window === "undefined") return null;
-  manager ??= new UserManager({
-    authority: `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}`,
-    client_id: KEYCLOAK_CLIENT_ID,
-    redirect_uri: `${window.location.origin}/auth/callback`,
-    post_logout_redirect_uri: `${window.location.origin}/dashboard`,
-    silent_redirect_uri: `${window.location.origin}/auth/silent-callback`,
-    response_type: "code",
-    scope: "openid profile email",
-    automaticSilentRenew: true,
-    userStore: new WebStorageStateStore({ store: window.sessionStorage }),
-    stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
-  });
+  if (!manager) {
+    purgeStoredUsers(window.sessionStorage, window.localStorage);
+    manager = new UserManager(
+      buildOidcSettings({
+        origin: window.location.origin,
+        authority: `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}`,
+        clientId: KEYCLOAK_CLIENT_ID,
+        sessionStorage: window.sessionStorage,
+      }),
+    );
+  }
   return manager;
+}
+
+/**
+ * The user of this page: from memory, else a silent sign-in (after a reload or in a new
+ * tab). Null = show the sign-in screen. Concurrent callers share one attempt.
+ */
+export const restoreSession: () => Promise<User | null> = singleFlight(async () => {
+  const userManager = getUserManager();
+  if (!userManager) return null;
+  return restoreUser(userManager, window.sessionStorage);
+});
+
+/** Remove what a finished or failed sign-in left in the tab's storage (never a token). */
+export function clearSigninLeftovers(): void {
+  if (typeof window !== "undefined") clearSigninState(window.sessionStorage);
 }
 
 /**
@@ -45,6 +60,7 @@ export const renewSilently: () => Promise<string | null> = singleFlight(async ()
     const user = await userManager.signinSilent();
     return user?.access_token ?? null;
   } catch {
+    clearSigninLeftovers();
     return null;
   }
 });

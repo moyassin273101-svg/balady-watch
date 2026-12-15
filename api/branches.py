@@ -102,7 +102,8 @@ def update_branch(request: Request, branch_id: DbId, body: BranchPatch,
 def _preview(batch: LicenseImport, missing: list[str]) -> dict:
     return {"import_id": batch.id, "filename": batch.filename,
             "created_at": batch.created_at, "expires_at": batch.expires_at,
-            "missing_columns": missing, "counts": master_import.counts(batch.plan),
+            "missing_columns": missing, "notices": master_import.notices(batch.plan),
+            "counts": master_import.counts(batch.plan),
             "rows": batch.plan}
 
 

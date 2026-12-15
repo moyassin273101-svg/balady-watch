@@ -2303,6 +2303,11 @@ export interface components {
             branches_update: number;
             /** Invalid */
             invalid: number;
+            /**
+             * Licenses Hijri Only
+             * @description Skipped: only a Hijri date, no Gregorian (part of licenses_skip)
+             */
+            licenses_hijri_only: number;
             /** Licenses Invalid */
             licenses_invalid: number;
             /** Licenses New License */
@@ -2332,6 +2337,11 @@ export interface components {
             action: ("new_license" | "supersede" | "unchanged" | "skip" | "invalid") | null;
             /** Expiry Date */
             expiry_date: string | null;
+            /**
+             * Hijri Only
+             * @description Skipped because only a Hijri date was given
+             */
+            hijri_only: boolean;
             /**
              * Kind
              * @description Asset kind key (GET /asset-kinds)
@@ -2378,6 +2388,11 @@ export interface components {
              * @description Optional columns the sheet does not have
              */
             missing_columns: string[];
+            /**
+             * Notices
+             * @description Shown above the table (Arabic), e.g. how many licenses were skipped for a Hijri-only date
+             */
+            notices: string[];
             /** Rows */
             rows: components["schemas"]["MasterImportRow"][];
         };

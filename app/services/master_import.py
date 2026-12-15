@@ -82,6 +82,7 @@ def _license_plan(session: Session, principal: Principal, row: dict[str, Any],
         out.append({"kind": cols.kind, "number": part["number"],
                     "expiry_date": part["expiry_date"], "status": part["status"],
                     "action": action if not item["reasons"] else None,
+                    "hijri_only": part["hijri_only"],
                     "reasons": reasons, "warnings": part["warnings"]})
     return out
 
@@ -131,7 +132,15 @@ def counts(plan: list[dict[str, Any]]) -> dict[str, int]:
                for a in ("create", "update", "unchanged")},
             **{f"licenses_{a}": sum(1 for lic in licenses if lic["action"] == a)
                for a in ("new_license", "supersede", "unchanged", "skip", "invalid")},
+            "licenses_hijri_only": sum(1 for p in valid for lic in p["licenses"]
+                                       if lic["action"] == "skip" and lic.get("hijri_only")),
             "rows_with_warnings": sum(1 for p in plan if p["warnings"])}
+
+
+def notices(plan: list[dict[str, Any]]) -> list[str]:
+    """What the preview says above the table (Arabic)."""
+    skipped = counts(plan)["licenses_hijri_only"]
+    return [f"تم تخطي {skipped} رخصة لأن تاريخها هجري فقط"] if skipped else []
 
 
 def preview(session: Session, principal: Principal, filename: str, data: bytes,

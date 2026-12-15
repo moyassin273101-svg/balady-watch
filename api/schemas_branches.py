@@ -58,6 +58,8 @@ class MasterImportCounts(BaseModel):
     licenses_unchanged: int
     licenses_skip: int = Field(description="No number or no Gregorian date: not imported")
     licenses_invalid: int
+    licenses_hijri_only: int = Field(description="Skipped: only a Hijri date, no Gregorian "
+                                                 "(part of licenses_skip)")
     rows_with_warnings: int
 
 
@@ -68,6 +70,7 @@ class MasterImportLicense(BaseModel):
     status: Literal["active", "suspended", "cancelled"] = Field(
         description="Set on a new license; suspended / cancelled raise the critical alert")
     action: LicenseAction | None = Field(description="null when the row itself is invalid")
+    hijri_only: bool = Field(description="Skipped because only a Hijri date was given")
     reasons: list[str] = Field(description="Why it is skipped or invalid (Arabic)")
     warnings: list[str] = Field(description="Never block, e.g. a Hijri date mismatch")
 
@@ -92,6 +95,8 @@ class MasterImportPreview(BaseModel):
     created_at: UtcDateTime
     expires_at: UtcDateTime
     missing_columns: list[str] = Field(description="Optional columns the sheet does not have")
+    notices: list[str] = Field(description="Shown above the table (Arabic), e.g. how many "
+                                           "licenses were skipped for a Hijri-only date")
     counts: MasterImportCounts
     rows: list[MasterImportRow]
 

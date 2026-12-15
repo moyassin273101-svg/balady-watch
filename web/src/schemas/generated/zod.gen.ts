@@ -547,6 +547,7 @@ export const zMasterImportCounts = z.object({
     branches_unchanged: z.int(),
     branches_update: z.int(),
     invalid: z.int(),
+    licenses_hijri_only: z.int(),
     licenses_invalid: z.int(),
     licenses_new_license: z.int(),
     licenses_skip: z.int(),
@@ -569,6 +570,7 @@ export const zMasterImportLicense = z.object({
         'invalid'
     ]).nullable(),
     expiry_date: z.iso.date().nullable(),
+    hijri_only: z.boolean(),
     kind: z.string(),
     number: z.string().nullable(),
     reasons: z.array(z.string()),
@@ -619,6 +621,7 @@ export const zMasterImportPreview = z.object({
     filename: z.string(),
     import_id: z.int(),
     missing_columns: z.array(z.string()),
+    notices: z.array(z.string()),
     rows: z.array(zMasterImportRow)
 });
 

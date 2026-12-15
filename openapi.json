@@ -2891,6 +2891,11 @@
             "title": "Invalid",
             "type": "integer"
           },
+          "licenses_hijri_only": {
+            "description": "Skipped: only a Hijri date, no Gregorian (part of licenses_skip)",
+            "title": "Licenses Hijri Only",
+            "type": "integer"
+          },
           "licenses_invalid": {
             "title": "Licenses Invalid",
             "type": "integer"
@@ -2937,6 +2942,7 @@
           "licenses_unchanged",
           "licenses_skip",
           "licenses_invalid",
+          "licenses_hijri_only",
           "rows_with_warnings"
         ],
         "title": "MasterImportCounts",
@@ -2974,6 +2980,11 @@
               }
             ],
             "title": "Expiry Date"
+          },
+          "hijri_only": {
+            "description": "Skipped because only a Hijri date was given",
+            "title": "Hijri Only",
+            "type": "boolean"
           },
           "kind": {
             "description": "Asset kind key (GET /asset-kinds)",
@@ -3024,6 +3035,7 @@
           "expiry_date",
           "status",
           "action",
+          "hijri_only",
           "reasons",
           "warnings"
         ],
@@ -3061,6 +3073,14 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "notices": {
+            "description": "Shown above the table (Arabic), e.g. how many licenses were skipped for a Hijri-only date",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/MasterImportRow"
@@ -3075,6 +3095,7 @@
           "created_at",
           "expires_at",
           "missing_columns",
+          "notices",
           "counts",
           "rows"
         ],

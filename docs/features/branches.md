@@ -89,7 +89,8 @@ the license import (.xlsx only, no macros, no formulas, size and row limits, def
   inactive branch, the license import's rules); otherwise `new_license`, `supersede` or
   `unchanged` with the license import's supersede rule.
 - Gregorian date wins. A Hijri date that does not match it (± 1 day) is a warning; a Hijri
-  date alone is not used (warning). The check uses the tabular Islamic calendar
+  date alone is not used (warning; the preview's `notices` says «تم تخطي N رخصة لأن تاريخها
+  هجري فقط» and `counts.licenses_hijri_only` gives N). The check uses the tabular Islamic calendar
   (`app/hijri.py`), which can differ from Umm al-Qura by a day.
 - حالة الرخصة on a new license: سارية → active; موقوفة / ملغية → suspended / cancelled with
   what POST /assets/{id}/status does (critical alert, the linked case if enabled, the notes
@@ -123,7 +124,9 @@ audit route list and error documentation tests.
 - Public repository: no real branch, license or CR data in tests, fixtures or docs.
 
 ## 8. Known limits and follow-ups
-- Hijri check is approximate (tabular calendar); Umm al-Qura would need a vetted package.
+- Hijri check is approximate (tabular calendar). Owner 2026-12-15: `hijridate` (Umm
+  al-Qura) in a small PR after the demo, or before it (vetting + audit) if the real file's
+  preview shows many licenses skipped for a Hijri-only date.
 - Regions are not created by the import or the API.
 - A status in the sheet is applied only to a new license.
 - A license whose number column is empty is skipped even when its date is filled.

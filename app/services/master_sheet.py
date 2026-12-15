@@ -93,13 +93,15 @@ def license_part(row: dict[str, Any], cols: LicenseColumns,
     part: dict[str, Any] = {
         "kind": cols.kind, "number": number, "expiry_date": expiry_text,
         "issue_date": issue_text, "status": STATUSES.get(status_text, "active"),
-        "notes": _get(row, cols.notes) or None, "skip": None, "reasons": [], "warnings": []}
+        "notes": _get(row, cols.notes) or None, "skip": None, "hijri_only": False,
+        "reasons": [], "warnings": []}
     if cols.expiry in bad:
         part["reasons"].append("تاريخ الانتهاء الميلادي غير صالح (المتوقع YYYY-MM-DD أو "
                                "DD/MM/YYYY)")
     elif not expiry_text or (cols.number and not number):
         part["skip"] = "لا يوجد رقم أو تاريخ انتهاء ميلادي"
         if not expiry_text and hijri_text:
+            part["hijri_only"] = True
             part["warnings"].append("التاريخ الهجري وحده لا يُستخدم؛ أضف التاريخ الميلادي")
         return part
     if status_text and status_text not in STATUSES:

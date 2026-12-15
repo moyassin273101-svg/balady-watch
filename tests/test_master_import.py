@@ -68,13 +68,18 @@ def test_preview_then_commit_writes_branches_and_licenses(
          "المدة المتبقية للرخصة": "ignored"},
         {"code": "TST-001", "name": "فرع أ", "municipality": "بلدية تجريبية",
          "balady_number": "B-TEST-2", "balady_expiry": "not a date"},
-        {"code": "TST-011", "name": "", "balady_number": "B-TEST-3", "balady_expiry": FUTURE})
+        {"code": "TST-011", "name": "", "balady_number": "B-TEST-3", "balady_expiry": FUTURE},
+        {"code": "TST-012", "name": "فرع هـ", "cd_number": "CD-TEST-2",
+         "cd_hijri": "1450/01/01"})                                     # Hijri only
     r = upload(api_client, data)
     assert r.status_code == 201, r.text
     preview = r.json()
     assert preview["missing_columns"] == []
+    assert preview["notices"] == ["تم تخطي 1 رخصة لأن تاريخها هجري فقط"]
+    assert preview["counts"]["licenses_hijri_only"] == 1
     rows = {p["row"]: p for p in preview["rows"]}
-    new, old, nameless = rows[2], rows[3], rows[4]
+    new, old, nameless, hijri_only = rows[2], rows[3], rows[4], rows[5]
+    assert hijri_only["licenses"][1]["hijri_only"] and actions(hijri_only)["civil_defense"] == "skip"
     assert (new["valid"], new["branch_action"]) == (True, "create")
     assert actions(new) == {"balady": "new_license", "civil_defense": "new_license",
                             "ad_board_permit": "new_license", "work_permit_24h": "skip",
@@ -85,6 +90,7 @@ def test_preview_then_commit_writes_branches_and_licenses(
     assert actions(old)["balady"] == "invalid"                        # bad date: only it
     assert not nameless["valid"] and set(actions(nameless).values()) == {None}
     assert session.query(Branch).count() == 2 and session.query(Asset).count() == 0
+    assert preview["counts"]["branches_create"] == 2
     done = commit(api_client, preview["import_id"])
     assert done.status_code == 200 and done.json()["counts"] == preview["counts"]
     session.expire_all()

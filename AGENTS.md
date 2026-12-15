@@ -109,9 +109,9 @@ or the PR. If a server is unavailable, say which one and why in the PR.
 
 `openapi.json` is the contract between backend and frontend. The backend regenerates it in
 the same PR as any API change (`python cli.py export-openapi`; CI checks it); `web/` consumes
-it and never edits or contradicts it. v1 is additive only (skill `api-change`). The same PR
-regenerates, never by hand, `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts`
-(`gen:api`; `gen:zod` once `web/` has it on `main`): the only `web/` files the backend may change.
+it and never edits or contradicts it. v1 is additive only, one expand–contract exception (skill
+`api-change`). The same PR regenerates, never by hand, `web/src/types/api.d.ts` and
+`web/src/schemas/generated/*.gen.ts` (`gen:api`, `gen:zod`): the only `web/` files the backend may change.
 
 ## Locked decisions and environment
 

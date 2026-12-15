@@ -62,9 +62,14 @@ Do not report style preferences that are not on this list as blockers.
 
 ## 6. API contract
 1. Any API change regenerates `openapi.json` (`python cli.py export-openapi`) in the same PR,
-   and with it the generated web outputs (`web/src/types/api.d.ts`; `web/src/schemas/generated/
-   *.gen.ts` once `web/` has `gen:zod`). The backend changes no other `web/` file. CI checks
-   `openapi.json` only; the web outputs are checked here until the stale-schema test lands.
+   and with it the generated web outputs: `web/src/types/api.d.ts`, and
+   `web/src/schemas/generated/*.gen.ts` once `web/` has `gen:zod`. The backend changes no
+   other `web/` file. CI checks `openapi.json` only; the web outputs are checked here until
+   the stale-schema test lands. A breaking change is expand–contract in three PRs (skill
+   `api-change`); a PR that turns the required check `Web (lint + build)` red is not
+   merged. Step 3 (removing the old shape) is the one allowed removal: accept it only if
+   the shape is deprecated in `openapi.json`, no caller is left in `web/` or the robots
+   (robot contract version bumped if it is a robot shape), and one release has passed.
 2. Response models are explicit (Pydantic); status codes are meaningful.
 3. Breaking changes to existing endpoints are called out in the PR description.
 

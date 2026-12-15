@@ -31,8 +31,10 @@ decision 2026-12-14), for the exact version that would be pinned:
 - Python: `pip-audit` on a requirements file naming the candidate and version; and its
   advisories.
 
-The commands and their results go into the comparison itself (the PR body, or the message
-that makes the recommendation); a recommendation without them is not complete.
+The commands and a one-line result for each candidate are recorded in the repository's
+trail: the PR body (`## New dependency`) when a PR adds the package, otherwise the
+`docs/DECISIONS.md` row of the choice. A message in the conversation is an extra, not the
+record; a recommendation without the record is not complete.
 
 ## The checklist (copy into the PR body under `## New dependency`)
 For each package, on the `- Package(s):` line (the check reads only that line): name,

@@ -63,4 +63,6 @@ pnpm run build                       # needs NEXT_PUBLIC_API_URL and NEXT_PUBLIC
 pnpm test
 pnpm audit                           # CI blocks on high and critical
 pnpm run gen:api                     # regenerate src/types/api.d.ts from ../openapi.json
+pnpm run --if-present gen:zod        # regenerate src/schemas/generated/*.gen.ts (once it exists)
+# auditing a candidate dependency before recommending it: docs/DEPENDENCIES.md "Comparing candidates"
 ```

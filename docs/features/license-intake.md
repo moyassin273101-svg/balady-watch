@@ -207,13 +207,16 @@ shows one line with the suspended and cancelled counts when either is above zero
 | File of another type, over the limit (20 MB certificate, 5 MB sheet), empty; no branch | the message under the field; **no request** |
 | Extract running | «جارٍ قراءة الشهادة… قد يستغرق ذلك دقيقة.», fields disabled |
 | Review: no expiry, year outside 2000–2100, issue after expiry, number over 64, no kind | the message under the field; the confirm button is disabled; no request |
-| 409 on confirm that is not the case question (same license already current, a robot is working) | the API's Arabic sentence above the form; the fields stay as typed |
-| 410 on reading or confirming a draft | «انتهت صلاحية هذه المسودة. ارفع الشهادة من جديد.» and step 1 |
+| `case_decision_required` on confirm | the dialog «نقل الحالة أو إلغاؤها» with the API's sentence; the choice is resent as `case_action` |
+| Another 409 on confirm (`license_unchanged`, `case_robot_busy`, `several_running_cases`, `other_case_running`) | the API's Arabic sentence above the form; the fields stay as typed |
+| `draft_expired` on reading or confirming a draft | «انتهت صلاحية هذه المسودة. ارفع الشهادة من جديد.» and step 1 |
 | 403 / 404 / 413 / 415 / 422 / 429 / 502 / 503 | the API's Arabic `detail` above the form (429 with the wait time) |
 | Import preview with invalid rows | counts with «غير صالحة» in red, the notice, the table filtered to them |
 | No valid row | the commit button is disabled («لا توجد صفوف صالحة للحفظ.») |
-| 409 on commit | «تغيّرت البيانات منذ المعاينة، فلم يُحفظ شيء. ارفع الملف من جديد…» and back to the file step |
-| 410 on commit | «انتهت صلاحية المعاينة. ارفع الملف من جديد.» and back to the file step |
+| `import_changed` on commit | «تغيّرت البيانات منذ المعاينة، فلم يُحفظ شيء. ارفع الملف من جديد…» and back to the file step |
+| `import_expired` on commit | «انتهت صلاحية المعاينة. ارفع الملف من جديد.» and back to the file step |
+| Another 409 on commit (`case_robot_busy`, …) | the API's sentence; the preview stays, so the commit can be tried again |
+| A confirm or commit asked again (lost answer, retry) | the API answers 200 with the saved result, shown like the first time; a reload of a confirmed draft's address shows its result |
 | License not found, outside the scope, or a link without branch and kind | «هذا الترخيص غير موجود.» (no retry button) |
 | Status change without a reason | the hint under the field; the save button is disabled |
 | Documents request failed | the message in the panel with «إعادة المحاولة»; the rest of the page works |
@@ -237,6 +240,13 @@ offline reader: no model was called), invented data only (a test branch `TST-901
   and versions (`10`); an archived version (`11`); the list filtered to موقوفة (`12`); a
   commit answered 409 (forced in the browser) (`17`). Two clicks on «تنزيل» made two
   requests and opened two signed links on the storage host; no link is in the page.
+- Error codes and repeated saves (2026-12-15, `fix/web-error-codes`, `licensing.manager`):
+  a confirm answered 409 with `case_decision_required` opens the case dialog with the API's
+  sentence (`18`); the same status with `case_robot_busy` shows only the sentence; reopening a
+  confirmed draft's address shows its saved result (`19`); a commit refused with another code
+  keeps the preview (`20`; also the real `other_case_running` of the test branch); a commit
+  whose answer was lost (forced 502 after the server saved) answered 200 with the saved
+  result on the retry (`21`). Codes in `18` and `20` were set in the browser.
 - `officer.ryd001`: only «رفع شهادة» on the list; `/assets/import` shows the no-permission
   page (`13`); the branch list holds only the officer's two branches (`14`); the test
   branch's license by its link is «غير موجود»; the officer's own license page has no status
@@ -315,14 +325,12 @@ offline reader: no model was called), invented data only (a test branch `TST-901
 - No database constraint enforces "one current license per branch and kind" (data from
   before this feature can hold several); the service locks the branch row while saving.
 - Suspending or cancelling a license does not touch its running case; the manager decides.
-- Web: there is no `GET /assets/{id}`, so a license's page finds the license among the
-  versions of its branch and kind (the link carries both; up to 1000 rows are read). A kind without versions (`other`)
-  shows no version list.
-  The case page reads the same list to show the license status (`CaseDetail` has none).
-- Web: the API's 409 for "choose what happens to the case" carries no machine-readable code
-  (`case_decision_required` stays inside the service); the web recognises it as "409 on a
-  confirm without `case_action` for a license whose draft shows a running case". A code in
-  the answer would make this exact.
+- Web: a license's page still finds the license among the versions of its branch and kind
+  (the link carries both; up to 1000 rows are read); moving it to `GET /assets/{id}` (#95)
+  is a follow-up. A kind without versions (`other`) shows no version list. The case page
+  reads the same list to show the license status (`CaseDetail` has none).
+- Web: screens branch on the refusal `code` only (`ApiError.code`, `web/src/lib/api.ts`);
+  the Arabic sentence is shown, never compared.
 - Web: `GET /imports/{id}` is not used: a reload of the import page starts again from the
   file (the preview is cheap to redo). No screen lists a user's earlier imports.
 - Web: the kind of the file is the browser's (`File.type`, the `.xlsx` ending); the API

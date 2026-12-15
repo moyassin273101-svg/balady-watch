@@ -21,6 +21,7 @@ export const ROUTES: Record<string, Route> = {
   "GET /me/tasks": { response: gen.zGetMyTasksMeTasksGetResponse },
   "GET /assets": { response: gen.zGetAssetsAssetsGetResponse },
   "GET /branches": { response: gen.zListBranchesBranchesGetResponse },
+  "GET /regions": { response: gen.zListRegionsRegionsGetResponse },
   "GET /dashboard/summary": { response: gen.zGetDashboardSummaryDashboardSummaryGetResponse },
   "GET /cases": { response: gen.zGetCasesCasesGetResponse },
   "GET /cases/{case_id}": { response: gen.zGetCaseDetailCasesCaseIdGetResponse },

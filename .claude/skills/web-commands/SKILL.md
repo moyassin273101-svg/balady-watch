@@ -9,8 +9,7 @@ description: Install, run, lint, type-check, build, test and audit the web/ fron
 backend session edits only the generated API outputs there, in a PR that changes
 `openapi.json` (`src/types/api.d.ts`, and `src/schemas/generated/*.gen.ts` once `gen:zod`
 exists; skill `api-change`); anything else it asks for under "Requests to other owners".
-Details:
-`web/README.md`; supply-chain rules: `docs/SECURITY.md` "Dependabot".
+Details: `web/README.md`; supply-chain rules: `docs/SECURITY.md` "Dependabot".
 
 ## Commands (in `web/`)
 ```powershell

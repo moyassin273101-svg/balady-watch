@@ -14,24 +14,29 @@ contradicts it; a missing endpoint is requested from the backend. Contract text:
 - Every router is mounted under `/api/v1`. The old unversioned path is a hidden, deprecated
   alias (`Deprecation: true`, `Link: ...; rel="successor-version"`); aliases are removed only
   with the owner's approval. Robot callbacks answer at `/rpa/...` and `/api/v1/rpa/...`.
-- **v1 is additive only** (one exception, below)**:** a new endpoint, a new optional request field, a new response
-  field, a new enum value the client tolerates. Removing or renaming a field or endpoint,
+- **v1 is additive only** (one exception, see below): a new endpoint, a new optional
+  request field, a new response field, a new enum value the client tolerates. Removing or renaming a field or endpoint,
   making an optional field required, changing a type or what a status code means is
   **breaking** and is called out in the PR.
 - **A breaking change never lands in one PR** (owner decision 2026-12-14): expand–contract
   under `/api/v1`, three PRs:
   1. **Backend, expand:** add the new shape (field, endpoint, value) and keep the old one
      working, marked deprecated in `openapi.json` (`deprecated=True`). Regenerated web types
-     still compile: the "Web" check stays green.
+     still compile: the required check `Web (lint + build)` stays green.
   2. **Frontend, migrate:** `web/` moves to the new shape.
-  3. **Backend, contract:** a later PR removes the old shape, after step 2 is merged.
-  A PR that turns the required "Web" check red is not merged: if regenerated types break
-  the web build, the change was not additive; go back to step 1.
+  3. **Backend, contract:** a later PR removes the old shape, only when all the conditions
+     of the exception below hold (step 2 merged, no robot caller, one release passed).
+  A PR that turns the required check `Web (lint + build)` red is not merged: if regenerated
+  types break the web build, the change was not additive; go back to step 1.
 - **The one exception to "additive only" is step 3**, and only when all of this holds:
   the old shape is marked deprecated in `openapi.json` (step 1 is merged); no caller is
-  left in `web/` (step 2 is merged) or in the robots (robot contract, mock robot); and at
-  least one release has passed since it was deprecated. The removal PR says so and names
-  the three PRs. Anything else that removes or changes a shape is refused.
+  left in `web/` (step 2 is merged); no robot uses it: if the shape is part of the robot
+  contract, the removal PR bumps `ROBOT_CONTRACT_VERSION` (`orchestrator/contract.py`,
+  `docs/rpa/BALADY_ROBOT_CONTRACT.md` §0) and the deployed UiPath robots are upgraded to
+  that version first (a robot on the old version fails with `ROBOT_CONTRACT_MISMATCH`;
+  the mock robot proves nothing about them); and at least one release has passed since
+  it was deprecated. The removal PR says so and names the three PRs. Anything else that
+  removes or changes a shape is refused.
 
 ## Every route
 1. **Guard:** `require(resource, action)` / `require_global(...)` (or `get_principal`, then

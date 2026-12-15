@@ -1,8 +1,7 @@
 # Review: feat/web-branches
 
-**Reviewed by:** round 1: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Reviewed by:** round 1: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 2: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -20,3 +19,18 @@ UI-only branches screens on an interim read-only source; no auth, permissions, t
 
 ### Findings
 None.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...ec0f69b5947a on 2026-12-15 12:40._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Clean refactoring extracting shared scope reads (`allLicenses`, `regionNames`, `kindLabels`) into `web/src/lib/scope-reads.ts`, reducing code duplication between branches and dashboard views.
+- Proper authorization guard in `BranchLicenses` checking `cases:read` before linking directly to open renewal cases.
+- Comprehensive feature handoff documentation in `docs/features/branches.md` including screenshots and explicit handling of interim data boundaries.

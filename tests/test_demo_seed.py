@@ -17,6 +17,7 @@ from app.models import (
     Case,
     Company,
     Notification,
+    RobotDefinition,
     RobotRun,
     Task,
     User,
@@ -24,7 +25,10 @@ from app.models import (
 )
 from app.runtime import ProductionRefusedError
 from app.services import demo
+from app.services.access import load_principal
+from app.services.cases import get_case
 from app.services.demo import DemoError, demo_seed
+from app.services.robot_views import annotate_robot_tasks
 from app.services.storage import MemoryStorage, set_storage
 from app.timeutil import riyadh_date
 
@@ -70,6 +74,28 @@ def test_the_demo_cases_are_at_their_stages(session: Session, now: datetime | No
     assert handed.check_result["handoff"] and "الدفاع المدني" in handed.check_result["reason"]
     officer = session.scalars(select(User).where(User.email == demo.OFFICER)).one()
     assert officer.display_name == demo.NAMES[demo.OFFICER]
+
+
+def test_the_robot_operator_has_a_run_button_right_after_seeding(session: Session) -> None:
+    """Demo blocker 2026-12-15: the operator signed in and found nothing to run."""
+    staged = demo_seed(session)
+    waiting = _open_task(session, staged["HAS-002"])
+    assert (waiting.step.key, waiting.step.type, waiting.state) == (
+        "submit_renewal", "robot", "pending")
+    robots = session.scalars(select(RobotDefinition)).all()
+    assert len(robots) == 4 and all(r.is_active and r.provider == "mock" and
+                                    r.uipath_process_name == "Balady_License" for r in robots)
+    operator = session.scalars(select(User).where(
+        User.email == "robot.operator@deraah.test")).one()
+    principal = load_principal(session, operator)
+    detail = annotate_robot_tasks(session, principal, get_case(
+        session, staged["HAS-002"], None, tenant_id=waiting.tenant_id))
+    assert [t["id"] for t in detail["timeline"] if t["can_run_robot"]] == [waiting.id]
+    manager = session.scalars(select(User).where(
+        User.email == "licensing.manager@deraah.test")).one()
+    seen = annotate_robot_tasks(session, load_principal(session, manager), get_case(
+        session, staged["HAS-002"], None, tenant_id=waiting.tenant_id))
+    assert not any(t["can_run_robot"] for t in seen["timeline"])      # the operator only
 
 
 def test_running_it_twice_gives_the_same_demo(session_factory) -> None:

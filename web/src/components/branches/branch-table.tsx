@@ -1,0 +1,49 @@
+"use client";
+
+import { useTranslate } from "@refinedev/core";
+import Link from "next/link";
+
+import { BranchStatusBadge } from "./branch-status-badge";
+import type { BranchRow } from "@/lib/branch-profile";
+
+const COLUMNS = ["branch", "city", "municipality", "region", "status", "licenses", "attention"] as const;
+
+/** The branches in scope, those with licenses needing attention first. */
+export function BranchTable({ rows }: { rows: BranchRow[] }) {
+  const t = useTranslate();
+  return (
+    <div className="overflow-x-auto rounded-[14px] border border-line bg-surface">
+      <table className="w-full text-sm">
+        <thead className="bg-canvas text-muted">
+          <tr>
+            {COLUMNS.map((column) => (
+              <th key={column} scope="col" className="px-3 py-2 text-start font-medium">{t(`branches.columns.${column}`)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.code} className="border-t border-line">
+              <td className="px-3 py-2">
+                <Link href={`/branches/${encodeURIComponent(row.code)}`} className="font-semibold text-brand hover:underline">{row.name}</Link>
+                <span className="block font-mono text-xs text-muted" dir="ltr">{row.code}</span>
+              </td>
+              <td className="px-3 py-2">{row.city ?? "—"}</td>
+              <td className="px-3 py-2">{row.municipality ?? "—"}</td>
+              <td className="px-3 py-2">{row.region_name ?? "—"}</td>
+              <td className="px-3 py-2"><BranchStatusBadge status={row.status} /></td>
+              <td className="px-3 py-2">{row.licenses}</td>
+              <td className="px-3 py-2">
+                {row.attention > 0 ? (
+                  <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger-ink">{row.attention}</span>
+                ) : (
+                  <span className="text-muted">0</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

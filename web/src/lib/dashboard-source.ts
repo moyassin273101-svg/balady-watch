@@ -1,8 +1,8 @@
 "use client";
 
-import { ApiError, apiFetch, buildQuery, INVALID_INPUT_MESSAGE } from "./api";
-import { assetFilters } from "@/schemas/forms";
-import type { AssetItem, AssetKindOut, DashboardSummary, GrantOut, RegionOut } from "@/types";
+import { apiFetch } from "./api";
+import { allLicenses, kindLabels, regionNames } from "./scope-reads";
+import type { AssetItem, DashboardSummary, GrantOut } from "@/types";
 
 import {
   bandOf, byUrgency, emptyCounts, LICENSE_BANDS, type ActionItem, type ActionPage, type ActionReason,
@@ -16,38 +16,6 @@ import {
  * scope, pages of 200, at most 2000), GET /asset-kinds and GET /regions (labels).
  * When the backend's routes merge, this file is replaced by two calls; nothing else changes.
  */
-
-const PAGE = 200;
-const MAX_PAGES = 10;
-
-/** Every current license in scope, up to the cap; `partial` when there were more. */
-async function allLicenses(): Promise<{ rows: AssetItem[]; partial: boolean }> {
-  const rows: AssetItem[] = [];
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const query = assetFilters.safeParse({ limit: PAGE, offset: page * PAGE });
-    if (!query.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
-    const { data, total } = await apiFetch<AssetItem[]>(`/assets${buildQuery(query.data)}`);
-    rows.push(...data);
-    if (data.length < PAGE) return { rows, partial: false };
-    if (total !== null && rows.length >= total) return { rows, partial: false };
-  }
-  return { rows, partial: true };
-}
-
-/** Region names need `regions:read`; without it the codes are shown. */
-async function regionNames(): Promise<Map<string, string>> {
-  try {
-    const { data } = await apiFetch<RegionOut[]>("/regions");
-    return new Map(data.map((region) => [region.code, region.name]));
-  } catch {
-    return new Map();
-  }
-}
-
-async function kindLabels(): Promise<Map<string, string>> {
-  const { data } = await apiFetch<AssetKindOut[]>("/asset-kinds");
-  return new Map(data.map((kind) => [kind.key, kind.label_ar]));
-}
 
 function grouped(rows: AssetItem[], keyOf: (row: AssetItem) => string, labelOf: (key: string) => string): CountsGroup[] {
   const groups = new Map<string, BandCounts>();

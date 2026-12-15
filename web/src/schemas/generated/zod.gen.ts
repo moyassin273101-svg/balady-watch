@@ -131,6 +131,13 @@ export const zBodyExtractLicenseLicensesExtractPost = z.object({
 });
 
 /**
+ * Body_preview_branch_import_imports_branches_post
+ */
+export const zBodyPreviewBranchImportImportsBranchesPost = z.object({
+    file: z.string()
+});
+
+/**
  * Body_preview_license_import_imports_licenses_post
  */
 export const zBodyPreviewLicenseImportImportsLicensesPost = z.object({
@@ -171,6 +178,87 @@ export const zBodyUploadLicenseLicensesUploadPost = z.object({
 });
 
 /**
+ * BranchCreate
+ */
+export const zBranchCreate = z.object({
+    city: z.string().max(200).nullish(),
+    code: z.string().min(1).max(64).regex(/^\S(.*\S)?$/),
+    municipality: z.string().max(200).nullish(),
+    name: z.string().min(1).max(200),
+    region_id: z.int().gte(1).lte(2147483647).nullish()
+});
+
+/**
+ * BranchDetail
+ *
+ * A branch as the branch screen shows it (BranchOut plus region and state).
+ */
+export const zBranchDetail = z.object({
+    city: z.string().nullable(),
+    code: z.string(),
+    id: z.int(),
+    is_active: z.boolean(),
+    municipality: z.string().nullable(),
+    name: z.string(),
+    region_id: z.int().nullable()
+});
+
+/**
+ * BranchImportCounts
+ */
+export const zBranchImportCounts = z.object({
+    create: z.int(),
+    invalid: z.int(),
+    rows: z.int(),
+    unchanged: z.int(),
+    update: z.int(),
+    valid: z.int()
+});
+
+/**
+ * BranchImportResult
+ */
+export const zBranchImportResult = z.object({
+    counts: zBranchImportCounts,
+    import_id: z.int()
+});
+
+/**
+ * BranchImportRow
+ */
+export const zBranchImportRow = z.object({
+    action: z.enum([
+        'create',
+        'update',
+        'unchanged'
+    ]).nullable(),
+    changes: z.array(z.enum([
+        'name',
+        'city',
+        'region_id'
+    ])),
+    city: z.string().nullable(),
+    code: z.string(),
+    name: z.string(),
+    reasons: z.array(z.string()),
+    region_code: z.string().nullable(),
+    row: z.int(),
+    valid: z.boolean()
+});
+
+/**
+ * BranchImportPreview
+ */
+export const zBranchImportPreview = z.object({
+    counts: zBranchImportCounts,
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    expires_at: z.iso.datetime({ offset: true, local: true }),
+    filename: z.string(),
+    import_id: z.int(),
+    rows: z.array(zBranchImportRow)
+});
+
+/**
  * BranchOut
  */
 export const zBranchOut = z.object({
@@ -179,6 +267,19 @@ export const zBranchOut = z.object({
     id: z.int(),
     municipality: z.string().nullable(),
     name: z.string()
+});
+
+/**
+ * BranchPatch
+ *
+ * Only the fields sent change. The code never changes. No delete: is_active=false.
+ */
+export const zBranchPatch = z.object({
+    city: z.string().max(200).nullish(),
+    is_active: z.boolean().nullish(),
+    municipality: z.string().max(200).nullish(),
+    name: z.string().min(1).max(200).nullish(),
+    region_id: z.int().gte(1).lte(2147483647).nullish()
 });
 
 /**
@@ -1373,6 +1474,44 @@ export const zSetAssetStatusAssetsAssetIdStatusPostResponse = zAssetStatusOut;
  */
 export const zListBranchesBranchesGetResponse = z.array(zBranchOut);
 
+export const zCreateBranchBranchesPostBody = zBranchCreate;
+
+/**
+ * Successful Response
+ */
+export const zCreateBranchBranchesPostResponse = zBranchDetail;
+
+export const zListBranchDetailsBranchesDetailsGetQuery = z.object({
+    include_inactive: z.boolean().optional().default(true)
+});
+
+/**
+ * Response List Branch Details Branches Details Get
+ *
+ * Successful Response
+ */
+export const zListBranchDetailsBranchesDetailsGetResponse = z.array(zBranchDetail);
+
+export const zGetBranchBranchesBranchIdGetPath = z.object({
+    branch_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetBranchBranchesBranchIdGetResponse = zBranchDetail;
+
+export const zUpdateBranchBranchesBranchIdPatchBody = zBranchPatch;
+
+export const zUpdateBranchBranchesBranchIdPatchPath = z.object({
+    branch_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zUpdateBranchBranchesBranchIdPatchResponse = zBranchDetail;
+
 export const zGetCasesCasesGetQuery = z.object({
     state: z.array(z.enum([
         'open',
@@ -1489,6 +1628,31 @@ export const zUploadDocumentDocumentsPostBody = zBodyUploadDocumentDocumentsPost
  * Successful Response
  */
 export const zUploadDocumentDocumentsPostResponse = zDocumentOut;
+
+export const zPreviewBranchImportImportsBranchesPostBody = zBodyPreviewBranchImportImportsBranchesPost;
+
+/**
+ * Successful Response
+ */
+export const zPreviewBranchImportImportsBranchesPostResponse = zBranchImportPreview;
+
+export const zGetBranchImportImportsBranchesImportIdGetPath = z.object({
+    import_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetBranchImportImportsBranchesImportIdGetResponse = zBranchImportPreview;
+
+export const zCommitBranchImportImportsBranchesImportIdCommitPostPath = z.object({
+    import_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zCommitBranchImportImportsBranchesImportIdCommitPostResponse = zBranchImportResult;
 
 export const zPreviewLicenseImportImportsLicensesPostBody = zBodyPreviewLicenseImportImportsLicensesPost;
 

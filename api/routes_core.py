@@ -76,7 +76,9 @@ def list_regions(principal: Principal = Depends(require("regions", "read")),
 @router.get("/branches", response_model=list[BranchOut])
 def list_branches(principal: Principal = Depends(require("branches", "read")),
                   db: Session = Depends(get_db)) -> list[Branch]:
-    q = db.query(Branch).filter(Branch.tenant_id == principal.tenant_id)
+    """The active branches in the caller's scope (deactivated ones: /branches/details)."""
+    q = db.query(Branch).filter(Branch.tenant_id == principal.tenant_id,
+                                Branch.is_active.is_(True))
     scope = principal.branch_scope("branches", "read")
     if scope is not None:
         q = q.filter(Branch.id.in_(scope))

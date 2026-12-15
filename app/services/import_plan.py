@@ -102,6 +102,8 @@ def build_plan(session: Session, principal: Principal,
                 reasons.append(f"اسم الفرع مطلوب للفرع الجديد {code}")
         elif code and not visible:
             reasons.append(NO_BRANCH)
+        elif branch is not None and not branch.is_active:
+            reasons.append("هذا الفرع موقوف؛ لا تُضاف له تراخيص جديدة")
         key = (code, kind or "", number if kind in VERSIONED_EXCEPT else None)
         if not reasons and key in seen:
             reasons.append("الترخيص مكرَّر في الملف للفرع والنوع نفسيهما")
@@ -158,14 +160,16 @@ def preview(session: Session, principal: Principal, filename: str, data: bytes,
     return batch
 
 
-def _purge(session: Session, principal: Principal, at: datetime) -> None:
+def _purge(session: Session, principal: Principal, at: datetime,
+           kind: str = "licenses") -> None:
     """Previews are working data, not records: the tenant's expired uncommitted ones go,
-    and the caller keeps at most OPEN_PREVIEWS - 1 older ones. Committed imports stay."""
+    and the caller keeps at most OPEN_PREVIEWS - 1 older ones of this kind. Committed
+    imports stay."""
     tid = principal.tenant_id
     open_ = (LicenseImport.tenant_id == tid, LicenseImport.committed_at.is_(None))
     session.execute(delete(LicenseImport).where(*open_, LicenseImport.expires_at <= at))
     mine = session.scalars(select(LicenseImport.id).where(
-        *open_, LicenseImport.created_by == principal.user_id)
+        *open_, LicenseImport.created_by == principal.user_id, LicenseImport.kind == kind)
         .order_by(LicenseImport.id.desc())).all()
     if len(mine) >= OPEN_PREVIEWS:
         session.execute(delete(LicenseImport).where(
@@ -174,12 +178,12 @@ def _purge(session: Session, principal: Principal, at: datetime) -> None:
 
 def get_import(session: Session, principal: Principal, import_id: int,
                now: datetime | None = None, lock: bool = False,
-               committed_ok: bool = False) -> LicenseImport:
+               committed_ok: bool = False, kind: str = "licenses") -> LicenseImport:
     """The caller's own import (or any, for a tenant-wide admin): 404 otherwise, 409 once
     committed (unless `committed_ok`: the commit route answers again with the result), 410
     when expired."""
     q = select(LicenseImport).where(LicenseImport.tenant_id == principal.tenant_id,
-                                    LicenseImport.id == import_id)
+                                    LicenseImport.id == import_id, LicenseImport.kind == kind)
     batch = session.scalars(q.with_for_update() if lock else q).first()
     if batch is None or not (batch.created_by == principal.user_id
                              or principal.can("imports", "manage")):

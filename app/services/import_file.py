@@ -29,7 +29,6 @@ from app.services.importer import (
     COL_NAME,
     COL_NUMBER,
     COL_TYPE,
-    HEADERS,
     ImportFileError,
     _parse_date,
     _text,
@@ -105,14 +104,14 @@ def _cell(value: object, problems: list[str]) -> str:
     return text
 
 
-def _rows(sheet: Any) -> list[dict[str, Any]]:
+def _rows(sheet: Any, columns: dict[str, str], dates: tuple[str, ...]) -> list[dict[str, Any]]:
     rows = sheet.iter_rows(min_row=1, max_row=SCAN_ROWS + 1, max_col=SCAN_COLS,
                            values_only=True)
     header = [_text(h) for h in next(rows, ())]
-    missing = [h for h in HEADERS if h not in header]
+    missing = [h for h in columns.values() if h not in header]
     if missing:
         raise ImportFileError("أعمدة ناقصة في الملف: " + "، ".join(missing))
-    at = {field: header.index(col) for field, col in _FIELDS.items()}
+    at = {field: header.index(col) for field, col in columns.items()}
     out: list[dict[str, Any]] = []
     for number, values in enumerate(rows, start=2):
         if number > SCAN_ROWS:
@@ -124,20 +123,23 @@ def _rows(sheet: Any) -> list[dict[str, Any]]:
             raise ImportFileError(f"الملف يحتوي على أكثر من {MAX_ROWS} صف؛ قسِّمه")
         problems: list[str] = []
         raw = {f: values[i] if i < len(values) else None for f, i in at.items()}
-        row = {f: _cell(raw[f], problems) for f in ("code", "name", "city", "type", "number")}
-        when = raw["expiry"]
-        if when is not None and not isinstance(when, _PLAIN) or _text(when).startswith("="):
-            problems.append(FORMULA)
-            when = None
-        expiry = _parse_date(when)
-        out.append({"row": number, **row, "expiry": expiry.isoformat() if expiry else None,
-                    "problems": list(dict.fromkeys(problems))})
+        row: dict[str, Any] = {f: _cell(raw[f], problems) for f in columns if f not in dates}
+        for field in dates:
+            when = raw[field]
+            if when is not None and not isinstance(when, _PLAIN) or _text(when).startswith("="):
+                problems.append(FORMULA)
+                when = None
+            parsed = _parse_date(when)
+            row[field] = parsed.isoformat() if parsed else None
+        out.append({"row": number, **row, "problems": list(dict.fromkeys(problems))})
     return out
 
 
-def read_rows(data: bytes) -> list[dict[str, Any]]:
-    """The first sheet's data rows as text: row number, code, name, city, type, number,
-    expiry (ISO or null) and the problems found while reading the row. Raises
+def read_rows(data: bytes, columns: dict[str, str] | None = None,
+              dates: tuple[str, ...] = ("expiry",)) -> list[dict[str, Any]]:
+    """The first sheet's data rows as text: row number, one key per field of `columns`
+    ({field: header}; default: the license import's code, name, city, type, number, expiry),
+    the `dates` fields as ISO or null, and the problems found while reading the row. Raises
     ImportFileError for a file that cannot be used at all (its content is never logged)."""
     # Fail closed: defusedxml must be the parser of every part. With lxml installed openpyxl
     # would read half of them with lxml instead, so that is refused too.
@@ -151,7 +153,7 @@ def read_rows(data: bytes) -> list[dict[str, Any]]:
     try:
         if not book.worksheets:
             raise ImportFileError(NOT_XLSX)
-        return _rows(book.worksheets[0])
+        return _rows(book.worksheets[0], columns or _FIELDS, dates if columns else ("expiry",))
     except ImportFileError:
         raise
     except Exception:

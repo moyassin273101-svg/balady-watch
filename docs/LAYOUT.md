@@ -112,6 +112,9 @@ app/
     branch_import.py the branch part of a master sheet row
     master_sheet.py  the master sheet's columns and the reading of a row's licenses
     master_import.py master sheet import: preview → commit (master_sheet.import)
+    bands.py         one band per license (the dashboard's rule, also GET /assets?band=)
+    license_dashboard.py  dashboard counts by band, region, branch, kind (one query)
+    action_list.py   the dashboard's ranked action list (one UNION, paged)
     robot_settings.py  rpa_settings(): RPA_* env, insecure_urls()
 api/
   main.py            FastAPI app: lifespan, middleware, the routers mounted by versioning.py
@@ -124,6 +127,7 @@ api/
   admin_robots.py    /admin/robot-definitions, /admin/robot-steps (robots:manage)
   admin_triggers.py  /admin/case-triggers (case_triggers:manage)
   branches.py        /branches (create, details, edit; branches:manage), /imports/master
+  dashboard.py       /dashboard/licenses, /dashboard/actions (assets:read)
   audit_denied.py    a signed-in user's 403 = an access.denied audit row (rule 10)
   cases.py           /assets, /dashboard/summary, /cases, /cases/{id}, /cases/{id}/agent-steps
   tasks.py           /me/tasks, /tasks/{id}/complete|decide, /task-links/resolve, /documents

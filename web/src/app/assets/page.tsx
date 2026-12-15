@@ -18,7 +18,8 @@ import { useAuth } from "@/providers/auth-provider";
 import { assetSearch } from "@/schemas/forms";
 import type { AssetItem, BranchOut } from "@/types";
 
-import { AssetFilters } from "./filter-controls";
+import { AssetFilters, DashboardFilterChip } from "./filter-controls";
+import { useDashboardFilter } from "./use-dashboard-filter";
 import { PAGE_SIZE, buildFilters } from "./filters";
 
 export default function AssetsPage() {
@@ -39,7 +40,10 @@ export default function AssetsPage() {
     return () => window.clearTimeout(handle);
   }, [searchInput]);
 
-  const filters = useMemo(() => buildFilters(branch, kind, search, expiry, status), [branch, kind, search, expiry, status]);
+  const fromDashboard = useDashboardFilter();
+  const own = useMemo(() => buildFilters(branch, kind, search, expiry, status), [branch, kind, search, expiry, status]);
+  // The dashboard's filter comes first, so it wins over a field the list also sets (the chip says which).
+  const filters = [...fromDashboard.filters, ...own];
   const { result, query } = useList<AssetItem>({
     resource: "assets",
     filters,
@@ -54,6 +58,7 @@ export default function AssetsPage() {
   return (
     <section>
       <AssetHeader total={total} showTotal={query.isSuccess} />
+      <DashboardFilterChip {...fromDashboard} clear={() => (fromDashboard.clear(), setPage(1))} />
       <AssetFilters
         filters={{ branch, kind, expiry, status, searchInput }}
         actions={{ setBranch, setKind, setExpiry, setStatus, setSearchInput, setPage }}

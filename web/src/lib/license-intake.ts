@@ -73,6 +73,26 @@ export function reviewIssues(fields: ReviewFields): Record<string, FieldIssue> {
   return parsed.success ? {} : fieldIssues(parsed.error);
 }
 
+/** The refusal code of a failed call, or null (docs/features/license-intake.md "Codes"). */
+function codeOf(cause: unknown): string | null {
+  return cause instanceof ApiError ? cause.code : null;
+}
+
+/** `case_decision_required` (409): the confirm must name `case_action` (transfer / cancel). */
+export function isCaseDecisionRequired(cause: unknown): boolean {
+  return codeOf(cause) === "case_decision_required";
+}
+
+/** `draft_expired` (410): the draft is gone; the person uploads the certificate again. */
+export function isDraftExpired(cause: unknown): boolean {
+  return codeOf(cause) === "draft_expired";
+}
+
+/** The saved result of a draft that was already confirmed (a reload, a lost answer), else null. */
+export function savedResultOf(draft: LicenseDraftOut | null | undefined): ConfirmResult | null {
+  return draft?.confirmed_at ? (draft.result ?? null) : null;
+}
+
 /**
  * Must the person decide what happens to the running case before confirming? The API's rule
  * (app/services/supersede.py): the replaced license has an open case and the new expiry

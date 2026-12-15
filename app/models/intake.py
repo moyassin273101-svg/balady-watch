@@ -38,11 +38,11 @@ class LicenseImport(TenantScoped, Base):
     __tablename__ = "license_imports"
     __table_args__ = (Index("ix_license_imports_tenant_id_created_by", "tenant_id",
                             "created_by"),
-                      CheckConstraint("kind IN ('licenses', 'branches')", name="kind"))
+                      CheckConstraint("kind IN ('licenses', 'master')", name="kind"))
     id = Column(Integer, primary_key=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
-    # What the sheet imports: licenses (POST /imports/licenses) or branches (POST
-    # /imports/branches). Each route reads and commits only its own kind.
+    # What the sheet imports: licenses (POST /imports/licenses) or the master sheet of
+    # branches and their licenses (POST /imports/master). Each route reads its own kind.
     kind = Column(String(16), nullable=False, default="licenses", server_default="licenses")
     filename = Column(String(255), nullable=False)        # as uploaded, for display only
     size = Column(Integer, nullable=False)

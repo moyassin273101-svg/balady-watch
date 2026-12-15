@@ -1,6 +1,8 @@
 """Branch management (docs/features/branches.md): create, read one, edit, deactivate, and
-the Excel import of branches (preview -> commit). Thin layer over app.services.branches and
-branch_import. Scoped by branches:manage; out of scope is 404. No delete."""
+the master sheet import (preview -> commit). Thin layer over app.services.branches and
+master_import. Branches: branches:manage, scoped; out of scope is 404; no delete. The
+master sheet import: imports:create, like the license import, each row checked against
+the caller's scope."""
 from fastapi import (
     APIRouter,
     Depends,
@@ -15,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Branch, LicenseImport
-from app.services import branch_import, branches, import_file, import_plan
+from app.services import branches, import_file, import_plan, master_import
 from app.services.access import Principal
 
 from .audit_denied import audit_target
@@ -24,14 +26,15 @@ from .errors import refusal
 from .schemas_branches import (
     BranchCreate,
     BranchDetail,
-    BranchImportPreview,
-    BranchImportResult,
     BranchPatch,
+    MasterImportPreview,
+    MasterImportResult,
 )
 from .schemas_common import DbId
 
 router = APIRouter(tags=["branches"])
 manage = require("branches", "manage")
+importer = require("imports", "create")         # the license import's permission
 ENVELOPE = 64 * 1024
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -96,59 +99,60 @@ def update_branch(request: Request, branch_id: DbId, body: BranchPatch,
         raise _fail(db, e) from None
 
 
-def _preview(batch: LicenseImport) -> dict:
+def _preview(batch: LicenseImport, missing: list[str]) -> dict:
     return {"import_id": batch.id, "filename": batch.filename,
             "created_at": batch.created_at, "expires_at": batch.expires_at,
-            "counts": branch_import.counts(batch.plan), "rows": batch.plan}
+            "missing_columns": missing, "counts": master_import.counts(batch.plan),
+            "rows": batch.plan}
 
 
-@router.get("/imports/branches/template", response_class=Response, tags=["branch import"],
+@router.get("/imports/master/template", response_class=Response, tags=["master sheet import"],
             responses={200: {"content": {XLSX: {}}, "description": "The .xlsx template"}})
-def get_branch_import_template(_principal: Principal = Depends(manage)) -> Response:
-    """The empty Excel template with the expected header row."""
-    return Response(branch_import.template_bytes(), media_type=XLSX, headers={
-        "Content-Disposition": 'attachment; filename="branches-template.xlsx"'})
+def get_master_import_template(_principal: Principal = Depends(importer)) -> Response:
+    """The empty master sheet with the expected header row."""
+    return Response(master_import.template_bytes(), media_type=XLSX, headers={
+        "Content-Disposition": 'attachment; filename="master-sheet-template.xlsx"'})
 
 
-@router.post("/imports/branches", response_model=BranchImportPreview, status_code=201,
-             tags=["branch import"])
-def preview_branch_import(request: Request, file: UploadFile = File(...),
-                          principal: Principal = Depends(manage),
+@router.post("/imports/master", response_model=MasterImportPreview, status_code=201,
+             tags=["master sheet import"])
+def preview_master_import(request: Request, file: UploadFile = File(...),
+                          principal: Principal = Depends(importer),
                           db: Session = Depends(get_db)) -> dict:
-    """Upload an .xlsx (5 MB, 2000 rows): each row valid or not, with the reasons, and what
-    the commit would do. **Nothing is written to branches.** .xlsm and formulas are
-    refused."""
+    """Upload the master sheet (.xlsx, 5 MB, 2000 rows): one row per branch with its
+    licenses. Per row: the branch action and one action per license, with reasons and
+    warnings. **Nothing is written.** .xlsm and formulas are refused."""
     if int(request.headers.get("content-length") or 0) > import_file.MAX_BYTES + ENVELOPE:
         raise HTTPException(413, detail="حجم الملف أكبر من 5 ميجابايت")
     data = file.file.read(import_file.MAX_BYTES + 1)
     try:
-        return _preview(branch_import.preview(db, principal, file.filename or "", data))
+        return _preview(*master_import.preview(db, principal, file.filename or "", data))
     except import_plan.LicenseImportError as e:
         raise _fail(db, e) from None
 
 
-@router.get("/imports/branches/{import_id}", response_model=BranchImportPreview,
-            tags=["branch import"])
-def get_branch_import(import_id: DbId, principal: Principal = Depends(manage),
+@router.get("/imports/master/{import_id}", response_model=MasterImportPreview,
+            tags=["master sheet import"])
+def get_master_import(import_id: DbId, principal: Principal = Depends(importer),
                       db: Session = Depends(get_db)) -> dict:
     """The caller's own preview again (404 for anyone else's)."""
     try:
-        return _preview(import_plan.get_import(db, principal, import_id,
-                                               kind=branch_import.KIND))
+        batch = import_plan.get_import(db, principal, import_id, kind=master_import.KIND)
     except import_plan.LicenseImportError as e:
         raise _fail(db, e) from None
+    return _preview(batch, (batch.result or {}).get("missing_columns", []))
 
 
-@router.post("/imports/branches/{import_id}/commit", response_model=BranchImportResult,
-             tags=["branch import"])
-def commit_branch_import(request: Request, import_id: DbId,
-                         principal: Principal = Depends(manage),
+@router.post("/imports/master/{import_id}/commit", response_model=MasterImportResult,
+             tags=["master sheet import"])
+def commit_master_import(request: Request, import_id: DbId,
+                         principal: Principal = Depends(importer),
                          db: Session = Depends(get_db)) -> dict:
     """Write the preview's valid rows in one transaction: all or none. 409 when the data
     changed since the preview. Idempotent: a committed import answers its counts again."""
     audit_target(request, "import", import_id)
     try:
         return {"import_id": import_id,
-                "counts": branch_import.commit(db, principal, import_id)}
+                "counts": master_import.commit(db, principal, import_id)}
     except import_plan.LicenseImportError as e:
         raise _fail(db, e) from None

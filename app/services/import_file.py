@@ -16,6 +16,7 @@ Limits: MAX_BYTES, MAX_ROWS data rows, MAX_CELL characters per cell.
 import io
 import re
 import zipfile
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -104,14 +105,34 @@ def _cell(value: object, problems: list[str]) -> str:
     return text
 
 
-def _rows(sheet: Any, columns: dict[str, str], dates: tuple[str, ...]) -> list[dict[str, Any]]:
+@dataclass(frozen=True)
+class SheetSpec:
+    """The columns a sheet is read with: {field: header}; the `dates` fields are parsed as
+    dates; an `optional` column may be missing (its cells read as empty)."""
+    columns: dict[str, str]
+    dates: tuple[str, ...] = ()
+    optional: frozenset[str] = frozenset()
+
+
+LICENSES = SheetSpec(_FIELDS, ("expiry",))
+
+
+def header_key(value: object) -> str:
+    """A header as it is matched: trimmed, inner spaces and newlines collapsed."""
+    return " ".join(_text(value).split())
+
+
+def _rows(sheet: Any, spec: SheetSpec) -> tuple[list[dict[str, Any]], list[str]]:
     rows = sheet.iter_rows(min_row=1, max_row=SCAN_ROWS + 1, max_col=SCAN_COLS,
                            values_only=True)
-    header = [_text(h) for h in next(rows, ())]
-    missing = [h for h in columns.values() if h not in header]
+    header = [header_key(h) for h in next(rows, ())]
+    wanted = {field: header_key(col) for field, col in spec.columns.items()}
+    absent = [f for f, col in wanted.items() if col not in header]
+    missing = [spec.columns[f] for f in absent if f not in spec.optional]
     if missing:
         raise ImportFileError("أعمدة ناقصة في الملف: " + "، ".join(missing))
-    at = {field: header.index(col) for field, col in columns.items()}
+    at = {field: header.index(col) for field, col in wanted.items() if field not in absent}
+    columns, dates = spec.columns, spec.dates
     out: list[dict[str, Any]] = []
     for number, values in enumerate(rows, start=2):
         if number > SCAN_ROWS:
@@ -122,7 +143,8 @@ def _rows(sheet: Any, columns: dict[str, str], dates: tuple[str, ...]) -> list[d
         if len(out) >= MAX_ROWS:
             raise ImportFileError(f"الملف يحتوي على أكثر من {MAX_ROWS} صف؛ قسِّمه")
         problems: list[str] = []
-        raw = {f: values[i] if i < len(values) else None for f, i in at.items()}
+        raw = {f: values[at[f]] if f in at and at[f] < len(values) else None
+               for f in columns}
         row: dict[str, Any] = {f: _cell(raw[f], problems) for f in columns if f not in dates}
         for field in dates:
             when = raw[field]
@@ -131,15 +153,21 @@ def _rows(sheet: Any, columns: dict[str, str], dates: tuple[str, ...]) -> list[d
                 when = None
             parsed = _parse_date(when)
             row[field] = parsed.isoformat() if parsed else None
+            if parsed is None and _text(when):
+                row.setdefault("bad_dates", []).append(field)
         out.append({"row": number, **row, "problems": list(dict.fromkeys(problems))})
-    return out
+    return out, [spec.columns[f] for f in absent]
 
 
-def read_rows(data: bytes, columns: dict[str, str] | None = None,
-              dates: tuple[str, ...] = ("expiry",)) -> list[dict[str, Any]]:
-    """The first sheet's data rows as text: row number, one key per field of `columns`
-    ({field: header}; default: the license import's code, name, city, type, number, expiry),
-    the `dates` fields as ISO or null, and the problems found while reading the row. Raises
+def read_rows(data: bytes) -> list[dict[str, Any]]:
+    """The license import's rows (code, name, city, type, number, expiry): read_sheet."""
+    return read_sheet(data, LICENSES)[0]
+
+
+def read_sheet(data: bytes, spec: SheetSpec) -> tuple[list[dict[str, Any]], list[str]]:
+    """The first sheet's data rows: row number, one text value per field of the spec, the
+    date fields as ISO or null (an unreadable one listed in `bad_dates`), and the problems
+    found while reading the row; and the optional columns the sheet does not have. Raises
     ImportFileError for a file that cannot be used at all (its content is never logged)."""
     # Fail closed: defusedxml must be the parser of every part. With lxml installed openpyxl
     # would read half of them with lxml instead, so that is refused too.
@@ -153,7 +181,7 @@ def read_rows(data: bytes, columns: dict[str, str] | None = None,
     try:
         if not book.worksheets:
             raise ImportFileError(NOT_XLSX)
-        return _rows(book.worksheets[0], columns or _FIELDS, dates if columns else ("expiry",))
+        return _rows(book.worksheets[0], spec)
     except ImportFileError:
         raise
     except Exception:

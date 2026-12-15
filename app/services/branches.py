@@ -20,7 +20,7 @@ from app.services.access import Principal
 MAX_CODE, MAX_NAME, MAX_TEXT = 64, 200, 200
 NOT_FOUND = "هذا الفرع غير موجود"
 NO_REGION = "هذه المنطقة غير موجودة"
-EDITABLE = ("name", "city", "municipality", "region_id", "is_active")
+EDITABLE = ("name", "city", "municipality", "region_id", "is_active", "attributes")
 
 
 class BranchError(Exception):
@@ -36,12 +36,13 @@ class BranchFields:
     city: str | None = None
     municipality: str | None = None
     region_id: int | None = None
+    attributes: dict[str, str] | None = None
 
 
 def snapshot(branch: Branch) -> dict[str, Any]:
     return {"code": branch.code, "name": branch.name, "city": branch.city,
             "municipality": branch.municipality, "region_id": branch.region_id,
-            "is_active": branch.is_active}
+            "is_active": branch.is_active, "attributes": branch.attributes}
 
 
 def _clean(value: str | None) -> str | None:
@@ -90,7 +91,7 @@ def create(session: Session, principal: Principal, fields: BranchFields,
     branch = Branch(tenant_id=tid, company_id=default_company(session, tid).id, code=code,
                     name=name, city=_clean(fields.city),
                     municipality=_clean(fields.municipality), region_id=fields.region_id,
-                    is_active=True)
+                    attributes=fields.attributes or None, is_active=True)
     session.add(branch)
     session.flush()
     audit.record(session, tid, audit.actor_of(principal), "branch.create", "branch",
@@ -132,6 +133,8 @@ def apply_changes(session: Session, principal: Principal, branch: Branch,
     for key in ("city", "municipality"):
         if key in changes:
             setattr(branch, key, _clean(changes[key]))
+    if "attributes" in changes:                     # merged: keys not sent stay
+        branch.attributes = {**(branch.attributes or {}), **changes["attributes"]} or None
     if changes.get("is_active") is False and branch.is_active:
         running = _running_cases(session, branch)
         if running:

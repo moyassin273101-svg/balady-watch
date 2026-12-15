@@ -1,4 +1,5 @@
 """Schemas of branch management and the branch Excel import (docs/features/branches.md)."""
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +17,9 @@ class BranchDetail(BaseModel):
     municipality: str | None
     region_id: int | None
     is_active: bool = Field(description="False: deactivated (closed); never deleted")
+    attributes: dict[str, str] | None = Field(
+        description="Descriptive fields of the master sheet (opening_date, showroom_status, "
+                    "licensed_area, contract_area, cr_number, license_class, signboard_size)")
 
 
 class BranchCreate(BaseModel):
@@ -39,37 +43,59 @@ class BranchPatch(BaseModel):
     is_active: bool | None = None
 
 
-class BranchImportCounts(BaseModel):
+LicenseAction = Literal["new_license", "supersede", "unchanged", "skip", "invalid"]
+
+
+class MasterImportCounts(BaseModel):
     rows: int
     valid: int
     invalid: int
-    create: int
-    update: int
-    unchanged: int
+    branches_create: int
+    branches_update: int
+    branches_unchanged: int
+    licenses_new_license: int
+    licenses_supersede: int
+    licenses_unchanged: int
+    licenses_skip: int = Field(description="No number or no Gregorian date: not imported")
+    licenses_invalid: int
+    rows_with_warnings: int
 
 
-class BranchImportRow(BaseModel):
+class MasterImportLicense(BaseModel):
+    kind: str = Field(description="Asset kind key (GET /asset-kinds)")
+    number: str | None
+    expiry_date: date | None
+    status: Literal["active", "suspended", "cancelled"] = Field(
+        description="Set on a new license; suspended / cancelled raise the critical alert")
+    action: LicenseAction | None = Field(description="null when the row itself is invalid")
+    reasons: list[str] = Field(description="Why it is skipped or invalid (Arabic)")
+    warnings: list[str] = Field(description="Never block, e.g. a Hijri date mismatch")
+
+
+class MasterImportRow(BaseModel):
     row: int = Field(description="Row number in the sheet (the header is row 1)")
     code: str
     name: str
     city: str | None
     region_code: str | None
-    valid: bool
-    action: Literal["create", "update", "unchanged"] | None
-    changes: list[Literal["name", "city", "region_id"]] = Field(
-        description="The fields an update changes")
+    valid: bool = Field(description="The branch part is usable; licenses have their own")
+    branch_action: Literal["create", "update", "unchanged"] | None
+    branch_changes: list[str] = Field(description="The branch fields an update changes")
     reasons: list[str] = Field(description="Why the row is invalid (Arabic)")
+    warnings: list[str]
+    licenses: list[MasterImportLicense] = Field(description="One per license of the sheet")
 
 
-class BranchImportPreview(BaseModel):
+class MasterImportPreview(BaseModel):
     import_id: int
     filename: str
     created_at: UtcDateTime
     expires_at: UtcDateTime
-    counts: BranchImportCounts
-    rows: list[BranchImportRow]
+    missing_columns: list[str] = Field(description="Optional columns the sheet does not have")
+    counts: MasterImportCounts
+    rows: list[MasterImportRow]
 
 
-class BranchImportResult(BaseModel):
+class MasterImportResult(BaseModel):
     import_id: int
-    counts: BranchImportCounts
+    counts: MasterImportCounts

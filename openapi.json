@@ -623,21 +623,6 @@
         "title": "Body_extract_license_licenses_extract_post",
         "type": "object"
       },
-      "Body_preview_branch_import_imports_branches_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "format": "binary",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_preview_branch_import_imports_branches_post",
-        "type": "object"
-      },
       "Body_preview_license_import_imports_licenses_post": {
         "properties": {
           "file": {
@@ -651,6 +636,21 @@
           "file"
         ],
         "title": "Body_preview_license_import_imports_licenses_post",
+        "type": "object"
+      },
+      "Body_preview_master_import_imports_master_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_master_import_imports_master_post",
         "type": "object"
       },
       "Body_robot_file_rpa_runs__run_id__files_post": {
@@ -821,6 +821,21 @@
       "BranchDetail": {
         "description": "A branch as the branch screen shows it (BranchOut plus region and state).",
         "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Descriptive fields of the master sheet (opening_date, showroom_status, licensed_area, contract_area, cr_number, license_class, signboard_size)",
+            "title": "Attributes"
+          },
           "city": {
             "anyOf": [
               {
@@ -879,199 +894,10 @@
           "city",
           "municipality",
           "region_id",
-          "is_active"
+          "is_active",
+          "attributes"
         ],
         "title": "BranchDetail",
-        "type": "object"
-      },
-      "BranchImportCounts": {
-        "properties": {
-          "create": {
-            "title": "Create",
-            "type": "integer"
-          },
-          "invalid": {
-            "title": "Invalid",
-            "type": "integer"
-          },
-          "rows": {
-            "title": "Rows",
-            "type": "integer"
-          },
-          "unchanged": {
-            "title": "Unchanged",
-            "type": "integer"
-          },
-          "update": {
-            "title": "Update",
-            "type": "integer"
-          },
-          "valid": {
-            "title": "Valid",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "valid",
-          "invalid",
-          "create",
-          "update",
-          "unchanged"
-        ],
-        "title": "BranchImportCounts",
-        "type": "object"
-      },
-      "BranchImportPreview": {
-        "properties": {
-          "counts": {
-            "$ref": "#/components/schemas/BranchImportCounts"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "filename": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "import_id": {
-            "title": "Import Id",
-            "type": "integer"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/BranchImportRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "import_id",
-          "filename",
-          "created_at",
-          "expires_at",
-          "counts",
-          "rows"
-        ],
-        "title": "BranchImportPreview",
-        "type": "object"
-      },
-      "BranchImportResult": {
-        "properties": {
-          "counts": {
-            "$ref": "#/components/schemas/BranchImportCounts"
-          },
-          "import_id": {
-            "title": "Import Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "import_id",
-          "counts"
-        ],
-        "title": "BranchImportResult",
-        "type": "object"
-      },
-      "BranchImportRow": {
-        "properties": {
-          "action": {
-            "anyOf": [
-              {
-                "enum": [
-                  "create",
-                  "update",
-                  "unchanged"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Action"
-          },
-          "changes": {
-            "description": "The fields an update changes",
-            "items": {
-              "enum": [
-                "name",
-                "city",
-                "region_id"
-              ],
-              "type": "string"
-            },
-            "title": "Changes",
-            "type": "array"
-          },
-          "city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "City"
-          },
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "reasons": {
-            "description": "Why the row is invalid (Arabic)",
-            "items": {
-              "type": "string"
-            },
-            "title": "Reasons",
-            "type": "array"
-          },
-          "region_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Region Code"
-          },
-          "row": {
-            "description": "Row number in the sheet (the header is row 1)",
-            "title": "Row",
-            "type": "integer"
-          },
-          "valid": {
-            "title": "Valid",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "row",
-          "code",
-          "name",
-          "city",
-          "region_code",
-          "valid",
-          "action",
-          "changes",
-          "reasons"
-        ],
-        "title": "BranchImportRow",
         "type": "object"
       },
       "BranchOut": {
@@ -3045,6 +2871,337 @@
           "days_left"
         ],
         "title": "LicenseOut",
+        "type": "object"
+      },
+      "MasterImportCounts": {
+        "properties": {
+          "branches_create": {
+            "title": "Branches Create",
+            "type": "integer"
+          },
+          "branches_unchanged": {
+            "title": "Branches Unchanged",
+            "type": "integer"
+          },
+          "branches_update": {
+            "title": "Branches Update",
+            "type": "integer"
+          },
+          "invalid": {
+            "title": "Invalid",
+            "type": "integer"
+          },
+          "licenses_invalid": {
+            "title": "Licenses Invalid",
+            "type": "integer"
+          },
+          "licenses_new_license": {
+            "title": "Licenses New License",
+            "type": "integer"
+          },
+          "licenses_skip": {
+            "description": "No number or no Gregorian date: not imported",
+            "title": "Licenses Skip",
+            "type": "integer"
+          },
+          "licenses_supersede": {
+            "title": "Licenses Supersede",
+            "type": "integer"
+          },
+          "licenses_unchanged": {
+            "title": "Licenses Unchanged",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "rows_with_warnings": {
+            "title": "Rows With Warnings",
+            "type": "integer"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "valid",
+          "invalid",
+          "branches_create",
+          "branches_update",
+          "branches_unchanged",
+          "licenses_new_license",
+          "licenses_supersede",
+          "licenses_unchanged",
+          "licenses_skip",
+          "licenses_invalid",
+          "rows_with_warnings"
+        ],
+        "title": "MasterImportCounts",
+        "type": "object"
+      },
+      "MasterImportLicense": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new_license",
+                  "supersede",
+                  "unchanged",
+                  "skip",
+                  "invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the row itself is invalid",
+            "title": "Action"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "kind": {
+            "description": "Asset kind key (GET /asset-kinds)",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "reasons": {
+            "description": "Why it is skipped or invalid (Arabic)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "status": {
+            "description": "Set on a new license; suspended / cancelled raise the critical alert",
+            "enum": [
+              "active",
+              "suspended",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Never block, e.g. a Hijri date mismatch",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "number",
+          "expiry_date",
+          "status",
+          "action",
+          "reasons",
+          "warnings"
+        ],
+        "title": "MasterImportLicense",
+        "type": "object"
+      },
+      "MasterImportPreview": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/MasterImportCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "import_id": {
+            "title": "Import Id",
+            "type": "integer"
+          },
+          "missing_columns": {
+            "description": "Optional columns the sheet does not have",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MasterImportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "import_id",
+          "filename",
+          "created_at",
+          "expires_at",
+          "missing_columns",
+          "counts",
+          "rows"
+        ],
+        "title": "MasterImportPreview",
+        "type": "object"
+      },
+      "MasterImportResult": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/MasterImportCounts"
+          },
+          "import_id": {
+            "title": "Import Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "import_id",
+          "counts"
+        ],
+        "title": "MasterImportResult",
+        "type": "object"
+      },
+      "MasterImportRow": {
+        "properties": {
+          "branch_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "create",
+                  "update",
+                  "unchanged"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Action"
+          },
+          "branch_changes": {
+            "description": "The branch fields an update changes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Branch Changes",
+            "type": "array"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "licenses": {
+            "description": "One per license of the sheet",
+            "items": {
+              "$ref": "#/components/schemas/MasterImportLicense"
+            },
+            "title": "Licenses",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why the row is invalid (Arabic)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "row": {
+            "description": "Row number in the sheet (the header is row 1)",
+            "title": "Row",
+            "type": "integer"
+          },
+          "valid": {
+            "description": "The branch part is usable; licenses have their own",
+            "title": "Valid",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "row",
+          "code",
+          "name",
+          "city",
+          "region_code",
+          "valid",
+          "branch_action",
+          "branch_changes",
+          "reasons",
+          "warnings",
+          "licenses"
+        ],
+        "title": "MasterImportRow",
         "type": "object"
       },
       "MeOut": {
@@ -9149,487 +9306,6 @@
         ]
       }
     },
-    "/api/v1/imports/branches": {
-      "post": {
-        "description": "Upload an .xlsx (5 MB, 2000 rows): each row valid or not, with the reasons, and what\nthe commit would do. **Nothing is written to branches.** .xlsm and formulas are\nrefused.",
-        "operationId": "preview_branch_import_imports_branches_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_preview_branch_import_imports_branches_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchImportPreview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "The request body could not be parsed (or the uploaded file is empty)"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Missing, invalid or expired token"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not allowed: role, scope or a suspended account"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "The request body or file is too large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Unsupported file type"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationErrors"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorOut"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before retrying (rate limit)",
-                "schema": {
-                  "minimum": 1,
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
-          }
-        },
-        "security": [
-          {
-            "KeycloakBearer": []
-          }
-        ],
-        "summary": "Preview Branch Import",
-        "tags": [
-          "branches",
-          "branch import"
-        ]
-      }
-    },
-    "/api/v1/imports/branches/template": {
-      "get": {
-        "description": "The empty Excel template with the expected header row.",
-        "operationId": "get_branch_import_template_imports_branches_template_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
-            },
-            "description": "The .xlsx template"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Missing, invalid or expired token"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not allowed: role, scope or a suspended account"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before retrying (rate limit)",
-                "schema": {
-                  "minimum": 1,
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
-          }
-        },
-        "security": [
-          {
-            "KeycloakBearer": []
-          }
-        ],
-        "summary": "Get Branch Import Template",
-        "tags": [
-          "branches",
-          "branch import"
-        ]
-      }
-    },
-    "/api/v1/imports/branches/{import_id}": {
-      "get": {
-        "description": "The caller's own preview again (404 for anyone else's).",
-        "operationId": "get_branch_import_imports_branches__import_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "import_id",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Import Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchImportPreview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Missing, invalid or expired token"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not allowed: role, scope or a suspended account"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not found, or outside the caller's scope"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Conflicts with the current state"
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "The link has expired or was already used"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationErrors"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorOut"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before retrying (rate limit)",
-                "schema": {
-                  "minimum": 1,
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
-          }
-        },
-        "security": [
-          {
-            "KeycloakBearer": []
-          }
-        ],
-        "summary": "Get Branch Import",
-        "tags": [
-          "branches",
-          "branch import"
-        ]
-      }
-    },
-    "/api/v1/imports/branches/{import_id}/commit": {
-      "post": {
-        "description": "Write the preview's valid rows in one transaction: all or none. 409 when the data\nchanged since the preview. Idempotent: a committed import answers its counts again.",
-        "operationId": "commit_branch_import_imports_branches__import_id__commit_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "import_id",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Import Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchImportResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Missing, invalid or expired token"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not allowed: role, scope or a suspended account"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not found, or outside the caller's scope"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Conflicts with the current state"
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "The link has expired or was already used"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationErrors"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorOut"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before retrying (rate limit)",
-                "schema": {
-                  "minimum": 1,
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
-          }
-        },
-        "security": [
-          {
-            "KeycloakBearer": []
-          }
-        ],
-        "summary": "Commit Branch Import",
-        "tags": [
-          "branches",
-          "branch import"
-        ]
-      }
-    },
     "/api/v1/imports/licenses": {
       "post": {
         "description": "Upload an .xlsx (5 MB, 2000 rows) and get a preview: each row valid or not, with the\nreasons, and what the commit would do. **Nothing is written to licenses or branches.**\nRows of branches outside the caller's scope are invalid; .xlsm and formulas are\nrefused.",
@@ -9832,6 +9508,487 @@
         "summary": "Get Import Template",
         "tags": [
           "license import"
+        ]
+      }
+    },
+    "/api/v1/imports/master": {
+      "post": {
+        "description": "Upload the master sheet (.xlsx, 5 MB, 2000 rows): one row per branch with its\nlicenses. Per row: the branch action and one action per license, with reasons and\nwarnings. **Nothing is written.** .xlsm and formulas are refused.",
+        "operationId": "preview_master_import_imports_master_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_master_import_imports_master_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterImportPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body or file is too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unsupported file type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Preview Master Import",
+        "tags": [
+          "branches",
+          "master sheet import"
+        ]
+      }
+    },
+    "/api/v1/imports/master/template": {
+      "get": {
+        "description": "The empty master sheet with the expected header row.",
+        "operationId": "get_master_import_template_imports_master_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            },
+            "description": "The .xlsx template"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Master Import Template",
+        "tags": [
+          "branches",
+          "master sheet import"
+        ]
+      }
+    },
+    "/api/v1/imports/master/{import_id}": {
+      "get": {
+        "description": "The caller's own preview again (404 for anyone else's).",
+        "operationId": "get_master_import_imports_master__import_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Import Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterImportPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflicts with the current state"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The link has expired or was already used"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Master Import",
+        "tags": [
+          "branches",
+          "master sheet import"
+        ]
+      }
+    },
+    "/api/v1/imports/master/{import_id}/commit": {
+      "post": {
+        "description": "Write the preview's valid rows in one transaction: all or none. 409 when the data\nchanged since the preview. Idempotent: a committed import answers its counts again.",
+        "operationId": "commit_master_import_imports_master__import_id__commit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Import Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflicts with the current state"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The link has expired or was already used"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Commit Master Import",
+        "tags": [
+          "branches",
+          "master sheet import"
         ]
       }
     },

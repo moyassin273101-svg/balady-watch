@@ -43,6 +43,14 @@ class Principal:
                 return True
         return False
 
+    def can_in_region(self, resource: str, action: str, region_id: int | None) -> bool:
+        """A grant for the whole tenant, or for this region (a branch grant is not enough:
+        it covers one branch, not the region). region_id=None needs a global grant."""
+        return any(g.scope_type == "global" or (
+            g.scope_type == "region" and region_id is not None
+            and g.region_ids is not None and region_id in g.region_ids)
+            for g in self._grants_for(resource, action))
+
     def can_any(self, resource: str, action: str) -> bool:
         return bool(self._grants_for(resource, action))
 

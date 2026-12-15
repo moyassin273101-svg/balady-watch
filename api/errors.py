@@ -40,6 +40,9 @@ ERROR_CODES: tuple[str, ...] = (
     "import_expired",             # 410
     "import_changed",             # 409: data or permissions changed since the preview
     "asset_archived",             # 409: the license has a newer version
+    "branch_code_taken",          # 409: the branch code is used (also by an inactive one)
+    "branch_has_running_cases",   # 409: deactivating a branch with a running case
+    "branch_inactive",            # 409: adding a license to a deactivated branch
 )
 
 
@@ -138,11 +141,18 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "decide_task": (404, 409),
     "resolve_task_link": (404, 410),
     "upload_document": (404, 409, 413, 415),
-    "extract_license": (404, 413, 415, 502, 503),
+    "extract_license": (404, 409, 413, 415, 502, 503),
     "get_license_draft": (404, 410),
     "confirm_license_draft": (404, 409, 410),
     "set_asset_status": (404, 409),
     "get_asset": (404,),
+    "create_branch": (403, 409),
+    "get_branch": (404,),
+    "list_branch_details": (),
+    "update_branch": (403, 404, 409),
+    "preview_master_import": (413, 415),
+    "get_master_import": (404, 409, 410),
+    "commit_master_import": (404, 409, 410),
     "get_asset_documents": (404,),
     "preview_license_import": (413, 415),
     "get_license_import": (404, 409, 410),

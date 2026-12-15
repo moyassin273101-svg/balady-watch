@@ -57,6 +57,9 @@ class Fields:
     supersedes_asset_id: int | None = None   # kind "other" only: the document it replaces
 
 
+INACTIVE_BRANCH = "هذا الفرع موقوف؛ لا تُضاف له تراخيص جديدة"
+
+
 def branch_for(session: Session, principal: Principal, branch_code: str) -> Branch:
     """The branch the caller may add a license to. Out of scope looks like missing (404)."""
     branch = session.scalars(select(Branch).where(
@@ -65,6 +68,8 @@ def branch_for(session: Session, principal: Principal, branch_code: str) -> Bran
         raise IntakeError("هذا الفرع غير موجود", 404)
     if not principal.can("assets", "create", branch.id):
         raise IntakeError("غير مسموح لك بإضافة تراخيص لهذا الفرع", 403)
+    if not branch.is_active:
+        raise IntakeError(INACTIVE_BRANCH, 409, "branch_inactive")
     return branch
 
 
@@ -215,6 +220,8 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
         raise IntakeError("اختيار المستند المستبدَل متاح للمستندات الأخرى فقط؛ الترخيص الجديد "
                           "يحل تلقائيًا محل الترخيص الحالي من النوع نفسه", 422)
     supersede.lock_branch(session, tid, draft.branch_id)
+    if not session.get(Branch, draft.branch_id).is_active:
+        raise IntakeError(INACTIVE_BRANCH, 409, "branch_inactive")
     if picked is not None and not supersede.current_versions(
             session, tid, draft.branch_id, fields.kind, picked_id=picked):
         raise IntakeError("المستند المراد استبداله غير موجود", 404)

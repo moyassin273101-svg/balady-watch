@@ -2,7 +2,7 @@
 read, waiting for its uploader to review the fields and confirm."""
 from datetime import datetime, timedelta
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
@@ -37,9 +37,13 @@ class LicenseImport(TenantScoped, Base):
     preview said each row would do; nothing is written to assets before the commit."""
     __tablename__ = "license_imports"
     __table_args__ = (Index("ix_license_imports_tenant_id_created_by", "tenant_id",
-                            "created_by"),)
+                            "created_by"),
+                      CheckConstraint("kind IN ('licenses', 'master')", name="kind"))
     id = Column(Integer, primary_key=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    # What the sheet imports: licenses (POST /imports/licenses) or the master sheet of
+    # branches and their licenses (POST /imports/master). Each route reads its own kind.
+    kind = Column(String(16), nullable=False, default="licenses", server_default="licenses")
     filename = Column(String(255), nullable=False)        # as uploaded, for display only
     size = Column(Integer, nullable=False)
     rows = Column(JSON, nullable=False)

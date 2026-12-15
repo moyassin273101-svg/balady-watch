@@ -77,6 +77,11 @@ POLICY: list[tuple[str, str, str]] = [
     # Excel import of licenses (preview + commit). A branch- or region-scoped manager
     # imports rows of their branches only; creating a branch needs a tenant-wide grant.
     ("licensing_manager", "imports", "create"),
+    # Branches: create, edit, deactivate (never delete) and the Excel import of branches.
+    # Scoped: a region grant manages the branches of its region, a branch grant its branch
+    # (no creating); a tenant-wide grant everything. Listed for admin too, to be visible.
+    ("licensing_manager", "branches", "manage"),
+    ("admin", "branches", "manage"),
     ("admin", "imports", "manage"),           # see or commit another user's preview
     ("licensing_manager", "checks", "run"),
     ("licensing_manager", "legacy_jobs", "read"),

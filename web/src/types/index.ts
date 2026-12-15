@@ -8,6 +8,7 @@ type Schemas = components["schemas"];
 
 export type MeOut = Schemas["MeOut"];
 export type GrantOut = Schemas["GrantOut"];
+export type AuditEntryOut = Schemas["AuditEntryOut"];
 export type Person = Schemas["Person"];
 export type BranchOut = Schemas["BranchOut"];
 export type RegionOut = Schemas["RegionOut"];

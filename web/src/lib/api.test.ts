@@ -44,7 +44,7 @@ describe("apiFetch 401 handling", () => {
     oidc.renewSilently.mockResolvedValue("new");
     fetchMock.mockResolvedValueOnce(reply(401)).mockResolvedValueOnce(reply(200, [], { "X-Total-Count": "7" }));
 
-    await expect(apiFetch("/branches")).resolves.toEqual({ data: [], total: 7 });
+    await expect(apiFetch("/branches")).resolves.toEqual({ data: [], total: 7, nextCursor: null });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(authHeader(0)).toBe("Bearer old");
     expect(authHeader(1)).toBe("Bearer new");
@@ -128,5 +128,18 @@ describe("isAuthRoute", () => {
     ["/dashboard", false],
   ])("%s -> %s", (path, expected) => {
     expect(isAuthRoute(path)).toBe(expected);
+  });
+});
+
+describe("apiFetch cursor lists", () => {
+  it("returns X-Next-Cursor as a number, and null without it or when it is not a positive integer", async () => {
+    oidc.getAccessToken.mockResolvedValue("t");
+    fetchMock
+      .mockResolvedValueOnce(reply(200, [], { "X-Next-Cursor": "41" }))
+      .mockResolvedValueOnce(reply(200, []))
+      .mockResolvedValueOnce(reply(200, [], { "X-Next-Cursor": "4.5" }));
+    await expect(apiFetch("/admin/audit-log?limit=200")).resolves.toMatchObject({ nextCursor: 41 });
+    await expect(apiFetch("/admin/audit-log?limit=200&cursor=41")).resolves.toMatchObject({ nextCursor: null });
+    await expect(apiFetch("/admin/audit-log?limit=200")).resolves.toMatchObject({ nextCursor: null });
   });
 });

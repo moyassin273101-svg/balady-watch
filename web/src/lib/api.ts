@@ -76,6 +76,14 @@ export interface ApiResponse<T> {
   data: T;
   /** X-Total-Count for list endpoints (null when the header is absent). */
   total: number | null;
+  /** X-Next-Cursor of cursor lists (the audit log): the `cursor` of the next page, null on the last. */
+  nextCursor?: number | null;
+}
+
+/** A positive integer header value, else null. */
+function headerNumber(value: string | null): number | null {
+  if (value === null || !/^\d{1,10}$/.test(value)) return null;
+  return Number(value);
 }
 
 async function readBody(response: Response): Promise<unknown> {
@@ -158,7 +166,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
 
   const rawTotal = response.headers.get("X-Total-Count");
   const total = rawTotal === null ? null : Number(rawTotal);
-  return { data: checked<T>(known, response.status, body), total: Number.isFinite(total) ? total : null };
+  return {
+    data: checked<T>(known, response.status, body),
+    total: Number.isFinite(total) ? total : null,
+    nextCursor: headerNumber(response.headers.get("X-Next-Cursor")),
+  };
 }
 
 /** Send with the user's token; on a 401 renew it once and repeat, then end the session. */

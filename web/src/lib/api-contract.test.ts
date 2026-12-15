@@ -64,7 +64,7 @@ describe("the route table", () => {
 describe("answers are checked against the contract", () => {
   it("returns an answer that matches", async () => {
     fetchMock.mockResolvedValue(reply([branch]));
-    await expect(apiFetch("/branches")).resolves.toEqual({ data: [branch], total: null });
+    await expect(apiFetch("/branches")).resolves.toEqual({ data: [branch], total: null, nextCursor: null });
   });
 
   it("accepts fields the web does not know yet, and drops them", async () => {
@@ -118,7 +118,7 @@ describe("answers are checked against the contract", () => {
 
   it("returns null for a route whose answer has no body", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-    await expect(apiFetch("/robot-runs/4/cancel", { method: "POST" })).resolves.toEqual({ data: null, total: null });
+    await expect(apiFetch("/robot-runs/4/cancel", { method: "POST" })).resolves.toEqual({ data: null, total: null, nextCursor: null });
   });
 
   it("keeps the API's own error for a failed request", async () => {

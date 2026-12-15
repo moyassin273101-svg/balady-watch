@@ -16,8 +16,8 @@ function problemOf(cause: unknown): ImportProblem {
 
 /**
  * The Excel import: pick a file → preview (nothing written) → commit → result.
- * A commit answered 409 (the data changed since the preview) or 410 (the preview expired)
- * drops the preview: the person uploads the file again.
+ * A commit refused with `import_changed` or `import_expired` drops the preview: the person
+ * uploads the file again. Other refusals keep it for another try.
  */
 export function useLicenseImport() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);

@@ -4,7 +4,7 @@ import { ApiError, apiFetch, INVALID_INPUT_MESSAGE } from "./api";
 import { assetHref, assetStatusClass, isBlockedStatus } from "./asset-status";
 import {
   certificateIssue, confirmDraft, extractLicense, freshDownloadUrl, hasVersions, isDownloadUrl, listAssetDocuments, listAssetVersions,
-  needsCaseDecision, reviewFieldsOf, reviewIssues, setAssetStatus, statusIssue,
+  isCaseDecisionRequired, isDraftExpired, needsCaseDecision, reviewFieldsOf, reviewIssues, savedResultOf, setAssetStatus, statusIssue,
 } from "./license-intake";
 import { canOpenPage } from "./page-permissions";
 import ar from "@/i18n/ar.json";
@@ -30,6 +30,30 @@ const draft: LicenseDraftOut = {
   extracted: { kind: "balady", number: "TEST-NEW-1", issue_date: null, expiry_date: "2027-02-01", uncertain_fields: ["expiry_date"] },
 };
 const fields = { kind: "balady", number: " TEST-NEW-1 ", issue_date: "", expiry_date: "2028-01-01" };
+
+describe("refusal codes and saved results", () => {
+  it("branches on the API's code, not on the status or the sentence", () => {
+    expect(isCaseDecisionRequired(new ApiError(409, "أي جملة", null, "case_decision_required"))).toBe(true);
+    expect(isCaseDecisionRequired(new ApiError(409, "أي جملة", null, "case_robot_busy"))).toBe(false);
+    expect(isCaseDecisionRequired(new ApiError(409, "أي جملة"))).toBe(false);
+    expect(isDraftExpired(new ApiError(410, "x", null, "draft_expired"))).toBe(true);
+    expect(isDraftExpired(new ApiError(410, "x"))).toBe(false);
+    expect(isDraftExpired(new Error("x"))).toBe(false);
+  });
+
+  it("a confirmed draft shows its saved result; an open one shows none", () => {
+    const result = { license: { id: 1 }, superseded_id: null, dependency_warnings: [] } as never;
+    expect(savedResultOf({ ...draft, confirmed_at: "2026-12-15T08:00:00", result })).toBe(result);
+    expect(savedResultOf(draft)).toBeNull();
+    expect(savedResultOf(null)).toBeNull();
+  });
+
+  it("a repeated confirm answering 200 returns the saved result", async () => {
+    const saved = { license: { id: 9 } } as never;
+    fetchMock.mockResolvedValueOnce({ data: saved, total: null } as never);
+    expect(await confirmDraft(7, fields, null)).toBe(saved);
+  });
+});
 
 describe("certificate file", () => {
   it.each([

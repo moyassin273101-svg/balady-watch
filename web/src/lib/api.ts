@@ -17,13 +17,26 @@ export { API_BASE, API_URL };
 export class ApiError extends Error {
   readonly status: number;
   readonly retryAfter: number | null;
+  /** The API's machine-readable `code` of a refusal a screen branches on (409/410), else null. */
+  readonly code: string | null;
 
-  constructor(status: number, message: string, retryAfter: number | null = null) {
+  constructor(status: number, message: string, retryAfter: number | null = null, code: string | null = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.retryAfter = retryAfter;
+    this.code = code;
   }
+}
+
+/**
+ * The `code` of an error body (`ErrorOut.code`, api/errors.py ERROR_CODES), or null.
+ * Only a short snake_case word is taken: screens compare it with fixed values.
+ */
+export function errorCode(body: unknown): string | null {
+  if (!body || typeof body !== "object" || !("code" in body)) return null;
+  const code = (body as { code: unknown }).code;
+  return typeof code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : null;
 }
 
 const STATUS_MESSAGES: Record<number, string> = {
@@ -81,7 +94,7 @@ function toApiError(response: Response, body: unknown): ApiError {
     const retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
     if (retryAfter !== null) return new ApiError(response.status, rateLimitMessage(retryAfter), retryAfter);
   }
-  return new ApiError(response.status, errorMessage(response.status, body));
+  return new ApiError(response.status, errorMessage(response.status, body), null, errorCode(body));
 }
 
 /** Clear the stored session and tell AuthProvider to show the sign-in screen. */

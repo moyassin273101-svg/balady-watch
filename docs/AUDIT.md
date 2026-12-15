@@ -45,6 +45,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | Excel import through the API | `asset.import_preview` (counts, nothing written), then on commit `asset.import` (counts) + `branch.create`, `asset.create`, `asset.supersede` per row | user | `import_plan.preview`, `import_plan.commit` | `test_import_api.py` |
 | License intake cleanup | `license_intake.cleanup` per tenant and run: counts only (`failed` when a file could not be deleted) | `cli` / system | `intake_cleanup.cleanup` | `test_intake_hardening.py` |
 | Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |
+| Branches | `branch.create`, `branch.update` (before/after), `branch.import_preview`, `branch.import` (counts) | user | `branches`, `branch_import` | `test_branches.py` |
 | Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
 | Case triggers | `case_trigger.update` (before/after); a robot step nobody serves: `task.skip` | admin; system | `case_triggers.update`, `engine` | `test_case_triggers.py` |
 | Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |

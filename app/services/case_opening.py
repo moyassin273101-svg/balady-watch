@@ -9,7 +9,7 @@ from sqlalchemy import exists
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import ACTIVE_CASE_STATES, Asset, Case, Task, WorkflowTemplate
+from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Task, WorkflowTemplate
 from app.services import audit, case_triggers
 from app.services.audit import Actor
 from app.services.events import emit
@@ -78,7 +78,7 @@ def open_for_status(session: Session, asset: Asset, now: datetime | None = None,
     """The case of a license that has just become suspended or cancelled, when the admin's
     link for its kind is enabled; otherwise None (the alert alone). Flushes."""
     trigger = STATUS_TRIGGERS.get(asset.status)
-    if trigger is None or not asset.is_current:
+    if trigger is None or not asset.is_current or not asset.branch.is_active:
         return None
     link = case_triggers.active_link(session, asset.tenant_id, asset.kind, trigger)
     if link is None or has_running_case(session, asset.tenant_id, asset.id, trigger):
@@ -110,7 +110,9 @@ def open_due_cases(session: Session, today: date | None = None,
         if row.trigger == EXPIRING:
             handled = handled.where(Case.state.in_(ACTIVE_CASE_STATES))
         due = (session.query(Asset)
-               .filter(Asset.tenant_id == tid, Asset.kind == row.asset_kind,
+               .join(Branch, Asset.branch_id == Branch.id)
+               .filter(Asset.tenant_id == tid, Branch.tenant_id == tid,
+                       Branch.is_active.is_(True), Asset.kind == row.asset_kind,
                        Asset.superseded_at.is_(None), *_situation(row.trigger, day),
                        ~handled)
                .order_by(Asset.expiry_date, Asset.id).all())

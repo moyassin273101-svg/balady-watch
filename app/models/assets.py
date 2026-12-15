@@ -39,6 +39,7 @@ class Asset(TenantScoped, Base):
     superseded_by_id = Column(Integer, ForeignKey("assets.id"), index=True)
     superseded_at = Column(DateTime)
     status_reason = Column(Text)                    # why it was suspended / cancelled
+    notes = Column(Text)                            # free notes (e.g. the master sheet's)
     branch = relationship("Branch", back_populates="assets")
     alerts = relationship("Alert", back_populates="asset")
 

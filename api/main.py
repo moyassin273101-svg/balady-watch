@@ -22,6 +22,7 @@ from .admin import router as admin_router
 from .admin_robots import router as admin_robots_router
 from .admin_triggers import router as admin_triggers_router
 from .audit_denied import install as audit_refusals
+from .branches import router as branches_router
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
 from .errors import CodedError, coded_error_handler
@@ -101,7 +102,8 @@ app.add_middleware(InternalErrorMiddleware)
 # Every router under /api/v1 (the contract) and at its old path as a hidden, deprecated
 # alias for one release (api/versioning.py). Same handlers, same dependencies.
 mount(app, [admin_router, admin_robots_router, admin_triggers_router, cases_router,
-            robots_router, tasks_router, stream_router, robot_callbacks, core_router,
+            robots_router, tasks_router, stream_router, robot_callbacks, branches_router,
+            core_router,
             intake_router, imports_router])
 app.add_middleware(DeprecatedAliasMiddleware, routes_of=lambda: alias_patterns(app))
 # A request id for every request, its log fields and one access line; outside the 500

@@ -1,5 +1,5 @@
 """Organisation: companies, regions and branches."""
-from sqlalchemy import Column, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, ForeignKey, Integer, String, UniqueConstraint, true
 from sqlalchemy.orm import relationship, synonym
 
 from app.db import Base
@@ -34,6 +34,13 @@ class Branch(TenantScoped, Base):
     municipality = Column(String)
     manager_name = Column(String)
     manager_phone = Column(String)
+    # A branch is never deleted (its licenses and cases are history): a closed branch is
+    # deactivated. No new case opens and no new license is added for it.
+    is_active = Column(Boolean, nullable=False, default=True, server_default=true())
+    # Descriptive fields of the owner's master sheet (opening date, showroom state, areas,
+    # CR number, license class, signboard size): {key: text}, keys in
+    # app.services.master_sheet.ATTRIBUTES. Shown, never used by a rule.
+    attributes = Column(JSON)
     company = relationship("Company", back_populates="branches")
     region = relationship("Region", back_populates="branches")
     assets = relationship("Asset", back_populates="branch")

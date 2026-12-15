@@ -65,6 +65,11 @@ describe("preview and commit", () => {
     await expect(previewImport(new File(["x"], "licenses.xlsx"))).rejects.toMatchObject({ message: CONTRACT_MESSAGE });
   });
 
+  it("a repeated commit answers 200 with the saved result", async () => {
+    fetchMock.mockResolvedValue(json({ import_id: 5, counts }, 200));
+    expect((await commitImport(5)).counts.valid).toBe(1);
+  });
+
   it("commit posts to the import and returns its counts", async () => {
     fetchMock.mockResolvedValue(json({ import_id: 5, counts }));
     expect((await commitImport(5)).counts.valid).toBe(1);
@@ -72,12 +77,15 @@ describe("preview and commit", () => {
   });
 
   it.each([
-    [409, "changed"],
-    [410, "expired"],
-    [403, "other"],
-    [500, "other"],
-  ])("a commit answered %i means %s", async (status, expected) => {
-    fetchMock.mockResolvedValue(json({ detail: "رسالة تجريبية" }, status));
+    [409, "import_changed", "changed"],
+    [410, "import_expired", "expired"],
+    [409, "case_robot_busy", "other"],
+    [409, null, "other"],
+    [410, null, "other"],
+    [403, null, "other"],
+    [500, null, "other"],
+  ])("a commit answered %i with code %s means %s", async (status, code, expected) => {
+    fetchMock.mockResolvedValue(json({ detail: "رسالة تجريبية", ...(code ? { code } : {}) }, status));
     const error: unknown = await commitImport(5).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(ApiError);
     expect(importFailure(error)).toBe(expected);

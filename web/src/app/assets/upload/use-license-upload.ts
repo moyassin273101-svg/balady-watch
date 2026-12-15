@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import {
-  confirmDraft, extractLicense, getDraft, needsCaseDecision, reviewFieldsOf, reviewIssues,
+  confirmDraft, extractLicense, getDraft, isCaseDecisionRequired, isDraftExpired, needsCaseDecision, reviewFieldsOf, reviewIssues, savedResultOf,
   type CaseAction, type ReviewFields,
 } from "@/lib/license-intake";
 import type { ConfirmResult, LicenseDraftOut } from "@/types";
@@ -14,18 +14,13 @@ export const UPLOAD_PAGE = "/assets/upload";
 
 export interface UploadFailure {
   message: string;
-  /** 410: the draft expired, the person starts again. */
+  /** `draft_expired` (410): the draft is gone, the person starts again. */
   expired: boolean;
 }
 
 function failureOf(cause: unknown): UploadFailure {
   const message = cause instanceof Error ? cause.message : "";
-  return { message, expired: cause instanceof ApiError && cause.status === 410 };
-}
-
-/** The 409 of a confirm that needs `case_action`: the replaced license has a running case. */
-function isCaseDecision409(cause: unknown, draft: LicenseDraftOut, sent: CaseAction | null): boolean {
-  return cause instanceof ApiError && cause.status === 409 && sent === null && (draft.supersedes?.open_case_id ?? null) !== null;
+  return { message, expired: isDraftExpired(cause) };
 }
 
 type ConfirmOutcome =
@@ -43,7 +38,7 @@ async function runConfirm(draft: LicenseDraftOut, fields: ReviewFields, caseActi
     return { kind: "saved", result: await confirmDraft(draft.draft_id, fields, caseAction) };
   } catch (cause) {
     const failure = failureOf(cause);
-    return isCaseDecision409(cause, draft, caseAction) ? { kind: "ask", detail: failure.message } : { kind: "failed", failure };
+    return isCaseDecisionRequired(cause) ? { kind: "ask", detail: failure.message } : { kind: "failed", failure };
   }
 }
 
@@ -69,8 +64,8 @@ function useDraftOnScreen(draftId: number | null) {
   // reload tries again and a draft that still exists is not lost.
   const failedToOpen = useCallback((cause: unknown): void => {
     setFailure(failureOf(cause));
-    const status = cause instanceof ApiError ? cause.status : 0;
-    if (status === 404 || status === 410) router.replace(UPLOAD_PAGE);
+    const gone = (cause instanceof ApiError && cause.status === 404) || isDraftExpired(cause);
+    if (gone) router.replace(UPLOAD_PAGE);
   }, [router]);
 
   useEffect(() => {
@@ -138,7 +133,9 @@ export function useLicenseUpload(draftId: number | null) {
     }
   };
 
-  return { draft, fields, setFields, result, pending, failure, askCase, closeCaseQuestion: () => setAskCase(null), extract, confirm, restart };
+  // A draft confirmed earlier (a reload, or an answer that was lost) shows its saved result.
+  const saved = result ?? savedResultOf(draft);
+  return { draft, fields, setFields, result: saved, pending, failure, askCase, closeCaseQuestion: () => setAskCase(null), extract, confirm, restart };
 }
 
 export type LicenseUploadState = ReturnType<typeof useLicenseUpload>;

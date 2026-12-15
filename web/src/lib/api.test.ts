@@ -12,7 +12,7 @@ vi.mock("./oidc", () => ({
   getUserManager: () => ({ removeUser: oidc.removeUser }),
 }));
 
-import { ApiError, apiFetch, buildQuery } from "./api";
+import { ApiError, apiFetch, buildQuery, errorCode } from "./api";
 import { isAuthRoute } from "./oidc-routes";
 
 function reply(status: number, body: unknown = {}, headers: Record<string, string> = {}): Response {
@@ -89,6 +89,18 @@ describe("apiFetch 401 handling", () => {
     oidc.getAccessToken.mockResolvedValue("t");
     fetchMock.mockResolvedValueOnce(reply(403, { detail: "ممنوع" }));
     await expect(apiFetch("/cases")).rejects.toMatchObject({ status: 403, message: "ممنوع" });
+  });
+
+  it("keeps the code of a refusal and drops a code that is not a plain word", async () => {
+    oidc.getAccessToken.mockResolvedValue("t");
+    fetchMock.mockResolvedValueOnce(reply(409, { detail: "جملة", code: "case_decision_required" }));
+    await expect(apiFetch("/cases")).rejects.toMatchObject({ status: 409, message: "جملة", code: "case_decision_required" });
+    fetchMock.mockResolvedValueOnce(reply(409, { detail: "جملة" }));
+    await expect(apiFetch("/cases")).rejects.toMatchObject({ code: null });
+    for (const bad of ["Case Decision", "a".repeat(65), 7, "__proto__x!"]) {
+      expect(errorCode({ detail: "x", code: bad })).toBeNull();
+    }
+    expect(errorCode(null)).toBeNull();
   });
 
   it("reports an unreachable server as status 0", async () => {

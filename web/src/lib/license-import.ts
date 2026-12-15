@@ -83,9 +83,14 @@ export function pageOfRows(rows: readonly ImportRow[], filter: RowFilter, page: 
 /** What a failed commit or re-read means for the screen. */
 export type ImportFailure = "changed" | "expired" | "other";
 
-/** 409 = the data changed since the preview; 410 = the preview expired. Both: upload again. */
+/**
+ * By the API's code (docs/features/license-intake.md "Codes"): `import_changed` = the data
+ * changed since the preview, `import_expired` = the preview expired; both: upload again.
+ * Any other refusal (a robot busy on a replaced license's case, …) keeps the preview, so the
+ * commit can be tried again; a repeated commit answers the saved result.
+ */
 export function importFailure(error: unknown): ImportFailure {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 409) return "changed";
-  return status === 410 ? "expired" : "other";
+  const code = error instanceof ApiError ? error.code : null;
+  if (code === "import_changed") return "changed";
+  return code === "import_expired" ? "expired" : "other";
 }

@@ -1,5 +1,7 @@
-import { ComingSoon } from "@/components/ui/coming-soon";
+import { AuditLogPage } from "./audit-log-page";
+
+export const instant = false;
 
 export default function Page() {
-  return <ComingSoon titleKey="nav.audit" />;
+  return <AuditLogPage />;
 }

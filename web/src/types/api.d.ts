@@ -263,6 +263,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Asset
+         * @description One license, current or archived, as the list shows it. 404 when it does not exist
+         *     or is outside the caller's branches.
+         */
+        get: operations["get_asset_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}/documents": {
         parameters: {
             query?: never;
@@ -560,7 +581,8 @@ export interface paths {
         /**
          * Commit License Import
          * @description Write the preview's valid rows in one transaction: all of them or none. 409 when the
-         *     data changed since the preview (upload again), or the import was already committed.
+         *     data changed since the preview (upload again). Idempotent: committing a committed
+         *     import again writes nothing and answers with the counts of its one commit.
          */
         post: operations["commit_license_import_imports__import_id__commit_post"];
         delete?: never;
@@ -595,7 +617,8 @@ export interface paths {
         };
         /**
          * Get License Draft
-         * @description The caller's own draft (a page reload during review). 404 for anyone else's.
+         * @description The caller's own draft (a page reload during review). 404 for anyone else's. Once
+         *     confirmed it says so: `confirmed_at` and `result` (what the confirm answered).
          */
         get: operations["get_license_draft_licenses_drafts__draft_id__get"];
         put?: never;
@@ -620,7 +643,8 @@ export interface paths {
          * @description Step 2: create the license from the reviewed fields. The branch's current license
          *     of the same kind is archived (never deleted) in the same transaction, and the file
          *     becomes the new license's document. 409: the same license already exists, a robot is
-         *     working on the old license's case, or `case_action` is needed.
+         *     working on the old license's case, or `case_action` is needed. Idempotent: confirming
+         *     a confirmed draft again changes nothing and answers 200 with the saved result.
          */
         post: operations["confirm_license_draft_licenses_drafts__draft_id__confirm_post"];
         delete?: never;
@@ -1836,6 +1860,12 @@ export interface components {
          * @description Every error the platform raises: one Arabic message for the user.
          */
         ErrorOut: {
+            /**
+             * Code
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived
+             * @default null
+             */
+            code: string | null;
             /** Detail */
             detail: string;
             /**
@@ -2003,6 +2033,11 @@ export interface components {
         LicenseDraftOut: {
             /** Branch Code */
             branch_code: string;
+            /**
+             * Confirmed At
+             * @description Set once the draft was confirmed; then `result` is what the confirm answered and `supersedes` is null
+             */
+            confirmed_at?: string | null;
             /** Content Type */
             content_type: string;
             /**
@@ -2020,6 +2055,7 @@ export interface components {
             extracted: components["schemas"]["DraftFields"];
             /** Filename */
             filename: string;
+            result?: components["schemas"]["ConfirmResult"] | null;
             /** Size */
             size: number;
             supersedes: components["schemas"]["SupersedePreview"] | null;
@@ -3964,6 +4000,84 @@ export interface operations {
             };
         };
     };
+    get_asset_assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetItem"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found, or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     get_asset_documents_assets__asset_id__documents_get: {
         parameters: {
             query?: never;
@@ -5329,15 +5443,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description Conflicts with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
             /** @description The link has expired or was already used */
             410: {
                 headers: {
@@ -5393,6 +5498,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Already confirmed: nothing changed, the saved result again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmResult"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {

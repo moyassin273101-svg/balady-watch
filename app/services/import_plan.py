@@ -39,9 +39,9 @@ OPEN_PREVIEWS = 5               # per user; older uncommitted previews are remov
 
 
 class LicenseImportError(Exception):
-    def __init__(self, message: str, status: int) -> None:
+    def __init__(self, message: str, status: int, code: str | None = None) -> None:
         super().__init__(message)
-        self.message, self.status = message, status
+        self.message, self.status, self.code = message, status, code
 
 
 def _license_action(session: Session, tid: str, branch: Branch, kind: str,
@@ -173,9 +173,11 @@ def _purge(session: Session, principal: Principal, at: datetime) -> None:
 
 
 def get_import(session: Session, principal: Principal, import_id: int,
-               now: datetime | None = None, lock: bool = False) -> LicenseImport:
+               now: datetime | None = None, lock: bool = False,
+               committed_ok: bool = False) -> LicenseImport:
     """The caller's own import (or any, for a tenant-wide admin): 404 otherwise, 409 once
-    committed, 410 when expired."""
+    committed (unless `committed_ok`: the commit route answers again with the result), 410
+    when expired."""
     q = select(LicenseImport).where(LicenseImport.tenant_id == principal.tenant_id,
                                     LicenseImport.id == import_id)
     batch = session.scalars(q.with_for_update() if lock else q).first()
@@ -183,9 +185,12 @@ def get_import(session: Session, principal: Principal, import_id: int,
                              or principal.can("imports", "manage")):
         raise LicenseImportError(NOT_FOUND, 404)
     if batch.committed_at is not None:
-        raise LicenseImportError("سبق تنفيذ هذا الاستيراد", 409)
+        if committed_ok:
+            return batch
+        raise LicenseImportError("سبق تنفيذ هذا الاستيراد", 409, "import_already_committed")
     if batch.expires_at <= (now or datetime.utcnow()):
-        raise LicenseImportError("انتهت صلاحية المعاينة؛ ارفع الملف من جديد", 410)
+        raise LicenseImportError("انتهت صلاحية المعاينة؛ ارفع الملف من جديد", 410,
+                                 "import_expired")
     return batch
 
 
@@ -244,26 +249,32 @@ def apply_plan(session: Session, tid: str, actor: audit.Actor, plan: list[dict[s
 def commit(session: Session, principal: Principal, import_id: int,
            now: datetime | None = None) -> dict[str, int]:
     """Write the valid rows of a previewed import, all or nothing. Audited: `branch.create`,
-    `asset.create`, `asset.supersede` per row and one `asset.import` with the counts."""
+    `asset.create`, `asset.supersede` per row and one `asset.import` with the counts.
+    Idempotent: an import that is already committed writes nothing and returns the counts
+    of its one commit, so a client that lost the first answer can ask again."""
     at = now or datetime.utcnow()
     tid, actor = principal.tenant_id, audit.actor_of(principal)
-    batch = get_import(session, principal, import_id, at, lock=True)
+    batch = get_import(session, principal, import_id, at, lock=True, committed_ok=True)
+    if batch.committed_at is not None:
+        result = dict(batch.result)
+        session.rollback()               # releases the row lock; nothing was written
+        return result
     codes = {p["branch_code"] for p in batch.plan if p["valid"]}
     for branch_id in sorted(session.scalars(select(Branch.id).where(
             Branch.tenant_id == tid, Branch.code.in_(codes)))):
         supersede.lock_branch(session, tid, branch_id)
     plan = build_plan(session, principal, batch.rows)
     if _essence(plan) != _essence(batch.plan):
-        raise LicenseImportError(CHANGED, 409)
+        raise LicenseImportError(CHANGED, 409, "import_changed")
     try:
         apply_plan(session, tid, actor, plan, batch.rows, at, {"import_id": batch.id},
                    lambda branch_id: principal.can("assets", "update", branch_id))
     except supersede.SupersedeError as e:
         session.rollback()
-        raise LicenseImportError(e.message, e.status) from None
+        raise LicenseImportError(e.message, e.status, e.code) from None
     except IntegrityError:               # e.g. another import created the same branch code
         session.rollback()
-        raise LicenseImportError(CHANGED, 409) from None
+        raise LicenseImportError(CHANGED, 409, "import_changed") from None
     result = counts(plan)
     # The parsed cells are not needed any more: only the plan and the counts are kept.
     batch.committed_at, batch.result, batch.plan, batch.rows = at, result, plan, []

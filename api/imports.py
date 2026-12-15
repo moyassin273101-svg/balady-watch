@@ -10,6 +10,7 @@ from app.services.access import Principal
 
 from .audit_denied import audit_target
 from .deps import get_db, require
+from .errors import refusal
 from .schemas_common import DbId
 from .schemas_imports import ImportPreview, ImportResult
 
@@ -18,9 +19,10 @@ ENVELOPE = 64 * 1024              # multipart boundaries around the file
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def _fail(db: Session, status: int, message: str) -> HTTPException:
+def _fail(db: Session, error: Exception) -> HTTPException:
+    """The service's refusal as an HTTP error (with its code, when it has one)."""
     db.rollback()
-    return HTTPException(status, detail=message)
+    return refusal(error.status, error.message, getattr(error, "code", None))
 
 
 def _preview(batch: LicenseImport) -> dict:
@@ -52,7 +54,7 @@ def preview_license_import(request: Request, file: UploadFile = File(...),
     try:
         return _preview(import_plan.preview(db, principal, file.filename or "", data))
     except import_plan.LicenseImportError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None
 
 
 @router.get("/imports/{import_id}", response_model=ImportPreview)
@@ -63,7 +65,7 @@ def get_license_import(import_id: DbId,
     try:
         return _preview(import_plan.get_import(db, principal, import_id))
     except import_plan.LicenseImportError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None
 
 
 @router.post("/imports/{import_id}/commit", response_model=ImportResult)
@@ -71,10 +73,11 @@ def commit_license_import(request: Request, import_id: DbId,
                           principal: Principal = Depends(require("imports", "create")),
                           db: Session = Depends(get_db)) -> dict:
     """Write the preview's valid rows in one transaction: all of them or none. 409 when the
-    data changed since the preview (upload again), or the import was already committed."""
+    data changed since the preview (upload again). Idempotent: committing a committed
+    import again writes nothing and answers with the counts of its one commit."""
     audit_target(request, "import", import_id)
     try:
         return {"import_id": import_id,
                 "counts": import_plan.commit(db, principal, import_id)}
     except import_plan.LicenseImportError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e) from None

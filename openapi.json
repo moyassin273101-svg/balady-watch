@@ -2096,6 +2096,19 @@
       "ErrorOut": {
         "description": "Every error the platform raises: one Arabic message for the user.",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived",
+            "title": "Code"
+          },
           "detail": {
             "title": "Detail",
             "type": "string"
@@ -2485,6 +2498,19 @@
             "title": "Branch Code",
             "type": "string"
           },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the draft was confirmed; then `result` is what the confirm answered and `supersedes` is null",
+            "title": "Confirmed At"
+          },
           "content_type": {
             "title": "Content Type",
             "type": "string"
@@ -2509,6 +2535,16 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "size": {
             "title": "Size",
@@ -6552,6 +6588,123 @@
         ]
       }
     },
+    "/api/v1/assets/{asset_id}": {
+      "get": {
+        "description": "One license, current or archived, as the list shows it. 404 when it does not exist\nor is outside the caller's branches.",
+        "operationId": "get_asset_assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Asset Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Asset",
+        "tags": [
+          "license intake",
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/{asset_id}/documents": {
       "get": {
         "description": "The license's certificate files and, with cases:read on the branch, the files of\nits renewal cases. Each has a download link that works for five minutes.",
@@ -8443,7 +8596,7 @@
     },
     "/api/v1/imports/{import_id}/commit": {
       "post": {
-        "description": "Write the preview's valid rows in one transaction: all of them or none. 409 when the\ndata changed since the preview (upload again), or the import was already committed.",
+        "description": "Write the preview's valid rows in one transaction: all of them or none. 409 when the\ndata changed since the preview (upload again). Idempotent: committing a committed\nimport again writes nothing and answers with the counts of its one commit.",
         "operationId": "commit_license_import_imports__import_id__commit_post",
         "parameters": [
           {
@@ -8697,7 +8850,7 @@
     },
     "/api/v1/licenses/drafts/{draft_id}": {
       "get": {
-        "description": "The caller's own draft (a page reload during review). 404 for anyone else's.",
+        "description": "The caller's own draft (a page reload during review). 404 for anyone else's. Once\nconfirmed it says so: `confirmed_at` and `result` (what the confirm answered).",
         "operationId": "get_license_draft_licenses_drafts__draft_id__get",
         "parameters": [
           {
@@ -8752,16 +8905,6 @@
               }
             },
             "description": "Not found, or outside the caller's scope"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Conflicts with the current state"
           },
           "410": {
             "content": {
@@ -8833,7 +8976,7 @@
     },
     "/api/v1/licenses/drafts/{draft_id}/confirm": {
       "post": {
-        "description": "Step 2: create the license from the reviewed fields. The branch's current license\nof the same kind is archived (never deleted) in the same transaction, and the file\nbecomes the new license's document. 409: the same license already exists, a robot is\nworking on the old license's case, or `case_action` is needed.",
+        "description": "Step 2: create the license from the reviewed fields. The branch's current license\nof the same kind is archived (never deleted) in the same transaction, and the file\nbecomes the new license's document. 409: the same license already exists, a robot is\nworking on the old license's case, or `case_action` is needed. Idempotent: confirming\na confirmed draft again changes nothing and answers 200 with the saved result.",
         "operationId": "confirm_license_draft_licenses_drafts__draft_id__confirm_post",
         "parameters": [
           {
@@ -8859,6 +9002,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmResult"
+                }
+              }
+            },
+            "description": "Already confirmed: nothing changed, the saved result again"
+          },
           "201": {
             "content": {
               "application/json": {

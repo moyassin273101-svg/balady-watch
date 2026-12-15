@@ -154,8 +154,9 @@ def extract_draft(session: Session, principal: Principal, branch_code: str, file
 
 def get_draft(session: Session, principal: Principal, draft_id: int,
               now: datetime | None = None, lock: bool = False) -> LicenseDraft:
-    """The caller's open draft: 404 when it is not theirs to see, 409 when it was already
-    confirmed, 410 when it expired."""
+    """The caller's draft: 404 when it is not theirs to see, 410 when it expired before it
+    was confirmed. A confirmed draft is returned as it is (`confirmed_at` set): reading or
+    confirming it again answers with what was saved (see `confirmed`)."""
     q = select(LicenseDraft).where(LicenseDraft.tenant_id == principal.tenant_id,
                                    LicenseDraft.id == draft_id)
     draft = session.scalars(q.with_for_update() if lock else q).first()
@@ -163,10 +164,9 @@ def get_draft(session: Session, principal: Principal, draft_id: int,
                                   or principal.can("license_drafts", "manage"))
     if not mine or not principal.can("assets", "create", draft.branch_id):
         raise IntakeError(NOT_FOUND, 404)
-    if draft.confirmed_at is not None:
-        raise IntakeError("سبق تأكيد هذه المسودة", 409)
-    if draft.expires_at <= (now or datetime.utcnow()):
-        raise IntakeError("انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد", 410)
+    if draft.confirmed_at is None and draft.expires_at <= (now or datetime.utcnow()):
+        raise IntakeError("انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد", 410,
+                          "draft_expired")
     return draft
 
 
@@ -180,13 +180,32 @@ def dependency_warnings(session: Session, tenant_id: str, branch_id: int) -> lis
     return list(dict.fromkeys(out))
 
 
+def confirmed(session: Session, draft: LicenseDraft) -> tuple[Asset, list[Asset]] | None:
+    """What confirming the draft saved: (the license, the versions it archived), or None
+    while the draft is still open."""
+    if draft.confirmed_at is None:
+        return None
+    tid = draft.tenant_id
+    asset = session.scalars(select(Asset).where(Asset.tenant_id == tid,
+                                                Asset.id == draft.asset_id)).one()
+    archived = session.scalars(select(Asset).where(
+        Asset.tenant_id == tid, Asset.superseded_by_id == asset.id).order_by(Asset.id))
+    return asset, list(archived)
+
+
 def confirm_draft(session: Session, principal: Principal, draft_id: int, fields: Fields,
-                  now: datetime | None = None) -> tuple[Asset, list[Asset]]:
+                  now: datetime | None = None) -> tuple[Asset, list[Asset], bool]:
     """Step 2: create the license from the reviewed fields, archive the one it replaces and
-    attach the file. One transaction. Returns (the new license, the archived ones)."""
+    attach the file. One transaction. Returns (the new license, the archived ones, True).
+    Idempotent: a draft that is already confirmed changes nothing and returns what was
+    saved with False, so a client that lost the first answer can ask again."""
     at = now or datetime.utcnow()
     tid = principal.tenant_id
     draft = get_draft(session, principal, draft_id, at, lock=True)
+    saved = confirmed(session, draft)
+    if saved is not None:
+        session.rollback()               # releases the row lock; nothing was written
+        return (*saved, False)
     number = (fields.number or "").strip() or None
     problems = field_problems(fields.kind, number, fields.issue_date, fields.expiry_date)
     if problems:
@@ -202,7 +221,8 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
     current = supersede.current_versions(session, tid, draft.branch_id, fields.kind,
                                          picked_id=picked)
     if any(a.number == number and a.expiry_date == fields.expiry_date for a in current):
-        raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409, "unchanged")
+        raise IntakeError("هذا الترخيص مسجَّل بالرقم وتاريخ الانتهاء نفسيهما", 409,
+                          "license_unchanged")
     affected = supersede.plan(session, tid, draft.branch_id, fields.kind, fields.expiry_date,
                               picked_id=picked)
     if affected.case is not None and not principal.can("assets", "update", draft.branch_id):
@@ -229,4 +249,4 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
                  after={**asset_fields(new), "source": "upload", "draft_id": draft.id,
                         "document_id": doc.id, "supersedes": [a.id for a in archived]})
     session.commit()
-    return new, archived
+    return new, archived, True

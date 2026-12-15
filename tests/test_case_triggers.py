@@ -254,6 +254,7 @@ def test_a_new_license_is_refused_while_a_suspension_case_runs(
     with pytest.raises(supersede.SupersedeError) as refused:
         supersede.supersede(session, new, robots.audit.CLI, T0)
     assert refused.value.status == 409 and "رفع إيقاف" in refused.value.message
+    assert refused.value.code == "other_case_running"
     session.rollback()
     assert cases_of(session, asset_id)["expiring"].state == "open"
 

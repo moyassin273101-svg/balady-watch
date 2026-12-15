@@ -136,7 +136,10 @@ def test_commit_writes_the_valid_rows_and_audits_the_import(
     summary = next(a for a in rows if a.action == "asset.import")
     assert summary.actor == GLOBAL and summary.after["valid"] == 2
     assert summary.entity_id == str(preview["import_id"])
-    assert commit(api_client, preview["import_id"]).status_code == 409       # once only
+    again = commit(api_client, preview["import_id"])            # written once; asked twice
+    assert again.status_code == 200 and again.json()["counts"]["valid"] == 2
+    session.expire_all()
+    assert [a.action for a in session.query(AuditLog)].count("asset.import") == 1
     assert session.query(Asset).count() == 3
 
 

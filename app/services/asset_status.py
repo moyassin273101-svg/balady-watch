@@ -13,9 +13,9 @@ from app.services.access import Principal
 
 
 class StatusError(Exception):
-    def __init__(self, message: str, status: int) -> None:
+    def __init__(self, message: str, status: int, code: str | None = None) -> None:
         super().__init__(message)
-        self.message, self.status = message, status
+        self.message, self.status, self.code = message, status, code
 
 
 def asset_in_scope(session: Session, principal: Principal, asset_id: int) -> Asset:
@@ -39,7 +39,8 @@ def set_status(session: Session, principal: Principal, asset_id: int, status: st
     if status not in MANUAL_STATUSES:
         raise StatusError("الحالة المطلوبة غير مسموح بها", 422)
     if not asset.is_current:
-        raise StatusError("هذا الترخيص مؤرشف وله إصدار أحدث؛ غيِّر حالة الإصدار الحالي", 409)
+        raise StatusError("هذا الترخيص مؤرشف وله إصدار أحدث؛ غيِّر حالة الإصدار الحالي", 409,
+                          "asset_archived")
     note = (reason or "").strip() or None
     if status in rules.STATUS_ALERTS and note is None:
         raise StatusError("سبب الإيقاف أو الإلغاء مطلوب", 422)

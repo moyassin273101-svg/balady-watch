@@ -149,7 +149,9 @@ def test_confirm_creates_the_license_and_links_the_file(
     assert (doc.asset_id, doc.case_id, doc.kind) == (asset.id, None, "license_certificate")
     assert doc.s3_key in memory_storage.objects and body["document_id"] == doc.id
     assert actions(session)[-1] == "asset.create"
-    assert confirm(api_client, draft["draft_id"]).status_code == 409     # already confirmed
+    again = confirm(api_client, draft["draft_id"], number="B-999")       # already confirmed:
+    assert again.status_code == 200 and again.json() == body            # the saved result
+    assert session.query(Asset).count() == 1 and actions(session).count("asset.create") == 1
 
 
 @pytest.mark.parametrize("fields", [

@@ -364,6 +364,7 @@ export const zDraftFields = z.object({
  * Every error the platform raises: one Arabic message for the user.
  */
 export const zErrorOut = z.object({
+    code: z.string().nullish().default(null),
     detail: z.string(),
     request_id: z.string().nullish().default(null)
 });
@@ -973,12 +974,14 @@ export const zSupersedePreview = z.object({
  */
 export const zLicenseDraftOut = z.object({
     branch_code: z.string(),
+    confirmed_at: z.iso.datetime({ offset: true, local: true }).nullish(),
     content_type: z.string(),
     created_at: z.iso.datetime({ offset: true, local: true }),
     draft_id: z.int(),
     expires_at: z.iso.datetime({ offset: true, local: true }),
     extracted: zDraftFields,
     filename: z.string(),
+    result: zConfirmResult.nullish(),
     size: z.int(),
     supersedes: zSupersedePreview.nullable()
 });
@@ -1332,6 +1335,15 @@ export const zGetAssetsAssetsGetQuery = z.object({
  */
 export const zGetAssetsAssetsGetResponse = z.array(zAssetItem);
 
+export const zGetAssetAssetsAssetIdGetPath = z.object({
+    asset_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetAssetAssetsAssetIdGetResponse = zAssetItem;
+
 export const zGetAssetDocumentsAssetsAssetIdDocumentsGetPath = z.object({
     asset_id: z.int().gte(1).lte(2147483647)
 });
@@ -1536,7 +1548,7 @@ export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostPath = z.object
 });
 
 /**
- * Successful Response
+ * Already confirmed: nothing changed, the saved result again
  */
 export const zConfirmLicenseDraftLicensesDraftsDraftIdConfirmPostResponse = zConfirmResult;
 

@@ -163,7 +163,7 @@ def test_a_working_robot_blocks_the_change(session: Session, make) -> None:  # n
     session.commit()
     with pytest.raises(supersede.SupersedeError) as refused:
         renew(session, old, 400)
-    assert refused.value.code is None
+    assert refused.value.code == "case_robot_busy"
     session.rollback()
     assert old.superseded_at is None and session.get(Case, case.id).state == "open"
 

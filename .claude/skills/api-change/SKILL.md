@@ -51,6 +51,8 @@ contradicts it; a missing endpoint is requested from the backend. Contract text:
    add a new schema file). Datetimes use `UtcDateTime`.
 5. **Errors:** `detail` in Modern Standard Arabic; document 401/403/404/422/429 (every
    operation documents the 429 with `Retry-After`). No trace, path or SQL in a response.
+   A 409 or 410 a screen branches on also carries a stable `code` (`api/errors.py`
+   `ERROR_CODES`, raised through `refusal()`): add the code there, never rename one.
 6. **Thin layer:** the route calls a service in `app/services/`; no business logic in `api/`.
 7. **Changing routes (POST/PUT/PATCH/DELETE):** audit them (skill `audit`). A change the live
    panel shows calls `events.emit()` in the same transaction, ids only.

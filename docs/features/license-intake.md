@@ -42,6 +42,7 @@ license by hand.
 | `GET /api/v1/licenses/drafts/{draft_id}` | `assets:create`, owner or tenant-wide admin | path | `LicenseDraftOut` | re-read during review |
 | `POST /api/v1/licenses/drafts/{draft_id}/confirm` | same | `DraftConfirm` | `ConfirmResult` (201) | creates the license, archives the old one, links the file; one transaction |
 | `POST /api/v1/assets/{asset_id}/status` | `assets:update` on the branch | `AssetStatusChange` | `AssetStatusOut` | `active`, `suspended`, `cancelled`; a reason is required for the last two |
+| `GET /api/v1/assets/{asset_id}` | `assets:read` on the branch | path | `AssetItem` | one license, current or archived, exactly as the list row; 404 outside the caller's branches or tenant |
 | `GET /api/v1/assets/{asset_id}/documents` | `assets:read` on the branch | path | `AssetDocument[]` | presigned links, 5 minutes; case files only with `cases:read` |
 | `GET /api/v1/assets` | `assets:read` | new query `include_archived` (default false) | `AssetItem[]`: new `superseded_at`, `superseded_by_id`, `status_reason` | history of a branch and kind: `branch_code` + `kind` + `include_archived=true` |
 | `GET /api/v1/dashboard/summary` | `assets:read` | | `DashboardSummary`: new `suspended`, `cancelled` | archived licenses are not counted |
@@ -87,8 +88,34 @@ extracted date; the rule is evaluated again at confirm with the confirmed date.
 | 401 | no, bad or expired token | |
 | 403 | the role lacks the action on that branch; confirm would end or move a running case and the caller lacks `assets:update`; suspended account | `غير مسموح لك ...` / `... هذا الإجراء لمدير التراخيص.` |
 | 404 | branch, draft or license missing, another user's draft, outside the branch scope or tenant | `هذه المسودة غير موجودة` / `هذا الترخيص غير موجود` / `هذا الفرع غير موجود` |
-| 409 | draft already confirmed; the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
+| 409 | the same number and expiry already current; `case_action` needed; a robot is working; status of an archived license | Arabic sentence saying which |
 | 410 | the draft expired (24 hours) | `انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد` |
+
+**Codes.** The 409 and 410 answers a screen branches on carry a stable `code` next to the
+Arabic sentence: `{"detail": "<Arabic>", "code": "<code>"}` (`ErrorOut.code`,
+`api/errors.py` `ERROR_CODES`). Branch on the code, show the sentence. Codes are only ever
+added; other errors keep `{"detail"}` alone.
+
+**Idempotent confirm and commit.** A client that lost the answer asks again:
+`POST /licenses/drafts/{id}/confirm` on a draft that is already confirmed changes nothing
+and answers **200** (not 201) with the saved `ConfirmResult`, whatever the body says;
+`GET /licenses/drafts/{id}` of a confirmed draft answers with `confirmed_at` and `result`
+(and `supersedes: null`), also after the 24 hours. `POST /imports/{id}/commit` on a committed
+import answers 200 with the `ImportResult` of its one commit. Nothing is written or audited
+the second time; the ownership rule is unchanged (404 for anyone else).
+
+| `code` | Status | Route | Meaning |
+|---|---|---|---|
+| `case_decision_required` | 409 | confirm | send `case_action` (`transfer` / `cancel`) |
+| `case_robot_busy` | 409 | confirm, import commit | a robot is working on the old license's case; retry later |
+| `several_running_cases` | 409 | confirm, import commit | more than one running case on the old licenses |
+| `other_case_running` | 409 | confirm, import commit | a suspension-lift or reissue case runs on the old license; finish it first |
+| `license_unchanged` | 409 | confirm | same number and expiry as the current license |
+| `draft_expired` | 410 | draft read, confirm | back to step 1 |
+| `import_already_committed` | 409 | reading the preview (`GET /imports/{id}`) of a committed import | |
+| `import_changed` | 409 | import commit | data or permissions changed since the preview |
+| `import_expired` | 410 | import commit | back to the file step |
+| `asset_archived` | 409 | status change | the license has a newer version |
 | 413 / 415 | file over 20 MB / not PDF, JPEG, PNG, WEBP by content; import: over 5 MB / not an .xlsx by content | |
 | 422 | import file refused: macro workbook (.xlsm), missing columns, over 2000 rows (3000 with blank rows), content over the unpacked budget, XML with DOCTYPE/ENTITY or not UTF-8; invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
 | 429 | rate limit (`RATE_LIMIT_LLM_USER`, `RATE_LIMIT_LLM_TENANT` on extract); `Retry-After` | |

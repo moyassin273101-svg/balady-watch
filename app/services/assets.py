@@ -8,6 +8,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Region
+from app.services.access import Principal
+from app.services.asset_status import asset_in_scope
 from app.services.cases import case_counts
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
@@ -28,6 +30,30 @@ class AssetFilters:
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _item(asset: Asset, case_id: int | None, day: date) -> dict[str, Any]:
+    b = asset.branch
+    return {
+        "id": asset.id, "kind": asset.kind, "number": asset.number, "branch_id": b.id,
+        "branch_code": b.code, "branch_name": b.name,
+        "region_code": b.region.code if b.region else None,
+        "issue_date": asset.issue_date, "expiry_date": asset.expiry_date,
+        "days_left": asset.days_left(day), "status": asset.status,
+        "open_case_id": case_id, "superseded_at": asset.superseded_at,
+        "superseded_by_id": asset.superseded_by_id, "status_reason": asset.status_reason,
+    }
+
+
+def get_asset(session: Session, principal: Principal, asset_id: int,
+              today: date | None = None) -> dict[str, Any]:
+    """One asset as the list shows it (current or archived). Outside the caller's tenant or
+    branches it does not exist: StatusError 404, the same answer either way."""
+    asset = asset_in_scope(session, principal, asset_id)
+    case_id = session.scalar(select(func.min(Case.id)).where(
+        Case.tenant_id == asset.tenant_id, Case.asset_id == asset.id,
+        Case.state.in_(ACTIVE_CASE_STATES)))
+    return _item(asset, case_id, today or riyadh_today())
 
 
 def list_assets(session: Session, branch_ids: Collection[int] | None,
@@ -75,19 +101,7 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
     rows = session.execute(
         q.options(contains_eager(Asset.branch).contains_eager(Branch.region))
         .order_by(Asset.expiry_date, Asset.id).limit(limit).offset(offset)).unique().all()
-    items = []
-    for asset, case_id in rows:
-        b = asset.branch
-        items.append({
-            "id": asset.id, "kind": asset.kind, "number": asset.number, "branch_id": b.id,
-            "branch_code": b.code, "branch_name": b.name,
-            "region_code": b.region.code if b.region else None,
-            "issue_date": asset.issue_date, "expiry_date": asset.expiry_date,
-            "days_left": asset.days_left(day), "status": asset.status,
-            "open_case_id": case_id, "superseded_at": asset.superseded_at,
-            "superseded_by_id": asset.superseded_by_id, "status_reason": asset.status_reason,
-        })
-    return items, total
+    return [_item(asset, case_id, day) for asset, case_id in rows], total
 
 
 def summary(session: Session, asset_branches: Collection[int] | None,

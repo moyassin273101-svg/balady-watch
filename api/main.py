@@ -24,6 +24,7 @@ from .admin_triggers import router as admin_triggers_router
 from .audit_denied import install as audit_refusals
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
+from .errors import CodedError, coded_error_handler
 from .failsafe import InternalErrorMiddleware, docs_urls
 from .imports import router as imports_router
 from .intake import router as intake_router
@@ -88,6 +89,7 @@ async def _storage_unavailable(_request: Request, error: StorageConfigError) -> 
     return JSONResponse(status_code=503, content={"detail": STORAGE_UNAVAILABLE})
 
 
+app.add_exception_handler(CodedError, coded_error_handler)  # type: ignore[arg-type]
 audit_refusals(app)     # a signed-in user's 403 is an access.denied row (api/audit_denied.py)
 _generate_openapi = app.openapi
 app.openapi = _openapi  # type: ignore[method-assign]

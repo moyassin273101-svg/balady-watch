@@ -1,8 +1,7 @@
 # Review: feat/backend-dashboard
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.5-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -20,3 +19,17 @@ None.
 - The action list's single `UNION ALL` query structure cleanly models urgency ranking across disparate entity states (uncovered expiring licenses vs. actionable human tasks) in a single paged trip.
 - Deferring the k6 load testing scenario for the new dashboard routes is properly recorded in `docs/REVIEW_BACKLOG.md` without leaving untracked technical debt.
 - All API contracts (`openapi.json`, `web/src/types/api.d.ts`, `web/src/schemas/generated/zod.gen.ts`) are kept strictly synchronized within backend session ownership boundaries.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.5-flash) - origin/main...00665f06b5b1 on 2026-12-15 16:12._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** api/schemas.py:11 — rule 2.5: `api/schemas.py` is a protected pre-existing oversized file and must not grow. Adding `BranchRegion`, `_no_default`, and extending `BranchOut` increased the line count of `api/schemas.py`. Fix: Move `BranchRegion` and `BranchOut` (or the newly added schema definitions) to `api/schemas_branches.py` so `api/schemas.py` shrinks.
+
+### Notes
+- The benchmark in `test_the_query_count_does_not_grow_with_branches` effectively ensures dashboard queries stay at constant complexity regardless of branch count.
+- Remember to track the k6 scenario addition for `/dashboard/licenses` and `/dashboard/actions` as recorded in `docs/REVIEW_BACKLOG.md`.

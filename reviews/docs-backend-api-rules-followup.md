@@ -1,6 +1,6 @@
 # Review: docs/backend-api-rules-followup
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -49,3 +49,25 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...b6f8a4b6
 - The DEPENDENCIES rule still has no recorded home for a comparison that ends in "no package chosen / recommendation declined"; consider "the PR body if there is one, otherwise the DECISIONS row" plus a note for the no-decision case.
 - Branch name `docs/backend-api-rules-followup` and the `docs:` prefixes are correct; `AGENTS.md` ownership (`.claude/skills/`, `docs/`) is respected, and the merge of `origin/main` into the branch is fine — the owner merges the PR.
 - Round 1 was gemini (non-Claude), which is the right reviewer for a docs/tooling PR; only the coverage problem in finding 1 needs fixing before the PR can be green.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...08d59be260db on 2026-12-15 09:11._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `docs/REVIEW_CHECKLIST.md:68` — rule §6.1: the rewritten item still says "CI checks `openapi.json` only; the web outputs are checked here until the stale-schema test lands", but the stale-schema test has landed: `web/src/schemas/generated.test.ts` regenerates the Zod output and compares it, and the `Web (lint + build)` job runs it (`ci.yml:293` `pnpm run --if-present test`). A reviewer reading this will believe the Zod output is unchecked in CI and either skip it or duplicate the check. Fix: since this rule is being rewritten anyway, say what is true — the Zod output is enforced by `generated.test.ts` in the Web job; `web/src/types/api.d.ts` still has no stale test, so that one is checked in review.
+2. **[nit]** `.claude/skills/api-change/SKILL.md:18` and `docs/API_CONTRACT_P2.md:17` — rule §6.1: the bold is fixed, but the line still runs ~120+ characters against the ~100-character wrap of these files (round 2 nit on the same lines asked for a rewrap too). Fix: rewrap `Removing or renaming a field or endpoint, …` onto its own line in both files.
+3. **[nit]** `docs/CODE_RULES.md:49-51`, `.claude/skills/web-commands/SKILL.md:10,26`, `docs/REVIEW_CHECKLIST.md:65-66`, `docs/COMMANDS.md:66` — rule §6.1: `AGENTS.md:112-114` now states the two generated outputs unconditionally, while these four files still say "once `web/` has `gen:zod`" / "once it exists". `web/package.json` on `main` now has `gen:zod` and `web/src/schemas/generated/zod.gen.ts` is committed, so the caveat is stale everywhere. Fix: pick one statement and use it in all five places (`CODE_RULES.md` was not touched by this PR and now reads differently from `AGENTS.md`).
+4. **[nit]** `docs/DEPENDENCIES.md:34-37` — rule §6.1 (same docs trail, owner decision): the new record location has no home for a comparison that ends with "no package chosen / recommendation declined", and it routes a comparison into `docs/DECISIONS.md`, whose header says rows are only for decisions that "change or clarify `docs/DESIGN.md`". Round 2 flagged the same gap as a note; it is still open. Fix: add one clause for the declined case ("the PR body if there is one, otherwise a DECISIONS row that says the recommendation was declined and why").
+5. **[nit]** `docs/COMMANDS.md:67` — rule §6.1: a pointer ("# auditing a candidate dependency before recommending it: …") was inserted inside the ```powershell block of web commands, where it is neither a web command nor an executable line. Fix: move it to the prose above the block, or put the actual commands (`pip-audit …`, or the scratch-copy `pnpm add … --lockfile-only` + `pnpm audit`).
+6. **[nit]** `docs/DECISIONS.md:54` — rule §1.1 (the text must be accurate): "(owner, after CodeRabbit's note on #91)" names a reviewer the repository does not document — `docs/REVIEW_GATE.md` lists PR-Agent (Gemini) as the GitHub-side review on every PR. Fix: name the tool the team knows, or drop the parenthetical and keep the date.
+
+### Notes
+- This is round 3 of 3 (round 1 gemini `approve`, round 2 opencode `changes requested`). The fix commit `08d59be` touches `docs/` and `.claude/skills/`, so this round must be committed in `reviews/docs-backend-api-rules-followup.md`, or the pre-push gate refuses the branch (round 2, finding 1). Nits do not block the gate; anything fixed after round 3 needs the owner's approval round, so push with the nits listed under "Remaining review findings", or nothing.
+- Round 2's findings 2–9 look addressed: step 3 now carries the one-release and robot conditions, the removal conditions are in §6.1, `AGENTS.md` is reworded and still exactly 120 lines, the bold is fixed, and `web-commands`' "Details:" sentence reads continuously.
+- Named things check out: `ROBOT_CONTRACT_VERSION = 3` in `orchestrator/contract.py:12`, `ROBOT_CONTRACT_MISMATCH` and §0 both exist in `docs/rpa/BALADY_ROBOT_CONTRACT.md`, and `Web (lint + build)` is the exact job name (`.github/workflows/ci.yml:255`).
+- Docs/tooling-only PR: `docs/features/<feature>.md` (§10.1), Claude's security review (§10.3) and the k6 numbers (§9.2) are "N/A: docs only" — say so with the reason, and keep the "MCP verification" section with an N/A reason (§9.1).
+- Out of this diff but worth a follow-up: the PR template's "## API contract" box still just says "Breaking change for `web/` (describe below)"; the step-3 PR must name the three PRs, and the template is where that would be asked.

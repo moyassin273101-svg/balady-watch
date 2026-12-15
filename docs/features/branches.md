@@ -43,7 +43,9 @@ ending within 30 days). Branches needing attention come first.
 `/branches/{code}`: back link; name, code, status; «بيانات الفرع» (municipality, city, region,
 opening date, CR, areas, signboard size, showroom status; a note while the master sheet is not
 imported); «تراخيص الفرع» (kind, number, expiry, days left, status, «فتح الحالة» when a case
-is open, else «فتح الترخيص»). A code the API could never hold is not requested.
+is open and the user may read cases, else «فتح الترخيص»; a note when the branch has more than
+200 licenses). A code the API could never hold (empty, over 64 characters, edge spaces, `/ ? # %`
+or control characters) is not requested.
 
 | State | What the user sees |
 |---|---|

@@ -80,5 +80,9 @@ export function branchChoices(branches: readonly BranchProfile[]): { cities: str
   };
 }
 
-/** A branch code as the URL may carry it (`/branches/RYD-001`). */
-export const BRANCH_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+/**
+ * A branch code the API could hold (`branch_code`: at most 64 characters; codes have no
+ * character rule, so Arabic, spaces and dots pass). Refused: empty, edge spaces, control
+ * characters and the URL's own separators.
+ */
+export const BRANCH_CODE = /^(?! )[^/?#%\u0000-\u001f]{1,64}(?<! )$/;

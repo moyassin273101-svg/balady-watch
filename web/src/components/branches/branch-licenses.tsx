@@ -6,17 +6,22 @@ import Link from "next/link";
 import { AssetStatusBadge } from "@/components/ui/asset-status-badge";
 import { assetHref } from "@/lib/asset-status";
 import { formatDate } from "@/lib/datetime";
+import { can } from "@/lib/permissions";
 import { daysLeftText } from "@/lib/time-text";
+import { useAuth } from "@/providers/auth-provider";
 import type { AssetItem } from "@/types";
 
 const COLUMNS = ["kind", "number", "expiry", "days", "status", "open"] as const;
 
 /** The branch's current licenses, soonest expiry first (the API's order). */
-export function BranchLicenses({ licenses, kinds }: { licenses: AssetItem[]; kinds: Map<string, string> }) {
+export function BranchLicenses({ licenses, kinds, partial }: { licenses: AssetItem[]; kinds: Map<string, string>; partial: boolean }) {
   const t = useTranslate();
+  const { user } = useAuth();
+  const canSeeCases = can(user?.permissions, "cases", "read");
   return (
     <section className="rounded-[14px] border border-line bg-surface p-4" aria-labelledby="branch-licenses">
       <h2 id="branch-licenses" className="mb-3 text-base font-bold">{t("branches.licenses")}</h2>
+      {partial && <p className="mb-2 text-sm text-escalated-ink">{t("branches.licensesPartial")}</p>}
       {licenses.length === 0 ? (
         <p className="text-sm text-muted">{t("branches.noLicenses")}</p>
       ) : (
@@ -38,9 +43,11 @@ export function BranchLicenses({ licenses, kinds }: { licenses: AssetItem[]; kin
                   <td className="px-2 py-2">{license.days_left === null ? "—" : daysLeftText(license.days_left, t)}</td>
                   <td className="px-2 py-2"><AssetStatusBadge status={license.status} /></td>
                   <td className="px-2 py-2">
-                    <Link href={license.open_case_id ? `/cases/${license.open_case_id}` : assetHref(license)} className="font-semibold text-brand hover:underline">
-                      {license.open_case_id ? t("branches.openCase") : t("branches.openLicense")}
-                    </Link>
+                    {canSeeCases && license.open_case_id ? (
+                      <Link href={`/cases/${license.open_case_id}`} className="font-semibold text-brand hover:underline">{t("branches.openCase")}</Link>
+                    ) : (
+                      <Link href={assetHref(license)} className="font-semibold text-brand hover:underline">{t("branches.openLicense")}</Link>
+                    )}
                   </td>
                 </tr>
               ))}

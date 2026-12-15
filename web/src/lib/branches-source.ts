@@ -48,6 +48,8 @@ export async function loadBranches(): Promise<BranchList> {
 export interface BranchDetail {
   branch: BranchProfile;
   licenses: AssetItem[];
+  /** More licenses than the one page read (200). */
+  partial: boolean;
   kinds: Map<string, string>;
 }
 
@@ -55,9 +57,10 @@ export interface BranchDetail {
 export async function loadBranch(code: string): Promise<BranchDetail | null> {
   const query = assetFilters.safeParse({ branch_code: code, limit: 200 });
   if (!query.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
-  const [{ data: branches }, { data: licenses }, names, kinds] = await Promise.all([
+  const [{ data: branches }, { data: licenses, total }, names, kinds] = await Promise.all([
     apiFetch<BranchOut[]>("/branches"), apiFetch<AssetItem[]>(`/assets${buildQuery(query.data)}`), regionNames(), kindLabels(),
   ]);
   const branch = branches.find((item) => item.code === code);
-  return branch ? { branch: profileOf(branch, licenses, names), licenses, kinds } : null;
+  const partial = total !== null && total > licenses.length;
+  return branch ? { branch: profileOf(branch, licenses, names), licenses, kinds, partial } : null;
 }

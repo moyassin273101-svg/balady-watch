@@ -29,7 +29,7 @@ export function BranchPage({ code }: { code: string }) {
   if (!detail.data) {
     return <NotFoundState title={t("branches.notFound")} body={t("branches.notFoundBody")} href="/branches" linkLabel={t("branches.back")} />;
   }
-  const { branch, licenses, kinds } = detail.data;
+  const { branch, licenses, kinds, partial } = detail.data;
   return (
     <section className="space-y-4">
       <Link href="/branches" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
@@ -42,7 +42,7 @@ export function BranchPage({ code }: { code: string }) {
         <BranchStatusBadge status={branch.status} />
       </header>
       <BranchDetails branch={branch} />
-      <BranchLicenses licenses={licenses} kinds={kinds} />
+      <BranchLicenses licenses={licenses} kinds={kinds} partial={partial} />
     </section>
   );
 }

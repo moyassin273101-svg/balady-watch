@@ -45,8 +45,8 @@ describe("branch filters", () => {
   it("master data is missing until one field is known; codes are checked before any request", () => {
     expect(noMasterData(profile("A"))).toBe(true);
     expect(noMasterData(profile("A", { areas: [{ label: "المعرض", square_meters: 120 }] }))).toBe(false);
-    expect(["RYD-001", "a_1"].every((c) => BRANCH_CODE.test(c))).toBe(true);
-    expect(["", "-A", "A/B", "A B", "x".repeat(33)].some((c) => BRANCH_CODE.test(c))).toBe(false);
+    expect(["RYD-001", "a_1", "فرع 7", "B.12", "x".repeat(64)].every((c) => BRANCH_CODE.test(c))).toBe(true);
+    expect(["", " A", "A ", "A/B", "A?b", "A#b", "100%", "a\nb", "x".repeat(65)].some((c) => BRANCH_CODE.test(c))).toBe(false);
   });
 });
 
@@ -70,7 +70,8 @@ describe("interim source", () => {
   it("a branch outside the caller's list is null; its licenses come by branch_code", async () => {
     api.apiFetch.mockImplementation(async (path: string) =>
       path.startsWith("/assets") ? { data: [license(9, "B-1", 10)], total: 1 } : { data: [branch(1, "B-1")], total: null });
-    expect((await loadBranch("B-1"))?.licenses.map((l) => l.id)).toEqual([9]);
+    const detail = await loadBranch("B-1");
+    expect([detail?.licenses.map((l) => l.id), detail?.partial]).toEqual([[9], false]);
     expect(api.apiFetch.mock.calls.map(([path]) => path).find((path) => path.startsWith("/assets"))).toMatch(/branch_code=B-1/);
     expect(await loadBranch("B-9")).toBeNull();
   });

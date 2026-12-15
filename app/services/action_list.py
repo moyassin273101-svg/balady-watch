@@ -106,10 +106,11 @@ def action_list(session: Session, tid: str, asset_branches: Collection[int] | No
     region: one region's branches (NO_REGION: branches without one)."""
     day, at = day or riyadh_today(), now or datetime.utcnow()
     if region is not None:
-        ids = set(session.scalars(scoped_branches(tid, asset_branches, region)
-                                  .with_only_columns(Branch.id)))
-        asset_branches = ids
-        case_branches = ids if case_branches is None else ids & set(case_branches)
+        asset_branches = set(session.scalars(scoped_branches(tid, asset_branches, region)
+                                             .with_only_columns(Branch.id)))
+    if asset_branches is not None:       # task items: within the assets scope too
+        case_branches = (set(asset_branches) if case_branches is None
+                         else set(asset_branches) & set(case_branches))
     parts = _asset_items(tid, asset_branches, day)
     if case_branches is None or case_branches:
         parts += _task_items(tid, case_branches, at)

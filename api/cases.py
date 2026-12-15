@@ -60,8 +60,8 @@ def get_assets(response: Response,
                kind: AssetKind = None,
                branch_code: Annotated[str | None, Query(max_length=64)] = None,
                region: Annotated[str | None, Query(
-                   max_length=32, description="Region code; `-`: branches without a region"
-               )] = None,
+                   max_length=32, pattern=r"^[\w-]+$",
+                   description="Region code; `-`: branches without a region")] = None,
                band: Annotated[LicenseBand | None, Query(
                    description="The dashboard's band (one per license, server rule and "
                                "Riyadh date): the list total equals the card's count")] = None,

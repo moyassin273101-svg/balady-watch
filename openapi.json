@@ -7520,6 +7520,7 @@
               "anyOf": [
                 {
                   "maxLength": 32,
+                  "pattern": "^[\\w-]+$",
                   "type": "string"
                 },
                 {

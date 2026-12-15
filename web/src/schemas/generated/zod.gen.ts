@@ -1606,7 +1606,7 @@ export const zGetAssetKindsAssetKindsGetResponse = z.array(zAssetKindOut);
 export const zGetAssetsAssetsGetQuery = z.object({
     kind: z.string().max(64).nullish(),
     branch_code: z.string().max(64).nullish(),
-    region: z.string().max(32).nullish(),
+    region: z.string().max(32).regex(/^[\w-]+$/).nullish(),
     band: z.enum([
         'cancelled',
         'suspended',

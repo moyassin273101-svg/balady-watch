@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 from app.models import Asset, Branch, Region
 from app.portals.registry import kind_labels
 from app.services import bands
+from app.services.assets import NO_REGION  # the key of "no region" (also GET /assets?region=-)
 from app.services.cases import case_counts
 from app.timeutil import riyadh_today
 
-NO_REGION = "-"                         # the key of "no region" (also GET /assets?region=-)
 NO_REGION_LABEL = "بدون منطقة"
 
 
@@ -78,11 +78,10 @@ def license_counts(session: Session, tid: str, branch_ids: Collection[int] | Non
                 order.index(g["key"]) if g["key"] in order else len(order), g["key"]))}
 
 
-def _case_branches(in_scope: list[Any], region: str | None,
-                   case_branches: Collection[int] | None) -> Collection[int] | None:
-    """The cases scope narrowed to the page's region, when one is chosen."""
-    if region is None:
-        return case_branches
+def _case_branches(in_scope: list[Any],
+                   case_branches: Collection[int] | None) -> Collection[int]:
+    """The cases scope narrowed to the page's branches: active, in the assets scope and the
+    chosen region (the same branches as the license counts)."""
     ids = {r.id for r in in_scope}
     return ids if case_branches is None else ids & set(case_branches)
 
@@ -95,7 +94,7 @@ def dashboard(session: Session, tid: str, asset_branches: Collection[int] | None
     day, at = day or riyadh_today(), now or datetime.utcnow()
     in_scope = session.execute(scoped_branches(tid, asset_branches, region)).all()
     regions = sorted({(r.region_code, r.region_name) for r in in_scope if r.region_code})
-    cases = case_counts(session, _case_branches(in_scope, region, case_branches), at, tid)
+    cases = case_counts(session, _case_branches(in_scope, case_branches), at, tid)
     return {"as_of": day, "generated_at": at, "bands": bands.describe(day),
             "scope": {"all": asset_branches is None and region is None,
                       "regions": [{"code": c, "name": n} for c, n in regions],

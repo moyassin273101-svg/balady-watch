@@ -137,9 +137,11 @@ describe("apiFetch cursor lists", () => {
     fetchMock
       .mockResolvedValueOnce(reply(200, [], { "X-Next-Cursor": "41" }))
       .mockResolvedValueOnce(reply(200, []))
-      .mockResolvedValueOnce(reply(200, [], { "X-Next-Cursor": "4.5" }));
+      .mockResolvedValueOnce(reply(200, [], { "X-Next-Cursor": "4.5" }))
+      .mockResolvedValueOnce(reply(200, [], { "X-Next-Cursor": "0" }));
     await expect(apiFetch("/admin/audit-log?limit=200")).resolves.toMatchObject({ nextCursor: 41 });
     await expect(apiFetch("/admin/audit-log?limit=200&cursor=41")).resolves.toMatchObject({ nextCursor: null });
+    await expect(apiFetch("/admin/audit-log?limit=200")).resolves.toMatchObject({ nextCursor: null });
     await expect(apiFetch("/admin/audit-log?limit=200")).resolves.toMatchObject({ nextCursor: null });
   });
 });

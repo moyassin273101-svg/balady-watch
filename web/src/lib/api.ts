@@ -82,7 +82,7 @@ export interface ApiResponse<T> {
 
 /** A positive integer header value, else null. */
 function headerNumber(value: string | null): number | null {
-  if (value === null || !/^\d{1,10}$/.test(value)) return null;
+  if (value === null || !/^[1-9]\d{0,9}$/.test(value)) return null;
   return Number(value);
 }
 

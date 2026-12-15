@@ -11,6 +11,54 @@ export const zAccountRef = z.object({
 });
 
 /**
+ * ActionTarget
+ */
+export const zActionTarget = z.object({
+    id: z.int(),
+    type: z.enum(['case', 'asset'])
+});
+
+/**
+ * ActionItem
+ */
+export const zActionItem = z.object({
+    asset_id: z.int(),
+    branch_code: z.string(),
+    branch_id: z.int(),
+    branch_name: z.string(),
+    case_id: z.int().nullable(),
+    days_left: z.int(),
+    due_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    expiry_date: z.iso.date(),
+    kind: z.string(),
+    kind_label: z.string(),
+    number: z.string().nullable(),
+    rank: z.int(),
+    reason: z.enum([
+        'expired_no_case',
+        'expiring_no_case',
+        'suspended',
+        'cancelled',
+        'overdue_task',
+        'waiting_on_person',
+        'expired_in_case'
+    ]),
+    reason_label: z.string(),
+    region_code: z.string().nullable(),
+    target: zActionTarget,
+    task_id: z.int().nullable()
+});
+
+/**
+ * ActionPage
+ */
+export const zActionPage = z.object({
+    as_of: z.iso.date(),
+    items: z.array(zActionItem),
+    total: z.int()
+});
+
+/**
  * AgentStepOut
  */
 export const zAgentStepOut = z.object({
@@ -122,6 +170,39 @@ export const zAuditEntryOut = z.object({
 });
 
 /**
+ * BandCounts
+ */
+export const zBandCounts = z.object({
+    cancelled: z.int(),
+    d0_30: z.int(),
+    d31_60: z.int(),
+    d61_90: z.int(),
+    expired: z.int(),
+    suspended: z.int(),
+    valid: z.int()
+});
+
+/**
+ * BandInfo
+ */
+export const zBandInfo = z.object({
+    from_date: z.iso.date().nullable(),
+    key: z.enum([
+        'cancelled',
+        'suspended',
+        'expired',
+        'd0_30',
+        'd31_60',
+        'd61_90',
+        'valid'
+    ]),
+    label: z.string(),
+    max_days: z.int().nullable(),
+    min_days: z.int().nullable(),
+    to_date: z.iso.date().nullable()
+});
+
+/**
  * Body_extract_license_licenses_extract_post
  */
 export const zBodyExtractLicenseLicensesExtractPost = z.object({
@@ -205,14 +286,15 @@ export const zBranchDetail = z.object({
 });
 
 /**
- * BranchOut
+ * BranchGroup
  */
-export const zBranchOut = z.object({
-    city: z.string().nullable(),
-    code: z.string(),
-    id: z.int(),
-    municipality: z.string().nullable(),
-    name: z.string()
+export const zBranchGroup = z.object({
+    branch_id: z.int(),
+    counts: zBandCounts,
+    key: z.string(),
+    label: z.string(),
+    region_code: z.string().nullable(),
+    total: z.int()
 });
 
 /**
@@ -226,6 +308,27 @@ export const zBranchPatch = z.object({
     municipality: z.string().max(200).nullish(),
     name: z.string().min(1).max(200).nullish(),
     region_id: z.int().gte(1).lte(2147483647).nullish()
+});
+
+/**
+ * BranchRegion
+ */
+export const zBranchRegion = z.object({
+    code: z.string(),
+    id: z.int(),
+    name: z.string()
+});
+
+/**
+ * BranchOut
+ */
+export const zBranchOut = z.object({
+    city: z.string().nullable(),
+    code: z.string(),
+    id: z.int(),
+    municipality: z.string().nullable(),
+    name: z.string(),
+    region: zBranchRegion.nullish()
 });
 
 /**
@@ -273,12 +376,31 @@ export const zCaseTriggerPatch = z.object({
 });
 
 /**
+ * CasesSummary
+ */
+export const zCasesSummary = z.object({
+    active: z.int(),
+    escalated: z.int(),
+    overdue_tasks: z.int()
+});
+
+/**
  * CheckResult
  */
 export const zCheckResult = z.object({
     alerts: z.array(zAlertOut),
     cases_opened: z.int(),
     renewal_jobs_queued: z.int()
+});
+
+/**
+ * CountsGroup
+ */
+export const zCountsGroup = z.object({
+    counts: zBandCounts,
+    key: z.string(),
+    label: z.string(),
+    total: z.int()
 });
 
 /**
@@ -1088,6 +1210,39 @@ export const zRoleOut = z.object({
 });
 
 /**
+ * ScopeRegion
+ */
+export const zScopeRegion = z.object({
+    code: z.string(),
+    name: z.string()
+});
+
+/**
+ * DashboardScope
+ */
+export const zDashboardScope = z.object({
+    all: z.boolean(),
+    branches: z.int(),
+    regions: z.array(zScopeRegion)
+});
+
+/**
+ * LicenseDashboard
+ */
+export const zLicenseDashboard = z.object({
+    as_of: z.iso.date(),
+    bands: z.array(zBandInfo),
+    by_branch: z.array(zBranchGroup),
+    by_kind: z.array(zCountsGroup),
+    by_region: z.array(zCountsGroup),
+    cases: zCasesSummary,
+    generated_at: z.iso.datetime({ offset: true, local: true }),
+    scope: zDashboardScope,
+    total: z.int(),
+    totals: zBandCounts
+});
+
+/**
  * SupersedePreview
  *
  * The branch's current license of the same kind, which confirming would archive.
@@ -1452,6 +1607,15 @@ export const zGetAssetsAssetsGetQuery = z.object({
     kind: z.string().max(64).nullish(),
     branch_code: z.string().max(64).nullish(),
     region: z.string().max(32).nullish(),
+    band: z.enum([
+        'cancelled',
+        'suspended',
+        'expired',
+        'd0_30',
+        'd31_60',
+        'd61_90',
+        'valid'
+    ]).nullish(),
     status: z.string().max(32).nullish(),
     expires_within: z.int().gte(0).lte(3650).nullish(),
     expired: z.boolean().nullish(),
@@ -1648,6 +1812,26 @@ export const zGetCaseRobotRunsCasesCaseIdRobotRunsGetResponse = z.array(zRobotRu
  * Successful Response
  */
 export const zCheckCheckPostResponse = zCheckResult;
+
+export const zGetDashboardActionsDashboardActionsGetQuery = z.object({
+    region: z.string().max(32).regex(/^[\w-]+$/).nullish(),
+    limit: z.int().gte(1).lte(100).optional().default(20),
+    offset: z.int().gte(0).lte(100000).optional().default(0)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetDashboardActionsDashboardActionsGetResponse = zActionPage;
+
+export const zGetLicenseDashboardDashboardLicensesGetQuery = z.object({
+    region: z.string().max(32).regex(/^[\w-]+$/).nullish()
+});
+
+/**
+ * Successful Response
+ */
+export const zGetLicenseDashboardDashboardLicensesGetResponse = zLicenseDashboard;
 
 /**
  * Successful Response

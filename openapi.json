@@ -50,6 +50,198 @@
         "title": "AccountRef",
         "type": "object"
       },
+      "ActionItem": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "integer"
+          },
+          "branch_code": {
+            "title": "Branch Code",
+            "type": "string"
+          },
+          "branch_id": {
+            "title": "Branch Id",
+            "type": "integer"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "days_left": {
+            "description": "Negative when expired (Riyadh date)",
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "rank": {
+            "description": "1 most urgent; the reason's rank",
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "expired_no_case",
+              "expiring_no_case",
+              "suspended",
+              "cancelled",
+              "overdue_task",
+              "waiting_on_person",
+              "expired_in_case"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "reason_label": {
+            "description": "Arabic",
+            "title": "Reason Label",
+            "type": "string"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ActionTarget",
+            "description": "Where the item opens: the case, else the license"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "overdue_task / waiting_on_person",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "rank",
+          "reason",
+          "reason_label",
+          "asset_id",
+          "kind",
+          "kind_label",
+          "number",
+          "branch_id",
+          "branch_code",
+          "branch_name",
+          "region_code",
+          "expiry_date",
+          "days_left",
+          "case_id",
+          "task_id",
+          "due_at",
+          "target"
+        ],
+        "title": "ActionItem",
+        "type": "object"
+      },
+      "ActionPage": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "items",
+          "total"
+        ],
+        "title": "ActionPage",
+        "type": "object"
+      },
+      "ActionTarget": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "case",
+              "asset"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "ActionTarget",
+        "type": "object"
+      },
       "AgentStepOut": {
         "properties": {
           "at": {
@@ -590,6 +782,130 @@
         "title": "AuditEntryOut",
         "type": "object"
       },
+      "BandCounts": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "d0_30": {
+            "title": "D0 30",
+            "type": "integer"
+          },
+          "d31_60": {
+            "title": "D31 60",
+            "type": "integer"
+          },
+          "d61_90": {
+            "title": "D61 90",
+            "type": "integer"
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "integer"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "integer"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cancelled",
+          "suspended",
+          "expired",
+          "d0_30",
+          "d31_60",
+          "d61_90",
+          "valid"
+        ],
+        "title": "BandCounts",
+        "type": "object"
+      },
+      "BandInfo": {
+        "properties": {
+          "from_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "as_of + min_days",
+            "title": "From Date"
+          },
+          "key": {
+            "enum": [
+              "cancelled",
+              "suspended",
+              "expired",
+              "d0_30",
+              "d31_60",
+              "d61_90",
+              "valid"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "Arabic",
+            "title": "Label",
+            "type": "string"
+          },
+          "max_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Days"
+          },
+          "min_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First day left of the window; null: none",
+            "title": "Min Days"
+          },
+          "to_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "as_of + max_days",
+            "title": "To Date"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "min_days",
+          "max_days",
+          "from_date",
+          "to_date"
+        ],
+        "title": "BandInfo",
+        "type": "object"
+      },
       "Body_extract_license_licenses_extract_post": {
         "properties": {
           "branch_code": {
@@ -900,6 +1216,51 @@
         "title": "BranchDetail",
         "type": "object"
       },
+      "BranchGroup": {
+        "properties": {
+          "branch_id": {
+            "title": "Branch Id",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BandCounts"
+          },
+          "key": {
+            "description": "Region code (`-`: no region), branch code or kind key",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "counts",
+          "total",
+          "branch_id",
+          "region_code"
+        ],
+        "title": "BranchGroup",
+        "type": "object"
+      },
       "BranchOut": {
         "properties": {
           "city": {
@@ -935,6 +1296,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BranchRegion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the branch has no region"
           }
         },
         "required": [
@@ -1014,6 +1386,29 @@
           }
         },
         "title": "BranchPatch",
+        "type": "object"
+      },
+      "BranchRegion": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "BranchRegion",
         "type": "object"
       },
       "CallbackFileOut": {
@@ -1687,6 +2082,29 @@
         "title": "CaseTriggerPatch",
         "type": "object"
       },
+      "CasesSummary": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "escalated": {
+            "title": "Escalated",
+            "type": "integer"
+          },
+          "overdue_tasks": {
+            "title": "Overdue Tasks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "overdue_tasks",
+          "escalated"
+        ],
+        "title": "CasesSummary",
+        "type": "object"
+      },
       "CheckResult": {
         "properties": {
           "alerts": {
@@ -1756,6 +2174,34 @@
         "title": "ConfirmResult",
         "type": "object"
       },
+      "CountsGroup": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/BandCounts"
+          },
+          "key": {
+            "description": "Region code (`-`: no region), branch code or kind key",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "counts",
+          "total"
+        ],
+        "title": "CountsGroup",
+        "type": "object"
+      },
       "CurrentStep": {
         "properties": {
           "assignee": {
@@ -1807,6 +2253,35 @@
           "overdue"
         ],
         "title": "CurrentStep",
+        "type": "object"
+      },
+      "DashboardScope": {
+        "properties": {
+          "all": {
+            "description": "Every branch of the tenant, no region chosen",
+            "title": "All",
+            "type": "boolean"
+          },
+          "branches": {
+            "description": "Active branches in scope",
+            "title": "Branches",
+            "type": "integer"
+          },
+          "regions": {
+            "description": "Regions of the branches in scope",
+            "items": {
+              "$ref": "#/components/schemas/ScopeRegion"
+            },
+            "title": "Regions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "all",
+          "regions",
+          "branches"
+        ],
+        "title": "DashboardScope",
         "type": "object"
       },
       "DashboardSummary": {
@@ -2719,6 +3194,78 @@
           "status"
         ],
         "title": "IntakeAsset",
+        "type": "object"
+      },
+      "LicenseDashboard": {
+        "properties": {
+          "as_of": {
+            "description": "Today in Riyadh: the date every band is computed with",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bands": {
+            "description": "Band order and boundaries (first match wins)",
+            "items": {
+              "$ref": "#/components/schemas/BandInfo"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "by_branch": {
+            "items": {
+              "$ref": "#/components/schemas/BranchGroup"
+            },
+            "title": "By Branch",
+            "type": "array"
+          },
+          "by_kind": {
+            "items": {
+              "$ref": "#/components/schemas/CountsGroup"
+            },
+            "title": "By Kind",
+            "type": "array"
+          },
+          "by_region": {
+            "items": {
+              "$ref": "#/components/schemas/CountsGroup"
+            },
+            "title": "By Region",
+            "type": "array"
+          },
+          "cases": {
+            "$ref": "#/components/schemas/CasesSummary",
+            "description": "Zeros without cases:read"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DashboardScope"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BandCounts"
+          }
+        },
+        "required": [
+          "as_of",
+          "generated_at",
+          "bands",
+          "scope",
+          "totals",
+          "total",
+          "by_region",
+          "by_branch",
+          "by_kind",
+          "cases"
+        ],
+        "title": "LicenseDashboard",
         "type": "object"
       },
       "LicenseDraftOut": {
@@ -4737,6 +5284,24 @@
           "permissions"
         ],
         "title": "RoleOut",
+        "type": "object"
+      },
+      "ScopeRegion": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "ScopeRegion",
         "type": "object"
       },
       "SupersedePreview": {
@@ -6947,7 +7512,7 @@
             }
           },
           {
-            "description": "Region code",
+            "description": "Region code; `-`: branches without a region",
             "in": "query",
             "name": "region",
             "required": false,
@@ -6961,8 +7526,35 @@
                   "type": "null"
                 }
               ],
-              "description": "Region code",
+              "description": "Region code; `-`: branches without a region",
               "title": "Region"
+            }
+          },
+          {
+            "description": "The dashboard's band (one per license, server rule and Riyadh date): the list total equals the card's count",
+            "in": "query",
+            "name": "band",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "cancelled",
+                    "suspended",
+                    "expired",
+                    "d0_30",
+                    "d31_60",
+                    "d61_90",
+                    "valid"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The dashboard's band (one per license, server rule and Riyadh date): the list total equals the card's count",
+              "title": "Band"
             }
           },
           {
@@ -9095,6 +9687,260 @@
           }
         ],
         "summary": "Check"
+      }
+    },
+    "/api/v1/dashboard/actions": {
+      "get": {
+        "description": "What needs a person, most urgent first (expired without a case, 0–30 days without a\ncase, suspended, cancelled, overdue tasks, tasks waiting on a person, expired with a\ncase), paged. Each item says where it opens (`target`: the case, else the license).",
+        "operationId": "get_dashboard_actions_dashboard_actions_get",
+        "parameters": [
+          {
+            "description": "Region code; `-`: branches without one",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[\\w-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Region code; `-`: branches without one",
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Dashboard Actions",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/licenses": {
+      "get": {
+        "description": "One band per current license (cancelled > suspended > expired > 0–30 > 31–60 > 61–90\n> valid, Riyadh date): totals and the same counts by region, branch and kind, over the\ncaller's branches (deactivated branches and archived versions left out). A region\noutside the caller's scope gives empty counts.",
+        "operationId": "get_license_dashboard_dashboard_licenses_get",
+        "parameters": [
+          {
+            "description": "Region code; `-`: branches without one",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[\\w-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Region code; `-`: branches without one",
+              "title": "Region"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseDashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get License Dashboard",
+        "tags": [
+          "dashboard"
+        ]
       }
     },
     "/api/v1/dashboard/summary": {

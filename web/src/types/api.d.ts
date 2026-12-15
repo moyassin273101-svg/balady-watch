@@ -518,6 +518,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard Actions
+         * @description What needs a person, most urgent first (expired without a case, 0–30 days without a
+         *     case, suspended, cancelled, overdue tasks, tasks waiting on a person, expired with a
+         *     case), paged. Each item says where it opens (`target`: the case, else the license).
+         */
+        get: operations["get_dashboard_actions_dashboard_actions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/licenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get License Dashboard
+         * @description One band per current license (cancelled > suspended > expired > 0–30 > 31–60 > 61–90
+         *     > valid, Riyadh date): totals and the same counts by region, branch and kind, over the
+         *     caller's branches (deactivated branches and archived versions left out). A region
+         *     outside the caller's scope gives empty counts.
+         */
+        get: operations["get_license_dashboard_dashboard_licenses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -1194,6 +1239,83 @@ export interface components {
             /** Key */
             key: string;
         };
+        /** ActionItem */
+        ActionItem: {
+            /** Asset Id */
+            asset_id: number;
+            /** Branch Code */
+            branch_code: string;
+            /** Branch Id */
+            branch_id: number;
+            /** Branch Name */
+            branch_name: string;
+            /** Case Id */
+            case_id: number | null;
+            /**
+             * Days Left
+             * @description Negative when expired (Riyadh date)
+             */
+            days_left: number;
+            /** Due At */
+            due_at: string | null;
+            /**
+             * Expiry Date
+             * Format: date
+             */
+            expiry_date: string;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+            /** Number */
+            number: string | null;
+            /**
+             * Rank
+             * @description 1 most urgent; the reason's rank
+             */
+            rank: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "expired_no_case" | "expiring_no_case" | "suspended" | "cancelled" | "overdue_task" | "waiting_on_person" | "expired_in_case";
+            /**
+             * Reason Label
+             * @description Arabic
+             */
+            reason_label: string;
+            /** Region Code */
+            region_code: string | null;
+            /** @description Where the item opens: the case, else the license */
+            target: components["schemas"]["ActionTarget"];
+            /**
+             * Task Id
+             * @description overdue_task / waiting_on_person
+             */
+            task_id: number | null;
+        };
+        /** ActionPage */
+        ActionPage: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Items */
+            items: components["schemas"]["ActionItem"][];
+            /** Total */
+            total: number;
+        };
+        /** ActionTarget */
+        ActionTarget: {
+            /** Id */
+            id: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "case" | "asset";
+        };
         /** AgentStepOut */
         AgentStepOut: {
             /**
@@ -1419,6 +1541,53 @@ export interface components {
              */
             request_id: string | null;
         };
+        /** BandCounts */
+        BandCounts: {
+            /** Cancelled */
+            cancelled: number;
+            /** D0 30 */
+            d0_30: number;
+            /** D31 60 */
+            d31_60: number;
+            /** D61 90 */
+            d61_90: number;
+            /** Expired */
+            expired: number;
+            /** Suspended */
+            suspended: number;
+            /** Valid */
+            valid: number;
+        };
+        /** BandInfo */
+        BandInfo: {
+            /**
+             * From Date
+             * @description as_of + min_days
+             */
+            from_date: string | null;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "cancelled" | "suspended" | "expired" | "d0_30" | "d31_60" | "d61_90" | "valid";
+            /**
+             * Label
+             * @description Arabic
+             */
+            label: string;
+            /** Max Days */
+            max_days: number | null;
+            /**
+             * Min Days
+             * @description First day left of the window; null: none
+             */
+            min_days: number | null;
+            /**
+             * To Date
+             * @description as_of + max_days
+             */
+            to_date: string | null;
+        };
         /** Body_extract_license_licenses_extract_post */
         Body_extract_license_licenses_extract_post: {
             /** Branch Code */
@@ -1539,6 +1708,23 @@ export interface components {
             /** Region Id */
             region_id: number | null;
         };
+        /** BranchGroup */
+        BranchGroup: {
+            /** Branch Id */
+            branch_id: number;
+            counts: components["schemas"]["BandCounts"];
+            /**
+             * Key
+             * @description Region code (`-`: no region), branch code or kind key
+             */
+            key: string;
+            /** Label */
+            label: string;
+            /** Region Code */
+            region_code: string | null;
+            /** Total */
+            total: number;
+        };
         /** BranchOut */
         BranchOut: {
             /** City */
@@ -1551,6 +1737,8 @@ export interface components {
             municipality: string | null;
             /** Name */
             name: string;
+            /** @description null: the branch has no region */
+            region?: components["schemas"]["BranchRegion"] | null;
         };
         /**
          * BranchPatch
@@ -1567,6 +1755,15 @@ export interface components {
             name?: string | null;
             /** Region Id */
             region_id?: number | null;
+        };
+        /** BranchRegion */
+        BranchRegion: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** CallbackFileOut */
         CallbackFileOut: {
@@ -1831,6 +2028,15 @@ export interface components {
             /** Template Key */
             template_key?: string | null;
         };
+        /** CasesSummary */
+        CasesSummary: {
+            /** Active */
+            active: number;
+            /** Escalated */
+            escalated: number;
+            /** Overdue Tasks */
+            overdue_tasks: number;
+        };
         /** CheckResult */
         CheckResult: {
             /** Alerts */
@@ -1859,6 +2065,19 @@ export interface components {
              */
             superseded_asset_ids: number[];
         };
+        /** CountsGroup */
+        CountsGroup: {
+            counts: components["schemas"]["BandCounts"];
+            /**
+             * Key
+             * @description Region code (`-`: no region), branch code or kind key
+             */
+            key: string;
+            /** Label */
+            label: string;
+            /** Total */
+            total: number;
+        };
         /** CurrentStep */
         CurrentStep: {
             assignee: components["schemas"]["Person"] | null;
@@ -1873,6 +2092,24 @@ export interface components {
              * @enum {string}
              */
             type: "robot" | "human" | "approval" | "agent_check";
+        };
+        /** DashboardScope */
+        DashboardScope: {
+            /**
+             * All
+             * @description Every branch of the tenant, no region chosen
+             */
+            all: boolean;
+            /**
+             * Branches
+             * @description Active branches in scope
+             */
+            branches: number;
+            /**
+             * Regions
+             * @description Regions of the branches in scope
+             */
+            regions: components["schemas"]["ScopeRegion"][];
         };
         /** DashboardSummary */
         DashboardSummary: {
@@ -2237,6 +2474,37 @@ export interface components {
             number: string | null;
             /** Status */
             status: string;
+        };
+        /** LicenseDashboard */
+        LicenseDashboard: {
+            /**
+             * As Of
+             * Format: date
+             * @description Today in Riyadh: the date every band is computed with
+             */
+            as_of: string;
+            /**
+             * Bands
+             * @description Band order and boundaries (first match wins)
+             */
+            bands: components["schemas"]["BandInfo"][];
+            /** By Branch */
+            by_branch: components["schemas"]["BranchGroup"][];
+            /** By Kind */
+            by_kind: components["schemas"]["CountsGroup"][];
+            /** By Region */
+            by_region: components["schemas"]["CountsGroup"][];
+            /** @description Zeros without cases:read */
+            cases: components["schemas"]["CasesSummary"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            scope: components["schemas"]["DashboardScope"];
+            /** Total */
+            total: number;
+            totals: components["schemas"]["BandCounts"];
         };
         /** LicenseDraftOut */
         LicenseDraftOut: {
@@ -2984,6 +3252,13 @@ export interface components {
             name: string;
             /** Permissions */
             permissions: string[];
+        };
+        /** ScopeRegion */
+        ScopeRegion: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
         };
         /**
          * SupersedePreview
@@ -4280,8 +4555,10 @@ export interface operations {
                 /** @description Asset kind key (GET /asset-kinds) */
                 kind?: string | null;
                 branch_code?: string | null;
-                /** @description Region code */
+                /** @description Region code; `-`: branches without a region */
                 region?: string | null;
+                /** @description The dashboard's band (one per license, server rule and Riyadh date): the list total equals the card's count */
+                band?: ("cancelled" | "suspended" | "expired" | "d0_30" | "d31_60" | "d61_90" | "valid") | null;
                 status?: string | null;
                 /** @description Days */
                 expires_within?: number | null;
@@ -5483,6 +5760,148 @@ export interface operations {
             /** @description The stored workflow template differs from the code */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_dashboard_actions_dashboard_actions_get: {
+        parameters: {
+            query?: {
+                /** @description Region code; `-`: branches without one */
+                region?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionPage"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_license_dashboard_dashboard_licenses_get: {
+        parameters: {
+            query?: {
+                /** @description Region code; `-`: branches without one */
+                region?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseDashboard"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

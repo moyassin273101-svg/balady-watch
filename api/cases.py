@@ -25,6 +25,7 @@ from .schemas import (
     DashboardSummary,
 )
 from .schemas_common import INT32_MAX, DbId
+from .schemas_dashboard import LicenseBand
 from .schemas_live import AgentStepOut
 
 router = APIRouter()
@@ -58,8 +59,12 @@ def get_asset_kinds(_principal: Principal = Depends(require("assets", "read"))) 
 def get_assets(response: Response,
                kind: AssetKind = None,
                branch_code: Annotated[str | None, Query(max_length=64)] = None,
-               region: Annotated[str | None, Query(max_length=32,
-                                                   description="Region code")] = None,
+               region: Annotated[str | None, Query(
+                   max_length=32, description="Region code; `-`: branches without a region"
+               )] = None,
+               band: Annotated[LicenseBand | None, Query(
+                   description="The dashboard's band (one per license, server rule and "
+                               "Riyadh date): the list total equals the card's count")] = None,
                status: Annotated[str | None, Query(max_length=32)] = None,
                expires_within: Annotated[int | None, Query(ge=0, le=3650,
                                                            description="Days")] = None,
@@ -76,6 +81,7 @@ def get_assets(response: Response,
     items, total = list_assets(
         db, principal.branch_scope("assets", "read"),
         AssetFilters(kind=_known_kind(kind), branch_code=branch_code, region=region, status=status,
+                     band=band,
                      expires_within=expires_within, expired=expired, q=q,
                      include_archived=include_archived),
         limit=limit, offset=offset, tenant_id=principal.tenant_id)

@@ -108,9 +108,10 @@ export function isBand(value: string | null): value is LicenseBand {
 }
 
 /**
- * The GET /assets filters closest to a band. The list API has no lower bound on the days
- * left, so the windows overlap (31–60 also lists 0–30) and «سارية» lists every active,
- * unexpired license: a request to the backend (a `band` filter) is in the PR.
+ * The GET /assets filters closest to a band. They are wider than the band: the list API has
+ * no lower bound on the days left (31–60 also lists 0–30; «سارية» lists every unexpired
+ * license), cannot leave out suspended or cancelled licenses from a date window, and filters
+ * "expired" by date only. A `band` filter on GET /assets is requested from the backend.
  */
 export function bandFilters(band: LicenseBand): { field: string; operator: "eq"; value: unknown }[] {
   const eq = (field: string, value: unknown) => ({ field, operator: "eq" as const, value });
@@ -127,6 +128,6 @@ export function bandFilters(band: LicenseBand): { field: string; operator: "eq";
     case "d61_90":
       return [eq("expires_within", 90), eq("expired", false)];
     case "valid":
-      return [eq("status", "active"), eq("expired", false)];
+      return [eq("expired", false)];
   }
 }

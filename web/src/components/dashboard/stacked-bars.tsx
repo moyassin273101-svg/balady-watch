@@ -44,10 +44,12 @@ interface StackedBarsProps {
   selected?: string | null;
   /** When set, each row is a button that filters the page. */
   onSelect?: (key: string) => void;
+  /** Rows that may not be chosen (shown as plain rows). */
+  fixed?: string;
 }
 
 /** A row per group: name, total, and its bar. */
-export function StackedBars({ groups, selected = null, onSelect }: StackedBarsProps) {
+export function StackedBars({ groups, selected = null, onSelect, fixed }: StackedBarsProps) {
   return (
     <ul className="space-y-3">
       {groups.map((group) => {
@@ -63,7 +65,7 @@ export function StackedBars({ groups, selected = null, onSelect }: StackedBarsPr
         const active = selected === group.key;
         return (
           <li key={group.key}>
-            {onSelect ? (
+            {onSelect && group.key !== fixed ? (
               <button
                 type="button"
                 aria-pressed={active}

@@ -20,16 +20,18 @@ import {
 const PAGE = 200;
 const MAX_PAGES = 10;
 
-async function allLicenses(): Promise<AssetItem[]> {
+/** Every current license in scope, up to the cap; `partial` when there were more. */
+async function allLicenses(): Promise<{ rows: AssetItem[]; partial: boolean }> {
   const rows: AssetItem[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const query = assetFilters.safeParse({ limit: PAGE, offset: page * PAGE });
     if (!query.success) throw new ApiError(422, INVALID_INPUT_MESSAGE);
-    const { data } = await apiFetch<AssetItem[]>(`/assets${buildQuery(query.data)}`);
+    const { data, total } = await apiFetch<AssetItem[]>(`/assets${buildQuery(query.data)}`);
     rows.push(...data);
-    if (data.length < PAGE) break;
+    if (data.length < PAGE) return { rows, partial: false };
+    if (total !== null && rows.length >= total) return { rows, partial: false };
   }
-  return rows;
+  return { rows, partial: true };
 }
 
 /** Region names need `regions:read`; without it the codes are shown. */
@@ -76,17 +78,20 @@ export interface DashboardData {
   dashboard: LicenseDashboard;
   /** Every action, ranked; the page shows them in pages (the API will page on the server). */
   actions: ActionItem[];
+  /** The interim source stopped at its cap: the numbers cover only part of the scope. */
+  partial: boolean;
 }
 
 /** `noRegion` names the group of branches that have no region. */
 export async function loadDashboard(grants: readonly GrantOut[], region: string | null, noRegion: string): Promise<DashboardData> {
-  const [summary, all, names, kinds] = await Promise.all([
+  const [summary, loaded, names, kinds] = await Promise.all([
     apiFetch<DashboardSummary>("/dashboard/summary").then((answer) => answer.data),
     allLicenses(),
     regionNames(),
     kindLabels(),
   ]);
   names.set(NO_REGION, noRegion);
+  const all = loaded.rows;
   const rows = region ? all.filter((row) => (row.region_code ?? NO_REGION) === region) : all;
   const totals = emptyCounts();
   for (const row of rows) totals[bandOf(row)] += 1;
@@ -99,7 +104,7 @@ export async function loadDashboard(grants: readonly GrantOut[], region: string 
     by_kind: grouped(rows, (row) => row.kind, (key) => kinds.get(key) ?? key),
     cases: { active: summary.cases_active, overdue_tasks: summary.tasks_overdue, escalated: summary.cases_by_state.escalated ?? 0 },
   };
-  return { dashboard, actions: rankedActions(rows, kinds) };
+  return { dashboard, actions: rankedActions(rows, kinds), partial: loaded.partial };
 }
 
 const REASON_ORDER: Record<ActionReason, number> = { expired_no_case: 0, expiring_no_case: 1, suspended: 2, cancelled: 3, expired_in_case: 4 };

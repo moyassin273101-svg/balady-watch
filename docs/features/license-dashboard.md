@@ -79,11 +79,16 @@ forced) and empty (`05`, forced) states; the Riyadh regional manager sees only �
   band and a plain code.
 
 ## 8. Known limits and follow-ups
-- Interim: the counts are computed in the browser from up to 2000 licenses; a larger tenant
-  needs the planned API (which replaces `dashboard-source.ts`).
-- The assets list has no lower bound on days left, so a card's list can hold more rows than
-  the card says: 31–60 also lists 0–30, «سارية» lists every active unexpired license, and a
-  suspended license expiring soon also appears under 0–30. Request to the backend: a `band`
-  filter on `GET /assets` with the same rule as the dashboard.
+- Interim: the counts are computed in the browser from up to 2000 licenses; past that the page
+  says the numbers are partial. A larger tenant needs the planned API (which replaces
+  `dashboard-source.ts`).
+- A card's list can hold more rows than the card says (`bandFilters`): the list API has no
+  lower bound on days left (31–60 also lists 0–30; «سارية» lists every unexpired license),
+  cannot leave suspended or cancelled licenses out of a date window, and filters "expired" by
+  date only. Request to the backend: a `band` filter on `GET /assets` with the dashboard's rule.
+- The dashboard's filter wins over the list's own filter for the same field; dropping it
+  returns to page 1.
+- Branches without a region are shown as «بدون منطقة» but cannot be chosen (the list cannot
+  filter on "no region").
 - The assets list shows the region's code in its filter note (it has no region names).
 - «مهام متأخرة» opens `/tasks` (the user's own tasks); a list of all overdue tasks has no screen.

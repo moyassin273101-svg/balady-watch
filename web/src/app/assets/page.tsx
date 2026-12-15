@@ -42,7 +42,8 @@ export default function AssetsPage() {
 
   const fromDashboard = useDashboardFilter();
   const own = useMemo(() => buildFilters(branch, kind, search, expiry, status), [branch, kind, search, expiry, status]);
-  const filters = [...own, ...fromDashboard.filters];
+  // The dashboard's filter comes first, so it wins over a field the list also sets (the chip says which).
+  const filters = [...fromDashboard.filters, ...own];
   const { result, query } = useList<AssetItem>({
     resource: "assets",
     filters,
@@ -57,7 +58,7 @@ export default function AssetsPage() {
   return (
     <section>
       <AssetHeader total={total} showTotal={query.isSuccess} />
-      <DashboardFilterChip {...fromDashboard} />
+      <DashboardFilterChip {...fromDashboard} clear={() => (fromDashboard.clear(), setPage(1))} />
       <AssetFilters
         filters={{ branch, kind, expiry, status, searchInput }}
         actions={{ setBranch, setKind, setExpiry, setStatus, setSearchInput, setPage }}

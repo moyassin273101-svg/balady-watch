@@ -12,11 +12,12 @@ import { BandLegend, StackedBars } from "@/components/dashboard/stacked-bars";
 import { NoPermissionState } from "@/components/ui/no-permission-state";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { useLoad } from "@/hooks/use-load";
-import { loadDashboard, type DashboardData } from "@/lib/dashboard-source";
+import { loadDashboard, NO_REGION, type DashboardData } from "@/lib/dashboard-source";
+import { Notice } from "@/components/ui/form-bits";
 import { can } from "@/lib/permissions";
 import { useAuth } from "@/providers/auth-provider";
 
-const REGION = /^(?:-|[A-Za-z0-9_][A-Za-z0-9_-]{0,31})$/;
+const REGION = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/;
 
 function Panels({ data, region, onRegion }: { data: DashboardData; region: string | null; onRegion: (code: string) => void }) {
   const t = useTranslate();
@@ -26,7 +27,7 @@ function Panels({ data, region, onRegion }: { data: DashboardData; region: strin
       <section className={`${PANEL} p-4`} aria-labelledby="regions-title">
         <h2 id="regions-title" className="text-base font-bold">{t("licenseDashboard.byRegion")}</h2>
         <p className="mb-3 text-xs text-muted">{t("licenseDashboard.byRegionHint")}</p>
-        <StackedBars groups={dashboard.by_region} selected={region} onSelect={onRegion} />
+        <StackedBars groups={dashboard.by_region} selected={region} onSelect={onRegion} fixed={NO_REGION} />
       </section>
       <section className={`${PANEL} p-4`} aria-labelledby="kinds-title">
         <h2 id="kinds-title" className="mb-3 text-base font-bold">{t("licenseDashboard.byKind")}</h2>
@@ -61,6 +62,7 @@ export function LicenseDashboardPage() {
       )}
       {data.data && dashboard && dashboard.total > 0 && (
         <>
+          {data.data.partial && <Notice tone="warning">{t("licenseDashboard.partial")}</Notice>}
           <StatusCards totals={dashboard.totals} total={dashboard.total} region={region} />
           <BandLegend />
           <Panels data={data.data} region={region} onRegion={(code) => setRegion(code === region ? null : code)} />

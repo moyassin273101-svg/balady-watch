@@ -217,7 +217,10 @@
     "allStatuses": "كل الأوضاع",
     "importExcel": "استيراد من Excel",
     "uploadCertificate": "رفع شهادة",
-    "open": "عرض الترخيص"
+    "open": "عرض الترخيص",
+    "region": "المنطقة",
+    "fromDashboard": "مفتوحة من لوحة التحكم:",
+    "clearDashboardFilter": "إلغاء تصفية لوحة التحكم"
   },
   "stepStatus": {
     "done": "مكتملة",
@@ -666,6 +669,71 @@
     "caseType": {
       "suspended": "حالة رفع إيقاف",
       "cancelled": "حالة إعادة إصدار"
+    }
+  },
+  "licenseDashboard": {
+    "scope": "النطاق",
+    "scopeAll": "كل الفروع",
+    "scopeRegions": "{{regions}}",
+    "allRegions": "عرض كل المناطق",
+    "asOf": "آخر تحديث: {{time}}",
+    "ofTotal": "{{percent}}% من الإجمالي",
+    "bands": {
+      "valid": "سارية",
+      "d0_30": "تنتهي خلال 30 يومًا",
+      "d31_60": "تنتهي خلال 31–60 يومًا",
+      "d61_90": "تنتهي خلال 61–90 يومًا",
+      "expired": "منتهية",
+      "suspended": "موقوفة",
+      "cancelled": "ملغاة"
+    },
+    "byRegion": "التراخيص حسب المنطقة",
+    "byRegionHint": "مرتبة من الأكثر إلحاحًا. اختر منطقة لعرض أرقامها وحدها.",
+    "byKind": "التراخيص حسب النوع",
+    "actionsTitle": "تحتاج تدخّل",
+    "noActions": "لا يوجد ما يحتاج تدخّلًا الآن.",
+    "columns": {
+      "reason": "السبب",
+      "branch": "الفرع",
+      "license": "الترخيص",
+      "days": "المدة"
+    },
+    "reasons": {
+      "expired_no_case": "منتهية بلا حالة تجديد",
+      "expiring_no_case": "تنتهي قريبًا بلا حالة تجديد",
+      "suspended": "موقوفة",
+      "cancelled": "ملغاة",
+      "expired_in_case": "منتهية وحالتها جارية"
+    },
+    "openCase": "فتح الحالة",
+    "openLicense": "فتح الترخيص",
+    "prev": "الصفحة السابقة",
+    "next": "الصفحة التالية",
+    "page": "صفحة {{page}} من {{pages}}",
+    "casesTitle": "حالات التجديد",
+    "cases": {
+      "active": "نشطة",
+      "overdue": "مهام متأخرة",
+      "escalated": "مُصعَّدة"
+    },
+    "empty": "لا توجد تراخيص في نطاقك.",
+    "emptyHint": "تظهر هنا حالة التراخيص عند إضافتها أو استيرادها.",
+    "noRegion": "بدون منطقة",
+    "actionsCount": {
+      "zero": "لا عناصر",
+      "one": "عنصر واحد",
+      "two": "عنصران",
+      "few": "{{count}} عناصر",
+      "many": "{{count}} عنصرًا",
+      "other": "{{count}} عنصر"
+    },
+    "scopeBranches": {
+      "zero": "لا فروع",
+      "one": "فرع واحد",
+      "two": "فرعان",
+      "few": "{{count}} فروع",
+      "many": "{{count}} فرعًا",
+      "other": "{{count}} فرع"
     }
   }
 }

@@ -333,14 +333,67 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Branches */
+        /**
+         * List Branches
+         * @description The active branches in the caller's scope (deactivated ones: /branches/details).
+         */
         get: operations["list_branches_branches_get"];
+        put?: never;
+        /**
+         * Create Branch
+         * @description A new branch. A region-scoped manager creates branches in their region only; a
+         *     branch-scoped one cannot create. 409 when the code is taken.
+         */
+        post: operations["create_branch_branches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/branches/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Branch Details
+         * @description The branch screen: the branches in the caller's scope with region and state.
+         */
+        get: operations["list_branch_details_branches_details_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/branches/{branch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Branch
+         * @description One branch, active or not. 404 outside the caller's branches.
+         */
+        get: operations["get_branch_branches__branch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Branch
+         * @description Edit, deactivate (is_active=false) or reactivate. Only the fields sent change. 409
+         *     when deactivating a branch with a running case.
+         */
+        patch: operations["update_branch_branches__branch_id__patch"];
         trace?: never;
     };
     "/api/v1/cases": {
@@ -543,6 +596,89 @@ export interface paths {
         get: operations["get_import_template_imports_licenses_template_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Master Import
+         * @description Upload the master sheet (.xlsx, 5 MB, 2000 rows): one row per branch with its
+         *     licenses. Per row: the branch action and one action per license, with reasons and
+         *     warnings. **Nothing is written.** .xlsm and formulas are refused.
+         */
+        post: operations["preview_master_import_imports_master_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/master/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Master Import Template
+         * @description The empty master sheet with the expected header row.
+         */
+        get: operations["get_master_import_template_imports_master_template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/master/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Master Import
+         * @description The caller's own preview again (404 for anyone else's).
+         */
+        get: operations["get_master_import_imports_master__import_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/master/{import_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Commit Master Import
+         * @description Write the preview's valid rows in one transaction: all or none. 409 when the data
+         *     changed since the preview. Idempotent: a committed import answers its counts again.
+         */
+        post: operations["commit_master_import_imports_master__import_id__commit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1303,6 +1439,14 @@ export interface components {
              */
             file: string;
         };
+        /** Body_preview_master_import_imports_master_post */
+        Body_preview_master_import_imports_master_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_robot_file_rpa_runs__run_id__files_post */
         Body_robot_file_rpa_runs__run_id__files_post: {
             /**
@@ -1346,6 +1490,55 @@ export interface components {
              */
             file: string;
         };
+        /** BranchCreate */
+        BranchCreate: {
+            /** City */
+            city?: string | null;
+            /**
+             * Code
+             * @description Unique in the tenant, never reused
+             */
+            code: string;
+            /** Municipality */
+            municipality?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Region Id
+             * @description Required unless the caller's grant is tenant-wide
+             */
+            region_id?: number | null;
+        };
+        /**
+         * BranchDetail
+         * @description A branch as the branch screen shows it (BranchOut plus region and state).
+         */
+        BranchDetail: {
+            /**
+             * Attributes
+             * @description Descriptive fields of the master sheet (opening_date, showroom_status, licensed_area, contract_area, cr_number, license_class, signboard_size)
+             */
+            attributes: {
+                [key: string]: string;
+            } | null;
+            /** City */
+            city: string | null;
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /**
+             * Is Active
+             * @description False: deactivated (closed); never deleted
+             */
+            is_active: boolean;
+            /** Municipality */
+            municipality: string | null;
+            /** Name */
+            name: string;
+            /** Region Id */
+            region_id: number | null;
+        };
         /** BranchOut */
         BranchOut: {
             /** City */
@@ -1358,6 +1551,22 @@ export interface components {
             municipality: string | null;
             /** Name */
             name: string;
+        };
+        /**
+         * BranchPatch
+         * @description Only the fields sent change. The code never changes. No delete: is_active=false.
+         */
+        BranchPatch: {
+            /** City */
+            city?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Municipality */
+            municipality?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Region Id */
+            region_id?: number | null;
         };
         /** CallbackFileOut */
         CallbackFileOut: {
@@ -1862,7 +2071,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive
              * @default null
              */
             code: string | null;
@@ -2083,6 +2292,155 @@ export interface components {
             status: string;
             /** Type */
             type: string;
+        };
+        /** MasterImportCounts */
+        MasterImportCounts: {
+            /** Branches Create */
+            branches_create: number;
+            /** Branches Unchanged */
+            branches_unchanged: number;
+            /** Branches Update */
+            branches_update: number;
+            /** Invalid */
+            invalid: number;
+            /**
+             * Licenses Hijri Only
+             * @description Skipped: only a Hijri date, no Gregorian (part of licenses_skip)
+             */
+            licenses_hijri_only: number;
+            /** Licenses Invalid */
+            licenses_invalid: number;
+            /** Licenses New License */
+            licenses_new_license: number;
+            /**
+             * Licenses Skip
+             * @description No number or no Gregorian date: not imported
+             */
+            licenses_skip: number;
+            /** Licenses Supersede */
+            licenses_supersede: number;
+            /** Licenses Unchanged */
+            licenses_unchanged: number;
+            /** Rows */
+            rows: number;
+            /** Rows With Warnings */
+            rows_with_warnings: number;
+            /** Valid */
+            valid: number;
+        };
+        /** MasterImportLicense */
+        MasterImportLicense: {
+            /**
+             * Action
+             * @description null when the row itself is invalid
+             */
+            action: ("new_license" | "supersede" | "unchanged" | "skip" | "invalid") | null;
+            /** Expiry Date */
+            expiry_date: string | null;
+            /**
+             * Hijri Only
+             * @description Skipped because only a Hijri date was given
+             */
+            hijri_only: boolean;
+            /**
+             * Kind
+             * @description Asset kind key (GET /asset-kinds)
+             */
+            kind: string;
+            /** Number */
+            number: string | null;
+            /**
+             * Reasons
+             * @description Why it is skipped or invalid (Arabic)
+             */
+            reasons: string[];
+            /**
+             * Status
+             * @description Set on a new license; suspended / cancelled raise the critical alert
+             * @enum {string}
+             */
+            status: "active" | "suspended" | "cancelled";
+            /**
+             * Warnings
+             * @description Never block, e.g. a Hijri date mismatch
+             */
+            warnings: string[];
+        };
+        /** MasterImportPreview */
+        MasterImportPreview: {
+            counts: components["schemas"]["MasterImportCounts"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Filename */
+            filename: string;
+            /** Import Id */
+            import_id: number;
+            /**
+             * Missing Columns
+             * @description Optional columns the sheet does not have
+             */
+            missing_columns: string[];
+            /**
+             * Notices
+             * @description Shown above the table (Arabic), e.g. how many licenses were skipped for a Hijri-only date
+             */
+            notices: string[];
+            /** Rows */
+            rows: components["schemas"]["MasterImportRow"][];
+        };
+        /** MasterImportResult */
+        MasterImportResult: {
+            counts: components["schemas"]["MasterImportCounts"];
+            /** Import Id */
+            import_id: number;
+        };
+        /** MasterImportRow */
+        MasterImportRow: {
+            /** Branch Action */
+            branch_action: ("create" | "update" | "unchanged") | null;
+            /**
+             * Branch Changes
+             * @description The branch fields an update changes
+             */
+            branch_changes: string[];
+            /** City */
+            city: string | null;
+            /** Code */
+            code: string;
+            /**
+             * Licenses
+             * @description One per license of the sheet
+             */
+            licenses: components["schemas"]["MasterImportLicense"][];
+            /** Name */
+            name: string;
+            /**
+             * Reasons
+             * @description Why the row is invalid (Arabic)
+             */
+            reasons: string[];
+            /** Region Code */
+            region_code: string | null;
+            /**
+             * Row
+             * @description Row number in the sheet (the header is row 1)
+             */
+            row: number;
+            /**
+             * Valid
+             * @description The branch part is usable; licenses have their own
+             */
+            valid: boolean;
+            /** Warnings */
+            warnings: string[];
         };
         /** MeOut */
         MeOut: {
@@ -4314,6 +4672,343 @@ export interface operations {
             };
         };
     };
+    create_branch_branches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchDetail"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    list_branch_details_branches_details_get: {
+        parameters: {
+            query?: {
+                /** @description Also the deactivated branches */
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchDetail"][];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_branch_branches__branch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchDetail"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found, or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    update_branch_branches__branch_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchDetail"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found, or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     get_cases_cases_get: {
         parameters: {
             query?: {
@@ -5135,6 +5830,354 @@ export interface operations {
             };
         };
     };
+    preview_master_import_imports_master_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_master_import_imports_master_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterImportPreview"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The request body or file is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported file type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_master_import_template_imports_master_template_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The .xlsx template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_master_import_imports_master__import_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterImportPreview"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found, or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The link has expired or was already used */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    commit_master_import_imports_master__import_id__commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterImportResult"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found, or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The link has expired or was already used */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     get_license_import_imports__import_id__get: {
         parameters: {
             query?: never;
@@ -5652,6 +6695,15 @@ export interface operations {
             };
             /** @description Not found, or outside the caller's scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

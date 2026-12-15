@@ -16,12 +16,17 @@ BASE_KINDS: dict[str, str] = {
     "civil_defense": "دفاع مدني",
     "commercial_register": "سجل تجاري",
     "signboard": "لوحة",
+    "ad_board_permit": "تصريح لوحة إعلانية",
+    "work_permit_24h": "تصريح عمل 24 ساعة",
+    "cleaning_contract": "عقد نظافة",
     "other": "أخرى",
 }
 BASE_ALIASES: dict[str, str] = {
     "دفاع مدني": "civil_defense", "الدفاع المدني": "civil_defense",
     "سجل تجاري": "commercial_register", "السجل التجاري": "commercial_register",
     "لوحة": "signboard", "رخصة لوحة": "signboard", "أخرى": "other",
+    "تصريح لوحة إعلانية": "ad_board_permit", "تصريح عمل 24 ساعة": "work_permit_24h",
+    "عقد نظافة": "cleaning_contract",
 }
 
 

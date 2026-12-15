@@ -138,6 +138,13 @@ export const zBodyPreviewLicenseImportImportsLicensesPost = z.object({
 });
 
 /**
+ * Body_preview_master_import_imports_master_post
+ */
+export const zBodyPreviewMasterImportImportsMasterPost = z.object({
+    file: z.string()
+});
+
+/**
  * Body_robot_file_rpa_runs__run_id__files_post
  */
 export const zBodyRobotFileRpaRunsRunIdFilesPost = z.object({
@@ -171,6 +178,33 @@ export const zBodyUploadLicenseLicensesUploadPost = z.object({
 });
 
 /**
+ * BranchCreate
+ */
+export const zBranchCreate = z.object({
+    city: z.string().max(200).nullish(),
+    code: z.string().min(1).max(64).regex(/^\S(.*\S)?$/),
+    municipality: z.string().max(200).nullish(),
+    name: z.string().min(1).max(200),
+    region_id: z.int().gte(1).lte(2147483647).nullish()
+});
+
+/**
+ * BranchDetail
+ *
+ * A branch as the branch screen shows it (BranchOut plus region and state).
+ */
+export const zBranchDetail = z.object({
+    attributes: z.record(z.string(), z.string()).nullable(),
+    city: z.string().nullable(),
+    code: z.string(),
+    id: z.int(),
+    is_active: z.boolean(),
+    municipality: z.string().nullable(),
+    name: z.string(),
+    region_id: z.int().nullable()
+});
+
+/**
  * BranchOut
  */
 export const zBranchOut = z.object({
@@ -179,6 +213,19 @@ export const zBranchOut = z.object({
     id: z.int(),
     municipality: z.string().nullable(),
     name: z.string()
+});
+
+/**
+ * BranchPatch
+ *
+ * Only the fields sent change. The code never changes. No delete: is_active=false.
+ */
+export const zBranchPatch = z.object({
+    city: z.string().max(200).nullish(),
+    is_active: z.boolean().nullish(),
+    municipality: z.string().max(200).nullish(),
+    name: z.string().min(1).max(200).nullish(),
+    region_id: z.int().gte(1).lte(2147483647).nullish()
 });
 
 /**
@@ -490,6 +537,92 @@ export const zLicenseOut = z.object({
     number: z.string().nullable(),
     status: z.string(),
     type: z.string()
+});
+
+/**
+ * MasterImportCounts
+ */
+export const zMasterImportCounts = z.object({
+    branches_create: z.int(),
+    branches_unchanged: z.int(),
+    branches_update: z.int(),
+    invalid: z.int(),
+    licenses_hijri_only: z.int(),
+    licenses_invalid: z.int(),
+    licenses_new_license: z.int(),
+    licenses_skip: z.int(),
+    licenses_supersede: z.int(),
+    licenses_unchanged: z.int(),
+    rows: z.int(),
+    rows_with_warnings: z.int(),
+    valid: z.int()
+});
+
+/**
+ * MasterImportLicense
+ */
+export const zMasterImportLicense = z.object({
+    action: z.enum([
+        'new_license',
+        'supersede',
+        'unchanged',
+        'skip',
+        'invalid'
+    ]).nullable(),
+    expiry_date: z.iso.date().nullable(),
+    hijri_only: z.boolean(),
+    kind: z.string(),
+    number: z.string().nullable(),
+    reasons: z.array(z.string()),
+    status: z.enum([
+        'active',
+        'suspended',
+        'cancelled'
+    ]),
+    warnings: z.array(z.string())
+});
+
+/**
+ * MasterImportResult
+ */
+export const zMasterImportResult = z.object({
+    counts: zMasterImportCounts,
+    import_id: z.int()
+});
+
+/**
+ * MasterImportRow
+ */
+export const zMasterImportRow = z.object({
+    branch_action: z.enum([
+        'create',
+        'update',
+        'unchanged'
+    ]).nullable(),
+    branch_changes: z.array(z.string()),
+    city: z.string().nullable(),
+    code: z.string(),
+    licenses: z.array(zMasterImportLicense),
+    name: z.string(),
+    reasons: z.array(z.string()),
+    region_code: z.string().nullable(),
+    row: z.int(),
+    valid: z.boolean(),
+    warnings: z.array(z.string())
+});
+
+/**
+ * MasterImportPreview
+ */
+export const zMasterImportPreview = z.object({
+    counts: zMasterImportCounts,
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    expires_at: z.iso.datetime({ offset: true, local: true }),
+    filename: z.string(),
+    import_id: z.int(),
+    missing_columns: z.array(z.string()),
+    notices: z.array(z.string()),
+    rows: z.array(zMasterImportRow)
 });
 
 /**
@@ -1373,6 +1506,44 @@ export const zSetAssetStatusAssetsAssetIdStatusPostResponse = zAssetStatusOut;
  */
 export const zListBranchesBranchesGetResponse = z.array(zBranchOut);
 
+export const zCreateBranchBranchesPostBody = zBranchCreate;
+
+/**
+ * Successful Response
+ */
+export const zCreateBranchBranchesPostResponse = zBranchDetail;
+
+export const zListBranchDetailsBranchesDetailsGetQuery = z.object({
+    include_inactive: z.boolean().optional().default(true)
+});
+
+/**
+ * Response List Branch Details Branches Details Get
+ *
+ * Successful Response
+ */
+export const zListBranchDetailsBranchesDetailsGetResponse = z.array(zBranchDetail);
+
+export const zGetBranchBranchesBranchIdGetPath = z.object({
+    branch_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetBranchBranchesBranchIdGetResponse = zBranchDetail;
+
+export const zUpdateBranchBranchesBranchIdPatchBody = zBranchPatch;
+
+export const zUpdateBranchBranchesBranchIdPatchPath = z.object({
+    branch_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zUpdateBranchBranchesBranchIdPatchResponse = zBranchDetail;
+
 export const zGetCasesCasesGetQuery = z.object({
     state: z.array(z.enum([
         'open',
@@ -1496,6 +1667,31 @@ export const zPreviewLicenseImportImportsLicensesPostBody = zBodyPreviewLicenseI
  * Successful Response
  */
 export const zPreviewLicenseImportImportsLicensesPostResponse = zImportPreview;
+
+export const zPreviewMasterImportImportsMasterPostBody = zBodyPreviewMasterImportImportsMasterPost;
+
+/**
+ * Successful Response
+ */
+export const zPreviewMasterImportImportsMasterPostResponse = zMasterImportPreview;
+
+export const zGetMasterImportImportsMasterImportIdGetPath = z.object({
+    import_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetMasterImportImportsMasterImportIdGetResponse = zMasterImportPreview;
+
+export const zCommitMasterImportImportsMasterImportIdCommitPostPath = z.object({
+    import_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zCommitMasterImportImportsMasterImportIdCommitPostResponse = zMasterImportResult;
 
 export const zGetLicenseImportImportsImportIdGetPath = z.object({
     import_id: z.int().gte(1).lte(2147483647)

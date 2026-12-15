@@ -230,6 +230,11 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/licenses/drafts/{draft_id}/confirm"): "asset.create, asset.supersede, "
                                                      "case.close, case.cancel, case.transfer",
     ("POST", "/assets/{asset_id}/status"): "asset.status",
+    ("POST", "/branches"): "branch.create",
+    ("PATCH", "/branches/{branch_id}"): "branch.update",
+    ("POST", "/imports/master"): "master_sheet.preview",
+    ("POST", "/imports/master/{import_id}/commit"): "master_sheet.import, branch.create, "
+                                                    "asset.create, asset.supersede",
     ("POST", "/imports/licenses"): "asset.import_preview",
     ("POST", "/imports/{import_id}/commit"): "asset.import, asset.create, asset.supersede, "
                                              "branch.create",

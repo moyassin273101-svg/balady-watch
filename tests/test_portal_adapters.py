@@ -96,6 +96,7 @@ def test_balady_is_the_first_adapter() -> None:
     assert [a.key for a in all_adapters()] == ["balady"]
     assert BALADY.problems() == []
     assert asset_kinds() == ["balady", "civil_defense", "commercial_register", "signboard",
+                             "ad_board_permit", "work_permit_24h", "cleaning_contract",
                              "other"]
 
 

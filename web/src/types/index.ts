@@ -10,6 +10,7 @@ export type MeOut = Schemas["MeOut"];
 export type GrantOut = Schemas["GrantOut"];
 export type Person = Schemas["Person"];
 export type BranchOut = Schemas["BranchOut"];
+export type RegionOut = Schemas["RegionOut"];
 export type LicenseOut = Schemas["LicenseOut"];
 export type AlertOut = Schemas["AlertOut"];
 export type AssetItem = Schemas["AssetItem"];

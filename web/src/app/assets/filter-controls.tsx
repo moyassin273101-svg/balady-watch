@@ -1,9 +1,10 @@
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
 import { KINDS, EXPIRY_OPTIONS } from "./filters";
 import { ASSET_STATUSES, assetStatusKey } from "@/lib/asset-status";
 import { assetSearch, MAX_SEARCH_LENGTH } from "@/schemas/forms";
+import type { LicenseBand } from "@/lib/license-dashboard";
 import type { BranchOut } from "@/types";
 
 type AssetFilterState = {
@@ -157,5 +158,21 @@ function AssetStatusSelect({ value, onChange }: { value: string; onChange: (v: s
         ))}
       </select>
     </label>
+  );
+}
+
+/** The filter the dashboard opened this list with, and a button that drops it. */
+export function DashboardFilterChip({ band, region, clear }: { band: LicenseBand | null; region: string | null; clear: () => void }) {
+  const t = useTranslate();
+  if (!band && !region) return null;
+  const parts = [band ? t(`licenseDashboard.bands.${band}`) : null, region ? `${t("assets.region")}: ${region}` : null].filter(Boolean);
+  return (
+    <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted">{t("assets.fromDashboard")}</span>
+      <button type="button" onClick={clear} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand">
+        {parts.join(" • ")}
+        <X className="size-3" aria-label={t("assets.clearDashboardFilter")} />
+      </button>
+    </p>
   );
 }

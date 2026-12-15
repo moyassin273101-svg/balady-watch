@@ -10,6 +10,7 @@ the mock robot (app/services/demo_driver.py):
     RYD-001  escalated: the officer's documents step is past 150% of its SLA
     JBL-003  closed, the license renewed with a new expiry date
     JED-014  failure: Civil Defense ends before Balady, the agent handed it to a person
+    HAS-002  waits for the robot operator at "submit renewal": the run button is visible
     others   checked by the agent, waiting at their first person's step
 
 Refused when APP_ENV=production, when the database is not local (a SQLite file, or a server
@@ -41,7 +42,7 @@ LIVE_BRANCH = ("RYD-003", "فرع الملقا", "الرياض", "central",
                {"balady": 90, "civil_defense": 300, "commercial_register": 300})
 STAGES: dict[str, str] = {
     "RYD-003": "new", "BRD-006": "awaiting_payment", "RYD-001": "escalated",
-    "JBL-003": "closed", "JED-014": "handoff",
+    "JBL-003": "closed", "JED-014": "handoff", "HAS-002": "awaiting_robot",
 }
 NAMES: dict[str, str] = {
     DEMO_ADMIN: "مدير النظام", "licensing.manager@deraah.test": "سارة القحطاني",
@@ -156,6 +157,8 @@ def _bring(session: Session, tid: str, case: Case, stage: str, now: datetime) ->
         return
     if stage == "awaiting_payment":
         drive(session, tid, case.id, check, until=lambda t: _at(t, "pay_sadad"), at=now)
+    elif stage == "awaiting_robot":
+        drive(session, tid, case.id, check, until=lambda t: _at(t, "submit_renewal"), at=now)
     elif stage == "escalated":
         past = now - timedelta(days=ESCALATED_DAYS_AGO)
         drive(session, tid, case.id, check, until=lambda t: _at(t, "complete_documents"),

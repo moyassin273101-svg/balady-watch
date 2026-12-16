@@ -134,12 +134,12 @@ audit route list and error documentation tests.
 
 ## Web: branches list and branch page (frontend session)
 
-Built in `feat/web-branches` (PR #100) on an interim read-only source, before the API above merged. Next step: move `web/src/lib/branches-source.ts` to `GET /branches/details` and `GET /branches/{id}` (the screens keep their types), then the add / edit / deactivate dialogs and the master sheet import screen of §5.
+Built in `feat/web-branches` (PR #100) on an interim source; moved onto the API above in `feat/web-branches-api`. The add / edit / deactivate dialogs and the master sheet import screen of §5 are not built: the owner decides on them after this.
 
 | | |
 |---|---|
-| Status | web built on an interim read-only source; the branches API (master-sheet fields, create / edit / deactivate) is on `main` since #99: moving the screens to it and the forms are next |
-| Last updated | 2026-12-15, `feat/web-branches` |
+| Status | web list and branch page on the branches API (read only); no forms yet |
+| Last updated | 2026-12-16, `feat/web-branches-api` |
 | Owners | backend: backend session · web: frontend session |
 | Design | owner's P4 spec (2026-12-15) item 1 |
 
@@ -153,19 +153,20 @@ or its open case.
 | Role | Permissions used | Sees | May do |
 |---|---|---|---|
 | licensing manager, admin | `branches:read`, `assets:read` | every branch | search, filter, open a branch, a license or a case |
-| regional manager | the same, on a region | the region's branches only (the API scopes `GET /branches` and `GET /assets`) | the same; another region's branch is «الفرع غير موجود» |
+| regional manager | the same, on a region | the region's branches only (the API scopes every route below) | the same; another region's branch is «الفرع غير موجود» (404) |
 | without both permissions | | the shared no-permission page | |
 
 ### 3. API endpoints
-**Available on `main` (#99, see §3 above):** `GET /branches/details`, `GET /branches/{id}`
-(region, state and the master-sheet attributes), `POST /branches`, `PATCH /branches/{id}`. The
-screens do not use them yet. The web's type: `BranchProfile` in
-`web/src/lib/branch-profile.ts` (align its names with `openapi.json` when the API lands).
-
-**Interim source** (`web/src/lib/branches-source.ts`, replaced when the API merges):
-`GET /branches` (code, name, city, municipality), `GET /assets` (the licenses: counts, the
-branch's region from its licenses' `region_code`), `GET /regions` and `GET /asset-kinds`
-(labels). Every branch is shown as active and the master-sheet fields as «—».
+Every shape is the generated contract (`web/src/types`, `zod.gen.ts`); the calls are in
+`web/src/lib/branches-api.ts`, the pure helpers in `web/src/lib/branch-profile.ts`.
+- `GET /branches/details?include_inactive=true`: the list, closed branches too (`is_active`).
+- `GET /branches/{id}`: the branch page (404: not found or outside the scope).
+- Region names: the API gives `region_id`; names come from `GET /regions` (with
+  `regions:read`), else from the regions `GET /branches` carries for the open branches.
+- `GET /dashboard/licenses` `by_branch`: each open branch's license count and «تحتاج تدخّلًا»
+  (expired + suspended + cancelled + 0–30 days). A closed branch is not counted there («—»).
+- `GET /assets?branch_code=` (first 200) and `GET /asset-kinds`: the branch's licenses.
+- The license upload's branch picker keeps `GET /branches`: open branches only.
 
 ### 4. Data touched
 Read only.
@@ -174,44 +175,60 @@ Read only.
 `/branches` (`web/src/app/branches/`): search (code, name, city, municipality, region), region,
 city and status filters (choices from the list), a count, and a table: branch (link), city,
 municipality, region, status, licenses, «تحتاج تدخّلًا» (expired, suspended, cancelled or
-ending within 30 days). Branches needing attention come first.
+ending within 30 days). Open branches come first, those needing attention first; a closed
+branch shows «مغلق» in a muted row and «—» for its counts. The status filter offers «نشط» and
+«مغلق».
 
-`/branches/{code}`: back link; name, code, status; «بيانات الفرع» (municipality, city, region,
-opening date, CR, areas, signboard size, showroom status; a note while the master sheet is not
-imported); «تراخيص الفرع» (kind, number, expiry, days left, status, «فتح الحالة» when a case
-is open and the user may read cases, else «فتح الترخيص»; a note when the branch has more than
-200 licenses). A code the API could never hold (empty, over 64 characters, edge spaces, `/ ? # %`
-or control characters) is not requested.
+`/branches/{id}` (the branch's id, so any code works, `.`, `..` and `A#B` included): back
+link; name, code, status; «بيانات الفرع» (municipality, city, region, then the master sheet's
+`attributes`: opening date, CR, license class, licensed area, contract area, signboard size,
+showroom status; a note when the sheet gave none); «تراخيص الفرع» (kind, number, expiry,
+days left, status, «فتح الحالة» when a case is open and the user may read cases, else
+«فتح الترخيص»; a note when the branch has more than 200 licenses). An id the API could never
+hold (`parseRouteId`) is not requested.
 
 | State | What the user sees |
 |---|---|
 | Loading | the shared loading text |
 | Empty | «لا توجد فروع في نطاقك.» |
 | No match | «لا توجد فروع مطابقة.» |
-| Unknown or out-of-scope code | «الفرع غير موجود» with the way back |
+| Unknown, malformed or out-of-scope id | «الفرع غير موجود» with the way back |
 | Error (network / 5xx) | the shared error state with retry |
 | 403 | the shared no-permission page |
 
 **Browser check (2026-12-15).** Local stack, invented demo data: list as `admin` (`01`, 22
 branches); region and city filters (`02`); status «موقوف» (no match), text search; a branch page
 (`03`); an unknown and a malformed code (`04`); `riyadh.manager` (`05`): only «المنطقة الوسطى»
-(5 branches), another region's branch is not found. Console clean.
+(5 branches), another region's branch is not found. Console clean. (On the interim source; the
+check on the API: below.)
+
+**Browser check on the API (2026-12-16).** Local stack, invented demo data. As `admin`: 21
+branches, open ones needing attention first, status filter «نشط» / «مغلق» (`06`); a branch page
+by id with its licenses and the master-sheet note (`07`; the demo data has no sheet attributes
+and no closed branch, both checked by the tests); `/branches/0`, `/branches/abc` and
+`/branches/99999` are «الفرع غير موجود». As `riyadh.manager`: 5 branches, all «المنطقة الوسطى»;
+another region's branch (`/branches/16`) is «الفرع غير موجود» (the API's 404). Console clean.
 
 ### 6. Tests that prove it
 
 | What | Test |
 |---|---|
-| Filters, choices, «needs attention», master data missing, code check; the interim source (counts, region from licenses, order, out-of-scope branch is null) | `web/src/lib/branch-profile.test.ts` |
+| Filters, choices, status from `is_active`, «needs attention», master-sheet fields from `attributes`; the reload key changes with the user, grants and permissions; the list (closed branches, counts from `by_branch`, region names without `regions:read`, order); the page by id (licenses by code, `A#B` encoded; 404 is null) | `web/src/lib/branch-profile.test.ts` |
+| An id outside the API's range is not requested | `web/src/lib/route-id.test.ts` |
 
 ### 7. Security notes
 - Read only; scope comes from the API. The page checks `can(branches, read)` and
-  `can(assets, read)` and sends nothing without them. The route code is checked against
-  `BRANCH_CODE` before any request.
+  `can(assets, read)` and sends nothing without them. The route id is checked
+  (`parseRouteId`) before any request; the branch code reaches `GET /assets` only through the
+  generated query schema and `URLSearchParams`.
+- The reload key carries the user's id, grants and permissions (`scopeKey`), so a new sign-in
+  never shows the previous answer.
 
 ### 8. Known limits and follow-ups
-- The screens still read the interim source, although the API with the master-sheet fields and
-  the branch state is on `main` (#99); next: read `GET /branches/details` and `/branches/{id}`,
-  then the create / edit / deactivate forms against `openapi.json`.
-- A branch's region is taken from its licenses: a branch with no license shows «—».
-- The list's license counts use the dashboard's interim reads (at most 2000 licenses; the page
-  says when the cap was reached).
+- No create / edit / deactivate forms and no master sheet import screen yet (owner's decision
+  after this PR).
+- A closed branch has no license counts in the list (the dashboard API counts open branches
+  only); its page still lists its licenses.
+- A closed branch in a region that no open branch uses shows «—» as its region for a user
+  without `regions:read`.
+- The old `/branches/{code}` links (before this change) are not found.

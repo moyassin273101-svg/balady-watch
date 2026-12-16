@@ -5,8 +5,9 @@ Casbin (app.authz) answers "may this role do <action> on <resource>"; each grant
 tenant-wide actions (running checks, managing users).
 """
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.authz import permissions, role_allows
@@ -116,3 +117,22 @@ def load_principal(session: Session, user: User) -> Principal:
                         g.scope_id)
     return Principal(user_id=user.id, tenant_id=tid, email=user.email,
                      display_name=user.display_name, grants=tuple(grants))
+
+
+def rescoped(session: Session, principal: Principal) -> Principal:
+    """The principal with its region grants' branches read again from the database now.
+    load_principal() turns a region grant into the region's branch ids when the request
+    starts; a branch moved to another region since would still count. Call this after the
+    branch rows are locked (FOR UPDATE), before deciding on them. Global and branch grants
+    are unchanged."""
+    region_ids = {r for g in principal.grants if g.scope_type == "region"
+                  for r in g.region_ids or ()}
+    if not region_ids:
+        return principal
+    in_region: dict[int, set[int]] = {r: set() for r in region_ids}
+    for branch_id, region_id in session.execute(select(Branch.id, Branch.region_id).where(
+            Branch.tenant_id == principal.tenant_id, Branch.region_id.in_(region_ids))):
+        in_region[region_id].add(branch_id)
+    return replace(principal, grants=tuple(
+        replace(g, branch_ids=frozenset().union(*(in_region[r] for r in g.region_ids or ())))
+        if g.scope_type == "region" else g for g in principal.grants))

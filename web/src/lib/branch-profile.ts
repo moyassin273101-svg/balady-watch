@@ -1,53 +1,63 @@
 import { bandOf } from "@/lib/license-dashboard";
-import type { AssetItem } from "@/types";
+import type { AssetItem, BandCounts, BranchDetail, MeOut } from "@/types";
 
 /**
- * A branch as the planned branches API (feat/backend-branches, with the master-sheet import)
- * describes it. Until it merges, `branches-source.ts` fills what today's routes know and
- * leaves the master-sheet fields empty; align the names here with openapi.json when it lands.
+ * The branches screens over the backend's branches API (GET /branches/details and
+ * GET /branches/{id}). A branch is the generated `BranchDetail` plus its region's code and
+ * name (the API gives only `region_id`; the names come from GET /regions or GET /branches).
  */
 export const BRANCH_STATUSES = ["active", "inactive"] as const;
 export type BranchStatus = (typeof BRANCH_STATUSES)[number];
 
-export interface BranchArea {
-  /** As the master sheet names it, e.g. «مساحة المعرض». */
-  label: string;
-  square_meters: number;
-}
-
-export interface BranchProfile {
-  id: number;
+export interface RegionName {
   code: string;
   name: string;
-  city: string | null;
-  municipality: string | null;
-  region_code: string | null;
-  region_name: string | null;
-  status: BranchStatus;
-  /** YYYY-MM-DD */
-  opened_on: string | null;
-  cr_number: string | null;
-  areas: BranchArea[];
-  /** As written in the master sheet, e.g. "12 × 2 م". */
-  signboard_size: string | null;
-  showroom_status: string | null;
 }
 
-export interface BranchRow extends BranchProfile {
-  licenses: number;
+export interface BranchView extends BranchDetail {
+  region: RegionName | null;
+}
+
+export interface BranchRow extends BranchView {
+  /** Current licenses (active branches only: the dashboard API counts nothing for a closed one). */
+  licenses: number | null;
   /** Licenses expired, suspended, cancelled or ending within 30 days. */
-  attention: number;
+  attention: number | null;
 }
 
-/** True when none of the master-sheet fields is known yet. */
-export function noMasterData(branch: BranchProfile): boolean {
-  return branch.opened_on === null && branch.cr_number === null && branch.areas.length === 0
-    && branch.signboard_size === null && branch.showroom_status === null;
+export function statusOf(branch: Pick<BranchDetail, "is_active">): BranchStatus {
+  return branch.is_active ? "active" : "inactive";
+}
+
+export function withRegion(branch: BranchDetail, regions: ReadonlyMap<number, RegionName>): BranchView {
+  return { ...branch, region: branch.region_id === null ? null : (regions.get(branch.region_id) ?? null) };
+}
+
+/** The master sheet's descriptive fields, in the order the branch page shows them. */
+export const MASTER_FIELDS = [
+  "opening_date", "cr_number", "license_class", "licensed_area", "contract_area", "signboard_size", "showroom_status",
+] as const;
+export type MasterField = (typeof MASTER_FIELDS)[number];
+
+/** One master-sheet field, or null when the sheet left it empty. */
+export function masterField(branch: Pick<BranchDetail, "attributes">, field: MasterField): string | null {
+  const value = branch.attributes?.[field]?.trim();
+  return value ? value : null;
+}
+
+/** True when none of the master-sheet fields is known. */
+export function noMasterData(branch: Pick<BranchDetail, "attributes">): boolean {
+  return MASTER_FIELDS.every((field) => masterField(branch, field) === null);
 }
 
 export function needsAttention(license: Pick<AssetItem, "status" | "days_left">): boolean {
   const band = bandOf(license);
   return band === "expired" || band === "suspended" || band === "cancelled" || band === "d0_30";
+}
+
+/** The licenses needing attention among a branch's band counts (the dashboard API's). */
+export function attentionOf(counts: BandCounts): number {
+  return counts.expired + counts.suspended + counts.cancelled + counts.d0_30;
 }
 
 export interface BranchFilters {
@@ -59,30 +69,38 @@ export interface BranchFilters {
 
 export const NO_BRANCH_FILTERS: BranchFilters = { q: "", region: "", city: "", status: "" };
 
-export function matchesBranch(branch: BranchProfile, filters: BranchFilters): boolean {
-  if (filters.region && branch.region_code !== filters.region) return false;
+export function matchesBranch(branch: BranchView, filters: BranchFilters): boolean {
+  if (filters.region && branch.region?.code !== filters.region) return false;
   if (filters.city && branch.city !== filters.city) return false;
-  if (filters.status && branch.status !== filters.status) return false;
+  if (filters.status && statusOf(branch) !== filters.status) return false;
   const q = filters.q.trim().toLowerCase();
   if (!q) return true;
-  return [branch.code, branch.name, branch.city ?? "", branch.municipality ?? "", branch.region_name ?? ""]
+  return [branch.code, branch.name, branch.city ?? "", branch.municipality ?? "", branch.region?.name ?? ""]
     .some((field) => field.toLowerCase().includes(q));
 }
 
 /** The filter choices: cities and regions present in the list, sorted by name. */
-export function branchChoices(branches: readonly BranchProfile[]): { cities: string[]; regions: { code: string; name: string }[] } {
+export function branchChoices(branches: readonly BranchView[]): { cities: string[]; regions: RegionName[] } {
   const cities = [...new Set(branches.map((b) => b.city).filter((c): c is string => Boolean(c)))].sort((a, b) => a.localeCompare(b, "ar"));
   const regions = new Map<string, string>();
-  for (const b of branches) if (b.region_code) regions.set(b.region_code, b.region_name ?? b.region_code);
+  for (const b of branches) if (b.region) regions.set(b.region.code, b.region.name);
   return {
     cities,
     regions: [...regions].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
   };
 }
 
+/** Open branches first, then those needing attention, then by code. */
+export function byAttention(a: BranchRow, b: BranchRow): number {
+  return Number(b.is_active) - Number(a.is_active) || (b.attention ?? 0) - (a.attention ?? 0) || a.code.localeCompare(b.code);
+}
+
 /**
- * A branch code the API could hold (`branch_code`: at most 64 characters; codes have no
- * character rule, so Arabic, spaces and dots pass). Refused: empty, edge spaces, control
- * characters and the URL's own separators.
+ * Who and what scope a load answers for: a reload key carries it, so a new sign-in or a
+ * changed grant never shows the previous answer.
  */
-export const BRANCH_CODE = /^(?! )[^/?#%\u0000-\u001f]{1,64}(?<! )$/;
+export function scopeKey(user: Pick<MeOut, "id" | "roles" | "permissions"> | null | undefined): string {
+  if (!user) return "";
+  const grants = user.roles.map((grant) => `${grant.role}/${grant.scope_type}/${grant.scope_code ?? ""}/${grant.orphaned}`).sort();
+  return JSON.stringify([user.id, grants, [...user.permissions].sort()]);
+}

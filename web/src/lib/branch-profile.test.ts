@@ -1,27 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
-const reads = vi.hoisted(() => ({ allLicenses: vi.fn(), regionNames: vi.fn(), kindLabels: vi.fn() }));
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), apiFetch: api.apiFetch }));
-vi.mock("./scope-reads", () => reads);
 
-import { BRANCH_CODE, branchChoices, matchesBranch, needsAttention, NO_BRANCH_FILTERS, noMasterData, type BranchProfile } from "./branch-profile";
-import { loadBranch, loadBranches } from "./branches-source";
-import type { AssetItem, BranchOut } from "@/types";
+import {
+  attentionOf, branchChoices, masterField, matchesBranch, needsAttention, NO_BRANCH_FILTERS, noMasterData, scopeKey, statusOf, type BranchView,
+} from "./branch-profile";
+import { loadBranch, loadBranches } from "./branches-api";
+import { ApiError } from "./api";
+import type { AssetItem, BranchDetail, GrantOut } from "@/types";
 
-const profile = (code: string, change: Partial<BranchProfile> = {}): BranchProfile => ({
-  id: 1, code, name: `فرع ${code}`, city: "الرياض", municipality: "أمانة الرياض", region_code: "central", region_name: "الوسطى",
-  status: "active", opened_on: null, cr_number: null, areas: [], signboard_size: null, showroom_status: null, ...change,
+const detail = (id: number, code: string, change: Partial<BranchDetail> = {}): BranchDetail => ({
+  id, code, name: `فرع ${code}`, city: "الرياض", municipality: "أمانة الرياض", region_id: 1, is_active: true, attributes: null, ...change,
 });
-const license = (id: number, branch: string, days: number, status = "active", region: string | null = "central"): AssetItem => ({
-  id, kind: "balady", number: `TEST-${id}`, branch_code: branch, branch_name: branch, branch_id: 1, region_code: region,
+const view = (code: string, change: Partial<BranchView> = {}): BranchView => ({ ...detail(1, code), region: { code: "central", name: "الوسطى" }, ...change });
+const license = (id: number, days: number, status = "active"): AssetItem => ({
+  id, kind: "balady", number: `TEST-${id}`, branch_code: "B-1", branch_name: "B-1", branch_id: 1, region_code: "central",
   expiry_date: "2027-01-01", issue_date: null, days_left: days, status, open_case_id: null,
 });
-const branch = (id: number, code: string): BranchOut => ({ id, code, name: `فرع ${code}`, city: "جدة", municipality: null });
+const counts = (expired: number, valid: number) => ({ suspended: 0, cancelled: 0, expired, d0_30: 1, d31_60: 0, d61_90: 0, valid });
 
 describe("branch filters", () => {
-  const riyadh = profile("RYD-001");
-  const jeddah = profile("JED-002", { city: "جدة", region_code: "western", region_name: "الغربية", status: "inactive" });
+  const riyadh = view("RYD-001");
+  const jeddah = view("JED-002", { city: "جدة", region: { code: "western", name: "الغربية" }, is_active: false });
 
   it("region, city and status match exactly; text looks at code, name, city, municipality and region", () => {
     expect(matchesBranch(riyadh, NO_BRANCH_FILTERS)).toBe(true);
@@ -31,48 +32,70 @@ describe("branch filters", () => {
     expect(matchesBranch(riyadh, { ...NO_BRANCH_FILTERS, q: "جدة" })).toBe(false);
   });
 
-  it("choices are the cities and regions in the list", () => {
-    const choices = branchChoices([riyadh, jeddah, profile("X-1", { city: null, region_code: null, region_name: null })]);
+  it("choices are the cities and regions in the list; the status comes from is_active", () => {
+    const choices = branchChoices([riyadh, jeddah, view("X-1", { city: null, region: null })]);
     expect(choices.cities).toEqual(["الرياض", "جدة"]);
     expect(choices.regions.map((r) => r.code).sort()).toEqual(["central", "western"]);
+    expect([statusOf(riyadh), statusOf(jeddah)]).toEqual(["active", "inactive"]);
   });
 
   it("needs attention: expired, suspended, cancelled or within 30 days", () => {
-    expect([license(1, "A", -1), license(2, "A", 30), license(3, "A", 31), license(4, "A", 200, "suspended"), license(5, "A", 200, "cancelled")].map(needsAttention))
+    expect([license(1, -1), license(2, 30), license(3, 31), license(4, 200, "suspended"), license(5, 200, "cancelled")].map(needsAttention))
       .toEqual([true, true, false, true, true]);
+    expect(attentionOf(counts(2, 5))).toBe(3);
   });
 
-  it("master data is missing until one field is known; codes are checked before any request", () => {
-    expect(noMasterData(profile("A"))).toBe(true);
-    expect(noMasterData(profile("A", { areas: [{ label: "المعرض", square_meters: 120 }] }))).toBe(false);
-    expect(["RYD-001", "a_1", "فرع 7", "B.12", "x".repeat(64)].every((c) => BRANCH_CODE.test(c))).toBe(true);
-    expect(["", " A", "A ", "A/B", "A?b", "A#b", "100%", "a\nb", "x".repeat(65)].some((c) => BRANCH_CODE.test(c))).toBe(false);
+  it("master-sheet fields come from attributes; blank is unknown", () => {
+    expect(noMasterData(detail(1, "A"))).toBe(true);
+    expect(noMasterData(detail(1, "A", { attributes: { cr_number: "  " } }))).toBe(true);
+    const sheet = detail(1, "A", { attributes: { opening_date: "2020-05-01", signboard_size: " 12 × 2 " } });
+    expect([noMasterData(sheet), masterField(sheet, "signboard_size"), masterField(sheet, "cr_number")]).toEqual([false, "12 × 2", null]);
   });
 });
 
-describe("interim source", () => {
+describe("the reload key", () => {
+  const grant = (scope_code: string): GrantOut => ({ id: 1, role: "regional_manager", scope_type: "region", scope_code, orphaned: false });
+  const user = { id: 3, roles: [grant("central")], permissions: ["branches:read"] };
+
+  it("changes with the user, the grants and the permissions", () => {
+    const keys = [user, { ...user, id: 4 }, { ...user, roles: [grant("western")] }, { ...user, permissions: ["branches:read", "assets:read"] }].map(scopeKey);
+    expect(new Set(keys).size).toBe(4);
+    expect([scopeKey(null), scopeKey({ ...user, permissions: [...user.permissions] })]).toEqual(["", keys[0]]);
+  });
+});
+
+describe("branches API", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    reads.regionNames.mockResolvedValue(new Map([["central", "الوسطى"]]));
-    reads.kindLabels.mockResolvedValue(new Map([["balady", "بلدي"]]));
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/branches/details")) {
+        return { data: [detail(1, "B-1"), detail(2, "B-2", { region_id: 2 }), detail(3, "B-3", { is_active: false, region_id: 9 })] };
+      }
+      if (path === "/branches") return { data: [{ id: 1, code: "B-1", name: "", city: null, municipality: null, region: { id: 2, code: "west", name: "الغربية" } }] };
+      if (path === "/regions") throw new ApiError(403, "no");
+      if (path === "/dashboard/licenses") {
+        return { data: { by_branch: [{ branch_id: 1, key: "B-1", label: "", region_code: "central", counts: counts(0, 4), total: 5 }, { branch_id: 2, key: "B-2", label: "", region_code: "west", counts: counts(2, 0), total: 3 }] } };
+      }
+      if (path === "/branches/7") throw new ApiError(404, "not found");
+      if (path.startsWith("/branches/")) return { data: detail(1, "A#B") };
+      if (path.startsWith("/assets")) return { data: [license(9, 10)], total: 1 };
+      if (path === "/asset-kinds") return { data: [{ key: "balady", label_ar: "بلدي" }] };
+      throw new Error(path);
+    });
   });
 
-  it("counts licenses per branch, takes the region from them, and lists branches needing attention first", async () => {
-    api.apiFetch.mockResolvedValue({ data: [branch(1, "B-1"), branch(2, "B-2"), branch(3, "B-3")], total: null });
-    reads.allLicenses.mockResolvedValue({ rows: [license(1, "B-2", -3), license(2, "B-2", 100), license(3, "B-1", 200, "active", "west")], partial: false });
-    const list = await loadBranches();
-    expect(list.rows.map((r) => [r.code, r.licenses, r.attention, r.region_name])).toEqual([
-      ["B-2", 2, 1, "الوسطى"], ["B-1", 1, 0, "west"], ["B-3", 0, 0, null],
+  it("lists closed branches too: open ones first by attention; a closed one has no counts; region names without regions:read", async () => {
+    const rows = await loadBranches();
+    expect(api.apiFetch.mock.calls.map(([path]) => path)).toContain("/branches/details?include_inactive=true");
+    expect(rows.map((r) => [r.code, r.licenses, r.attention, r.region?.name ?? null])).toEqual([
+      ["B-2", 3, 3, "الغربية"], ["B-1", 5, 1, null], ["B-3", null, null, null],
     ]);
-    expect(list.rows.every((r) => r.status === "active" && noMasterData(r))).toBe(true);
   });
 
-  it("a branch outside the caller's list is null; its licenses come by branch_code", async () => {
-    api.apiFetch.mockImplementation(async (path: string) =>
-      path.startsWith("/assets") ? { data: [license(9, "B-1", 10)], total: 1 } : { data: [branch(1, "B-1")], total: null });
-    const detail = await loadBranch("B-1");
-    expect([detail?.licenses.map((l) => l.id), detail?.partial]).toEqual([[9], false]);
-    expect(api.apiFetch.mock.calls.map(([path]) => path).find((path) => path.startsWith("/assets"))).toMatch(/branch_code=B-1/);
-    expect(await loadBranch("B-9")).toBeNull();
+  it("one branch by id, its licenses by its code (any code the API holds, A#B included); 404 is null", async () => {
+    const page = await loadBranch(1);
+    expect([page?.branch.code, page?.licenses.map((l) => l.id), page?.partial, page?.kinds.get("balady")]).toEqual(["A#B", [9], false, "بلدي"]);
+    expect(api.apiFetch.mock.calls.map(([path]) => path).find((path) => path.startsWith("/assets"))).toMatch(/branch_code=A%23B/);
+    expect(await loadBranch(7)).toBeNull();
   });
 });

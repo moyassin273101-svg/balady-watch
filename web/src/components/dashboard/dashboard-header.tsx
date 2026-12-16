@@ -4,8 +4,8 @@ import { useTranslate } from "@refinedev/core";
 import { X } from "lucide-react";
 
 import { formatDateTime } from "@/lib/datetime";
-import type { DashboardScope } from "@/lib/license-dashboard";
 import { countText } from "@/lib/time-text";
+import type { DashboardScope } from "@/types";
 
 function scopeText(scope: DashboardScope, t: (key: string, options?: Record<string, unknown>) => string): string {
   if (scope.all) return t("licenseDashboard.scopeAll");

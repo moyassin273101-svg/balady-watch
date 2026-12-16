@@ -30,7 +30,13 @@ describe("list filters are checked before the request", () => {
     expect(fetchMock.mock.calls[0][0]).toContain("/cases?state=escalated&asset_kind=balady&limit=");
   });
 
+  it("sends a dashboard card's band and region («بدون منطقة» is -) as they are", async () => {
+    await dataProvider.getList({ resource: "assets", filters: [eq("band", "d31_60"), eq("region", "-")] });
+    expect(fetchMock.mock.calls[0][0]).toContain("/assets?region=-&band=d31_60&include_archived=false&limit=");
+  });
+
   it.each([
+    ["assets", eq("band", "soon")],
     ["cases", eq("state", "lost")],
     ["cases", eq("branch_code", "b".repeat(65))],
     ["assets", eq("q", "x".repeat(101))],

@@ -3,11 +3,15 @@
 import { useTranslate } from "@refinedev/core";
 import Link from "next/link";
 
-import type { CasesSummary as Summary } from "@/lib/license-dashboard";
+import type { DashboardCases as Summary } from "@/types";
 
 import { PANEL } from "./band-style";
 
-/** «حالات التجديد»: three figures, each leading to the screen that lists them. */
+/**
+ * «حالات التجديد»: three figures over the same branches as the counts (the chosen region too),
+ * each leading to the screen that lists them. Every running case counts, also suspension and
+ * cancellation cases, not only renewals.
+ */
 export function CasesSummary({ cases }: { cases: Summary }) {
   const t = useTranslate();
   const items = [

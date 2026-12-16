@@ -3,11 +3,12 @@
 import { useTranslate } from "@refinedev/core";
 import Link from "next/link";
 
-import { bandHref, CARD_ORDER, percentOf, type BandCounts } from "@/lib/license-dashboard";
+import { bandHref, CARD_ORDER, percentOf } from "@/lib/license-dashboard";
+import type { BandCounts } from "@/types";
 
 import { BAND_STYLE, PANEL } from "./band-style";
 
-/** Seven cards, one per band: the count, its share of all licenses, a link to the filtered list. */
+/** Seven cards, one per band: the count, its share of all licenses, a link to the list with the same band and region (same total). */
 export function StatusCards({ totals, total, region }: { totals: BandCounts; total: number; region: string | null }) {
   const t = useTranslate();
   return (

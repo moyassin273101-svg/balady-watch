@@ -3,6 +3,8 @@
 Minor and nit review findings parked until after the management demo (owner, 2026-12-15:
 one non-Claude round per PR unless it finds a blocker or major; minors and nits wait here).
 One line per finding: PR, file, what, suggested fix. Remove a line when its fix merges.
+The one-round rule has one exception: a commit that touches code (anything outside `reviews/`)
+after a clean round still needs a new round before it is pushed (`scripts/review_gate.py`).
 
 ## Web
 
@@ -10,9 +12,6 @@ One line per finding: PR, file, what, suggested fix. Remove a line when its fix 
 - #96 `docs/features/license-intake.md`: the 2026-12-15 browser-check bullet sits under the 2026-12-14 heading, and "Last updated" still says 2026-12-14.
 - #96 `docs/features/license-intake.md` §5 step 3 still describes the old trigger of the case dialog; align it with the states table (`case_decision_required`).
 - #96 `web/src/lib/license-intake.test.ts`: two fixtures use a made-up `ConfirmResult` shape hidden by `as never`; build them from the real shape.
-- #97 `docs/features/license-dashboard.md`: «حالات التجديد» counts every case in scope, also suspension and cancellation cases; say so, or count renewal cases only (CodeRabbit).
-- #97 `web/src/app/assets/filter-controls.tsx`: the dashboard chip names the band, but the interim list filter is wider (31–60 lists 0–60; «سارية» includes licenses ending today). Say when the list is wider, or show the real window (CodeRabbit).
-- #97 `docs/REVIEW_BACKLOG.md`: note the exception to the one-round rule: a code commit after a clean round still needs a new round (`scripts/review_gate.py`) (CodeRabbit).
 - #98 `web/src/components/audit/audit-filters.tsx`: a «من» date after «إلى» is not refused (the table is just empty). Refuse or swap.
 - #98 `web/src/lib/audit-log.ts` `fieldChanges`: the text `"1"` and the number `1` show as unchanged. Compare the JSON, not the display text.
 - #98 `web/src/app/audit/audit-log-page.tsx`: after a reload a chosen user or action can drop out of its list while the filter stays. Keep the chosen value in the choices.

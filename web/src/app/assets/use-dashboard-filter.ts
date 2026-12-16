@@ -2,25 +2,23 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { bandFilters, isBand, type LicenseBand } from "@/lib/license-dashboard";
-
-const REGION = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/;
+import { isBand, regionParam, type LicenseBand } from "@/lib/license-dashboard";
 
 /**
- * The filter a dashboard card or region bar opened the list with (`?band=&region=`), as
- * GET /assets filters, and a way to drop it. Values that are not a known band or a plain
- * region code are ignored.
+ * The filter a dashboard card or region bar opened the list with (`?band=&region=`), sent as
+ * GET /assets `band` and `region` (`-`: branches without a region): the server applies the
+ * dashboard's own band rule, so the list's total is the card's count. Values the API would
+ * refuse are ignored.
  */
 export function useDashboardFilter() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const askedBand = params.get("band");
-  const askedRegion = params.get("region");
   const band: LicenseBand | null = isBand(askedBand) ? askedBand : null;
-  const region = askedRegion && REGION.test(askedRegion) ? askedRegion : null;
+  const region = regionParam(params.get("region"));
   const filters = [
-    ...(band ? bandFilters(band) : []),
+    ...(band ? [{ field: "band", operator: "eq" as const, value: band }] : []),
     ...(region ? [{ field: "region", operator: "eq" as const, value: region }] : []),
   ];
   return { band, region, filters, clear: () => router.replace(pathname) };

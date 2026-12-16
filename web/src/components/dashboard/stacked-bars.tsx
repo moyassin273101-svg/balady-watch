@@ -2,7 +2,8 @@
 
 import { useTranslate } from "@refinedev/core";
 
-import { CARD_ORDER, type CountsGroup } from "@/lib/license-dashboard";
+import { CARD_ORDER } from "@/lib/license-dashboard";
+import type { CountsGroup } from "@/types";
 
 import { BAND_STYLE } from "./band-style";
 
@@ -44,12 +45,10 @@ interface StackedBarsProps {
   selected?: string | null;
   /** When set, each row is a button that filters the page. */
   onSelect?: (key: string) => void;
-  /** Rows that may not be chosen (shown as plain rows). */
-  fixed?: string;
 }
 
 /** A row per group: name, total, and its bar. */
-export function StackedBars({ groups, selected = null, onSelect, fixed }: StackedBarsProps) {
+export function StackedBars({ groups, selected = null, onSelect }: StackedBarsProps) {
   return (
     <ul className="space-y-3">
       {groups.map((group) => {
@@ -65,7 +64,7 @@ export function StackedBars({ groups, selected = null, onSelect, fixed }: Stacke
         const active = selected === group.key;
         return (
           <li key={group.key}>
-            {onSelect && group.key !== fixed ? (
+            {onSelect ? (
               <button
                 type="button"
                 aria-pressed={active}

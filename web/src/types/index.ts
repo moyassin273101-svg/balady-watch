@@ -64,3 +64,12 @@ export type ImportPreview = Schemas["ImportPreview"];
 export type ImportRow = Schemas["ImportRow"];
 export type ImportCounts = Schemas["ImportCounts"];
 export type ImportResult = Schemas["ImportResult"];
+/** License dashboard (P3): GET /dashboard/licenses and GET /dashboard/actions. */
+export type LicenseDashboard = Schemas["LicenseDashboard"];
+export type BandCounts = Schemas["BandCounts"];
+export type CountsGroup = Schemas["CountsGroup"];
+export type DashboardScope = Schemas["DashboardScope"];
+export type DashboardCases = Schemas["CasesSummary"];
+export type ActionPage = Schemas["ActionPage"];
+export type ActionItem = Schemas["ActionItem"];
+export type ActionReason = ActionItem["reason"];

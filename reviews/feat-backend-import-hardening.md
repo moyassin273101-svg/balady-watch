@@ -1,6 +1,6 @@
 # Review: feat/backend-import-hardening
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: gemini (gemini/gemini-3.5-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -27,3 +27,18 @@ approve with nits
 - No `openapi.json` regeneration is needed: `branch_before` and `replaces` live only in the stored plan and are dropped by `MasterImportPreview`/`MasterImportRow`/`MasterImportLicense`; the generated web types are unchanged.
 - `_essence` reads `p.get("branch_before")`, so a preview created before this deploy (no such key) will always answer 409 `import_changed`; the draft TTL makes that short-lived, no action needed.
 - The stored preview plan now holds the current values of the caller's in-scope branches (`branch_before`) and asset ids (`replaces`); out-of-scope rows keep `{}` and `[]`, and nothing new is serialised to the API.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.5-flash) - origin/main...767cc8c05ae1 on 2026-12-16 18:01._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Excellent security hardening against TOCTOU / authorization race conditions (CWE-863/367) by re-evaluating principal region grants (`access.rescoped`) after taking `FOR UPDATE` row locks.
+- Thorough preview state snapshotting (`branch_before` and license `replaces`) ensuring stale import previews cleanly reject with `409 import_changed`.
+- Clear test coverage in `tests/test_import_hardening.py` verifying concurrent branch updates, region grant scope shifts, duplicate code collisions, and whitespace validation.

@@ -16,6 +16,8 @@ describe("pagePermission", () => {
     expect(pagePermission("/admin/robots")).toBe("robots:manage");
     expect(pagePermission("/cases/12")).toBe("cases:read");
     expect(pagePermission("/tasks")).toBe("tasks:read");
+    expect(pagePermission("/branches/import")).toBe("imports:create");
+    expect(pagePermission("/branches/12")).toBe("branches:read");
   });
 
   it("leaves the email-link page and unknown pages to every signed-in user", () => {
@@ -33,6 +35,7 @@ describe("canOpenPage", () => {
     expect(canOpenPage(officer, "/admin")).toBe(false);
     expect(canOpenPage(officer, "/audit")).toBe(false);
     expect(canOpenPage(officer, "/admin/robots")).toBe(false);
+    expect(canOpenPage(officer, "/branches/import")).toBe(false);
   });
 
   it("allows what the permissions cover, wildcards included", () => {

@@ -155,7 +155,7 @@ it). An importer uploads the master sheet, reads what each row would do, and com
 |---|---|---|---|
 | licensing manager, admin | `branches:read`, `assets:read` | every branch | search, filter, open a branch, a license or a case |
 | regional manager | the same, on a region | the region's branches only (the API scopes every route below) | the same; another region's branch is «الفرع غير موجود» (404) |
-| with `branches:manage` (admin, licensing manager; a region grant places branches in its region only) | `branches:manage` | «إضافة فرع», «تعديل», «تعطيل» | the server decides: another region is 403, a taken code 409 |
+| with `branches:manage` (admin, licensing manager; a region grant places branches in its region only) | `branches:manage` | «إضافة فرع», «تعديل», «تعطيل» | the server decides: placing a branch in a region outside the grant is 403, a branch outside the scope is 404 «هذا الفرع غير موجود», a taken code 409 |
 | with `imports:create` (the API's guard on `/imports/master`: admin and licensing manager) | `imports:create` | «استيراد الشيت الشامل», `/branches/import` | preview and commit |
 | without both permissions | | the shared no-permission page | |
 
@@ -211,7 +211,8 @@ page when saved), «تعديل» and «تعطيل» on the branch page, each sho
 `branches:manage`. Code (create only; read-only afterwards), name, city, municipality, region
 («بدون منطقة» allowed; the server requires one unless the grant is tenant-wide). A field the
 schema refuses is named under it and nothing is sent; a refusal from the server (409
-`branch_code_taken`, 403, 422, 409 `branch_has_running_cases`) is shown as the server wrote it.
+`branch_code_taken`, 403 for a region outside the grant, 404 for a branch outside the scope,
+422, 409 `branch_has_running_cases`) is shown as the server wrote it.
 «تعطيل الفرع» asks first: no new cases or licenses, nothing deleted (the branch stays as
 «مغلق»), refused while a case runs.
 
@@ -219,8 +220,9 @@ schema refuses is named under it and nothing is sent; a refusal from the server 
 preview: counts of rows, branches and licenses (refused and Hijri-only stand out), the API's
 notices (e.g. «تم تخطي N رخصة لأن تاريخها هجري فقط»), the refused rows count, the optional
 columns the sheet lacks; a filter (refused, new / updated / unchanged branch, Hijri-only,
-warnings; it opens on the refused rows, else the Hijri-only); per row the branch action (or the
-reasons it is refused) and each license with its action, reasons, warnings and «تاريخ هجري فقط»
+warnings; it opens on the refused rows, else the Hijri-only); per row the branch's city and
+region name (the code when names are not readable), the branch action with the changed fields in
+Arabic (or the reasons it is refused) and each license with its action, reasons, warnings and «تاريخ هجري فقط»
 (kinds the sheet left empty are counted, not listed). «اعتماد الصفوف الصالحة» commits; then
 the result counts. A commit refused with 409 `import_changed` says «تغيّرت البيانات منذ المعاينة
 …» and asks for a new preview (410: the preview expired); other refusals keep the preview.
@@ -240,12 +242,16 @@ another region's branch (`/branches/16`) is «الفرع غير موجود» (th
 
 **Browser check of the forms and the import (2026-12-16).** Local stack, invented data; every
 write was answered in the browser (Playwright `route`), so the demo data did not change. As
-`admin`: «إضافة فرع» with empty fields names both, a taken code shows the server's 409 message
-(`08`); «تعديل» shows the code read-only and sends only the changed city, a 403 is shown as
-written; «تعطيل» asks first and shows a 409 for a running case (`09`). The import preview of a
+`admin`: «إضافة فرع» with empty fields names both; a mocked 409 `branch_code_taken` answer is
+shown word for word in the dialog (`08`; the text in the screenshot is the mock's, not the
+API's «كود الفرع مستخدم لفرع آخر»); «تعديل» shows the code read-only and sends only the changed
+city, a mocked 403 is shown as written; «تعطيل» asks first and shows a mocked 409 for a running
+case (`09`; the API's own text is «للفرع N حالة تجديد مفتوحة؛ أغلقها قبل إيقاف الفرع»). The
+real refusals are covered by the backend's tests; the dialogs show any `detail` unchanged. The import preview of a
 small invented sheet (3 rows: one existing branch, one new with a Hijri-only date, one without
 a code) shows the counts, the API's Hijri notice, the refused row first with its reason, and
-the missing optional columns (`10`); a commit answered 409 `import_changed` asks for a new
+the missing optional columns (`10`; that screenshot predates the Arabic labels for the changed
+fields and the region name in place of its code); a commit answered 409 `import_changed` asks for a new
 preview and returns to the file step. As `riyadh.manager`: no add, edit, deactivate or import
 buttons, and `/branches/import` is the no-permission page.
 

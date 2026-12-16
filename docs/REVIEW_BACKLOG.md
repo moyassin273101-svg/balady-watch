@@ -19,6 +19,8 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - #104 `web/src/app/dashboard/license-dashboard.tsx:40`, `web/src/components/dashboard/action-list.tsx:99`: the load keys carry no user identity; use `scopeKey(user)` as the branches screens do (opencode).
 - #104 `docs/features/README.md` (backend row of the dashboard API) and `docs/features/license-dashboard-api.md` (Status, §5): still say the web runs on the interim source; for the backend session (opencode).
 - #104 `web/src/components/dashboard/action-list.tsx:110`: a later page that comes back empty (the list shrank) shows only the pager; clamp the page or show the empty text (opencode, nit).
+- #105 `web/src/lib/branch-profile.ts` (`masterField`): `.trim()` on an attribute value that is not a string. Not reachable: the generated schema (`z.record(z.string(), z.string())`) refuses such an answer before it reaches the screen (Gemini).
+- `web/src/app/branches/import/`: the master import screens are near copies of `web/src/app/assets/import/` (upload, preview, commit); share them after the demo (opencode, note).
 
 ## Backend and docs
 

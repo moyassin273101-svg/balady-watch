@@ -55,7 +55,7 @@ export function MasterPreviewView({ preview, pending, onCommit, onRestart }: Mas
     <div className="space-y-4">
       <p className="text-sm text-muted">{t("licenseImport.previewOf", { name: preview.filename })}</p>
       <MasterCounts counts={preview.counts} />
-      {preview.notices.map((notice) => <Notice key={notice} tone="warning">{notice}</Notice>)}
+      {preview.notices.map((notice, index) => <Notice key={`${index}-${notice}`} tone="warning">{notice}</Notice>)}
       {preview.counts.invalid > 0 && <Notice tone="warning">{t("licenseImport.invalidNotice", { count: preview.counts.invalid })}</Notice>}
       {preview.missing_columns.length > 0 && <Notice tone="info">{t("masterImport.missingColumns", { columns: preview.missing_columns.join("، ") })}</Notice>}
       <div className="flex flex-wrap items-center justify-between gap-3">

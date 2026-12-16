@@ -2,6 +2,8 @@
 
 import { useTranslate } from "@refinedev/core";
 
+import { useLoad } from "@/hooks/use-load";
+import { regionsById } from "@/lib/branches-api";
 import { formatDate } from "@/lib/datetime";
 import type { MasterImportLicense, MasterImportRow } from "@/types";
 
@@ -25,7 +27,7 @@ function BranchCell({ row }: { row: MasterImportRow }) {
   return (
     <div className="space-y-1">
       <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${BRANCH_TONE[row.branch_action]}`}>{t(`masterImport.branchActions.${row.branch_action}`)}</span>
-      {row.branch_changes.length > 0 && <p className="text-xs text-muted">{t("masterImport.changes", { fields: row.branch_changes.join("، ") })}</p>}
+      {row.branch_changes.length > 0 && <p className="text-xs text-muted">{t("masterImport.changes", { fields: row.branch_changes.map((field) => t(`masterImport.fields.${field}`, field)).join("، ") })}</p>}
     </div>
   );
 }
@@ -63,8 +65,16 @@ function RowLicenses({ licenses }: { licenses: MasterImportLicense[] }) {
   );
 }
 
+/** Region names by the sheet's region code; the code itself while they load or when they are not readable. */
+function useRegionNames(): (code: string | null) => string | null {
+  const regions = useLoad(regionsById, "regions");
+  const byCode = new Map([...(regions.data?.values() ?? [])].map((region) => [region.code, region.name]));
+  return (code) => (code ? byCode.get(code) ?? code : null);
+}
+
 export function MasterRowsTable({ rows }: { rows: MasterImportRow[] }) {
   const t = useTranslate();
+  const regionName = useRegionNames();
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-surface">
       <table className="w-full text-sm">
@@ -81,7 +91,7 @@ export function MasterRowsTable({ rows }: { rows: MasterImportRow[] }) {
               <td className="px-3 py-2 text-muted tabular-nums">{row.row}</td>
               <td className="px-3 py-2">
                 {row.name} <span className="font-mono text-xs text-muted" dir="ltr">({row.code})</span>
-                {(row.city || row.region_code) && <span className="block text-xs text-muted">{[row.city, row.region_code].filter(Boolean).join(" · ")}</span>}
+                {(row.city || row.region_code) && <span className="block text-xs text-muted">{[row.city, regionName(row.region_code)].filter(Boolean).join(" · ")}</span>}
                 <Lines items={row.warnings} tone="text-warning-ink" />
               </td>
               <td className="px-3 py-2"><BranchCell row={row} /></td>

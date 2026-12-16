@@ -7,6 +7,32 @@ from pydantic import BaseModel, ConfigDict, Field
 from .schemas_common import DbId, UtcDateTime
 
 
+class BranchRegion(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+
+
+def _no_default(schema: dict) -> None:
+    """Optional in the contract without a default: a client that does not know the field
+    yet does not get one added (the generated Zod would otherwise default it)."""
+    schema.pop("default", None)
+
+
+class BranchOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    city: str | None
+    municipality: str | None
+    region: BranchRegion | None = Field(None, json_schema_extra=_no_default,
+                                        description="null: the branch has no region")
+
+
 class BranchDetail(BaseModel):
     """A branch as the branch screen shows it (BranchOut plus region and state)."""
     model_config = ConfigDict(from_attributes=True)

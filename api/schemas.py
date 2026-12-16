@@ -5,33 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
+from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
 from .schemas_common import UtcDateTime
-
-
-class BranchRegion(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    code: str
-    name: str
-
-
-def _no_default(schema: dict) -> None:
-    """Optional in the contract without a default: a client that does not know the field
-    yet does not get one added (the generated Zod would otherwise default it)."""
-    schema.pop("default", None)
-
-
-class BranchOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    code: str
-    name: str
-    city: str | None
-    municipality: str | None
-    region: BranchRegion | None = Field(None, json_schema_extra=_no_default,
-                                        description="null: the branch has no region")
 
 
 class LicenseOut(BaseModel):

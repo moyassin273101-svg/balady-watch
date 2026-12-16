@@ -33,12 +33,8 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 
 ## #99 CodeRabbit findings, not fixed yet
 
-Fix after the demo and **before any real import with more than one user** (owner, 2026-12-15).
+The two majors and the two quick minors are fixed in `feat/backend-import-hardening`. The rest: after the demo (owner, 2026-12-15).
 
-- #99 `app/services/master_import.py:176`: [major] the master sheet commit compares action classes only (`_essence`). Compare the original values that will be overwritten and the ids of the licenses that will be archived; answer 409 `import_changed`.
-- #99 `app/services/master_import.py:231`, `app/services/branches.py:107`: [major] the region permission is computed from the snapshot taken when the request starts. Recompute it after the locks are taken, in the master sheet commit and in the branch PATCH (CWE-863/367).
-- #99 `api/schemas_branches.py:29`: [minor] a branch name of spaces only is accepted. Validate after `strip`.
-- #99 `app/services/branches.py:96`: [minor] an `IntegrityError` on `uq_branches_tenant_id_code` answers 500. Answer 409 `branch_code_taken`.
 - #99 `alembic/versions/0021_branch_management.py`: [minor] the downgrade counts a JSON `null` as attributes.
 - #99 `api/branches.py` (`GET /branches/details`): [minor] the asset and case filters need to show closed branches; the upload tool stays on active branches only.
 - #99 `app/services/import_file.py:131`: [minor] CodeRabbit's note on this line (see the PR thread).

@@ -28,6 +28,8 @@ One line per finding: PR, file, what, suggested fix. Remove a line when its fix 
 - #91 `docs/DEPENDENCIES.md`: no place to record a comparison that ends with no package chosen. Add one.
 - #91 `docs/COMMANDS.md`: the audit pointer sits inside the PowerShell block. Move it out.
 - #91 `docs/DECISIONS.md`: names CodeRabbit, which `docs/REVIEW_GATE.md` does not list. Align the two.
+- `feat/backend-dashboard` (dashboard API PR) `tests/load/`: no k6 scenario for `GET /dashboard/licenses` and `/dashboard/actions` (the query count is pinned by a test). Add one and record p95.
+- `feat/backend-dashboard` `docs/CODE_RULES.md` "File size": the must-not-grow list still names `api/schemas.py`, which is under 300 lines (217); the list may be stale. Check every file on it and drop the ones under the limit.
 - `fix/backend-demo-robots` `api/robots.py`: no route lists the cases waiting for the caller's robot run; the operator searches «الحالات». Add `GET /robot-tasks` (tasks with `can_run_robot`) after the demo.
 
 ## #99 CodeRabbit findings, not fixed yet

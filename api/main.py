@@ -25,6 +25,7 @@ from .audit_denied import install as audit_refusals
 from .branches import router as branches_router
 from .cases import TOTAL_HEADER
 from .cases import router as cases_router
+from .dashboard import router as dashboard_router
 from .errors import CodedError, coded_error_handler
 from .failsafe import InternalErrorMiddleware, docs_urls
 from .imports import router as imports_router
@@ -103,6 +104,7 @@ app.add_middleware(InternalErrorMiddleware)
 # alias for one release (api/versioning.py). Same handlers, same dependencies.
 mount(app, [admin_router, admin_robots_router, admin_triggers_router, cases_router,
             robots_router, tasks_router, stream_router, robot_callbacks, branches_router,
+            dashboard_router,
             core_router,
             intake_router, imports_router])
 app.add_middleware(DeprecatedAliasMiddleware, routes_of=lambda: alias_patterns(app))

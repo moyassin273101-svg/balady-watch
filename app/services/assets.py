@@ -8,12 +8,15 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Region
+from app.services import bands
 from app.services.access import Principal
 from app.services.asset_status import asset_in_scope
 from app.services.cases import case_counts
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
 from app.timeutil import riyadh_today
+
+NO_REGION = "-"                         # branches without a region (the dashboard's key)
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,7 @@ class AssetFilters:
     expired: bool | None = None
     q: str | None = None                  # number or branch name/code, contains
     include_archived: bool = False        # also the superseded versions (history)
+    band: str | None = None               # app.services.bands: the dashboard's rule
 
 
 def _escape_like(text: str) -> str:
@@ -82,8 +86,12 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
         q = q.where(Asset.kind == f.kind)
     if f.branch_code:
         q = q.where(Branch.code == f.branch_code)
-    if f.region:
+    if f.region == NO_REGION:
+        q = q.where(Branch.region_id.is_(None))
+    elif f.region:
         q = q.where(Region.code == f.region)
+    if f.band:                            # exactly the dashboard's count (active branches)
+        q = q.where(bands.band_expr(day) == f.band, Branch.is_active.is_(True))
     if f.status:
         q = q.where(Asset.status == f.status)
     if f.expires_within is not None:

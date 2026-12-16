@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import extractor
 from app.models import Branch, License, Region, RenewalJob
@@ -77,8 +77,8 @@ def list_regions(principal: Principal = Depends(require("regions", "read")),
 def list_branches(principal: Principal = Depends(require("branches", "read")),
                   db: Session = Depends(get_db)) -> list[Branch]:
     """The active branches in the caller's scope (deactivated ones: /branches/details)."""
-    q = db.query(Branch).filter(Branch.tenant_id == principal.tenant_id,
-                                Branch.is_active.is_(True))
+    q = db.query(Branch).options(joinedload(Branch.region)).filter(
+        Branch.tenant_id == principal.tenant_id, Branch.is_active.is_(True))
     scope = principal.branch_scope("branches", "read")
     if scope is not None:
         q = q.filter(Branch.id.in_(scope))

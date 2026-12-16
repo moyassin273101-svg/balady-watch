@@ -5,17 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
+from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
 from .schemas_common import UtcDateTime
-
-
-class BranchOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    code: str
-    name: str
-    city: str | None
-    municipality: str | None
 
 
 class LicenseOut(BaseModel):

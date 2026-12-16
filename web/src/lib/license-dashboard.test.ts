@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { actionPage, rankedActions } from "./dashboard-source";
-import { bandFilters, bandHref, bandOf, byUrgency, CARD_ORDER, emptyCounts, isBand, LICENSE_BANDS, percentOf, type CountsGroup } from "./license-dashboard";
+import {
+  actionHref, bandHref, bandOf, byUrgency, CARD_ORDER, dashboardQuery, isBand, isTaskReason, LICENSE_BANDS, NO_REGION, percentOf, regionParam,
+} from "./license-dashboard";
 import ar from "@/i18n/ar.json";
-import type { AssetItem } from "@/types";
+import type { ActionReason, AssetItem, BandCounts, CountsGroup } from "@/types";
+
+const emptyCounts = (): BandCounts => ({ suspended: 0, cancelled: 0, expired: 0, d0_30: 0, d31_60: 0, d61_90: 0, valid: 0 });
 
 const row = (id: number, days_left: number, status = "active", open_case_id: number | null = null): AssetItem => ({
   id, days_left, status, open_case_id, kind: "balady", number: `TEST-${id}`, branch_code: "TST-1", branch_name: "فرع اختبار",
@@ -27,11 +30,10 @@ describe("one band per license", () => {
     expect(bandOf(license)).toBe(band);
   });
 
-  it("every band has a card, a label and an assets-list filter", () => {
+  it("every band has a card and a label", () => {
     expect([...CARD_ORDER].sort()).toEqual([...LICENSE_BANDS].sort());
     for (const band of LICENSE_BANDS) {
       expect((ar.licenseDashboard.bands as Record<string, string>)[band]).toBeTruthy();
-      expect(bandFilters(band).length).toBeGreaterThan(0);
       expect(isBand(band)).toBe(true);
     }
     expect([isBand("x"), isBand(null), isBand("__proto__")]).toEqual([false, false, false]);
@@ -54,28 +56,40 @@ describe("numbers and order", () => {
     expect([calm, blocked, late].sort(byUrgency).map((g) => g.key)).toEqual(["late", "blocked", "calm"]);
   });
 
-  it("a card leads to the assets list with its band and region", () => {
+  it("a card leads to the assets list with its band and region, «بدون منطقة» included", () => {
     expect(bandHref("d0_30")).toBe("/assets?band=d0_30");
     expect(bandHref("expired", "R1")).toBe("/assets?band=expired&region=R1");
-    expect(bandHref("expired", "-")).toBe("/assets?band=expired");
+    expect(bandHref("expired", NO_REGION)).toBe("/assets?band=expired&region=-");
+  });
+});
+
+describe("the region in the address bar", () => {
+  it("keeps what the API accepts, «بدون منطقة» included", () => {
+    expect([regionParam("RYD"), regionParam("-"), regionParam("east_1")]).toEqual(["RYD", "-", "east_1"]);
+  });
+
+  it("drops anything else", () => {
+    expect([regionParam(null), regionParam(""), regionParam("a b"), regionParam("x/y"), regionParam("R".repeat(33))]).toEqual([null, null, null, null, null]);
+  });
+
+  it("dashboard queries carry the region and the paging", () => {
+    expect(dashboardQuery(null)).toBe("");
+    expect(dashboardQuery("-")).toBe("?region=-");
+    expect(dashboardQuery("R1", { limit: 10, offset: 20 })).toBe("?region=R1&limit=10&offset=20");
   });
 });
 
 describe("the action list", () => {
-  const kinds = new Map([["balady", "رخصة بلدي"]]);
-  it("keeps what needs a person, ranked by reason then days left", () => {
-    const rows = [row(1, 200), row(2, 20, "active", 9), row(3, 25), row(4, -3, "active", 7), row(5, -10), row(6, 5, "suspended"), row(7, 50, "cancelled"), row(8, 10)];
-    const ranked = rankedActions(rows, kinds);
-    expect(ranked.map((item) => [item.asset_id, item.reason])).toEqual([
-      [5, "expired_no_case"], [8, "expiring_no_case"], [3, "expiring_no_case"], [6, "suspended"], [7, "cancelled"], [4, "expired_in_case"],
-    ]);
-    expect(ranked[0].kind_label).toBe("رخصة بلدي");
-    expect(ranked.at(-1)?.case_id).toBe(7);
+  const item = (type: "case" | "asset", id: number) => ({ target: { type, id }, branch_code: "TST-1", kind: "balady" });
+
+  it("an item opens its target: the case, else the license", () => {
+    expect(actionHref(item("case", 7))).toBe("/cases/7");
+    expect(actionHref(item("asset", 12))).toBe("/assets/12?branch=TST-1&kind=balady");
   });
 
-  it("pages of ten", () => {
-    const rows = Array.from({ length: 23 }, (_, i) => row(i + 1, -1 - i));
-    const all = rankedActions(rows, kinds);
-    expect([actionPage(all, 1).items.length, actionPage(all, 3).items.length, actionPage(all, 3).total]).toEqual([10, 3, 23]);
+  it("every reason has an Arabic label; task reasons show the due time", () => {
+    const reasons: ActionReason[] = ["expired_no_case", "expiring_no_case", "suspended", "cancelled", "overdue_task", "waiting_on_person", "expired_in_case"];
+    for (const reason of reasons) expect((ar.licenseDashboard.reasons as Record<string, string>)[reason]).toBeTruthy();
+    expect(reasons.filter(isTaskReason)).toEqual(["overdue_task", "waiting_on_person"]);
   });
 });

@@ -27,6 +27,7 @@ async function listAssets(filters: CrudFilter[] | undefined, pagination?: PageRe
       kind: filterValue(filters, "kind"),
       branch_code: filterValue(filters, "branch_code"),
       region: filterValue(filters, "region"),
+      band: filterValue(filters, "band"),
       status: filterValue(filters, "status"),
       expires_within: filterValue(filters, "expires_within"),
       expired: filterValue(filters, "expired"),

@@ -4,7 +4,7 @@ import { useTranslate } from "@refinedev/core";
 import { KINDS, EXPIRY_OPTIONS } from "./filters";
 import { ASSET_STATUSES, assetStatusKey } from "@/lib/asset-status";
 import { assetSearch, MAX_SEARCH_LENGTH } from "@/schemas/forms";
-import type { LicenseBand } from "@/lib/license-dashboard";
+import { NO_REGION, type LicenseBand } from "@/lib/license-dashboard";
 import type { BranchOut } from "@/types";
 
 type AssetFilterState = {
@@ -161,11 +161,11 @@ function AssetStatusSelect({ value, onChange }: { value: string; onChange: (v: s
   );
 }
 
-/** The filter the dashboard opened this list with, and a button that drops it. */
+/** The filter the dashboard opened this list with (the card's exact band), and a button that drops it. */
 export function DashboardFilterChip({ band, region, clear }: { band: LicenseBand | null; region: string | null; clear: () => void }) {
   const t = useTranslate();
   if (!band && !region) return null;
-  const parts = [band ? t(`licenseDashboard.bands.${band}`) : null, region ? `${t("assets.region")}: ${region}` : null].filter(Boolean);
+  const parts = [band ? t(`licenseDashboard.bands.${band}`) : null, region ? `${t("assets.region")}: ${region === NO_REGION ? t("licenseDashboard.noRegion") : region}` : null].filter(Boolean);
   return (
     <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted">{t("assets.fromDashboard")}</span>

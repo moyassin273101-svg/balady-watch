@@ -66,7 +66,7 @@ class BranchCreate(BaseModel):
     region_id: DbId | None = Field(None, description="Required unless the caller's grant "
                                                      "is tenant-wide")
 
-    _name = field_validator("name")(lambda v: _named(v))
+    _name = field_validator("name")(_named)
 
 
 class BranchPatch(BaseModel):
@@ -78,7 +78,7 @@ class BranchPatch(BaseModel):
     region_id: DbId | None = None
     is_active: bool | None = None
 
-    _name = field_validator("name")(lambda v: _named(v))
+    _name = field_validator("name")(_named)
 
 
 LicenseAction = Literal["new_license", "supersede", "unchanged", "skip", "invalid"]

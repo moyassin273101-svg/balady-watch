@@ -253,8 +253,10 @@ def commit(session: Session, principal: Principal, import_id: int,
         _apply(session, principal, plan, batch.rows, at, {"import_id": batch.id})
     except (branches.BranchError, supersede.SupersedeError) as e:
         session.rollback()
+        if getattr(e, "code", None) == "branch_code_taken":   # saved by another request since
+            raise LicenseImportError(CHANGED, 409, "import_changed") from None
         raise LicenseImportError(e.message, e.status, e.code) from None
-    except IntegrityError:               # e.g. a branch with the same code was added since
+    except IntegrityError:               # any other conflict saved since the preview
         session.rollback()
         raise LicenseImportError(CHANGED, 409, "import_changed") from None
     result = counts(plan)

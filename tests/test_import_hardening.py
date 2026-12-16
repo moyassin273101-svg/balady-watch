@@ -149,3 +149,22 @@ def test_a_name_of_spaces_is_refused(api_client: TestClient, org: dict) -> None:
     assert patch(api_client, org["ryd"], GLOBAL, city="مدينة ب").status_code == 200
     assert api_client.get(f"/api/v1/branches/{org['ryd']}",
                           headers=auth(GLOBAL)).json()["name"] == "فرع أ"
+
+
+def test_a_code_saved_meanwhile_during_the_import_is_import_changed(
+        api_client: TestClient, session_factory: sessionmaker, org: dict,  # noqa: F811
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    preview = upload(api_client, sheet({"code": "TST-070", "name": "فرع"})).json()
+    first = branches.default_company
+
+    def racing(session: Session, tid: str):  # noqa: ANN202 - the other request wins
+        company = first(session, tid)
+        with session_factory() as s:
+            s.add(Branch(tenant_id=T, company_id=company.id, code="TST-070", name="سبقه"))
+            s.commit()
+        return company
+
+    monkeypatch.setattr(branches, "default_company", racing)
+    refused = commit(api_client, preview["import_id"])
+    assert refused.status_code == 409 and refused.json()["code"] == "import_changed"
+    assert imported(session_factory) == 0

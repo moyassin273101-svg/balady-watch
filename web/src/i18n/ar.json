@@ -51,7 +51,8 @@
     "accountant": "محاسب",
     "branch_officer": "مسؤول الفرع",
     "procurement": "المشتريات",
-    "viewer": "مشاهد"
+    "viewer": "مشاهد",
+    "robot_operator": "مشغّل الروبوت"
   },
   "status": {
     "ok": "سليم",

@@ -138,7 +138,7 @@ Built in `feat/web-branches` (PR #100) on an interim read-only source, before th
 
 | | |
 |---|---|
-| Status | web built on an interim read-only source; branches API with master-sheet fields and the create / edit / deactivate forms wait for `feat/backend-branches` |
+| Status | web built on an interim read-only source; the branches API (master-sheet fields, create / edit / deactivate) is on `main` since #99: moving the screens to it and the forms are next |
 | Last updated | 2026-12-15, `feat/web-branches` |
 | Owners | backend: backend session · web: frontend session |
 | Design | owner's P4 spec (2026-12-15) item 1 |
@@ -157,9 +157,9 @@ or its open case.
 | without both permissions | | the shared no-permission page | |
 
 ### 3. API endpoints
-**Planned (backend, `feat/backend-branches`):** a branch with region, status (active /
-inactive), opening date, CR number, areas, signboard size and showroom status from the master
-sheet; create, edit, deactivate. The web's type: `BranchProfile` in
+**Available on `main` (#99, see §3 above):** `GET /branches/details`, `GET /branches/{id}`
+(region, state and the master-sheet attributes), `POST /branches`, `PATCH /branches/{id}`. The
+screens do not use them yet. The web's type: `BranchProfile` in
 `web/src/lib/branch-profile.ts` (align its names with `openapi.json` when the API lands).
 
 **Interim source** (`web/src/lib/branches-source.ts`, replaced when the API merges):
@@ -209,8 +209,9 @@ branches); region and city filters (`02`); status «موقوف» (no match), tex
   `BRANCH_CODE` before any request.
 
 ### 8. Known limits and follow-ups
-- Master-sheet fields and branch status are not in the API yet; create / edit / deactivate
-  forms follow on the backend's API (built against `openapi.json` once it lands).
+- The screens still read the interim source, although the API with the master-sheet fields and
+  the branch state is on `main` (#99); next: read `GET /branches/details` and `/branches/{id}`,
+  then the create / edit / deactivate forms against `openapi.json`.
 - A branch's region is taken from its licenses: a branch with no license shows «—».
 - The list's license counts use the dashboard's interim reads (at most 2000 licenses; the page
   says when the cap was reached).

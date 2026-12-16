@@ -23,6 +23,8 @@ export const ROUTES: Record<string, Route> = {
   "GET /branches": { response: gen.zListBranchesBranchesGetResponse },
   "GET /branches/details": { response: gen.zListBranchDetailsBranchesDetailsGetResponse },
   "GET /branches/{branch_id}": { response: gen.zGetBranchBranchesBranchIdGetResponse },
+  "POST /branches": { response: gen.zCreateBranchBranchesPostResponse, body: gen.zCreateBranchBranchesPostBody },
+  "PATCH /branches/{branch_id}": { response: gen.zUpdateBranchBranchesBranchIdPatchResponse, body: gen.zUpdateBranchBranchesBranchIdPatchBody },
   "GET /regions": { response: gen.zListRegionsRegionsGetResponse },
   "GET /dashboard/summary": { response: gen.zGetDashboardSummaryDashboardSummaryGetResponse },
   "GET /dashboard/licenses": { response: gen.zGetLicenseDashboardDashboardLicensesGetResponse },
@@ -70,6 +72,9 @@ export const ROUTES: Record<string, Route> = {
   "POST /imports/licenses": { response: gen.zPreviewLicenseImportImportsLicensesPostResponse },
   "GET /imports/{import_id}": { response: gen.zGetLicenseImportImportsImportIdGetResponse },
   "POST /imports/{import_id}/commit": { response: gen.zCommitLicenseImportImportsImportIdCommitPostResponse },
+  "GET /imports/master/template": { response: null },
+  "POST /imports/master": { response: gen.zPreviewMasterImportImportsMasterPostResponse },
+  "POST /imports/master/{import_id}/commit": { response: gen.zCommitMasterImportImportsMasterImportIdCommitPostResponse },
   // No screen yet (P4): listed so the audit log and the user forms start out checked.
   "GET /admin/audit-log": { response: gen.zListAuditLogAdminAuditLogGetResponse },
   "GET /admin/users": { response: gen.zListUsersAdminUsersGetResponse },

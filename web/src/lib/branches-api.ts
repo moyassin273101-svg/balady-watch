@@ -14,15 +14,17 @@ import type { AssetItem, AssetKindOut, BranchDetail, BranchOut, LicenseDashboard
  * - license counts per branch: GET /dashboard/licenses `by_branch`.
  */
 
-async function regionsById(): Promise<Map<number, RegionName>> {
+export async function regionsById(): Promise<Map<number, RegionName>> {
   const names = new Map<number, RegionName>();
   const { data: branches } = await apiFetch<BranchOut[]>("/branches");
   for (const branch of branches) if (branch.region) names.set(branch.region.id, { code: branch.region.code, name: branch.region.name });
   try {
     const { data } = await apiFetch<RegionOut[]>("/regions");
     for (const region of data) names.set(region.id, { code: region.code, name: region.name });
-  } catch {
-    // Without regions:read the open branches' regions are enough.
+  } catch (error) {
+    // Only a missing regions:read (403) is expected: the open branches' regions are enough.
+    // Anything else (network, 5xx, a contract error) is the screen's error.
+    if (!(error instanceof ApiError && error.status === 403)) throw error;
   }
   return names;
 }

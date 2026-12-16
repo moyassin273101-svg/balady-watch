@@ -4,6 +4,7 @@ import { useTranslate } from "@refinedev/core";
 import { useMemo, useState } from "react";
 
 import { BranchFilterBar } from "@/components/branches/branch-filters";
+import { BranchesHeader } from "@/components/branches/branches-header";
 import { BranchTable } from "@/components/branches/branch-table";
 import { NoPermissionState } from "@/components/ui/no-permission-state";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
@@ -28,10 +29,7 @@ export function BranchesPage() {
   if (!allowed) return <NoPermissionState />;
   return (
     <section className="space-y-4">
-      <header>
-        <h1 className="text-2xl font-bold">{t("branches.title")}</h1>
-        <p className="mt-1 text-sm text-muted">{t("branches.intro")}</p>
-      </header>
+      <BranchesHeader />
       {list.loading && <LoadingState />}
       {list.error && <ErrorState error={list.error} onRetry={list.reload} />}
       {list.data && rows.length === 0 && <EmptyState message={t("branches.empty")} />}

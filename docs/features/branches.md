@@ -132,21 +132,22 @@ audit route list and error documentation tests.
 - A license whose number column is empty is skipped even when its date is filled.
 - The new kinds have no renewal workflow; no case opens for them until one is added.
 
-## Web: branches list and branch page (frontend session)
+## Web: branches screens, forms and the master sheet import (frontend session)
 
-Built in `feat/web-branches` (PR #100) on an interim source; moved onto the API above in `feat/web-branches-api`. The add / edit / deactivate dialogs and the master sheet import screen of §5 are not built: the owner decides on them after this.
+Built in `feat/web-branches` (PR #100) on an interim source; moved onto the API above in `feat/web-branches-api` (#105); the add / edit / deactivate dialogs and the master sheet import screen in `feat/web-branch-forms-import`.
 
 | | |
 |---|---|
-| Status | web list and branch page on the branches API (read only); no forms yet |
-| Last updated | 2026-12-16, `feat/web-branches-api` |
+| Status | web list, branch page, add / edit / deactivate dialogs and the master sheet import on the API |
+| Last updated | 2026-12-16, `feat/web-branch-forms-import` |
 | Owners | backend: backend session · web: frontend session |
-| Design | owner's P4 spec (2026-12-15) item 1 |
+| Design | owner's P4 spec (2026-12-15) items 1 and 2; owner 2026-12-16 (forms and import) |
 
 ### 1. Purpose and user story
 A licensing manager, admin or regional manager finds a branch (search; region, city, status)
 and opens it: its master-sheet details and its current licenses, with the way to each license
-or its open case.
+or its open case. A manager adds a branch, corrects its fields or closes it (never deletes
+it). An importer uploads the master sheet, reads what each row would do, and commits it.
 
 ### 2. Roles
 
@@ -154,6 +155,8 @@ or its open case.
 |---|---|---|---|
 | licensing manager, admin | `branches:read`, `assets:read` | every branch | search, filter, open a branch, a license or a case |
 | regional manager | the same, on a region | the region's branches only (the API scopes every route below) | the same; another region's branch is «الفرع غير موجود» (404) |
+| with `branches:manage` (admin, licensing manager; a region grant places branches in its region only) | `branches:manage` | «إضافة فرع», «تعديل», «تعطيل» | the server decides: another region is 403, a taken code 409 |
+| with `imports:create` (the API's guard on `/imports/master`: admin and licensing manager) | `imports:create` | «استيراد الشيت الشامل», `/branches/import` | preview and commit |
 | without both permissions | | the shared no-permission page | |
 
 ### 3. API endpoints
@@ -167,9 +170,16 @@ Every shape is the generated contract (`web/src/types`, `zod.gen.ts`); the calls
   (expired + suspended + cancelled + 0–30 days). A closed branch is not counted there («—»).
 - `GET /assets?branch_code=` (first 200) and `GET /asset-kinds`: the branch's licenses.
 - The license upload's branch picker keeps `GET /branches`: open branches only.
+- `POST /branches` (add), `PATCH /branches/{id}` with the changed fields only (edit; a cleared
+  region is `null`) or `{"is_active": false}` (deactivate): `web/src/lib/branch-forms.ts`. The
+  bodies are checked with the generated schemas before sending; the code is sent only on create.
+- `GET /imports/master/template`, `POST /imports/master` (preview), `POST
+  /imports/master/{id}/commit`: `web/src/lib/master-import.ts`, with the license import's file
+  rules (`.xlsx`, 5 MB) and failure codes (`import_changed` 409, `import_expired` 410).
 
 ### 4. Data touched
-Read only.
+The list and the page read only. The dialogs write through `POST` / `PATCH /branches`; the
+import writes on commit only (all or none). The server audits every write.
 
 ### 5. UI screens and states
 `/branches` (`web/src/app/branches/`): search (code, name, city, municipality, region), region,
@@ -193,8 +203,27 @@ hold (`parseRouteId`) is not requested.
 | Empty | «لا توجد فروع في نطاقك.» |
 | No match | «لا توجد فروع مطابقة.» |
 | Unknown, malformed or out-of-scope id | «الفرع غير موجود» with the way back |
-| Error (network / 5xx) | the shared error state with retry |
+| Error (network / 5xx) | the shared error state with retry (also when `GET /regions` fails for any reason but 403) |
 | 403 | the shared no-permission page |
+
+**Dialogs** (`web/src/components/branches/`): «إضافة فرع» on the list (opens the new branch's
+page when saved), «تعديل» and «تعطيل» on the branch page, each shown only with
+`branches:manage`. Code (create only; read-only afterwards), name, city, municipality, region
+(«بدون منطقة» allowed; the server requires one unless the grant is tenant-wide). A field the
+schema refuses is named under it and nothing is sent; a refusal from the server (409
+`branch_code_taken`, 403, 422, 409 `branch_has_running_cases`) is shown as the server wrote it.
+«تعطيل الفرع» asks first: no new cases or licenses, nothing deleted (the branch stays as
+«مغلق»), refused while a case runs.
+
+**`/branches/import`** («استيراد الشيت الشامل»): the template, a file (`.xlsx`, 5 MB), then the
+preview: counts of rows, branches and licenses (refused and Hijri-only stand out), the API's
+notices (e.g. «تم تخطي N رخصة لأن تاريخها هجري فقط»), the refused rows count, the optional
+columns the sheet lacks; a filter (refused, new / updated / unchanged branch, Hijri-only,
+warnings; it opens on the refused rows, else the Hijri-only); per row the branch action (or the
+reasons it is refused) and each license with its action, reasons, warnings and «تاريخ هجري فقط»
+(kinds the sheet left empty are counted, not listed). «اعتماد الصفوف الصالحة» commits; then
+the result counts. A commit refused with 409 `import_changed` says «تغيّرت البيانات منذ المعاينة
+…» and asks for a new preview (410: the preview expired); other refusals keep the preview.
 
 **Browser check (2026-12-15).** Local stack, invented demo data: list as `admin` (`01`, 22
 branches); region and city filters (`02`); status «موقوف» (no match), text search; a branch page
@@ -209,15 +238,33 @@ and no closed branch, both checked by the tests); `/branches/0`, `/branches/abc`
 `/branches/99999` are «الفرع غير موجود». As `riyadh.manager`: 5 branches, all «المنطقة الوسطى»;
 another region's branch (`/branches/16`) is «الفرع غير موجود» (the API's 404). Console clean.
 
+**Browser check of the forms and the import (2026-12-16).** Local stack, invented data; every
+write was answered in the browser (Playwright `route`), so the demo data did not change. As
+`admin`: «إضافة فرع» with empty fields names both, a taken code shows the server's 409 message
+(`08`); «تعديل» shows the code read-only and sends only the changed city, a 403 is shown as
+written; «تعطيل» asks first and shows a 409 for a running case (`09`). The import preview of a
+small invented sheet (3 rows: one existing branch, one new with a Hijri-only date, one without
+a code) shows the counts, the API's Hijri notice, the refused row first with its reason, and
+the missing optional columns (`10`); a commit answered 409 `import_changed` asks for a new
+preview and returns to the file step. As `riyadh.manager`: no add, edit, deactivate or import
+buttons, and `/branches/import` is the no-permission page.
+
 ### 6. Tests that prove it
 
 | What | Test |
 |---|---|
 | Filters, choices, status from `is_active`, «needs attention», master-sheet fields from `attributes`; the reload key changes with the user, grants and permissions; the list (closed branches, counts from `by_branch`, region names without `regions:read`, order); the page by id (licenses by code, `A#B` encoded; 404 is null) | `web/src/lib/branch-profile.test.ts` |
-| An id outside the API's range is not requested | `web/src/lib/route-id.test.ts` |
+| An id outside the API's range is not requested; only a 403 on `GET /regions` is passed over | `web/src/lib/route-id.test.ts`, `web/src/lib/branch-profile.test.ts` |
+| Create body (trimmed, nulls, region id), refused fields, edit sends only changes and never the code, nothing sent when unchanged, deactivate is `PATCH is_active=false`, the server's 409 message reaches the form | `web/src/lib/branch-forms.test.ts` |
+| Import filters (refused, branch actions, Hijri-only, warnings), first filter, pages, file check, preview and commit requests, `import_changed` / `import_expired` | `web/src/lib/master-import.test.ts` |
 
 ### 7. Security notes
-- Read only; scope comes from the API. The page checks `can(branches, read)` and
+- Scope and permission come from the API: every write is checked there (`branches:manage` with
+  the region, `imports:create`). The buttons are hidden without the permission for the screen
+  only; `/branches/import` is also in the page guard (`lib/page-permissions.ts`).
+- Request bodies pass the generated schemas before sending (`apiFetch` refuses one that does
+  not fit); the import file is checked by name and size first; the server checks its content.
+- The list and the page check `can(branches, read)` and
   `can(assets, read)` and sends nothing without them. The route id is checked
   (`parseRouteId`) before any request; the branch code reaches `GET /assets` only through the
   generated query schema and `URLSearchParams`.
@@ -225,8 +272,10 @@ another region's branch (`/branches/16`) is «الفرع غير موجود» (th
   never shows the previous answer.
 
 ### 8. Known limits and follow-ups
-- No create / edit / deactivate forms and no master sheet import screen yet (owner's decision
-  after this PR).
+- No reactivation button (the API allows `is_active=true`); not asked for.
+- The dialogs do not edit the master sheet's `attributes`; the import does.
+- The backend is changing the import (`import_changed`, permissions after the locks, a 422 for
+  a blank branch name); if its contract changes, the generated files are regenerated here.
 - A closed branch has no license counts in the list (the dashboard API counts open branches
   only); its page still lists its licenses.
 - A closed branch in a region that no open branch uses shows «—» as its region for a user

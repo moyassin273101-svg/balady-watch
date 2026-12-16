@@ -21,6 +21,7 @@ const PAGE_PERMISSIONS: readonly (readonly [string, string | null])[] = [
   ["/assets/upload", "assets:create"],
   ["/assets/import", "imports:create"],
   ["/branches", "branches:read"],
+  ["/branches/import", "imports:create"],
   ["/calendar", "assets:read"],
   ["/reports", "reports:read"],
   ["/admin", "users:manage"],

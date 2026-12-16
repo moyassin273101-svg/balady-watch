@@ -4,6 +4,7 @@ import { useTranslate } from "@refinedev/core";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
+import { BranchActions } from "@/components/branches/branch-actions";
 import { BranchDetails } from "@/components/branches/branch-details";
 import { BranchLicenses } from "@/components/branches/branch-licenses";
 import { BranchStatusBadge } from "@/components/branches/branch-status-badge";
@@ -16,7 +17,7 @@ import { loadBranch } from "@/lib/branches-api";
 import { can } from "@/lib/permissions";
 import { useAuth } from "@/providers/auth-provider";
 
-/** One branch: its master-sheet details and its current licenses. */
+/** One branch: its master-sheet details and its current licenses; edit and deactivate with `branches:manage`. */
 export function BranchPage({ id }: { id: number }) {
   const t = useTranslate();
   const { status, user } = useAuth();
@@ -41,6 +42,7 @@ export function BranchPage({ id }: { id: number }) {
         <h1 className="text-2xl font-bold">{branch.name}</h1>
         <span className="font-mono text-sm text-muted" dir="ltr">{branch.code}</span>
         <BranchStatusBadge status={statusOf(branch)} />
+        <BranchActions branch={branch} onChanged={detail.reload} />
       </header>
       <BranchDetails branch={branch} />
       <BranchLicenses licenses={licenses} kinds={kinds} partial={partial} />

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend only; the branch screen and the import screen are not built |
-| Last updated | 2026-12-15, `feat/backend-branches` |
+| Last updated | 2026-12-16, `feat/backend-import-hardening` |
 | Owners | backend: backend session · web: frontend session |
 | Design | P4 (branches API); owner 2026-12-15: no delete, scoped, audited; the owner's file is ONE master sheet (one row per branch with all its licenses); `docs/DECISIONS.md` |
 
@@ -88,9 +88,10 @@ the license import (.xlsx only, no macros, no formulas, size and row limits, def
   empty (only that license, not the row); `invalid` with reasons (bad date, unknown status,
   inactive branch, the license import's rules); otherwise `new_license`, `supersede` or
   `unchanged` with the license import's supersede rule.
-- Commit (all or nothing): the branch rows of the file are locked, region grants are read
-  again on them (`access.rescoped`: a branch moved out of a manager's region since the
-  request began is out of scope) and the plan is computed again. 409 `import_changed`, with
+- Commit (all or nothing): the existing branch rows of the rows valid at preview are locked
+  (`FOR UPDATE`; a code taken meanwhile by another request is 409 `import_changed` too),
+  region grants are read again on them (`access.rescoped`: a branch moved out of a
+  manager's region since the request began is out of scope) and the plan is computed again. 409 `import_changed`, with
   nothing written, when a row's actions differ, a value its update overwrites changed since
   the preview (per field; per key for attributes; a field the row does not change may
   change), or a supersede would archive other licenses than the preview showed. The

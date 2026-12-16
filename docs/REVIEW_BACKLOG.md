@@ -30,10 +30,12 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - `feat/backend-dashboard` (dashboard API PR) `tests/load/`: no k6 scenario for `GET /dashboard/licenses` and `/dashboard/actions` (the query count is pinned by a test). Add one and record p95.
 - `feat/backend-dashboard` `docs/CODE_RULES.md` "File size": the must-not-grow list still names `api/schemas.py`, which is under 300 lines (217); the list may be stale. Check every file on it and drop the ones under the limit.
 - `fix/backend-demo-robots` `api/robots.py`: no route lists the cases waiting for the caller's robot run; the operator searches «الحالات». Add `GET /robot-tasks` (tasks with `can_run_robot`) after the demo.
+- `feat/backend-import-hardening` `app/services/branches.py` `create`: a code conflict rolls back the caller's whole transaction (both callers roll back anyway). Use a savepoint, or say so in the docstring.
+- `feat/backend-import-hardening` `app/services/master_import.py` `_replaced_ids`: runs `supersede.plan` again after `_license_action`; return the plan's asset ids from it instead (two queries less per superseded license).
 
 ## #99 CodeRabbit findings, not fixed yet
 
-The two majors and the two quick minors are fixed in `feat/backend-import-hardening`. The rest: after the demo (owner, 2026-12-15).
+The two majors and the two quick minors are fixed in `feat/backend-import-hardening`. The rest: after the demo and **before any real import with more than one user** (owner, 2026-12-15).
 
 - #99 `alembic/versions/0021_branch_management.py`: [minor] the downgrade counts a JSON `null` as attributes.
 - #99 `api/branches.py` (`GET /branches/details`): [minor] the asset and case filters need to show closed branches; the upload tool stays on active branches only.

@@ -67,6 +67,7 @@ export const ROUTES: Record<string, Route> = {
     body: gen.zDraftConfirm,
   },
   "POST /assets/{asset_id}/status": { response: gen.zSetAssetStatusAssetsAssetIdStatusPostResponse, body: gen.zAssetStatusChange },
+  "GET /assets/{asset_id}/status-preview": { response: gen.zPreviewAssetStatusAssetsAssetIdStatusPreviewGetResponse },
   "GET /assets/{asset_id}/documents": { response: gen.zGetAssetDocumentsAssetsAssetIdDocumentsGetResponse },
   "GET /imports/licenses/template": { response: null },
   "POST /imports/licenses": { response: gen.zPreviewLicenseImportImportsLicensesPostResponse },

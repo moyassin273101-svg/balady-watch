@@ -8,13 +8,17 @@ import { BTN_PRIMARY, Field, INPUT, Notice } from "@/components/ui/form-bits";
 import { MANUAL_STATUSES, type ManualStatus } from "@/lib/asset-status";
 import { setAssetStatus, statusIssue } from "@/lib/license-intake";
 import { MAX_STATUS_REASON } from "@/schemas/forms";
-import type { AssetItem } from "@/types";
+import type { AssetItem, AssetStatusOut } from "@/types";
+
+import { StatusPreviewPanel } from "./status-preview";
 
 /**
  * Record that the authority suspended or cancelled the license, or that it is active again
  * (`assets:update`; the API refuses anyone else). A reason is required to suspend or cancel.
+ * Under the form, what saving would do (GET /assets/{id}/status-preview); the server's refusal
+ * on save (e.g. a 422) is shown as it wrote it.
  */
-export function StatusChange({ asset, onChanged }: { asset: AssetItem; onChanged: () => void }) {
+export function StatusChange({ asset, onChanged }: { asset: AssetItem; onChanged: (result: AssetStatusOut) => void }) {
   const t = useTranslate();
   const options = MANUAL_STATUSES.filter((status) => status !== asset.status);
   const [status, setStatus] = useState<ManualStatus>(options[0]);
@@ -28,8 +32,7 @@ export function StatusChange({ asset, onChanged }: { asset: AssetItem; onChanged
     setPending(true);
     setError(null);
     try {
-      await setAssetStatus(asset.id, status, reason);
-      onChanged();
+      onChanged(await setAssetStatus(asset.id, status, reason));
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : t("app.error"));
     } finally {
@@ -55,6 +58,7 @@ export function StatusChange({ asset, onChanged }: { asset: AssetItem; onChanged
         </Field>
       )}
       {needsReason && <Notice tone="warning">{t("assetStatus.alertNote")}</Notice>}
+      <StatusPreviewPanel assetId={asset.id} current={asset.status} chosen={status} />
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="flex justify-end">
         <button type="button" onClick={() => void save()} disabled={pending || issue !== null} className={BTN_PRIMARY}>

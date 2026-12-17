@@ -326,6 +326,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/status-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Asset Status
+         * @description What changing the license to this status would do: the case that opens (template,
+         *     steps, the robot or the person on each), what happens to a running case, and a note.
+         *     Refused exactly as the change is; writes nothing.
+         */
+        get: operations["preview_asset_status_assets__asset_id__status_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/branches": {
         parameters: {
             query?: never;
@@ -1500,6 +1522,11 @@ export interface components {
         AssetStatusOut: {
             /** Id */
             id: number;
+            /**
+             * Opened Case Id
+             * @description The case this change opened (the admin's link for the situation), or null when none opened
+             */
+            opened_case_id?: number | null;
             /** Status */
             status: string;
             /** Status Reason */
@@ -2822,6 +2849,31 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PlannedStepOut */
+        PlannedStepOut: {
+            /**
+             * Human Fallback
+             * @description A robot step that no active robot serves: a person does it
+             */
+            human_fallback: boolean;
+            /**
+             * Label
+             * @description The step's Arabic name
+             */
+            label: string;
+            /**
+             * Robot Name
+             * @description The active robot that serves the step (Arabic name), or null
+             */
+            robot_name: string | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "robot" | "human" | "approval" | "agent_check";
+        };
         /** PortalAccountOut */
         PortalAccountOut: {
             /** Display Name Ar */
@@ -3253,12 +3305,41 @@ export interface components {
             /** Permissions */
             permissions: string[];
         };
+        /** RunningCaseOut */
+        RunningCaseOut: {
+            /** Id */
+            id: number;
+            /** Template Label */
+            template_label: string;
+            /**
+             * What Happens
+             * @description What the change does to this case (Arabic)
+             */
+            what_happens: string;
+        };
         /** ScopeRegion */
         ScopeRegion: {
             /** Code */
             code: string;
             /** Name */
             name: string;
+        };
+        /** StatusPreviewOut */
+        StatusPreviewOut: {
+            /**
+             * Note
+             * @description What happens, in one Arabic sentence
+             */
+            note: string;
+            /** Opens Case */
+            opens_case: boolean;
+            running_case: components["schemas"]["RunningCaseOut"] | null;
+            /** Steps */
+            steps: components["schemas"]["PlannedStepOut"][];
+            /** Template Key */
+            template_key: string | null;
+            /** Template Label */
+            template_label: string | null;
         };
         /**
          * SupersedePreview
@@ -4853,6 +4934,77 @@ export interface operations {
             };
             /** @description Conflicts with the current state */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    preview_asset_status_assets__asset_id__status_preview_get: {
+        parameters: {
+            query: {
+                status: "active" | "suspended" | "cancelled";
+            };
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPreviewOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

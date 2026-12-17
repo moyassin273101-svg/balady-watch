@@ -63,22 +63,35 @@ def definitions_by_step(session: Session, tid: str,
     return {d.step_key: d for d in rows if d.step_key in steps}
 
 
-def linked_robot(session: Session, case: Case) -> RobotDefinition | None:
-    """The robot the admin's link gave the case when it opened, while it is still active."""
-    if case.robot_definition_id is None:
+def active_robot(session: Session, tid: str, robot_id: int | None) -> RobotDefinition | None:
+    """The tenant's robot with this id, while it is active."""
+    if robot_id is None:
         return None
     return session.scalars(select(RobotDefinition).where(
-        RobotDefinition.tenant_id == case.tenant_id, RobotDefinition.is_active.is_(True),
-        RobotDefinition.id == case.robot_definition_id)).first()
+        RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
+        RobotDefinition.id == robot_id)).first()
+
+
+def linked_robot(session: Session, case: Case) -> RobotDefinition | None:
+    """The robot the admin's link gave the case when it opened, while it is still active."""
+    return active_robot(session, case.tenant_id, case.robot_definition_id)
+
+
+def planned_definitions(session: Session, tid: str, template_kind: str, trigger: str,
+                        robot_id: int | None) -> dict[str, RobotDefinition]:
+    """{step key: robot} for a case of this template and situation. A renewal uses each
+    step's robot from the registry; a case of another situation uses only the robot its
+    link gave it (case_triggers). The status preview and the running case both read this."""
+    if trigger == EXPIRING:
+        return definitions_by_step(session, tid, template_kind)
+    robot = active_robot(session, tid, robot_id)
+    return {robot.step_key: robot} if robot is not None else {}
 
 
 def case_definitions(session: Session, case: Case) -> dict[str, RobotDefinition]:
-    """{step key: robot} for one case. A renewal uses each step's robot from the registry;
-    a case of another situation uses only the robot it started with (case_triggers)."""
-    if case.trigger == EXPIRING:
-        return definitions_by_step(session, case.tenant_id, case.template.kind)
-    robot = linked_robot(session, case)
-    return {robot.step_key: robot} if robot is not None else {}
+    """{step key: robot} for one case (planned_definitions)."""
+    return planned_definitions(session, case.tenant_id, case.template.kind, case.trigger,
+                               case.robot_definition_id)
 
 
 def version_warning(contract: str | None) -> str | None:

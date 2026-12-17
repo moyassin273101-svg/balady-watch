@@ -231,7 +231,7 @@ def test_suspending_a_license_raises_a_critical_alert_at_once(
     r = set_status(api_client, asset.id, status="suspended", reason="مخالفة اشتراطات")
     assert r.status_code == 200, r.text
     assert r.json() == {"id": asset.id, "status": "suspended",
-                        "status_reason": "مخالفة اشتراطات"}
+                        "status_reason": "مخالفة اشتراطات", "opened_case_id": None}
     session.expire_all()
     [alert] = session.query(Alert).all()
     assert (alert.asset_id, alert.level) == (asset.id, "critical")

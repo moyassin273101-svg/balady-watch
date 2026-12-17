@@ -145,6 +145,7 @@ export const zAssetStatusChange = z.object({
  */
 export const zAssetStatusOut = z.object({
     id: z.int(),
+    opened_case_id: z.int().nullish(),
     status: z.string(),
     status_reason: z.string().nullable()
 });
@@ -858,6 +859,22 @@ export const zCaseStreamStateEvent = z.object({
 });
 
 /**
+ * PlannedStepOut
+ */
+export const zPlannedStepOut = z.object({
+    human_fallback: z.boolean(),
+    label: z.string(),
+    robot_name: z.string().nullable(),
+    seq: z.int(),
+    type: z.enum([
+        'robot',
+        'human',
+        'approval',
+        'agent_check'
+    ])
+});
+
+/**
  * PortalAccountOut
  */
 export const zPortalAccountOut = z.object({
@@ -1210,6 +1227,15 @@ export const zRoleOut = z.object({
 });
 
 /**
+ * RunningCaseOut
+ */
+export const zRunningCaseOut = z.object({
+    id: z.int(),
+    template_label: z.string(),
+    what_happens: z.string()
+});
+
+/**
  * ScopeRegion
  */
 export const zScopeRegion = z.object({
@@ -1240,6 +1266,18 @@ export const zLicenseDashboard = z.object({
     scope: zDashboardScope,
     total: z.int(),
     totals: zBandCounts
+});
+
+/**
+ * StatusPreviewOut
+ */
+export const zStatusPreviewOut = z.object({
+    note: z.string(),
+    opens_case: z.boolean(),
+    running_case: zRunningCaseOut.nullable(),
+    steps: z.array(zPlannedStepOut),
+    template_key: z.string().nullable(),
+    template_label: z.string().nullable()
 });
 
 /**
@@ -1662,6 +1700,23 @@ export const zSetAssetStatusAssetsAssetIdStatusPostPath = z.object({
  * Successful Response
  */
 export const zSetAssetStatusAssetsAssetIdStatusPostResponse = zAssetStatusOut;
+
+export const zPreviewAssetStatusAssetsAssetIdStatusPreviewGetPath = z.object({
+    asset_id: z.int().gte(1).lte(2147483647)
+});
+
+export const zPreviewAssetStatusAssetsAssetIdStatusPreviewGetQuery = z.object({
+    status: z.enum([
+        'active',
+        'suspended',
+        'cancelled'
+    ])
+});
+
+/**
+ * Successful Response
+ */
+export const zPreviewAssetStatusAssetsAssetIdStatusPreviewGetResponse = zStatusPreviewOut;
 
 /**
  * Response List Branches Branches Get

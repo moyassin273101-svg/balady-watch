@@ -663,6 +663,18 @@
             "title": "Id",
             "type": "integer"
           },
+          "opened_case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The case this change opened (the admin's link for the situation), or null when none opened",
+            "title": "Opened Case Id"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -4111,6 +4123,55 @@
         "title": "Person",
         "type": "object"
       },
+      "PlannedStepOut": {
+        "properties": {
+          "human_fallback": {
+            "description": "A robot step that no active robot serves: a person does it",
+            "title": "Human Fallback",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "The step's Arabic name",
+            "title": "Label",
+            "type": "string"
+          },
+          "robot_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active robot that serves the step (Arabic name), or null",
+            "title": "Robot Name"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "robot",
+              "human",
+              "approval",
+              "agent_check"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "type",
+          "label",
+          "robot_name",
+          "human_fallback"
+        ],
+        "title": "PlannedStepOut",
+        "type": "object"
+      },
       "PortalAccountOut": {
         "properties": {
           "display_name_ar": {
@@ -5286,6 +5347,30 @@
         "title": "RoleOut",
         "type": "object"
       },
+      "RunningCaseOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "template_label": {
+            "title": "Template Label",
+            "type": "string"
+          },
+          "what_happens": {
+            "description": "What the change does to this case (Arabic)",
+            "title": "What Happens",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "template_label",
+          "what_happens"
+        ],
+        "title": "RunningCaseOut",
+        "type": "object"
+      },
       "ScopeRegion": {
         "properties": {
           "code": {
@@ -5302,6 +5387,68 @@
           "name"
         ],
         "title": "ScopeRegion",
+        "type": "object"
+      },
+      "StatusPreviewOut": {
+        "properties": {
+          "note": {
+            "description": "What happens, in one Arabic sentence",
+            "title": "Note",
+            "type": "string"
+          },
+          "opens_case": {
+            "title": "Opens Case",
+            "type": "boolean"
+          },
+          "running_case": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningCaseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "template_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Key"
+          },
+          "template_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Label"
+          }
+        },
+        "required": [
+          "opens_case",
+          "template_key",
+          "template_label",
+          "steps",
+          "running_case",
+          "note"
+        ],
+        "title": "StatusPreviewOut",
         "type": "object"
       },
       "SupersedePreview": {
@@ -8141,6 +8288,127 @@
           }
         ],
         "summary": "Set Asset Status",
+        "tags": [
+          "license intake",
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}/status-preview": {
+      "get": {
+        "description": "What changing the license to this status would do: the case that opens (template,\nsteps, the robot or the person on each), what happens to a running case, and a note.\nRefused exactly as the change is; writes nothing.",
+        "operationId": "preview_asset_status_assets__asset_id__status_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Asset Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": true,
+            "schema": {
+              "enum": [
+                "active",
+                "suspended",
+                "cancelled"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Preview Asset Status",
         "tags": [
           "license intake",
           "assets"

@@ -225,7 +225,8 @@ page when saved), «تعديل» and «تعطيل» on the branch page, each sho
 («بدون منطقة» allowed; the server requires one unless the grant is tenant-wide). A field the
 schema refuses is named under it and nothing is sent; a refusal from the server (409
 `branch_code_taken`, 403 for a region outside the grant, 404 for a branch outside the scope,
-422, 409 `branch_has_running_cases`) is shown as the server wrote it.
+422, 409 `branch_has_running_cases`) is shown as the server wrote it (a validator's 422,
+such as «اسم الفرع لا يكون مسافات فقط», without Pydantic's English «Value error,» prefix).
 «تعطيل الفرع» asks first: no new cases or licenses, nothing deleted (the branch stays as
 «مغلق»), refused while a case runs.
 
@@ -275,6 +276,7 @@ buttons, and `/branches/import` is the no-permission page.
 | Filters, choices, status from `is_active`, «needs attention», master-sheet fields from `attributes`; the reload key changes with the user, grants and permissions; the list (closed branches, counts from `by_branch`, region names without `regions:read`, order); the page by id (licenses by code, `A#B` encoded; 404 is null) | `web/src/lib/branch-profile.test.ts` |
 | An id outside the API's range is not requested; only a 403 on `GET /regions` is passed over | `web/src/lib/route-id.test.ts`, `web/src/lib/branch-profile.test.ts` |
 | Create body (trimmed, nulls, region id), refused fields, edit sends only changes and never the code, nothing sent when unchanged, deactivate is `PATCH is_active=false`, the server's 409 message reaches the form | `web/src/lib/branch-forms.test.ts` |
+| The API's refusals after #106 (409 `branch_code_taken`, 409 `import_changed`, a validator's 422) reach the screen in Arabic | `web/src/lib/api-errors.test.ts` |
 | Import filters (refused, branch actions, Hijri-only, warnings), first filter, pages, file check, preview and commit requests, `import_changed` / `import_expired` | `web/src/lib/master-import.test.ts` |
 
 ### 7. Security notes

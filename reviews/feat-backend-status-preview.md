@@ -1,6 +1,6 @@
 # Review: feat/backend-status-preview
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -35,3 +35,26 @@ approve with nits
 - `db.rollback()` at api/intake.py:168 is safe only because `StatusPlan` carries plain values (`public()` never touches the session). Transaction control belongs in `asset_status.preview_status`/`status_plan`, or the rollback can be dropped; leaving a rollback in the router hides whether the service itself is write-free.
 - The new GET route is guarded by `require("assets", "update")` and is covered by the automatic route × role matrix, so rule 12 is satisfied; preview 403s are audited by `api/audit_denied.py` with entity `"route"` (no `asset_id` in `PARAM_ENTITIES`), unlike `POST /status`, which calls `audit_target(request, "asset", asset_id)` — the asset id is still recorded in `after.params`.
 - `docs/features/case-triggers.md` was not touched; the `create` flag changes no admin-visible behaviour, so no update is needed.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...1f96b0aa5fab on 2026-12-17 14:54._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** `docs/LAYOUT.md:4` — code rule (LAYOUT.md line 4: "a PR that adds a module adds its line here"): the diff adds `app/services/status_plan.py` and `GET /api/v1/assets/{asset_id}/status-preview`, but `docs/LAYOUT.md` is not updated (`services/` list at lines 52–118 has no `status_plan.py`; line 91 still describes `asset_status.py` with `set_status()` only; line 135 still lists `intake.py` as `/assets/{id}/status|documents`). Fix: add `status_plan.py  plan_for_status(), unchanged_plan(): what a status change does (docstring, steps, robots, running case); writes nothing`, mention `preview_status()` on the `asset_status.py` line and `/assets/{id}/status-preview` on the `intake.py` line.
+
+2. **[nit]** `app/services/case_triggers.py:77-82` — checklist 8.1 (new behavior has tests): the new `create=False` missing-row default is implemented only for `EXPIRING` (`return (offered[0], None) if trigger == EXPIRING and offered else None`), yet no caller ever passes `EXPIRING` with `create=False` (`plan_for_status` only asks for `suspended`/`cancelled`), so the branch is dead and untested; it also assumes `templates_for(asset_kind, EXPIRING)[0]` is the same template `ensure_defaults` picks via `reversed(_allowed_all(trigger))`. Fix: either drop the `EXPIRING` special case (return `None` for a missing row in read-only mode) or add a test asserting the read-only default equals the row `ensure_defaults` creates for a new tenant.
+
+3. **[nit]** `api/intake.py:156-169` — rule 3 (authorization/audit parity): `preview_asset_status` does not call `audit_target(request, "asset", asset_id)` while its sibling `set_asset_status` (line 146) does. A 403 raised in the service (`_changeable`) would be recorded in `access.denied` as entity `route` with no id (the asset id only inside `after.params`), instead of `asset <id>`. Today the role guard (`require`) fires first, so this is consistency only. Fix: add `audit_target(request, "asset", asset_id)` before the `try`.
+
+4. **[nit]** commit `1f96b0a` — checklist 7.5 (one logical change per commit): the commit message mixes a `test:` change and a `docs:` change ("test: …; docs: …"). Fix: keep one prefix per commit next time (not worth rewriting the branch now).
+
+### Notes
+- I traced the preview/change parity for the paths that matter and it holds: link enabled/disabled, branch inactive, running renewal beside a new suspension/cancellation case, running case of the same situation (`SAME_RUNNING_AR`/`STAYS_AR`), back to `active` (prefers the situation it leaves), and a tenant with no `CaseTrigger` rows. Note `open_for_status` now goes through `active_link(create=False)`, so a status change no longer creates the default rows as a side effect (harmless: `GET /admin/case-triggers` and `open_due_cases` still do).
+- `app/services/status_plan.py:85` computes `human_fallback` only for `step.type == "robot"`, while `robot_definitions.is_robot_step()` also treats an `agent_check` step with a `robot_*` strategy (`verify_payment`) as robot-served. The two situation templates have only `robot`/`human` steps today, so it is latent only if a status template ever gains such a step.
+- `docs/features/license-intake.md` "Status preview" says the preview and the change "cannot differ"; they share one plan function, but they are two requests, so a link change or a newly opened running case in between reaches the change (the missing-reason 422 is already called out there). Consider softening the wording.
+- Checklist 9/10 items that live in the PR body (MCP verification evidence, "Security review (Claude, extra layer)", the review rounds file) cannot be checked from the diff; this appears to be round 3 of 3, and no finding above is a blocker or major.
+- Rejections: `preview_asset_status: (404, 409)` in `api/errors.py` matches the route name; 403/422/429/503 come from `document_errors` and the authz matrix auto-discovers the new GET; the generated `openapi.json`, `api.d.ts` and `zod.gen.ts` are the only `web/` files touched, and the new route's refusals/tests match the handoff table.

@@ -42,7 +42,7 @@ license by hand.
 | `GET /api/v1/licenses/drafts/{draft_id}` | `assets:create`, owner or tenant-wide admin | path | `LicenseDraftOut` | re-read during review |
 | `POST /api/v1/licenses/drafts/{draft_id}/confirm` | same | `DraftConfirm` | `ConfirmResult` (201) | creates the license, archives the old one, links the file; one transaction |
 | `POST /api/v1/assets/{asset_id}/status` | `assets:update` on the branch | `AssetStatusChange` | `AssetStatusOut` | `active`, `suspended`, `cancelled`; a reason is required for the last two. New (additive): `opened_case_id`, the case the change opened, or null |
-| `GET /api/v1/assets/{asset_id}/status-preview?status=` | `assets:update` on the branch | query `status`: `active`, `suspended`, `cancelled` | `StatusPreviewOut` | what the change would do; refused exactly as the change (404 / 403 / 422 / 409 `asset_archived`); writes nothing, not audited |
+| `GET /api/v1/assets/{asset_id}/status-preview?status=` | `assets:update` on the branch | query `status`: `active`, `suspended`, `cancelled` | `StatusPreviewOut` | what the change would do; the same refusals as the change (404 / 403 / 422 bad status / 409 `asset_archived`), but the reason is required by the change only; writes nothing, not audited |
 | `GET /api/v1/assets/{asset_id}` | `assets:read` on the branch | path | `AssetItem` | one license, current or archived, exactly as the list row; 404 outside the caller's branches or tenant |
 | `GET /api/v1/assets/{asset_id}/documents` | `assets:read` on the branch | path | `AssetDocument[]` | presigned links, 5 minutes; case files only with `cases:read` |
 | `GET /api/v1/assets` | `assets:read` | new query `include_archived` (default false) | `AssetItem[]`: new `superseded_at`, `superseded_by_id`, `status_reason` | history of a branch and kind: `branch_code` + `kind` + `include_archived=true` |
@@ -127,7 +127,9 @@ the second time; the ownership rule is unchanged (404 for anyone else).
 Before the status panel sends `POST /assets/{id}/status`, it can show what will happen.
 `app/services/status_plan.py::plan_for_status` makes the plan and writes nothing;
 `case_opening.open_for_status` opens the case from that same plan, so the preview and the
-change cannot differ (`test_the_preview_is_the_case_that_opens`).
+change cannot differ (`test_the_preview_is_the_case_that_opens`). The one refusal the
+preview cannot give is the missing reason for suspended and cancelled: it has no reason, so
+a preview of 200 can still be followed by a 422 on the change.
 
 `StatusPreviewOut`:
 

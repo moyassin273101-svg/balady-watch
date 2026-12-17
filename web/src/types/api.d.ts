@@ -337,7 +337,7 @@ export interface paths {
          * Preview Asset Status
          * @description What changing the license to this status would do: the case that opens (template,
          *     steps, the robot or the person on each), what happens to a running case, and a note.
-         *     Refused exactly as the change is; writes nothing.
+         *     The change's refusals, except the missing reason; writes nothing.
          */
         get: operations["preview_asset_status_assets__asset_id__status_preview_get"];
         put?: never;

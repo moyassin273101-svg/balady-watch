@@ -1,6 +1,7 @@
 """The status preview (docs/features/license-intake.md "Status preview"): what changing a
 license's status will do, from the same plan the change carries out
 (app/services/status_plan.py)."""
+import json
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
@@ -18,7 +19,7 @@ from app.models import (
     Tenant,
     WorkflowTemplate,
 )
-from app.services import engine, status_plan
+from app.services import case_opening, engine, status_plan
 from app.services.robot_definitions import case_definitions
 from app.tenancy import DEFAULT_TENANT_ID as T
 
@@ -94,7 +95,7 @@ def test_a_linked_active_robot_serves_the_robot_step(
     assert set(plan) == {"opens_case", "template_key", "template_label", "steps",
                          "running_case", "note"}
     assert set(robot_step) == {"seq", "type", "label", "robot_name", "human_fallback"}
-    assert "balady_main" not in str(plan) and str(robot_id) not in str(robot_step)
+    assert "balady_main" not in json.dumps(plan) and robot_id not in robot_step.values()
 
     r = change(api_client, asset_id)
     found = cases_of(session, asset_id)
@@ -216,3 +217,21 @@ def test_the_preview_writes_nothing(
             assert preview(api_client, asset_of(world, code), status).status_code == 200
     assert counts() == before
     assert session.get(Asset, asset_of(world)).status == "active"
+
+
+def test_with_no_link_rows_yet_the_plan_reads_the_defaults_and_writes_nothing(
+        session: Session, world: dict) -> None:  # noqa: F811
+    """A tenant whose case-trigger rows were never created: suspended and cancelled read as
+    disabled (alert only), in the service itself, not only behind the route's rollback."""
+    session.query(CaseTrigger).delete()
+    session.commit()
+    asset = session.get(Asset, asset_of(world))
+    for status in ("suspended", "cancelled"):
+        plan = status_plan.plan_for_status(session, asset, status)
+        assert (plan.opens_case, plan.note) == (False, status_plan.ALERT_ONLY_AR)
+        assert not session.new and not session.dirty and not session.deleted
+    asset.status = "suspended"
+    assert case_opening.open_for_status(session, asset, T0) is None
+    session.flush()
+    assert session.query(CaseTrigger).count() == 0
+    assert session.query(Case).filter_by(asset_id=asset.id, trigger="suspended").count() == 0

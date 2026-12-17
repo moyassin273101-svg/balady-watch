@@ -32,7 +32,7 @@ def _changeable(session: Session, principal: Principal, asset_id: int,
                 status: str) -> Asset:
     """The asset whose status the caller may change to `status`, or the refusal: 404 out
     of scope, 403 without assets:update on its branch, 422 a status a person cannot set,
-    409 an archived version. The change and its preview refuse alike."""
+    409 an archived version. The change and its preview share these refusals."""
     asset = asset_in_scope(session, principal, asset_id)
     if not principal.can("assets", "update", asset.branch_id):
         raise StatusError("غير مسموح لك بتغيير حالة هذا الترخيص", 403)
@@ -46,8 +46,8 @@ def _changeable(session: Session, principal: Principal, asset_id: int,
 
 def preview_status(session: Session, principal: Principal, asset_id: int,
                    status: str) -> StatusPlan:
-    """What set_status would do for this status, refused exactly as set_status refuses.
-    Writes nothing and is not audited."""
+    """What set_status would do for this status, with set_status's refusals except the
+    missing reason (the preview has none). Writes nothing and is not audited."""
     asset = _changeable(session, principal, asset_id, status)
     if asset.status == status:
         return unchanged_plan(session, asset)

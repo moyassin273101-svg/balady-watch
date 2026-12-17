@@ -160,7 +160,7 @@ def preview_asset_status(asset_id: DbId, status: Annotated[ManualStatus, Query()
                          db: Session = Depends(get_db)) -> dict:
     """What changing the license to this status would do: the case that opens (template,
     steps, the robot or the person on each), what happens to a running case, and a note.
-    Refused exactly as the change is; writes nothing."""
+    The change's refusals, except the missing reason; writes nothing."""
     try:
         plan = asset_status.preview_status(db, principal, asset_id, status)
     except asset_status.StatusError as e:

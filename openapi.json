@@ -8296,7 +8296,7 @@
     },
     "/api/v1/assets/{asset_id}/status-preview": {
       "get": {
-        "description": "What changing the license to this status would do: the case that opens (template,\nsteps, the robot or the person on each), what happens to a running case, and a note.\nRefused exactly as the change is; writes nothing.",
+        "description": "What changing the license to this status would do: the case that opens (template,\nsteps, the robot or the person on each), what happens to a running case, and a note.\nThe change's refusals, except the missing reason; writes nothing.",
         "operationId": "preview_asset_status_assets__asset_id__status_preview_get",
         "parameters": [
           {

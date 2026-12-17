@@ -15,9 +15,10 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - #98 `web/src/components/audit/audit-filters.tsx`: a «من» date after «إلى» is not refused (the table is just empty). Refuse or swap.
 - #98 `web/src/lib/audit-log.ts` `fieldChanges`: the text `"1"` and the number `1` show as unchanged. Compare the JSON, not the display text.
 - #98 `web/src/app/audit/audit-log-page.tsx`: after a reload a chosen user or action can drop out of its list while the filter stays. Keep the chosen value in the choices.
-- #100 `web/src/app/branches/branches-page.tsx:22`, `web/src/app/branches/[code]/branch-page.tsx:23`: the load key is only the permission flag (and code); include the user's identity and scope so another sign-in never shows the previous answer (CodeRabbit).
-- #100 `web/src/components/branches/branch-table.tsx:28`: codes such as `.` and `..` give broken links (`/branches/.`); encode or refuse them (CodeRabbit).
-- #100 `web/src/lib/branch-profile.ts:88`: `BRANCH_CODE` refuses codes the backend accepts (e.g. `A#B`); align it with the backend's rule, encoding the code in links (CodeRabbit).
+- #104 `web/src/components/dashboard/action-list.tsx:31`: a `waiting_on_person` task with no `due_at` shows the license's days left; show «بدون موعد محدد» (opencode).
+- #104 `web/src/app/dashboard/license-dashboard.tsx:40`, `web/src/components/dashboard/action-list.tsx:99`: the load keys carry no user identity; use `scopeKey(user)` as the branches screens do (opencode).
+- #104 `docs/features/README.md` (backend row of the dashboard API) and `docs/features/license-dashboard-api.md` (Status, §5): still say the web runs on the interim source; for the backend session (opencode).
+- #104 `web/src/components/dashboard/action-list.tsx:110`: a later page that comes back empty (the list shrank) shows only the pager; clamp the page or show the empty text (opencode, nit).
 
 ## Backend and docs
 

@@ -3,8 +3,12 @@
 import { useTranslate } from "@refinedev/core";
 
 import { Notice } from "@/components/ui/form-bits";
-import { noMasterData, type BranchProfile } from "@/lib/branch-profile";
+import { MASTER_FIELDS, masterField, noMasterData, type BranchView, type MasterField } from "@/lib/branch-profile";
 import { formatDate } from "@/lib/datetime";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Shown left to right: numbers and codes. */
+const LTR: ReadonlySet<MasterField> = new Set(["cr_number", "licensed_area", "contract_area", "signboard_size"]);
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -15,8 +19,13 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** The branch's fields from the master sheet; "—" for what is not known. */
-export function BranchDetails({ branch }: { branch: BranchProfile }) {
+function shown(field: MasterField, value: string): React.ReactNode {
+  if (field === "opening_date" && ISO_DATE.test(value)) return formatDate(value);
+  return LTR.has(field) ? <span className="font-mono" dir="ltr">{value}</span> : value;
+}
+
+/** The branch's own fields and its master-sheet fields (`attributes`); "—" for what is not known. */
+export function BranchDetails({ branch }: { branch: BranchView }) {
   const t = useTranslate();
   const none = "—";
   return (
@@ -26,20 +35,11 @@ export function BranchDetails({ branch }: { branch: BranchProfile }) {
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Item label={t("branches.columns.municipality")}>{branch.municipality ?? none}</Item>
         <Item label={t("branches.columns.city")}>{branch.city ?? none}</Item>
-        <Item label={t("branches.columns.region")}>{branch.region_name ?? none}</Item>
-        <Item label={t("branches.openedOn")}>{branch.opened_on ? formatDate(branch.opened_on) : none}</Item>
-        <Item label={t("branches.crNumber")}>
-          {branch.cr_number ? <span className="font-mono" dir="ltr">{branch.cr_number}</span> : none}
-        </Item>
-        <Item label={t("branches.areas")}>
-          {branch.areas.length === 0
-            ? none
-            : branch.areas.map((area) => (
-                <span key={area.label} className="block">{t("branches.area", { label: area.label, size: area.square_meters })}</span>
-              ))}
-        </Item>
-        <Item label={t("branches.signboardSize")}>{branch.signboard_size ?? none}</Item>
-        <Item label={t("branches.showroomStatus")}>{branch.showroom_status ?? none}</Item>
+        <Item label={t("branches.columns.region")}>{branch.region?.name ?? none}</Item>
+        {MASTER_FIELDS.map((field) => {
+          const value = masterField(branch, field);
+          return <Item key={field} label={t(`branches.master.${field}`)}>{value === null ? none : shown(field, value)}</Item>;
+        })}
       </dl>
     </section>
   );

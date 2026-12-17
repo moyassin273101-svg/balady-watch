@@ -11,16 +11,17 @@ import { NoPermissionState } from "@/components/ui/no-permission-state";
 import { NotFoundState } from "@/components/ui/not-found-state";
 import { ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { useLoad } from "@/hooks/use-load";
-import { loadBranch } from "@/lib/branches-source";
+import { scopeKey, statusOf } from "@/lib/branch-profile";
+import { loadBranch } from "@/lib/branches-api";
 import { can } from "@/lib/permissions";
 import { useAuth } from "@/providers/auth-provider";
 
 /** One branch: its master-sheet details and its current licenses. */
-export function BranchPage({ code }: { code: string }) {
+export function BranchPage({ id }: { id: number }) {
   const t = useTranslate();
   const { status, user } = useAuth();
   const allowed = can(user?.permissions, "branches", "read") && can(user?.permissions, "assets", "read");
-  const detail = useLoad(() => (allowed ? loadBranch(code) : Promise.resolve(null)), `${allowed}:${code}`);
+  const detail = useLoad(() => (allowed ? loadBranch(id) : Promise.resolve(null)), `${scopeKey(user)}:${allowed}:${id}`);
 
   if (status === "loading") return <LoadingState />;
   if (!allowed) return <NoPermissionState />;
@@ -39,7 +40,7 @@ export function BranchPage({ code }: { code: string }) {
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold">{branch.name}</h1>
         <span className="font-mono text-sm text-muted" dir="ltr">{branch.code}</span>
-        <BranchStatusBadge status={branch.status} />
+        <BranchStatusBadge status={statusOf(branch)} />
       </header>
       <BranchDetails branch={branch} />
       <BranchLicenses licenses={licenses} kinds={kinds} partial={partial} />

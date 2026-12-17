@@ -4,11 +4,11 @@ import { useTranslate } from "@refinedev/core";
 import Link from "next/link";
 
 import { BranchStatusBadge } from "./branch-status-badge";
-import type { BranchRow } from "@/lib/branch-profile";
+import { statusOf, type BranchRow } from "@/lib/branch-profile";
 
 const COLUMNS = ["branch", "city", "municipality", "region", "status", "licenses", "attention"] as const;
 
-/** The branches in scope, those with licenses needing attention first. */
+/** The branches in scope: open ones first, those with licenses needing attention first; a closed branch has no counts («—»). */
 export function BranchTable({ rows }: { rows: BranchRow[] }) {
   const t = useTranslate();
   return (
@@ -23,18 +23,20 @@ export function BranchTable({ rows }: { rows: BranchRow[] }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.code} className="border-t border-line">
+            <tr key={row.id} className={`border-t border-line ${row.is_active ? "" : "text-muted"}`}>
               <td className="px-3 py-2">
-                <Link href={`/branches/${encodeURIComponent(row.code)}`} className="font-semibold text-brand hover:underline">{row.name}</Link>
+                <Link href={`/branches/${row.id}`} className="font-semibold text-brand hover:underline">{row.name}</Link>
                 <span className="block font-mono text-xs text-muted" dir="ltr">{row.code}</span>
               </td>
               <td className="px-3 py-2">{row.city ?? "—"}</td>
               <td className="px-3 py-2">{row.municipality ?? "—"}</td>
-              <td className="px-3 py-2">{row.region_name ?? "—"}</td>
-              <td className="px-3 py-2"><BranchStatusBadge status={row.status} /></td>
-              <td className="px-3 py-2">{row.licenses}</td>
+              <td className="px-3 py-2">{row.region?.name ?? "—"}</td>
+              <td className="px-3 py-2"><BranchStatusBadge status={statusOf(row)} /></td>
+              <td className="px-3 py-2">{row.licenses ?? "—"}</td>
               <td className="px-3 py-2">
-                {row.attention > 0 ? (
+                {row.attention === null ? (
+                  <span className="text-muted">—</span>
+                ) : row.attention > 0 ? (
                   <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger-ink">{row.attention}</span>
                 ) : (
                   <span className="text-muted">0</span>

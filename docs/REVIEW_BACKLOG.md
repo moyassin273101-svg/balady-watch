@@ -31,15 +31,13 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - `feat/backend-dashboard` (dashboard API PR) `tests/load/`: no k6 scenario for `GET /dashboard/licenses` and `/dashboard/actions` (the query count is pinned by a test). Add one and record p95.
 - `feat/backend-dashboard` `docs/CODE_RULES.md` "File size": the must-not-grow list still names `api/schemas.py`, which is under 300 lines (217); the list may be stale. Check every file on it and drop the ones under the limit.
 - `fix/backend-demo-robots` `api/robots.py`: no route lists the cases waiting for the caller's robot run; the operator searches «الحالات». Add `GET /robot-tasks` (tasks with `can_run_robot`) after the demo.
+- `feat/backend-import-hardening` `app/services/branches.py` `create`: a code conflict rolls back the caller's whole transaction (both callers roll back anyway). Use a savepoint, or say so in the docstring.
+- `feat/backend-import-hardening` `app/services/master_import.py` `_replaced_ids`: runs `supersede.plan` again after `_license_action`; return the plan's asset ids from it instead (two queries less per superseded license).
 
 ## #99 CodeRabbit findings, not fixed yet
 
-Fix after the demo and **before any real import with more than one user** (owner, 2026-12-15).
+The two majors and the two quick minors are fixed in `feat/backend-import-hardening`. The rest: after the demo and **before any real import with more than one user** (owner, 2026-12-15).
 
-- #99 `app/services/master_import.py:176`: [major] the master sheet commit compares action classes only (`_essence`). Compare the original values that will be overwritten and the ids of the licenses that will be archived; answer 409 `import_changed`.
-- #99 `app/services/master_import.py:231`, `app/services/branches.py:107`: [major] the region permission is computed from the snapshot taken when the request starts. Recompute it after the locks are taken, in the master sheet commit and in the branch PATCH (CWE-863/367).
-- #99 `api/schemas_branches.py:29`: [minor] a branch name of spaces only is accepted. Validate after `strip`.
-- #99 `app/services/branches.py:96`: [minor] an `IntegrityError` on `uq_branches_tenant_id_code` answers 500. Answer 409 `branch_code_taken`.
 - #99 `alembic/versions/0021_branch_management.py`: [minor] the downgrade counts a JSON `null` as attributes.
 - #99 `api/branches.py` (`GET /branches/details`): [minor] the asset and case filters need to show closed branches; the upload tool stays on active branches only.
 - #99 `app/services/import_file.py:131`: [minor] CodeRabbit's note on this line (see the PR thread).

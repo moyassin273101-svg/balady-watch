@@ -11,15 +11,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Company, Region, Tenant
 from app.services import audit
-from app.services.access import Principal
+from app.services.access import Principal, rescoped
 
 MAX_CODE, MAX_NAME, MAX_TEXT = 64, 200, 200
 NOT_FOUND = "هذا الفرع غير موجود"
 NO_REGION = "هذه المنطقة غير موجودة"
+CODE_TAKEN = "كود الفرع مستخدم لفرع آخر"
+CODE_UNIQUE = "uq_branches_tenant_id_code"
 EDITABLE = ("name", "city", "municipality", "region_id", "is_active", "attributes")
 
 
@@ -77,6 +80,13 @@ def default_company(session: Session, tid: str) -> Company:
     return company
 
 
+def _code_taken(error: IntegrityError) -> bool:
+    """The unique (tenant_id, code) constraint, by its name (PostgreSQL) or its columns
+    (SQLite names no constraint)."""
+    text = str(error.orig)
+    return CODE_UNIQUE in text or "branches.tenant_id, branches.code" in text
+
+
 def create(session: Session, principal: Principal, fields: BranchFields,
            ref: dict[str, Any] | None = None) -> Branch:
     """A new active branch. 409 when the code is taken (also by an inactive branch: codes
@@ -87,13 +97,19 @@ def create(session: Session, principal: Principal, fields: BranchFields,
     code, name = fields.code.strip(), fields.name.strip()
     if session.scalars(select(Branch.id).where(Branch.tenant_id == tid,
                                                Branch.code == code)).first() is not None:
-        raise BranchError("كود الفرع مستخدم لفرع آخر", 409, "branch_code_taken")
+        raise BranchError(CODE_TAKEN, 409, "branch_code_taken")
     branch = Branch(tenant_id=tid, company_id=default_company(session, tid).id, code=code,
                     name=name, city=_clean(fields.city),
                     municipality=_clean(fields.municipality), region_id=fields.region_id,
                     attributes=fields.attributes or None, is_active=True)
     session.add(branch)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as e:          # the same code saved by another request since
+        if not _code_taken(e):
+            raise
+        session.rollback()
+        raise BranchError(CODE_TAKEN, 409, "branch_code_taken") from None
     audit.record(session, tid, audit.actor_of(principal), "branch.create", "branch",
                  branch.id, after={**snapshot(branch), **(ref or {})})
     return branch
@@ -101,10 +117,13 @@ def create(session: Session, principal: Principal, fields: BranchFields,
 
 def in_scope(session: Session, principal: Principal, branch_id: int,
              lock: bool = False) -> Branch:
-    """The branch when the caller may manage it; anything else is the same 404."""
+    """The branch when the caller may manage it; anything else is the same 404. With
+    lock=True the row is locked first and a region grant is checked on the branch's region
+    as it is now (access.rescoped), not as it was when the request started."""
     q = select(Branch).where(Branch.tenant_id == principal.tenant_id, Branch.id == branch_id)
     branch = session.scalars(q.with_for_update() if lock else q).first()
-    if branch is None or not principal.can("branches", "manage", branch.id):
+    who = rescoped(session, principal) if lock and branch is not None else principal
+    if branch is None or not who.can("branches", "manage", branch.id):
         raise BranchError(NOT_FOUND, 404)
     return branch
 

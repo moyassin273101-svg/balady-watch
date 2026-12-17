@@ -82,7 +82,8 @@ def test_the_robot_operator_has_a_run_button_right_after_seeding(session: Sessio
     waiting = _open_task(session, staged["HAS-002"])
     assert (waiting.step.key, waiting.step.type, waiting.state) == (
         "submit_renewal", "robot", "pending")
-    robots = session.scalars(select(RobotDefinition)).all()
+    robots = session.scalars(select(RobotDefinition).where(           # the renewal's four
+        RobotDefinition.key.not_in([link[2] for link in demo.SITUATION_LINKS]))).all()
     assert len(robots) == 4 and all(r.is_active and r.provider == "mock" and
                                     r.uipath_process_name == "Balady_License" for r in robots)
     operator = session.scalars(select(User).where(

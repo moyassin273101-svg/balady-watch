@@ -13,6 +13,11 @@ the mock robot (app/services/demo_driver.py):
     HAS-002  waits for the robot operator at "submit renewal": the run button is visible
     others   checked by the agent, waiting at their first person's step
 
+The Balady situations are linked (docs/DEMO_SCRIPT.md "تغيير وضع الرخصة"): suspended to the
+suspension-lift template, cancelled to the reissue template, each with an active mock robot,
+through case_triggers.update (audited). Civil Defense has no situation template: a status
+change there is the critical alert only.
+
 Refused when APP_ENV=production, when the database is not local (a SQLite file, or a server
 on 127.0.0.1 / localhost; checked even without APP_ENV), and when it holds data that is not
 the demo's (real data is never wiped). The CLI prints the target database and needs --yes.
@@ -26,7 +31,7 @@ from sqlalchemy.orm import Session
 from app.migrations import reset_schema
 from app.models import Branch, Case, Company, License, Region, Task, Tenant, User
 from app.runtime import refuse_production
-from app.services import audit, case_feed, engine
+from app.services import audit, case_feed, case_triggers, engine, robot_registry
 from app.services.cases import open_due_cases
 from app.services.demo_driver import drive
 from app.services.seed import DEMO_COMPANY, seed_base
@@ -52,6 +57,15 @@ NAMES: dict[str, str] = {
     "robot.operator@deraah.test": "مشغّل الروبوت",
 }
 ESCALATED_DAYS_AGO = 8          # the documents step's SLA is 5 days: 150% is 7.5 days
+# (situation, template, robot key, Arabic name, step = action): the Balady situations the
+# demo links, each with its mock robot on balady_main, in the demo robots' one process.
+SITUATION_LINKS: tuple[tuple[str, str, str, str, str], ...] = (
+    ("suspended", "balady_suspension_lift", "balady_lift_suspension", "روبوت رفع الإيقاف",
+     "lift_suspension"),
+    ("cancelled", "balady_reissue", "balady_reissue_license", "روبوت إعادة الإصدار",
+     "reissue_license"),
+)
+DEMO_PROCESS = "Balady_License"
 
 
 DEMO_DOMAIN = "@deraah.test"
@@ -147,6 +161,22 @@ def _people(session: Session, tid: str, t: date) -> None:
     session.commit()
 
 
+def _link_situations(session: Session, tid: str, now: datetime) -> None:
+    """Suspended and cancelled Balady licenses open their cases, each served by a mock
+    robot (created like the adapter's demo robots when missing). Through the admin services,
+    so audit_log has robot_definition.create and case_trigger.update. Commits."""
+    rows = {(r.asset_kind, r.trigger): r for r in case_triggers.ensure_defaults(session, tid)}
+    robots = {d.key: d for d in robot_registry.list_definitions(session, tid)}
+    for trigger, template, key, name, step in SITUATION_LINKS:
+        robot = robots.get(key) or robot_registry.create_definition(
+            session, tid, audit.CLI, key=key, display_name_ar=name, process_name=DEMO_PROCESS,
+            step_key=step, account_key="balady_main", action=step, provider="mock")
+        session.commit()
+        case_triggers.update(session, tid, audit.CLI, rows[("balady", trigger)].id,
+                             template_key=template, robot_definition_id=robot.id,
+                             enabled=True, now=now)
+
+
 def _bring(session: Session, tid: str, case: Case, stage: str, now: datetime) -> None:
     def check(s: Session, task_id: int) -> None:
         from agents.renewal import run_check
@@ -195,6 +225,7 @@ def demo_seed(session: Session, today: date | None = None, now: datetime | None 
         _bring(session, tid, case, stage, at)
         if stage != "others":
             staged[code] = case.id
+    _link_situations(session, tid, at)
     # The rebuild dropped the old audit_log with every other table: the new one starts here.
     audit.record(session, tid, audit.CLI, "demo.seed", "database",
                  after={"database": demo_target(session), "staged_cases": staged})

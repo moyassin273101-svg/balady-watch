@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend fix (demo data) done; the guidance panel on `/robots` is a spec for the frontend session |
-| Last updated | 2026-12-15, `fix/backend-demo-robots` |
+| Last updated | 2026-12-17, `feat/backend-demo-triggers` (§6, the situation robots); 2026-12-15, `fix/backend-demo-robots` |
 | Owners | backend: backend session · web: frontend session |
 | Design | owner 2026-12-15 (demo blocker): robot.operator saw nothing to run |
 
@@ -69,3 +69,12 @@ A panel «الاتصال بـ UiPath Assistant» at the top of `/robots`:
   follow-up, listed in `docs/REVIEW_BACKLOG.md`).
 - On the case page the card «الروبوت» is below the fold at 1280×720; consider moving it up
   when the current step is a robot step.
+
+## 6. The situation robots (2026-12-17, `feat/backend-demo-triggers`)
+`demo-seed` also links the Balady situations through `case_triggers.update` (audited, actor
+`cli`): suspended → `balady_suspension_lift` with `balady_lift_suspension` («روبوت رفع
+الإيقاف»), cancelled → `balady_reissue` with `balady_reissue_license` («روبوت إعادة
+الإصدار»). Both robots are created like the renewal's four (`robot_registry.create_definition`,
+mock provider, process `Balady_License`, active) when missing. Civil Defense has no situation
+template, so its status change stays alert-only. Scene: `docs/DEMO_SCRIPT.md` §4.1. Tests:
+`tests/test_demo_triggers.py`.

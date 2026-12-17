@@ -1,6 +1,6 @@
 # Review: feat/web-branch-forms-import
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -29,3 +29,18 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...6d6047d3
 - The three new PNGs were opened: invented demo data only (no customer, real license or secret) — rule 9.3 is fine.
 - File and function/component sizes are inside the limits; `master-import.tsx` / `master-preview.tsx` / `use-master-import.ts` are near copies of `web/src/app/assets/import/*` — sharing would be cheaper to maintain, but no checklist rule requires it.
 - The PR's "MCP verification" and "Security review (Claude, extra layer)" sections are not part of the diff, so I could not check §9.1 or §10.3. Also note `GET /imports/master/{import_id}` exists (re-read a preview) and is unused by the screens; confirm that is intended.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...ebdcfc0a051f on 2026-12-17 11:22._
+
+### Verdict
+`approve`
+
+### Findings
+None.
+
+### Notes
+- The dialog validation, contract enforcement, and clean error unwrapping for Pydantic validator messages (without the English prefix) provide an excellent Arabic UX.
+- The master sheet import workflow (`upload` → `preview` → `commit`) cleanly handles `409 import_changed` and `410 import_expired` by resetting to preview/re-upload while keeping other errors in place.
+- All code and test files adhere strictly to file size and function line limits (<300 lines per file, <60 lines per component/function).

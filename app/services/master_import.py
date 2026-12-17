@@ -8,8 +8,10 @@ new_license, supersede, unchanged (the license import's rules, import_plan._lice
 skip (no number or no Gregorian date: only that license) or invalid (reasons). Warnings
 (a Hijri date that does not match) never block. Nothing is written.
 
-commit(): the plan is computed again; if any row or license would now do something else,
-nothing is written (409). Otherwise the branch parts and the usable licenses of the valid
+commit(): the branch rows are locked, region grants are read again on them
+(access.rescoped) and the plan is computed again; if any row or license would now do
+something else, a value it overwrites changed or it would archive other licenses, nothing
+is written (409 import_changed). Otherwise the branch parts and the usable licenses of the valid
 rows are written in ONE transaction. Idempotent like the license import.
 """
 import io
@@ -32,7 +34,7 @@ from app.services import (
     master_sheet,
     supersede,
 )
-from app.services.access import Principal
+from app.services.access import Principal, rescoped
 from app.services.import_plan import (
     CHANGED,
     NO_BRANCH,
@@ -55,7 +57,7 @@ def _license_plan(session: Session, principal: Principal, row: dict[str, Any],
     out = []
     for cols in master_sheet.LICENSES:
         part = master_sheet.license_part(row, cols)
-        reasons, action = list(part["reasons"]), None
+        reasons, action, replaces = list(part["reasons"]), None, []
         if part["skip"]:
             action, reasons = "skip", [part["skip"]]
         elif reasons or item["reasons"]:
@@ -76,15 +78,25 @@ def _license_plan(session: Session, principal: Principal, row: dict[str, Any],
                 principal.can("assets", "update", branch.id))
             if why:
                 action, reasons = "invalid", why
+            elif action == "supersede":
+                replaces = _replaced_ids(session, branch, part)
             elif action == "unchanged" and _status_differs(session, branch, part):
                 part["warnings"].append("حالة الرخصة في الملف تختلف عن حالتها الحالية؛ لم "
                                         "تُغيَّر (غيِّرها من صفحة الترخيص)")
         out.append({"kind": cols.kind, "number": part["number"],
                     "expiry_date": part["expiry_date"], "status": part["status"],
                     "action": action if not item["reasons"] else None,
-                    "hijri_only": part["hijri_only"],
+                    "hijri_only": part["hijri_only"], "replaces": replaces,
                     "reasons": reasons, "warnings": part["warnings"]})
     return out
+
+
+def _replaced_ids(session: Session, branch: Branch, part: dict[str, Any]) -> list[int]:
+    """The current licenses a supersede would archive (the commit refuses when they are
+    not the same ones any more)."""
+    found = supersede.plan(session, branch.tenant_id, branch.id, part["kind"],
+                           date.fromisoformat(part["expiry_date"]))
+    return sorted(a.id for a in found.assets)
 
 
 def _row_warnings(row: dict[str, Any]) -> list[str]:
@@ -117,7 +129,8 @@ def build_plan(session: Session, principal: Principal,
                      "city": row.get("city") or None, "region_code": item["region_code"],
                      "region_id": item["region_id"], "valid": not item["reasons"],
                      "branch_action": item["branch_action"],
-                     "branch_changes": item["branch_changes"], "reasons": item["reasons"],
+                     "branch_changes": item["branch_changes"],
+                     "branch_before": item["branch_before"], "reasons": item["reasons"],
                      "warnings": _row_warnings(row) + [
                          w for lic in licenses for w in lic["warnings"]],
                      "licenses": licenses})
@@ -172,8 +185,12 @@ def preview(session: Session, principal: Principal, filename: str, data: bytes,
 
 
 def _essence(plan: list[dict[str, Any]]) -> list[tuple]:
+    """What must not have changed since the preview: each row's actions, the original
+    values its branch update overwrites and the ids of the licenses it archives."""
     return [(p["row"], p["valid"], p["branch_action"], tuple(p["branch_changes"]),
-             tuple((lic["kind"], lic["action"]) for lic in p["licenses"])) for p in plan]
+             p.get("branch_before"),
+             tuple((lic["kind"], lic["action"], tuple(lic.get("replaces") or ()))
+                   for lic in p["licenses"])) for p in plan]
 
 
 def _write_license(session: Session, principal: Principal, branch: Branch,
@@ -228,6 +245,7 @@ def commit(session: Session, principal: Principal, import_id: int,
     for branch_id in sorted(session.scalars(select(Branch.id).where(
             Branch.tenant_id == tid, Branch.code.in_(codes)))):
         supersede.lock_branch(session, tid, branch_id)
+    principal = rescoped(session, principal)    # region grants on the locked rows, as now
     plan = build_plan(session, principal, batch.rows)
     if _essence(plan) != _essence(batch.plan):
         raise LicenseImportError(CHANGED, 409, "import_changed")
@@ -235,8 +253,10 @@ def commit(session: Session, principal: Principal, import_id: int,
         _apply(session, principal, plan, batch.rows, at, {"import_id": batch.id})
     except (branches.BranchError, supersede.SupersedeError) as e:
         session.rollback()
+        if getattr(e, "code", None) == "branch_code_taken":   # saved by another request since
+            raise LicenseImportError(CHANGED, 409, "import_changed") from None
         raise LicenseImportError(e.message, e.status, e.code) from None
-    except IntegrityError:               # e.g. a branch with the same code was added since
+    except IntegrityError:               # any other conflict saved since the preview
         session.rollback()
         raise LicenseImportError(CHANGED, 409, "import_changed") from None
     result = counts(plan)

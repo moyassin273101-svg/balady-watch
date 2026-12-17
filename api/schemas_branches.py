@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .schemas_common import DbId, UtcDateTime
 
@@ -48,6 +48,14 @@ class BranchDetail(BaseModel):
                     "licensed_area, contract_area, cr_number, license_class, signboard_size)")
 
 
+def _named(value: str | None) -> str | None:
+    """A name of spaces only is no name (422); the value is kept as sent (the service
+    strips it)."""
+    if value is not None and not value.strip():
+        raise ValueError("اسم الفرع لا يكون مسافات فقط")
+    return value
+
+
 class BranchCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str = Field(min_length=1, max_length=64, pattern=r"^\S(.*\S)?$",
@@ -58,6 +66,8 @@ class BranchCreate(BaseModel):
     region_id: DbId | None = Field(None, description="Required unless the caller's grant "
                                                      "is tenant-wide")
 
+    _name = field_validator("name")(_named)
+
 
 class BranchPatch(BaseModel):
     """Only the fields sent change. The code never changes. No delete: is_active=false."""
@@ -67,6 +77,8 @@ class BranchPatch(BaseModel):
     municipality: str | None = Field(None, max_length=200)
     region_id: DbId | None = None
     is_active: bool | None = None
+
+    _name = field_validator("name")(_named)
 
 
 LicenseAction = Literal["new_license", "supersede", "unchanged", "skip", "invalid"]

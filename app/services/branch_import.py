@@ -45,6 +45,17 @@ def changes(branch: Branch, row: dict[str, Any], region: Region | None) -> dict[
     return out
 
 
+def originals(branch: Branch | None, wanted: dict[str, Any]) -> dict[str, Any]:
+    """The current values an update overwrites (per attribute key for attributes): the
+    commit refuses when one of them changed since the preview."""
+    if branch is None:
+        return {}
+    out = {k: getattr(branch, k) for k in wanted if k != "attributes"}
+    if "attributes" in wanted:
+        out["attributes"] = {k: (branch.attributes or {}).get(k) for k in wanted["attributes"]}
+    return out
+
+
 def _check(row: dict[str, Any], seen: set[str]) -> list[str]:
     reasons = list(row["problems"])
     code = row["code"]
@@ -85,6 +96,7 @@ def plan_branch(principal: Principal, known: dict[str, Branch],
                 reasons.append(NOT_ALLOWED)
     return {"branch_action": action if not reasons else None,
             "branch_changes": sorted(wanted) if not reasons else [],
+            "branch_before": originals(branch, wanted) if not reasons else {},
             "region_code": region.code if region else None,
             "region_id": region.id if region else None,
             "branch_id": branch.id if branch else None, "reasons": reasons}

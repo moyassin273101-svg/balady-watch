@@ -13,13 +13,11 @@ from app.models import ACTIVE_CASE_STATES, Asset, Branch, Case, Task, WorkflowTe
 from app.services import audit, case_triggers
 from app.services.audit import Actor
 from app.services.events import emit
+from app.services.status_plan import STATUS_TRIGGERS, plan_for_status
 from app.services.templates import ensure_template
-from app.templates import CANCELLED, EXPIRING, RENEWAL_WINDOW_DAYS, SUSPENDED
+from app.templates import EXPIRING, RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
 from app.timeutil import riyadh_today
-
-# The asset status that is a situation of its own.
-STATUS_TRIGGERS: dict[str, str] = {"suspended": SUSPENDED, "cancelled": CANCELLED}
 
 
 def has_running_case(session: Session, tenant_id: str, asset_id: int,
@@ -76,15 +74,14 @@ def _situation(trigger: str, day: date) -> tuple[Any, ...]:
 def open_for_status(session: Session, asset: Asset, now: datetime | None = None,
                     actor: Actor = audit.SYSTEM) -> Case | None:
     """The case of a license that has just become suspended or cancelled, when the admin's
-    link for its kind is enabled; otherwise None (the alert alone). Flushes."""
-    trigger = STATUS_TRIGGERS.get(asset.status)
-    if trigger is None or not asset.is_current or not asset.branch.is_active:
+    link for its kind is enabled; otherwise None (the alert alone). It carries out
+    status_plan.plan_for_status, the plan the status preview shows. Flushes."""
+    plan = plan_for_status(session, asset, asset.status)
+    if not plan.opens_case or plan.definition is None or plan.trigger is None:
         return None
-    link = case_triggers.active_link(session, asset.tenant_id, asset.kind, trigger)
-    if link is None or has_running_case(session, asset.tenant_id, asset.id, trigger):
-        return None
-    template = ensure_template(session, link[0], asset.tenant_id)
-    return open_case(session, asset.tenant_id, template, asset, now, actor, trigger, link[1])
+    template = ensure_template(session, plan.definition, asset.tenant_id)
+    return open_case(session, asset.tenant_id, template, asset, now, actor, plan.trigger,
+                     plan.robot_definition_id)
 
 
 def open_due_cases(session: Session, today: date | None = None,

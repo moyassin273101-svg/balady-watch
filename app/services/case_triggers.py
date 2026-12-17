@@ -64,12 +64,22 @@ def _allowed_all(trigger: str) -> list[TemplateDef]:
     return [t for t in templates() if t.trigger == trigger]
 
 
-def active_link(session: Session, tid: str, asset_kind: str,
-                trigger: str) -> tuple[TemplateDef, int | None] | None:
+def active_link(session: Session, tid: str, asset_kind: str, trigger: str, *,
+                create: bool = True) -> tuple[TemplateDef, int | None] | None:
     """The template and the linked robot id for a new case of this kind and situation, or
-    None when no case opens (no row, disabled, or a template that is no longer offered)."""
-    row = next((r for r in ensure_defaults(session, tid)
-                if (r.asset_kind, r.trigger) == (asset_kind, trigger)), None)
+    None when no case opens (no row, disabled, or a template that is no longer offered).
+    With create=False nothing is written: a missing row reads as its default (only the
+    renewal is enabled by default, with the kind's first template)."""
+    if create:
+        row = next((r for r in ensure_defaults(session, tid)
+                    if (r.asset_kind, r.trigger) == (asset_kind, trigger)), None)
+    else:
+        row = session.scalars(select(CaseTrigger).where(
+            CaseTrigger.tenant_id == tid, CaseTrigger.asset_kind == asset_kind,
+            CaseTrigger.trigger == trigger)).first()
+        offered = templates_for(asset_kind, trigger)
+        if row is None:
+            return (offered[0], None) if trigger == EXPIRING and offered else None
     if row is None or not row.enabled:
         return None
     definition = template_def(row.template_key)

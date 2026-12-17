@@ -145,6 +145,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "get_license_draft": (404, 410),
     "confirm_license_draft": (404, 409, 410),
     "set_asset_status": (404, 409),
+    "preview_asset_status": (404, 409),
     "get_asset": (404,),
     "create_branch": (403, 409),
     "get_branch": (404,),

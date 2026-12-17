@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web): certificate upload with review, versions, statuses, documents (part 1), Excel import (part 2), web screens (`feat/web-license-intake`) |
-| Last updated | 2026-12-14: web screens (§5), checked in a browser as `licensing.manager` and `officer.ryd001`; backend 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
+| Last updated | 2026-12-17: the status preview and `opened_case_id` (backend, `feat/backend-status-preview`, §3 "Status preview"); 2026-12-14: web screens (§5), checked in a browser as `licensing.manager` and `officer.ryd001`; backend 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §2 (assets), `docs/web/FEATURE_GAPS.md` (P1 rows), `docs/DECISIONS.md` 2026-12-13 "License intake" |
 
@@ -41,7 +41,8 @@ license by hand.
 | `POST /api/v1/licenses/extract` | `assets:create` on the branch | multipart: `branch_code`, `file`, optional `kind` | `LicenseDraftOut` (201) | PDF/JPEG/PNG/WEBP by content, 20 MB. Stores the file, reads it, creates **no** license. LLM rate limit |
 | `GET /api/v1/licenses/drafts/{draft_id}` | `assets:create`, owner or tenant-wide admin | path | `LicenseDraftOut` | re-read during review |
 | `POST /api/v1/licenses/drafts/{draft_id}/confirm` | same | `DraftConfirm` | `ConfirmResult` (201) | creates the license, archives the old one, links the file; one transaction |
-| `POST /api/v1/assets/{asset_id}/status` | `assets:update` on the branch | `AssetStatusChange` | `AssetStatusOut` | `active`, `suspended`, `cancelled`; a reason is required for the last two |
+| `POST /api/v1/assets/{asset_id}/status` | `assets:update` on the branch | `AssetStatusChange` | `AssetStatusOut` | `active`, `suspended`, `cancelled`; a reason is required for the last two. New (additive): `opened_case_id`, the case the change opened, or null |
+| `GET /api/v1/assets/{asset_id}/status-preview?status=` | `assets:update` on the branch | query `status`: `active`, `suspended`, `cancelled` | `StatusPreviewOut` | what the change would do; the same refusals as the change (404 / 403 / 422 bad status / 409 `asset_archived`), but the reason is required by the change only; writes nothing, not audited |
 | `GET /api/v1/assets/{asset_id}` | `assets:read` on the branch | path | `AssetItem` | one license, current or archived, exactly as the list row; 404 outside the caller's branches or tenant |
 | `GET /api/v1/assets/{asset_id}/documents` | `assets:read` on the branch | path | `AssetDocument[]` | presigned links, 5 minutes; case files only with `cases:read` |
 | `GET /api/v1/assets` | `assets:read` | new query `include_archived` (default false) | `AssetItem[]`: new `superseded_at`, `superseded_by_id`, `status_reason` | history of a branch and kind: `branch_code` + `kind` + `include_archived=true` |
@@ -115,11 +116,33 @@ the second time; the ownership rule is unchanged (404 for anyone else).
 | `import_already_committed` | 409 | reading the preview (`GET /imports/{id}`) of a committed import | |
 | `import_changed` | 409 | import commit | data or permissions changed since the preview |
 | `import_expired` | 410 | import commit | back to the file step |
-| `asset_archived` | 409 | status change | the license has a newer version |
+| `asset_archived` | 409 | status change and its preview | the license has a newer version |
 | 413 / 415 | file over 20 MB / not PDF, JPEG, PNG, WEBP by content; import: over 5 MB / not an .xlsx by content | |
 | 422 | import file refused: macro workbook (.xlsm), missing columns, over 2000 rows (3000 with blank rows), content over the unpacked budget, XML with DOCTYPE/ENTITY or not UTF-8; invalid field: unknown kind, expiry missing, year outside 2000–2100, issue after expiry, number over 64, unknown body field, missing reason | Arabic sentence per problem |
 | 429 | rate limit (`RATE_LIMIT_LLM_USER`, `RATE_LIMIT_LLM_TENANT` on extract); `Retry-After` | |
 | 502 / 503 | the model failed to read the file / storage unavailable | |
+
+### Status preview
+
+Before the status panel sends `POST /assets/{id}/status`, it can show what will happen.
+`app/services/status_plan.py::plan_for_status` makes the plan and writes nothing;
+`case_opening.open_for_status` opens the case from that same plan, so the preview and the
+change cannot differ (`test_the_preview_is_the_case_that_opens`). The one refusal the
+preview cannot give is the missing reason for suspended and cancelled: it has no reason, so
+a preview of 200 can still be followed by a 422 on the change.
+
+`StatusPreviewOut`:
+
+| Field | Meaning |
+|---|---|
+| `opens_case` | the admin's link for this kind and situation is enabled, the branch is active, and no case of this situation runs |
+| `template_key`, `template_label` | the template that opens (Arabic label), else null |
+| `steps[]` | `seq`, `type` (`robot`, `human`, `approval`, `agent_check`), `label` (Arabic), `robot_name` (the active robot of the tenant that serves the step, else null), `human_fallback` (a robot step with no active robot: the engine skips it and the person's step does the work) |
+| `running_case` | a running case of the license: the one of the same situation first, else (back to `active`) the one of the situation it leaves, else the first; `id`, `template_label`, `what_happens` (Arabic: stays and no new case / keeps running and the new case opens beside it / keeps running, the status change does not end it) |
+| `note` | one Arabic sentence: the alert and the case that opens; «لن تُفتح حالة؛ يصدر تنبيه حرج فقط» (link disabled); inactive branch; a case of the same situation runs; back to active; the same status (nothing changes) |
+
+Robots are read inside the tenant only. No robot id, account key, process name or workflow
+id is in the answer.
 
 ## 4. Data touched
 Migration `0017_license_intake` (with downgrade; it refuses to drop documents that have no
@@ -265,6 +288,7 @@ offline reader: no model was called), invented data only (a test branch `TST-901
 | The running case: close, decision needed, transfer, cancel, robot busy | `tests/test_asset_versions.py` |
 | Archived rows leave checks, cases, lists, counts | `test_archived_licenses_leave_checks_lists_and_counts`, `test_the_asset_list_shows_history_only_when_asked` |
 | Suspended / cancelled: alert at once, daily repeat, scope, roles | `test_suspending_a_license_*`, `test_status_change_rules_and_scope` |
+| Status preview: active robot, no robot (person fallback), link disabled (alert only), running renewal and running case of the same situation, preview equals the opened case, 403 / out of scope / other tenant / archived, writes nothing | `tests/test_status_preview.py` |
 | Documents with links, scope, audit without URLs | `test_documents_of_a_license_with_short_lived_links` |
 | Import preview: actions, invalid rows, nothing written; commit counts and audit; scope; ownership; changed data; all-or-nothing | `tests/test_import_api.py` |
 | Import file safety: not xlsx, .xlsm, DOCTYPE, limits, formulas, formula-safe output, template, rate limit | `tests/test_import_api.py` |
@@ -276,7 +300,7 @@ offline reader: no model was called), invented data only (a test branch `TST-901
 
 ## 7. Security notes
 - **IDOR / BOLA:** a draft of another user, branch scope or tenant is the same 404 as a
-  missing one; so is a license outside the scope (status, documents). Access is checked
+  missing one; so is a license outside the scope (status, its preview, documents). Access is checked
   again at confirm, not only at upload.
 - **Uploads:** the type comes from the first bytes, never the name or the declared content
   type; 20 MB; the S3 key is made by the server from 24 random bytes, the uploaded file

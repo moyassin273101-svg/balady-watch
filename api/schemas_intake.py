@@ -100,6 +100,34 @@ class AssetStatusOut(BaseModel):
     id: int
     status: str
     status_reason: str | None
+    opened_case_id: int | None = Field(
+        default=None, description="The case this change opened (the admin's link for the "
+                                  "situation), or null when none opened")
+
+
+class PlannedStepOut(BaseModel):
+    seq: int
+    type: Literal["robot", "human", "approval", "agent_check"]
+    label: str = Field(description="The step's Arabic name")
+    robot_name: str | None = Field(description="The active robot that serves the step "
+                                               "(Arabic name), or null")
+    human_fallback: bool = Field(description="A robot step that no active robot serves: "
+                                             "a person does it")
+
+
+class RunningCaseOut(BaseModel):
+    id: int
+    template_label: str
+    what_happens: str = Field(description="What the change does to this case (Arabic)")
+
+
+class StatusPreviewOut(BaseModel):
+    opens_case: bool
+    template_key: str | None
+    template_label: str | None
+    steps: list[PlannedStepOut]
+    running_case: RunningCaseOut | None
+    note: str = Field(description="What happens, in one Arabic sentence")
 
 
 class DocumentPerson(BaseModel):

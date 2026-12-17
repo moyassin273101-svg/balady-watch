@@ -10,6 +10,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -32,6 +33,8 @@ from .schemas_intake import (
     ConfirmResult,
     DraftConfirm,
     LicenseDraftOut,
+    ManualStatus,
+    StatusPreviewOut,
 )
 
 router = APIRouter(tags=["license intake"])
@@ -137,14 +140,33 @@ def confirm_license_draft(request: Request, response: Response, draft_id: DbId,
 @router.post("/assets/{asset_id}/status", response_model=AssetStatusOut, tags=["assets"])
 def set_asset_status(request: Request, asset_id: DbId, body: AssetStatusChange,
                      principal: Principal = Depends(require("assets", "update")),
-                     db: Session = Depends(get_db)) -> Asset:
+                     db: Session = Depends(get_db)) -> dict:
     """Record that the authority suspended or cancelled the license (a critical alert is
     raised at once), or that it is active again."""
     audit_target(request, "asset", asset_id)
     try:
-        return asset_status.set_status(db, principal, asset_id, body.status, body.reason)
+        asset, case = asset_status.set_status(db, principal, asset_id, body.status,
+                                              body.reason)
     except asset_status.StatusError as e:
         raise _fail(db, e) from None
+    return {"id": asset.id, "status": asset.status, "status_reason": asset.status_reason,
+            "opened_case_id": case.id if case is not None else None}
+
+
+@router.get("/assets/{asset_id}/status-preview", response_model=StatusPreviewOut,
+            tags=["assets"])
+def preview_asset_status(asset_id: DbId, status: Annotated[ManualStatus, Query()],
+                         principal: Principal = Depends(require("assets", "update")),
+                         db: Session = Depends(get_db)) -> dict:
+    """What changing the license to this status would do: the case that opens (template,
+    steps, the robot or the person on each), what happens to a running case, and a note.
+    The change's refusals, except the missing reason; writes nothing."""
+    try:
+        plan = asset_status.preview_status(db, principal, asset_id, status)
+    except asset_status.StatusError as e:
+        raise _fail(db, e) from None
+    db.rollback()                 # nothing to keep: the preview only reads
+    return plan.public()
 
 
 @router.get("/assets/{asset_id}", response_model=AssetItem, tags=["assets"])

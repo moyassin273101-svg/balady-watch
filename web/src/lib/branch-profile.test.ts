@@ -92,6 +92,15 @@ describe("branches API", () => {
     ]);
   });
 
+  it("only a 403 on GET /regions is passed over; any other failure is the screen's error", async () => {
+    const fallback = api.apiFetch.getMockImplementation()!;
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/regions") throw new ApiError(500, "خطأ في الخادم");
+      return fallback(path);
+    });
+    await expect(loadBranches()).rejects.toMatchObject({ status: 500 });
+  });
+
   it("one branch by id, its licenses by its code (any code the API holds, A#B included); 404 is null", async () => {
     const page = await loadBranch(1);
     expect([page?.branch.code, page?.licenses.map((l) => l.id), page?.partial, page?.kinds.get("balady")]).toEqual(["A#B", [9], false, "بلدي"]);

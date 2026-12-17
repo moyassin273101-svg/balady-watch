@@ -60,7 +60,9 @@ export function errorMessage(status: number, body: unknown): string {
     if (typeof detail === "string" && detail.trim() !== "") return detail;
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as { msg?: unknown };
-      if (typeof first?.msg === "string" && first.msg.trim() !== "") return first.msg;
+      // Pydantic prefixes a validator's own (Arabic) message with "Value error, ".
+      const msg = typeof first?.msg === "string" ? first.msg.replace(/^Value error, /, "").trim() : "";
+      if (msg !== "") return msg;
     }
   }
   return STATUS_MESSAGES[status] ?? "تعذّر إكمال الطلب. حاول مرة أخرى.";

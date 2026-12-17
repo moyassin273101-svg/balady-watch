@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web): certificate upload with review, versions, statuses, documents (part 1), Excel import (part 2), web screens (`feat/web-license-intake`) |
-| Last updated | 2026-12-17: the status preview and `opened_case_id` (backend, `feat/backend-status-preview`, §3 "Status preview"); 2026-12-14: web screens (§5), checked in a browser as `licensing.manager` and `officer.ryd001`; backend 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
+| Last updated | 2026-12-17: the status preview in the web status card and the link to the opened case (`feat/web-status-preview`, §5); the status preview and `opened_case_id` (backend, `feat/backend-status-preview`, §3 "Status preview"); 2026-12-14: web screens (§5), checked in a browser as `licensing.manager` and `officer.ryd001`; backend 2026-12-13, PRs `feat/backend-license-intake` (part 1) and `feat/backend-license-import` (part 2) |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §2 (assets), `docs/web/FEATURE_GAPS.md` (P1 rows), `docs/DECISIONS.md` 2026-12-13 "License intake" |
 
@@ -214,6 +214,16 @@ red notice with the reason when suspended or cancelled; «مؤرشف» with a li
 version when archived; a link to the running case (`cases:read`).
 - «تغيير وضع الترخيص» (`assets:update`, not for an archived version): نشط / موقوف / ملغى;
   a reason is required for the last two (500 characters) → `POST /assets/{id}/status`.
+  - Under the form, «ما الذي سيحدث عند الحفظ» (`web/src/app/assets/[id]/status-preview.tsx`,
+    `web/src/lib/status-preview.ts`): `GET /assets/{id}/status-preview?status=` for the chosen
+    status, asked without the reason. A case opens: «سيتم فتح حالة «template_label»» and the
+    steps in `seq` order, each with an icon for its type (robot, person, approval, automatic
+    check), its label and the robot's name, or «لا يوجد روبوت مربوط؛ ستُسند لموظف» when
+    `human_fallback`. A running case: its `what_happens`. No case: the `note`. «نشط» or the
+    current status: the note only, never steps. While it loads: «جارٍ تحميل معاينة التغيير…»;
+    if it fails: the reason and «يمكنك الحفظ مع ذلك» (the preview is information only; the save
+    button never waits for it). A 422 on save is shown as the server wrote it.
+  - After the save: when `opened_case_id` is set, «تم فتح الحالة» with a link to `/cases/{id}`.
 - «المستندات»: `GET /assets/{id}/documents`. The list is kept **without** its links; «تنزيل»
   asks the API again at the click and opens the new link in a new tab cut off from the page
   (`opener = null`). A link is never stored, cached or put in the page.
@@ -275,6 +285,16 @@ offline reader: no model was called), invented data only (a test branch `TST-901
   branch's license by its link is «غير موجود»; the officer's own license page has no status
   panel (`15`). Case page with a cancelled license (status forced in the browser) (`16`).
 
+**Browser check of the status preview (2026-12-17).** Local stack, invented demo data, as
+`licensing.manager`. On the real API: «نشط» shows «لن تُفتح حالة ولن يصدر تنبيه؛ يعود الترخيص
+نشطًا»; «موقوف» / «ملغى» show «لن تُفتح حالة؛ يصدر تنبيه حرج فقط» (no link enabled in the demo
+data), and on a license with a running renewal also «الحالة الجارية: تستمر هذه الحالة كما هي…».
+No demo status opens a case, so that answer, the failure and the save were mocked in the browser
+(nothing written): five steps in order with their icons, the robot's name and the person fallback
+(`22`); a 500 shows the reason and the save stays enabled (`23`); a save answered with
+`opened_case_id` 41 shows «تم فتح الحالة» and links to `/cases/41` (`24`). Console: only the
+two mocked 500s.
+
 ## 6. Tests that prove it
 
 | What | Test |
@@ -296,6 +316,7 @@ offline reader: no model was called), invented data only (a test branch `TST-901
 | Every role on every new route; guards; audited routes | `tests/test_authz_matrix.py`, `tests/test_route_guards.py`, `tests/test_audit_api.py` |
 | Migration up, down, up on SQLite and Postgres | `tests/test_migrations.py` (Postgres: `-m integration`) |
 | Web: file and field rules send nothing when invalid; the case question; trimmed bodies; status reason; documents kept without links and asked again per click; versions query; status colours and labels; pages by permission | `web/src/lib/license-intake.test.ts` |
+| Web: the status preview (a case opens with ordered steps and the person fallback; a running case; the note; «نشط» or the same status show the note only), asked without a reason; a failed preview; the link to the opened case after the save; a 422 on save shown as written | `web/src/lib/status-preview.test.ts` |
 | Web: sheet rules; preview checked against the contract; 409 / 410 on commit; template download with the token; row filters and paging | `web/src/lib/license-import.test.ts` |
 
 ## 7. Security notes

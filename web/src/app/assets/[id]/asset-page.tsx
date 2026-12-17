@@ -3,6 +3,7 @@
 import { useTranslate } from "@refinedev/core";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 import { AssetStatusBadge } from "@/components/ui/asset-status-badge";
 import { Notice } from "@/components/ui/form-bits";
@@ -15,6 +16,7 @@ import { hasVersions, listAssetVersions } from "@/lib/license-intake";
 import { can } from "@/lib/permissions";
 import { isNotFoundError } from "@/lib/query-retry";
 import { toneFromDaysLeft } from "@/lib/status";
+import { openedCaseHref } from "@/lib/status-preview";
 import { daysLeftText } from "@/lib/time-text";
 import { useAuth } from "@/providers/auth-provider";
 import type { AssetItem } from "@/types";
@@ -31,6 +33,9 @@ export function AssetPage({ id, branch, kind }: { id: number; branch: string; ki
   const asset = versions.data?.find((item) => item.id === id) ?? null;
   const missing = versions.data !== null && asset === null;
   const gone = missing || (versions.error !== null && isNotFoundError(versions.error));
+  // The case the last status change opened (kept here: the card is rebuilt when the status changes).
+  const [opened, setOpened] = useState<{ assetId: number; caseId: number } | null>(null);
+  const openedCase = opened?.assetId === id ? opened.caseId : null;
 
   return (
     <section>
@@ -55,8 +60,16 @@ export function AssetPage({ id, branch, kind }: { id: number; branch: string; ki
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-4">
               {can(user?.permissions, "assets", "update") && asset.superseded_at == null && (
-                <StatusChange key={asset.status} asset={asset} onChanged={versions.reload} />
+                <StatusChange
+                  key={asset.status}
+                  asset={asset}
+                  onChanged={(result) => {
+                    setOpened(result.opened_case_id ? { assetId: id, caseId: result.opened_case_id } : null);
+                    versions.reload();
+                  }}
+                />
               )}
+              {openedCase !== null && <OpenedCase caseId={openedCase} />}
               <AssetDocuments assetId={asset.id} />
             </div>
             {hasVersions(asset.kind) && <AssetVersions versions={versions.data} currentId={asset.id} />}
@@ -64,6 +77,18 @@ export function AssetPage({ id, branch, kind }: { id: number; branch: string; ki
         </div>
       )}
     </section>
+  );
+}
+
+/** After a save that opened a case: say so, with the way to it. */
+function OpenedCase({ caseId }: { caseId: number }) {
+  const t = useTranslate();
+  const href = openedCaseHref({ opened_case_id: caseId });
+  return (
+    <Notice tone="ok">
+      <span className="font-semibold">{t("assetStatus.openedCase")}</span>{" "}
+      {href && <Link href={href} className="underline">{t("assetStatus.openCase", { id: caseId })}</Link>}
+    </Notice>
   );
 }
 

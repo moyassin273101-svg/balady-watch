@@ -175,6 +175,9 @@ def _world(factory: sessionmaker) -> int:
         s.flush()
         s.add(Asset(tenant_id=T, branch_id=b.id, kind="balady", number="LIC-1",
                     expiry_date=date.today() + timedelta(days=30), status="active"))
+        # a valid civil-defense certificate: the dependency guard lets the robot run
+        s.add(Asset(tenant_id=T, branch_id=b.id, kind="civil_defense", number="CD-1",
+                    expiry_date=date.today() + timedelta(days=365), status="active"))
         s.commit()
         [case] = open_due_cases(s)
         return case.id

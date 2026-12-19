@@ -37,6 +37,10 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - `feat/backend-import-hardening` `app/services/master_import.py` `_replaced_ids`: runs `supersede.plan` again after `_license_action`; return the plan's asset ids from it instead (two queries less per superseded license).
 - `feat/backend-renewal-submit-first` (owner 2026-12-17): remove the old status `renewing` (`app/services/checks.py` daily check, `seed.py`, the Streamlit labels, `LicenseStatus`) after the demo; `in_renewal` replaces it.
 - `feat/backend-renewal-submit-first` (owner 2026-12-19): a renewal without a readable new expiry should not close: a person's task "تحديث تاريخ الانتهاء يدويًا" with the downloaded document, the asset stays in_renewal, the person enters the date (validated, audited), the asset becomes active and the case closes. Today: `expiry_missing` (restore + critical alert + no new renewal case until the date is updated).
+- #111 round 2 [minor] `app/services/robot_guards.py` `next_definition`: the dependency blockers are checked before `needs_status_check`, so after a submit run with an unknown outcome blocked dependencies also refuse the status-check gate run. Check the gate first.
+- #111 round 2 [minor] `app/services/renewal_status.py` `_last_run_id`: on a hand-close it takes the task's latest `done` run, which may be the `check_status` gate run; take the step's own robot run.
+- #111 round 2 [minor] `app/services/action_list.py` rank 0 `expiry_not_updated`: with a running suspension / cancellation case the target becomes that case; force `target` to the asset for this reason.
+- #111 round 2 [minor] `web/` lines edited by the backend under the owner's exception (PR #111 "Web changes (owner exception)"): the frontend session reviews them, and adds Arabic labels in `audit.actions` for `asset.in_renewal`, `asset.renewal_ended`, `asset.expiry_not_updated`, `asset.expiry_updated`.
 - `feat/backend-renewal-submit-first` (owner 2026-12-17): add a check constraint on `assets.status` (`ASSET_STATUSES`) after the demo; check existing databases for other values first.
 
 ## #99 CodeRabbit findings, not fixed yet

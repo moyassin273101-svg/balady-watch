@@ -68,7 +68,7 @@ Arabic reason, on the live panel too (`dependency_guard`), and the run button is
 | the `submit_renewal` step ends: its robot run finishes `done` (`robot_guards.after_finish`), the agent passes it (`agent_checks.pass_check`), or a person closes it by hand (`handoff.close_handoff`) | `in_renewal`, the old status kept; audit `asset.in_renewal` with `case_id`, `run_id` (null by hand), `task_id` |
 | the license is suspended or cancelled | that status wins: it never becomes in_renewal, and `set_status` replaces in_renewal (the kept status is cleared) |
 | the renewal case is cancelled or closed by a new license (`supersede._end_case`), or moved to it | the old status comes back; audit `asset.renewal_ended` |
-| the new license is downloaded (`renewal.apply_new_expiry`) | same license, new expiry, `active` (no new version) |
+| the new license is downloaded (`renewal.apply_new_expiry`) | same license, new expiry, `active` (no new version); a license suspended or cancelled meanwhile keeps that status and takes the new date (`renewal_status.renewed_status`) |
 
 There is no "failed" case state today: a case ends `closed` or `cancelled`. A future end
 without renewal must call `renewal_status.restore_status`.

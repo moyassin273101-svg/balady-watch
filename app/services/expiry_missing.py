@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Alert, Asset, Case
 from app.services import audit, renewal_status
+from app.timeutil import as_utc
 
 MESSAGE_AR = "تم التجديد ولم يُحدَّث تاريخ الانتهاء"
 
@@ -35,7 +36,7 @@ def mark(session: Session, case: Case, at: datetime) -> None:
     audit.record(session, asset.tenant_id, audit.SYSTEM, "asset.expiry_not_updated", "asset",
                  asset.id, before=None,
                  after={"case_id": case.id, "status": asset.status,
-                        "expiry_date": str(asset.expiry_date), "at": at.isoformat()})
+                        "expiry_date": str(asset.expiry_date), "at": as_utc(at).isoformat()})
 
 
 def clear(session: Session, asset: Asset, at: datetime, how: str) -> bool:
@@ -48,7 +49,7 @@ def clear(session: Session, asset: Asset, at: datetime, how: str) -> bool:
                                         Alert.asset_id == asset.id,
                                         Alert.message == MESSAGE_AR))
     audit.record(session, asset.tenant_id, audit.SYSTEM, "asset.expiry_updated", "asset",
-                 asset.id, before={"expiry_update_due_at": since.isoformat()},
+                 asset.id, before={"expiry_update_due_at": as_utc(since).isoformat()},
                  after={"how": how, "expiry_date": str(asset.expiry_date),
-                        "at": at.isoformat()})
+                        "at": as_utc(at).isoformat()})
     return True

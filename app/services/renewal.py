@@ -50,12 +50,12 @@ def apply_new_expiry(session: Session, case: Case, at: datetime) -> date | None:
     alerts = [{"id": a.id, "level": a.level, "created_at": str(a.created_at)}
               for a in session.scalars(select(Alert).where(*mine).order_by(Alert.id))]
     before = {"expiry_date": str(asset.expiry_date), "status": asset.status, "alerts": alerts}
-    asset.expiry_date, asset.status = expiry, "active"
-    renewal_status.leave_renewal(asset)                # in_renewal ends with the new expiry
+    status = renewal_status.renewed_status(asset)      # active, unless the authority's
+    asset.expiry_date, asset.status = expiry, status
     expiry_missing.clear(session, asset, at, "renewed")
     session.execute(delete(Alert).where(*mine))
     audit.record(session, case.tenant_id, audit.SYSTEM, "asset.renewed", "asset", asset.id,
-                 before=before, after={"expiry_date": str(expiry), "status": "active",
+                 before=before, after={"expiry_date": str(expiry), "status": status,
                                        "case_id": case.id, "alerts_cleared": len(alerts)})
     record_agent_step(session, case.tenant_id, case.id, tool=ENGINE_TOOL,
                       summary_ar=f"حُدِّث تاريخ انتهاء الرخصة إلى {expiry.isoformat()}.",

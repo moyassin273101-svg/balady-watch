@@ -7,7 +7,7 @@ license had is kept in `status_before_renewal`:
 - the renewal case is cancelled (today: a new license supersedes the old one) → the license
   takes that status back (restore_status; every place that cancels a case calls it);
 - the new license is downloaded → renewal.apply_new_expiry gives the same license its new
-  expiry and makes it `active` (no new version);
+  expiry and makes it `active` (no new version), through renewed_status;
 - a suspension or cancellation by the authority wins: a suspended or cancelled license never
   becomes in_renewal, and set_status replaces in_renewal like any other status.
 
@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.models import IN_RENEWAL, Asset, Case, RobotRun, Task
 from app.services import audit
 from app.templates import EXPIRING
+from app.timeutil import as_utc
 
 SUBMIT_STEP = "submit_renewal"
 # The authority's statuses win over the renewal (status_plan: a running case does not
@@ -52,7 +53,7 @@ def mark_submitted(session: Session, task: Task, at: datetime,
     audit.record(session, asset.tenant_id, audit.SYSTEM, "asset.in_renewal", "asset",
                  asset.id, before=before,
                  after={"status": IN_RENEWAL, "case_id": case.id, "run_id": run,
-                        "task_id": task.id, "at": at.isoformat()})
+                        "task_id": task.id, "at": as_utc(at).isoformat()})
     return True
 
 
@@ -68,8 +69,16 @@ def restore_status(session: Session, case: Case, at: datetime) -> bool:
     audit.record(session, asset.tenant_id, audit.SYSTEM, "asset.renewal_ended", "asset",
                  asset.id, before={"status": IN_RENEWAL},
                  after={"status": back, "case_id": case.id, "case_state": case.state,
-                        "at": at.isoformat()})
+                        "at": as_utc(at).isoformat()})
     return True
+
+
+def renewed_status(asset: Asset) -> str:
+    """The status a license takes when its renewal ends with a new expiry: `active`, unless
+    the authority suspended or cancelled it meanwhile (the authority wins; the new date is
+    still kept by the caller). The one place this rule lives. Clears the kept status."""
+    asset.status_before_renewal = None
+    return asset.status if asset.status in AUTHORITY_STATUSES else "active"
 
 
 def leave_renewal(asset: Asset) -> None:

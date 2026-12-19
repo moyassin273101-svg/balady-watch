@@ -31,6 +31,7 @@ from . import test_robots as base
 from .conftest import TODAY, auth
 from .renewal_v2 import v2_adapter
 from .test_cases import _asset
+from .test_renewal_close import _download
 from .test_robots import MANAGER, OPERATOR, T0, principal
 
 storage = base.storage          # fixtures
@@ -175,6 +176,24 @@ def test_the_authority_wins_over_in_renewal(session: Session, world: dict) -> No
     session.expire_all()
     assert renewal_status.mark_submitted(session, submit_task(session, other), T0) is False
     assert other.asset.status == "cancelled"
+
+
+@pytest.mark.parametrize("authority", ["suspended", "cancelled"])
+def test_closing_with_a_new_expiry_keeps_the_authoritys_status(
+        session: Session, world: dict, authority: str) -> None:
+    case = world["cases"]["RYD-001"]
+    robot_submits(session, case)
+    asset_status.set_status(session, principal(session, MANAGER), case.asset_id, authority,
+                            "قرار من الجهة المُصدِرة", now=T0)
+    session.expire_all()
+    _download(session, case, "2028-01-31")
+    engine.close_case(session, case, T0)
+    session.commit()
+    asset = session.get(Asset, case.asset_id)
+    assert (asset.expiry_date.isoformat(), asset.status) == ("2028-01-31", authority)
+    assert asset.status_before_renewal is None and asset.expiry_update_due_at is None
+    renewed = session.query(AuditLog).filter_by(action="asset.renewed").one()
+    assert renewed.after["status"] == authority
 
 
 def test_no_person_can_set_in_renewal(api_client: TestClient, session: Session,

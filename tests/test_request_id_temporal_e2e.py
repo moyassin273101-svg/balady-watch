@@ -28,7 +28,8 @@ from workflows.context import RequestIdInterceptor
 from workflows.relay import Relay
 from workflows.types import CaseInput, CheckInput, StepResult
 
-pytestmark = pytest.mark.integration
+# Cases opened on the v2 template (tests/renewal_v2.py): the relay mechanics are v2's steps.
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("renewal_v2")]
 RID = "req-e2e-0123456789"
 
 

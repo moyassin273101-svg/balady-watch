@@ -39,6 +39,7 @@ Read only. **The band rule** (`app/services/bands.py`, one SQL `CASE`, shared by
 | `cancelled` | status cancelled |
 | `suspended` | status suspended |
 | `expired` | status expired, or expiry before `as_of` |
+| `in_renewal` | status `in_renewal` «قيد التجديد» (the system's, `docs/features/renewal-submit-first.md`); an expired one stays `expired` |
 | `d0_30` | 0–30 days left (today counts as 0) |
 | `d31_60` | 31–60 |
 | `d61_90` | 61–90 |

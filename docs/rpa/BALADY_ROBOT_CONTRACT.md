@@ -174,7 +174,8 @@ inside `output`.
 
 The platform converts dates (Hijri → Gregorian with the existing extractor rules) and, for
 `download_license`, runs the vision extractor on the PDF and cross-checks `new_expiry_date`
-(DESIGN §3 step 9 "robot + LLM"). Unknown `portal_status` text → `status` empty and the
+(renewal template v3 step 7 "robot + LLM"; step 9 in v2). Unknown `portal_status` text →
+`status` empty and the
 agent decides (or hands off to a human).
 
 ## 5. Callbacks (robot → platform)
@@ -214,7 +215,8 @@ Fixed step names and `seq` (the live panel and the mock use exactly these):
 | 110 | `logout` | all | no |
 
 `login_nafath_requested` makes the platform create (or reuse) the human task
-"موافقة نفاذ" (DESIGN §3 step 4, SLA 5 minutes) assigned to the **Nafath owner of the
+"موافقة نفاذ" (renewal template v3 step 2, step 4 in v2; SLA 5 minutes) assigned to the
+**Nafath owner of the
 portal account** (`portal_accounts.nafath_owner_user_id`, set by an admin), with the
 Nafath number. The owner was already told before the run started (§1).
 

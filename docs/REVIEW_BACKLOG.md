@@ -35,6 +35,8 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - `fix/backend-demo-robots` `api/robots.py`: no route lists the cases waiting for the caller's robot run; the operator searches «الحالات». Add `GET /robot-tasks` (tasks with `can_run_robot`) after the demo.
 - `feat/backend-import-hardening` `app/services/branches.py` `create`: a code conflict rolls back the caller's whole transaction (both callers roll back anyway). Use a savepoint, or say so in the docstring.
 - `feat/backend-import-hardening` `app/services/master_import.py` `_replaced_ids`: runs `supersede.plan` again after `_license_action`; return the plan's asset ids from it instead (two queries less per superseded license).
+- `feat/backend-renewal-submit-first` (owner 2026-12-17): remove the old status `renewing` (`app/services/checks.py` daily check, `seed.py`, the Streamlit labels, `LicenseStatus`) after the demo; `in_renewal` replaces it.
+- `feat/backend-renewal-submit-first` (owner 2026-12-17): add a check constraint on `assets.status` (`ASSET_STATUSES`) after the demo; check existing databases for other values first.
 
 ## #99 CodeRabbit findings, not fixed yet
 

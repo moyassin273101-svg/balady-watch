@@ -91,8 +91,15 @@ d0_30 > d31_60 > d61_90 > valid. An expired license stays `expired` even when in
 The action list adds no item: an expired one with a running case is `expired_in_case`.
 
 ## 5. UI screens and states
-Web: the band card and the status label «قيد التجديد» come from the contract (`label` in
-`bands`). No web change in this PR.
+**Web changes (owner exception, Mohamed 2026-12-19, this PR only):** the backend session
+edited `web/` beyond the generated outputs, because the new enum values broke the web's
+exhaustive maps. Only these, for the frontend session to review after the demo:
+`src/lib/asset-status.ts` (`in_renewal` in `ASSET_STATUSES` and its style),
+`src/lib/license-dashboard.ts` (`LICENSE_BANDS`, `CARD_ORDER`, `bandOf`),
+`src/components/dashboard/band-style.ts` (the `in_renewal` colour),
+`src/components/dashboard/action-list.tsx` (the `expiry_not_updated` colour),
+`src/i18n/ar.json` (three labels), and the counts of `src/lib/branch-profile.test.ts` and
+`src/lib/license-dashboard.test.ts`.
 
 ## 6. Tests that prove it
 | What | Test |

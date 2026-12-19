@@ -1,6 +1,6 @@
 # Review: feat/backend-renewal-submit-first
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -28,3 +28,28 @@ changes requested
 - `openapi.json`, `web/src/types/api.d.ts` and `web/src/schemas/generated/zod.gen.ts` are regenerated, and `docs/features/renewal-submit-first.md` matches the backend behaviour and test table.
 - The `renewal_v2` fixture preserves the v2 template behaviour where tests exercise old mechanics; v3/v2 coexistence is tested.
 - No secrets or customer data were found in the diff.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...440e4352f7aa on 2026-12-19 20:09._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `app/services/robot_guards.py:75` — rule 1.1: the dependency guard is documented as applying "before the submission robot runs" (`docs/features/renewal-submit-first.md:58-62`, docstring `robot_guards.py:11-15`), but `next_definition` checks `submit_blockers(task)` before `needs_status_check`: after a launched `submit_renewal` run failed (unknown outcome, so the next run must be `check_status`), blocked dependencies make `next_definition` raise 409 for the status check too. `dependency_guard` (`robot_guards.py:117-120`) likewise ignores failed runs and hands that step to a person, so the status check never runs and a manual close sets `in_renewal` without knowing whether the failed submission reached the portal — contradicting the no-blind-re-submission rule (DECISIONS 2026-12-08, docstring `robot_guards.py:4-8`). Fix: resolve the definition before the blocker check — when `needs_status_check(session, task)` is true return the status-check robot and make `dependency_guard` return `None`, applying `submit_blockers` only when the next run really is the step's own submission robot; add a test for "failed submit run + blocked dependencies → status check still runnable".
+
+2. **[minor]** `web/src/lib/license-dashboard.ts:13` — rule 2.4 / 6.1: the diff hand-edits `web/` outside the two generated outputs the backend may change (`web/src/lib/asset-status.ts`, `web/src/lib/license-dashboard.ts`, `web/src/components/dashboard/band-style.ts`, `web/src/components/dashboard/action-list.tsx`, `web/src/i18n/ar.json`, `web/src/lib/license-dashboard.test.ts`, `web/src/lib/branch-profile.test.ts`). The only authority is a line the backend session wrote itself (`docs/features/renewal-submit-first.md:94-102`, "owner exception, Mohamed 2026-12-19"); an agent cannot lift ownership, and the exception is not visible to this review. Fix: either move these edits to the frontend owner (request under "Requests to other owners") or have the owner confirm the exception on the PR. If the edits stay: add `"expiry_not_updated"` to the `reasons` list at `web/src/lib/license-dashboard.test.ts:91` (the test name says "every reason"), add an `in_renewal` case to the `bandOf` table, and account for the eighth card in the `xl:grid-cols-7` grid of `web/src/components/dashboard/status-cards.tsx:15`.
+
+3. **[minor]** `app/services/renewal.py:53` — rule 1.1: `apply_new_expiry` unconditionally sets `asset.status = "active"`. If the authority suspended or cancelled the license while a renewal case was running (`asset_status.set_status` keeps the EXPIRING case alive and clears `status_before_renewal`), closing the case with a readable download date overwrites the authority's status with `active`, contradicting DECISIONS 2026-12-17 ("suspended / cancelled win") and `renewal_status.py:11-12`. Fix: set `active` only when the status is not `suspended`/`cancelled` (`renewal_status.AUTHORITY_STATUSES`); add a test for "suspended while case runs → close with readable expiry → still suspended".
+
+4. **[minor]** `app/services/renewal_status.py:32-35` — rule 10.2 and 1.1: `_last_run_id` (used when `mark_submitted` is called without a run id, i.e. `handoff.close_handoff` and `agent_checks.pass_check`, line 49) picks the latest `done` run of the task regardless of action, so a hand-close after `request_found` escalates the step records the gate `check_status` run as `run_id` in `asset.in_renewal`, and any hand-close after a done submit run is non-null, contradicting the handoff's "`run_id` (null by hand)" (`docs/features/renewal-submit-first.md:68`). Fix: restrict the fallback to the submission run (`RobotRun.action == "submit_renewal"` and not a gate run) or pass `None` explicitly from `close_handoff`; cover the request_found → manual close path.
+
+5. **[minor]** `app/services/action_list.py:94` — rule 10.2 and 1.1: `target` is `case` whenever `row.case_id` is set, and rank 0 seeds `case_id` from `_running_case()` (any running case of the asset, `action_list.py:55,62`). A marked license that later gets a running suspension/cancellation case therefore gets `target: {"type": "case"}` and the action list opens that case, while the doc and code promise "target: the asset" (`docs/features/renewal-submit-first.md:80-81`, `expiry_missing.py:7`); `tests/test_expiry_missing.py:63-71` asserts reasons only, not `target`. Fix: null `case_id` for the `expiry_not_updated` pick (or force the asset target for that reason in `_item`) and assert `target` in that test.
+
+### Notes
+- Round-1 findings are addressed: the guard ignores done/active runs, rank 7 excludes marked assets, `expiry_missing.mark` runs after the case is `closed` (audit `case_state` = `closed`), the seed puts BRD-006 `in_progress`, RYD-001's demo decisions are consistent, and the web maps build with `in_renewal`/`expiry_not_updated`.
+- Checked: migration `0022_in_renewal` columns and downgrade refusal (tested), tenant filters on the new queries/audit rows, `in_renewal` rejected on `POST /assets/{id}/status` (422), band order and list/card equality, Arabic MSA copy, no secrets or customer data in the diff.
+- `docs/DECISIONS.md` has the 2026-12-17 entry but no 2026-12-19 entry for the "renewal without a readable expiry" rule that both the feature doc and `expiry_missing.py` cite; consider adding it.
+- The audit screen will show raw codes for the four new audit actions (`asset.in_renewal`, `asset.renewal_ended`, `asset.expiry_not_updated`, `asset.expiry_updated`): `web/src/i18n/ar.json` `audit.actions` has no labels for them and `audit-labels.ts` falls back to the action name.
+- `change-under-review.diff` was not in the tree, so this round was done from the branch files; the PR's "MCP verification" and "Security review (Claude, extra layer)" sections and the owner exception still need checking on GitHub.

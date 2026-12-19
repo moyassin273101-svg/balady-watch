@@ -6,7 +6,7 @@ import {
 import ar from "@/i18n/ar.json";
 import type { ActionReason, AssetItem, BandCounts, CountsGroup } from "@/types";
 
-const emptyCounts = (): BandCounts => ({ suspended: 0, cancelled: 0, expired: 0, d0_30: 0, d31_60: 0, d61_90: 0, valid: 0 });
+const emptyCounts = (): BandCounts => ({ suspended: 0, cancelled: 0, expired: 0, in_renewal: 0, d0_30: 0, d31_60: 0, d61_90: 0, valid: 0 });
 
 const row = (id: number, days_left: number, status = "active", open_case_id: number | null = null): AssetItem => ({
   id, days_left, status, open_case_id, kind: "balady", number: `TEST-${id}`, branch_code: "TST-1", branch_name: "فرع اختبار",

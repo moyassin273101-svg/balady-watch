@@ -140,7 +140,7 @@ def test_no_robot_linked_makes_the_robot_step_a_persons_work(
     listed = api_client.get("/assets", headers=auth(ADMIN)).json()
     mine = [a for a in listed if a["id"] == asset_id]
     assert len(mine) == 1 and mine[0]["open_case_id"] == found["expiring"].id
-    assert len(listed) == 3
+    assert len([a for a in listed if a["kind"] == "balady"]) == 3
     case = found["suspended"]
     assert (case.template.kind, case.robot_definition_id) == ("balady_suspension_lift", None)
     assert session.query(Alert).filter_by(tenant_id=T, asset_id=asset_id,

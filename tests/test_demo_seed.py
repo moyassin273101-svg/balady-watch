@@ -60,18 +60,22 @@ def test_the_demo_cases_are_at_their_stages(session: Session, now: datetime | No
     staged = demo_seed(session, now=now)
     assert set(staged) == set(demo.STAGES)
     new = session.get(Case, staged["RYD-003"])
-    assert [(t.step.key, t.state) for t in new.tasks] == [("check_requirements", "pending")]
+    assert [(t.step.key, t.state) for t in new.tasks] == [("submit_renewal", "pending")]
     assert new.asset.days_left(riyadh_date(new.opened_at)) == 90
     paying = _open_task(session, staged["BRD-006"])
     assert (paying.step.key, paying.state, paying.assignee.email) == (
         "pay_sadad", "assigned", "accountant@deraah.test")
+    assert paying.case.asset.status == "in_renewal"        # the robot submitted it
     late = _open_task(session, staged["RYD-001"])
     assert (late.step.key, late.state, late.assignee.email) == (
-        "complete_documents", "escalated", "licensing.manager@deraah.test")
+        "approve_fees", "escalated", "licensing.manager@deraah.test")
+    assert late.case.asset.status == "in_renewal"           # the dashboard's «قيد التجديد»
     closed = session.get(Case, staged["JBL-003"])
     assert closed.state == "closed" and closed.asset.days_left(riyadh_date(closed.closed_at)) == 365
     handed = session.scalars(select(Task).where(Task.case_id == staged["JED-014"])).one()
     assert handed.check_result["handoff"] and "الدفاع المدني" in handed.check_result["reason"]
+    assert handed.step.key == "submit_renewal" and handed.case.asset.status == "active"
+    assert session.scalars(select(RobotRun).where(RobotRun.case_id == handed.case_id)).all() == []
     officer = session.scalars(select(User).where(User.email == demo.OFFICER)).one()
     assert officer.display_name == demo.NAMES[demo.OFFICER]
 

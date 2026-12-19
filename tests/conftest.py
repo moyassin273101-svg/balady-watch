@@ -212,3 +212,16 @@ def fresh_rate_limits() -> Iterator[None]:
     limiter().reset()
     yield
     settings.cache_clear()
+
+
+@pytest.fixture
+def renewal_v2() -> Iterator[None]:
+    """The Balady renewal on its v2 template (tests/renewal_v2.py): a case opened before
+    v3. Modules whose tests live on v2's steps use it with
+    `pytestmark = pytest.mark.usefixtures("renewal_v2")`."""
+    from app.portals import registry
+
+    from .renewal_v2 import v2_adapter
+    registry.register(v2_adapter())
+    yield
+    registry.unregister("balady")

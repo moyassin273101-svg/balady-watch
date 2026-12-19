@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import rules
 from app.models import MANUAL_STATUSES, Alert, Asset, Case
-from app.services import audit, case_opening
+from app.services import audit, case_opening, renewal_status
 from app.services.access import Principal
 from app.services.status_plan import StatusPlan, plan_for_status, unchanged_plan
 
@@ -70,6 +70,7 @@ def set_status(session: Session, principal: Principal, asset_id: int, status: st
         return asset, None
     before = {"status": asset.status, "status_reason": asset.status_reason}
     asset.status = status
+    renewal_status.leave_renewal(asset)          # the authority's status wins over in_renewal
     asset.status_reason = note if status in rules.STATUS_ALERTS else None
     if status in rules.STATUS_ALERTS:
         session.add(Alert(tenant_id=asset.tenant_id, asset_id=asset.id, level="critical",

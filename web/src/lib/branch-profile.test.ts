@@ -18,7 +18,7 @@ const license = (id: number, days: number, status = "active"): AssetItem => ({
   id, kind: "balady", number: `TEST-${id}`, branch_code: "B-1", branch_name: "B-1", branch_id: 1, region_code: "central",
   expiry_date: "2027-01-01", issue_date: null, days_left: days, status, open_case_id: null,
 });
-const counts = (expired: number, valid: number) => ({ suspended: 0, cancelled: 0, expired, d0_30: 1, d31_60: 0, d61_90: 0, valid });
+const counts = (expired: number, valid: number) => ({ suspended: 0, cancelled: 0, expired, in_renewal: 0, d0_30: 1, d31_60: 0, d61_90: 0, valid });
 
 describe("branch filters", () => {
   const riyadh = view("RYD-001");

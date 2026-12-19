@@ -14,7 +14,12 @@ from app.timeutil import riyadh_today
 
 # The license's own state. `suspended` and `cancelled` come from the authority (set by a
 # person today, by the daily robot feed later) and raise a critical alert at once.
-ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired", "suspended", "cancelled")
+# `in_renewal` («قيد التجديد») is the system's only (app/services/renewal_status.py): the
+# renewal was submitted on the portal. `renewing` is the old daily check's, kept until it goes
+# (docs/REVIEW_BACKLOG.md).
+ASSET_STATUSES: tuple[str, ...] = ("active", "renewing", "expired", "suspended", "cancelled",
+                                   "in_renewal")
+IN_RENEWAL = "in_renewal"
 # Statuses a person may set by hand (POST /assets/{id}/status); the others are the system's.
 MANUAL_STATUSES: tuple[str, ...] = ("active", "suspended", "cancelled")
 # One current license per branch and kind: a new one supersedes the old one. The kinds
@@ -39,6 +44,12 @@ class Asset(TenantScoped, Base):
     superseded_by_id = Column(Integer, ForeignKey("assets.id"), index=True)
     superseded_at = Column(DateTime)
     status_reason = Column(Text)                    # why it was suspended / cancelled
+    # The status the license had when it became in_renewal; it comes back when the renewal
+    # case is cancelled (app/services/renewal_status.py).
+    status_before_renewal = Column(String(16))
+    # Set when a renewal closed without a readable new expiry: no new renewal case until
+    # the expiry is updated (app/services/expiry_missing.py).
+    expiry_update_due_at = Column(DateTime)
     notes = Column(Text)                            # free notes (e.g. the master sheet's)
     branch = relationship("Branch", back_populates="assets")
     alerts = relationship("Alert", back_populates="asset")

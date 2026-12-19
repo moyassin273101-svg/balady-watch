@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, ACTIVE_RUN_STATUSES, Case, RobotRun, Task
-from app.services import audit, notify, robots
+from app.services import audit, notify, renewal_status, robots
 from app.services.handoff import escalate_to_manager, set_case_state, touch
 from app.services.handoff import hand_to_human as hand_to_human  # the agent's hand-off
 from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
@@ -147,6 +147,7 @@ def pass_check(session: Session, task: Task, reason: str, now: datetime | None =
     task.check_result = {"ok": True, "reason": reason}
     set_case_state(session, task.case, "in_progress")
     touch(session, task)
+    renewal_status.mark_submitted(session, task, task.completed_at)
 
 
 def restart_sla(task: Task, at: datetime) -> None:

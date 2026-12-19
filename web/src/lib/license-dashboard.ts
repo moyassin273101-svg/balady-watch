@@ -10,10 +10,10 @@ import type { ActionItem, BandCounts, CountsGroup } from "@/types";
 export type LicenseBand = keyof BandCounts;
 
 /** Every band, most severe first: a license is counted in exactly one (the server's rule). */
-export const LICENSE_BANDS = ["suspended", "cancelled", "expired", "d0_30", "d31_60", "d61_90", "valid"] as const satisfies readonly LicenseBand[];
+export const LICENSE_BANDS = ["suspended", "cancelled", "expired", "in_renewal", "d0_30", "d31_60", "d61_90", "valid"] as const satisfies readonly LicenseBand[];
 
 /** The order of the cards on the page (design): valid first, then by days, then the blocked. */
-export const CARD_ORDER: readonly LicenseBand[] = ["valid", "d0_30", "d31_60", "d61_90", "expired", "suspended", "cancelled"];
+export const CARD_ORDER: readonly LicenseBand[] = ["valid", "d0_30", "d31_60", "d61_90", "in_renewal", "expired", "suspended", "cancelled"];
 
 /** The region key of branches without a region: `region=-` on every dashboard and list route. */
 export const NO_REGION = "-";
@@ -25,6 +25,7 @@ export const ACTIONS_PAGE_SIZE = 10;
 export function bandOf(license: { status: string; days_left: number }): LicenseBand {
   if (license.status === "suspended" || license.status === "cancelled") return license.status;
   if (license.days_left < 0 || license.status === "expired") return "expired";
+  if (license.status === "in_renewal") return "in_renewal";
   if (license.days_left <= 30) return "d0_30";
   if (license.days_left <= 60) return "d31_60";
   if (license.days_left <= 90) return "d61_90";

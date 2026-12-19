@@ -104,14 +104,17 @@ def open_due_cases(session: Session, today: date | None = None,
         # status change (open_for_status) opens another, not every daily check.
         handled = exists().where(Case.tenant_id == tid, Case.asset_id == Asset.id,
                                  Case.trigger == row.trigger)
+        blocked = []
         if row.trigger == EXPIRING:
             handled = handled.where(Case.state.in_(ACTIVE_CASE_STATES))
+            # renewed but the expiry was not updated: no second submission (expiry_missing)
+            blocked = [Asset.expiry_update_due_at.is_(None)]
         due = (session.query(Asset)
                .join(Branch, Asset.branch_id == Branch.id)
                .filter(Asset.tenant_id == tid, Branch.tenant_id == tid,
                        Branch.is_active.is_(True), Asset.kind == row.asset_kind,
                        Asset.superseded_at.is_(None), *_situation(row.trigger, day),
-                       ~handled)
+                       ~handled, *blocked)
                .order_by(Asset.expiry_date, Asset.id).all())
         for asset in due:
             new = open_case(session, tid, tpl, asset, now, actor, row.trigger, link[1])

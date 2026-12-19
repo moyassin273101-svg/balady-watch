@@ -1,9 +1,11 @@
 """License bands (docs/features/license-dashboard-api.md): ONE band per current license, no
 overlap, computed on the server with the Riyadh date. The first match wins:
 
-    cancelled > suspended > expired > d0_30 > d31_60 > d61_90 > valid
+    cancelled > suspended > expired > in_renewal > d0_30 > d31_60 > d61_90 > valid
 
-"expired" is the system status or an expiry date before today; d0_30 is 0 to 30 days left
+"expired" is the system status or an expiry date before today, so an expired license whose
+renewal was submitted stays "expired"; "in_renewal" is the system status «قيد التجديد»
+(app/services/renewal_status.py); d0_30 is 0 to 30 days left
 (today included), and so on. The dashboard counts (GET /dashboard/licenses) and the list
 filter (GET /assets?band=) use the same expression, so a card's count always equals the
 total of its list.
@@ -15,13 +17,14 @@ from sqlalchemy import ColumnElement, case, or_
 
 from app.models import Asset
 
-BANDS: tuple[str, ...] = ("cancelled", "suspended", "expired", "d0_30", "d31_60", "d61_90",
-                          "valid")
+BANDS: tuple[str, ...] = ("cancelled", "suspended", "expired", "in_renewal", "d0_30",
+                          "d31_60", "d61_90", "valid")
 # (band, first day left, last day left) of the day windows.
 WINDOWS: tuple[tuple[str, int, int], ...] = (("d0_30", 0, 30), ("d31_60", 31, 60),
                                              ("d61_90", 61, 90))
 LABELS: dict[str, str] = {
     "cancelled": "ملغاة", "suspended": "موقوفة", "expired": "منتهية",
+    "in_renewal": "قيد التجديد",
     "d0_30": "تنتهي خلال 30 يومًا", "d31_60": "تنتهي خلال 31–60 يومًا",
     "d61_90": "تنتهي خلال 61–90 يومًا", "valid": "سارية",
 }
@@ -33,6 +36,8 @@ def band_of(status: str | None, expiry: date, day: date) -> str:
         return status
     if status == "expired" or expiry < day:
         return "expired"
+    if status == "in_renewal":
+        return "in_renewal"
     left = (expiry - day).days
     return next((band for band, _, last in WINDOWS if left <= last), "valid")
 
@@ -43,6 +48,7 @@ def band_expr(day: date) -> ColumnElement[str]:
         (Asset.status == "cancelled", "cancelled"),
         (Asset.status == "suspended", "suspended"),
         (or_(Asset.status == "expired", Asset.expiry_date < day), "expired"),
+        (Asset.status == "in_renewal", "in_renewal"),
         *[(Asset.expiry_date <= day + timedelta(days=last), band) for band, _, last in WINDOWS],
         else_="valid")
 

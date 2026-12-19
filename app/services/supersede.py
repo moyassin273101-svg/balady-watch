@@ -27,7 +27,7 @@ from app.models import (
     Case,
     RobotRun,
 )
-from app.services import audit
+from app.services import audit, expiry_missing, renewal_status
 from app.services.events import emit
 from app.templates import EXPIRING
 
@@ -114,6 +114,9 @@ def _end_case(session: Session, case: Case, state: str, new: Asset, actor: audit
             session.flush()
             emit(session, case.tenant_id, case.id, "task", {"task_id": task.id})
     case.state, case.closed_at = state, at
+    # The renewal ends without renewing this license: it leaves in_renewal for the status it
+    # had (it is archived by the new one right after).
+    renewal_status.restore_status(session, case, at)
     audit.record(session, case.tenant_id, actor,
                  "case.close" if state == "closed" else "case.cancel", "case", case.id,
                  before=before, after={"state": state, "reason": "superseded",
@@ -140,6 +143,7 @@ def _settle_case(session: Session, case: Case, rule: str, new: Asset,
         _end_case(session, case, "cancelled", new, actor, at)
         return "cancelled"
     before = {"asset_id": case.asset_id}
+    renewal_status.restore_status(session, case, at)      # the old license leaves the case
     case.asset_id = new.id
     audit.record(session, case.tenant_id, actor, "case.transfer", "case", case.id,
                  before=before, after={"asset_id": new.id, "reason": "superseded"})
@@ -194,6 +198,7 @@ def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
                             actor, at)
     for old in found.assets:
         old.superseded_by_id, old.superseded_at = new.id, at
+        expiry_missing.clear(session, old, at, "superseded")   # the new license has its date
         case_note = ({"case_id": found.case.id, "case": done}
                      if found.case is not None and old.id == case_asset else {})
         audit.record(session, new.tenant_id, actor, "asset.supersede", "asset", old.id,

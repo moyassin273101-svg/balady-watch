@@ -23,6 +23,9 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from .conftest import TODAY
 from .test_agent_core import MANAGER, NOW, OFFICER, check, scripted, steps, verdict
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 OPERATOR = "robot.operator@deraah.test"
 
 

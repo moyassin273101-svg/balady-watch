@@ -16,6 +16,9 @@ from .conftest import TODAY, auth
 from .test_cases import NOW, _advance, _asset
 from .test_task_emails import Outbox
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 OFFICER = "officer@deraah.test"
 OTHER = "other.officer@deraah.test"
 MANAGER = "licensing.manager@deraah.test"

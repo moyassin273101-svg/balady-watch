@@ -26,6 +26,9 @@ from .conftest import TODAY
 from .test_robots import OPERATOR, T0, principal, robot_task, use_provider
 from .test_robots import world as world  # noqa: F401  (fixture)
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 OUTPUT = {"request_number": "R-1", "already_submitted": "false", "sadad_bill_number": "B-1",
           "fee_amount": "100.00", "portal_status": "x"}
 

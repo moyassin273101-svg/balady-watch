@@ -27,7 +27,7 @@ from app.models import (
     Case,
     RobotRun,
 )
-from app.services import audit
+from app.services import audit, renewal_status
 from app.services.events import emit
 from app.templates import EXPIRING
 
@@ -114,6 +114,9 @@ def _end_case(session: Session, case: Case, state: str, new: Asset, actor: audit
             session.flush()
             emit(session, case.tenant_id, case.id, "task", {"task_id": task.id})
     case.state, case.closed_at = state, at
+    # The renewal ends without renewing this license: it leaves in_renewal for the status it
+    # had (it is archived by the new one right after).
+    renewal_status.restore_status(session, case, at)
     audit.record(session, case.tenant_id, actor,
                  "case.close" if state == "closed" else "case.cancel", "case", case.id,
                  before=before, after={"state": state, "reason": "superseded",
@@ -140,6 +143,7 @@ def _settle_case(session: Session, case: Case, rule: str, new: Asset,
         _end_case(session, case, "cancelled", new, actor, at)
         return "cancelled"
     before = {"asset_id": case.asset_id}
+    renewal_status.restore_status(session, case, at)      # the old license leaves the case
     case.asset_id = new.id
     audit.record(session, case.tenant_id, actor, "case.transfer", "case", case.id,
                  before=before, after={"asset_id": new.id, "reason": "superseded"})

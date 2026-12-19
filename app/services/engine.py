@@ -47,6 +47,7 @@ from app.services.handoff import (
     touch,
 )
 from app.services.robot_definitions import linked_robot
+from app.services.robot_guards import dependency_guard
 from app.templates import EXPIRING
 
 PERSON_STEPS: tuple[str, ...] = ("human", "approval")
@@ -235,6 +236,9 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
             close_case(session, case, at)
             session.commit()
             return Next("closed")
+    if dependency_guard(session, task, at) is not None:     # the submission waits for a person
+        session.commit()
+        return Next("wait", task.id)
     if (task.state == "rejected" and task.step.type in ("agent_check", "robot")
             and not is_handoff(task)):
         _hand_rejected(session, task, at)

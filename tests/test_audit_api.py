@@ -29,6 +29,9 @@ from .test_human_tasks_api import (
 )
 from .test_human_tasks_api import case as case  # noqa: F401  (fixture)
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 ADMIN = "admin@deraah.test"
 RID = {"X-Request-ID": "audit-test-0001"}
 

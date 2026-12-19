@@ -7,23 +7,34 @@
   (nothing was submitted) allows `submit_renewal` again; a status check that finds the
   request hands the step to a person, with the request number, and never re-submits.
 - After MAX_FAILED_RUNS failed runs of one task the task is escalated to a person.
-- A result in another contract version (ROBOT_CONTRACT_MISMATCH) goes to a person at once."""
+- A result in another contract version (ROBOT_CONTRACT_MISMATCH) goes to a person at once.
+- Dependencies before the submission (owner, 2026-12-17: the robot submits first, the
+  requirements check is this guard). The submission robot does not run while the branch's
+  Civil Defense certificate is not valid or ends before the Balady license
+  (app/rules.py check_dependencies): the engine hands the step to a person with the reason
+  in Arabic (dependency_guard), and a run is refused meanwhile (next_definition).
+- The submission step's run that finished `done` makes the license in_renewal
+  (app/services/renewal_status.py)."""
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import rules
 from app.models import ACTIVE_RUN_STATUSES, OPEN_TASK_STATES, RobotDefinition, RobotRun, Task
+from app.services import renewal_status
 from app.services.agent_steps import record_agent_step
-from app.services.handoff import REVIEW_ROLES, hand_to_human, is_handoff
+from app.services.handoff import HANDOFF_ROLES, REVIEW_ROLES, hand_to_human, is_handoff
 from app.services.robot_errors import RobotError
+from app.templates import EXPIRING
 
 MAX_FAILED_RUNS = 3
 FAILED_STATUSES: tuple[str, ...] = ("failed", "expired")
 SUBMIT, STATUS = "submit_renewal", "check_status"
 GUARD_TOOL = "robot_guard"
 CONTRACT_MISMATCH = "ROBOT_CONTRACT_MISMATCH"
+DEPENDENCY_AR = "لا يُشغَّل روبوت تقديم التجديد قبل معالجة المتطلبات: {issues}"
 
 
 def _nothing_submitted(run: RobotRun) -> bool:
@@ -61,6 +72,9 @@ def next_definition(session: Session, task: Task,
     when a submission has to be verified first. Refuses an escalated task."""
     if is_handoff(task):
         raise RobotError("صُعِّدت هذه المهمة إلى شخص، ولا يُشغَّل الروبوت قبل قراره", 409)
+    blockers = submit_blockers(task)
+    if blockers:
+        raise RobotError(DEPENDENCY_AR.format(issues="؛ ".join(blockers)), 409)
     definition = definitions.get(task.step.key)
     if definition is None or definition.action != SUBMIT:
         return definition
@@ -81,6 +95,36 @@ def after_finish(session: Session, run: RobotRun, at: datetime) -> None:
         escalate_failed(session, run, at)
     elif run.status == "done" and run.action == STATUS and is_gate_run(run):
         request_found(session, run, at)
+    elif run.status == "done" and not is_gate_run(run):
+        renewal_status.mark_submitted(session, run.task, at, run.id)   # submitted: in_renewal
+
+
+def submit_blockers(task: Task) -> list[str]:
+    """Why the renewal's submission robot may not run now (Arabic), or []."""
+    if task.step.key != SUBMIT or task.case.trigger != EXPIRING:
+        return []
+    return rules.check_dependencies(task.case.asset)
+
+
+def dependency_guard(session: Session, task: Task, at: datetime) -> str | None:
+    """Before the submission robot runs: when submit_blockers() finds a problem, the step
+    goes to a person (the branch officer, else the licensing manager) with the reason, on
+    the live panel too. Returns the reason, or None. Not while a run is open: the robot
+    already started. Flushes (the caller commits)."""
+    if task.state not in OPEN_TASK_STATES or is_handoff(task):
+        return None
+    blockers = submit_blockers(task)
+    if not blockers or session.scalars(select(RobotRun.id).where(
+            RobotRun.tenant_id == task.tenant_id, RobotRun.task_id == task.id,
+            RobotRun.status.in_(ACTIVE_RUN_STATUSES))).first() is not None:
+        return None
+    reason = DEPENDENCY_AR.format(issues="؛ ".join(blockers))
+    hand_to_human(session, task, reason, 1.0, at, roles=HANDOFF_ROLES)
+    record_agent_step(session, task.tenant_id, task.case_id, tool=GUARD_TOOL,
+                      summary_ar=reason, decision="handoff_human", confidence=1.0,
+                      task_id=task.id, output_json={"issues": blockers}, at=at,
+                      commit=False)
+    return reason
 
 
 def awaits_check(run: RobotRun) -> bool:

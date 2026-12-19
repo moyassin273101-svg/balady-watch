@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 
 from .schemas_common import UtcDateTime
 
-LicenseBand = Literal["cancelled", "suspended", "expired", "d0_30", "d31_60", "d61_90",
-                      "valid"]
+LicenseBand = Literal["cancelled", "suspended", "expired", "in_renewal", "d0_30", "d31_60",
+                      "d61_90", "valid"]
 ActionReason = Literal["expired_no_case", "expiring_no_case", "suspended", "cancelled",
                        "overdue_task", "waiting_on_person", "expired_in_case"]
 
@@ -16,6 +16,8 @@ class BandCounts(BaseModel):
     cancelled: int
     suspended: int
     expired: int
+    in_renewal: int = Field(description="«قيد التجديد»: the renewal was submitted (not "
+                                        "expired)")
     d0_30: int
     d31_60: int
     d61_90: int

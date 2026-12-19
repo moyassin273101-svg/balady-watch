@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import Alert, Case, RobotRun
-from app.services import audit
+from app.services import audit, renewal_status
 from app.services.agent_steps import record_agent_step
 
 ENGINE_TOOL = "workflow"
@@ -51,6 +51,7 @@ def apply_new_expiry(session: Session, case: Case, at: datetime) -> date | None:
               for a in session.scalars(select(Alert).where(*mine).order_by(Alert.id))]
     before = {"expiry_date": str(asset.expiry_date), "status": asset.status, "alerts": alerts}
     asset.expiry_date, asset.status = expiry, "active"
+    renewal_status.leave_renewal(asset)                # in_renewal ends with the new expiry
     session.execute(delete(Alert).where(*mine))
     audit.record(session, case.tenant_id, audit.SYSTEM, "asset.renewed", "asset", asset.id,
                  before=before, after={"expiry_date": str(expiry), "status": "active",

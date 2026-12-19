@@ -25,6 +25,9 @@ from workflows.types import CaseInput, CheckInput, StepResult
 from .conftest import TODAY
 from .test_cases import _asset
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 NOW = datetime(2026, 1, 1, 9, 0)
 OFFICER = "officer@deraah.test"
 MANAGER = "licensing.manager@deraah.test"
@@ -35,6 +38,7 @@ def case(session: Session, branch, grant) -> Case:
     grant(OFFICER, "branch_officer", "branch", "RYD-001")
     grant(MANAGER, "licensing_manager")
     _asset(session, branch.id, "balady", 30, number="LIC-1")
+    _asset(session, branch.id, "civil_defense", 400, number="CD-1")   # the submission guard
     [c] = open_due_cases(session, today=TODAY)
     return c
 

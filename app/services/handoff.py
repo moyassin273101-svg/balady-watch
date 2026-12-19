@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Asset, Case, Document, Task, User
-from app.services import audit, notify
+from app.services import audit, notify, renewal_status
 from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -143,6 +143,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
                          "decided_by_user_id": principal.user_id, "decided_by_name": name}
     set_case_state(session, task.case, "in_progress")
     touch(session, task)
+    renewal_status.mark_submitted(session, task, at)       # a person submitted it by hand
     audit.record(session, task.tenant_id, audit.Actor(principal.email, principal.user_id),
                  "task.human_decision", "task", task.id, before=before,
                  after={"state": "done", "note": reason, "evidence_file_id": file_id,

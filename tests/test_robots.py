@@ -37,6 +37,9 @@ from orchestrator.contract import ERROR_CODES, OUTPUT_KEYS, STEP_NAMES_AR, STEPS
 from .conftest import TODAY, auth
 from .test_cases import _asset
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 OPERATOR = "robot.operator@deraah.test"
 MANAGER = "licensing.manager@deraah.test"
 ADMIN = "admin@deraah.test"
@@ -70,6 +73,8 @@ def world(session: Session, grant) -> dict:
     session.commit()
     for days, code in ((10, "RYD-001"), (20, "RYD-002"), (30, "JED-014")):
         _asset(session, branches[code], "balady", days, number=f"LIC-{code}")
+        # a valid Civil Defense certificate: the submission guard lets the robot run
+        _asset(session, branches[code], "civil_defense", 400, number=f"CD-{code}")
     cases = {c.asset.branch.code: c for c in open_due_cases(session, today=TODAY)}
     operator = grant(OPERATOR, "robot_operator").user_id
     manager = grant(MANAGER, "licensing_manager").user_id

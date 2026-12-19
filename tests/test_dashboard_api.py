@@ -26,7 +26,8 @@ def test_one_band_per_license_first_match_wins() -> None:
              ("active", 31, "d31_60"), ("active", 60, "d31_60"), ("active", 61, "d61_90"),
              ("active", 90, "d61_90"), ("active", 91, "valid"), ("renewing", 5, "d0_30"),
              ("expired", 200, "expired"), ("suspended", -10, "suspended"),
-             ("cancelled", 5, "cancelled")]
+             ("cancelled", 5, "cancelled"), ("in_renewal", 5, "in_renewal"),
+             ("in_renewal", 200, "in_renewal"), ("in_renewal", -2, "expired")]
     for status, left, band in cases:
         assert bands.band_of(status, day + timedelta(days=left), day) == band, (status, left)
     info = {b["key"]: b for b in bands.describe(day)}
@@ -78,7 +79,8 @@ def test_counts_by_band_region_branch_and_kind(api_client: TestClient, org: dict
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["as_of"] == riyadh_today().isoformat()
-    assert body["totals"] == {"cancelled": 1, "suspended": 1, "expired": 1, "d0_30": 1,
+    assert body["totals"] == {"cancelled": 1, "suspended": 1, "expired": 1, "in_renewal": 0,
+                              "d0_30": 1,
                               "d31_60": 1, "d61_90": 1, "valid": 1}
     assert body["total"] == 7 and body["scope"]["all"] is True
     regions = {g["key"]: g for g in body["by_region"]}

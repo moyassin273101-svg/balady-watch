@@ -1580,6 +1580,11 @@ export interface components {
             d61_90: number;
             /** Expired */
             expired: number;
+            /**
+             * In Renewal
+             * @description «قيد التجديد»: the renewal was submitted (not expired)
+             */
+            in_renewal: number;
             /** Suspended */
             suspended: number;
             /** Valid */
@@ -1596,7 +1601,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "cancelled" | "suspended" | "expired" | "d0_30" | "d31_60" | "d61_90" | "valid";
+            key: "cancelled" | "suspended" | "expired" | "in_renewal" | "d0_30" | "d31_60" | "d61_90" | "valid";
             /**
              * Label
              * @description Arabic
@@ -4639,7 +4644,7 @@ export interface operations {
                 /** @description Region code; `-`: branches without a region */
                 region?: string | null;
                 /** @description The dashboard's band (one per license, server rule and Riyadh date): the list total equals the card's count */
-                band?: ("cancelled" | "suspended" | "expired" | "d0_30" | "d31_60" | "d61_90" | "valid") | null;
+                band?: ("cancelled" | "suspended" | "expired" | "in_renewal" | "d0_30" | "d31_60" | "d61_90" | "valid") | null;
                 status?: string | null;
                 /** @description Days */
                 expires_within?: number | null;
@@ -6962,7 +6967,7 @@ export interface operations {
     list_licenses_licenses_get: {
         parameters: {
             query?: {
-                status?: ("active" | "renewing" | "expired" | "suspended" | "cancelled") | null;
+                status?: ("active" | "renewing" | "expired" | "suspended" | "cancelled" | "in_renewal") | null;
             };
             header?: never;
             path?: never;

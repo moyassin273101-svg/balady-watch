@@ -46,6 +46,8 @@ def test_the_case_closes_and_the_license_is_marked_with_a_critical_alert(
     assert alert.message == MESSAGE_AR
     row = session.query(AuditLog).filter_by(action="asset.expiry_not_updated").one()
     assert (row.actor, row.after["case_id"]) == ("system", closed.id)
+    ended = session.query(AuditLog).filter_by(action="asset.renewal_ended").one()
+    assert ended.after["case_state"] == "closed"
 
 
 def test_it_is_first_in_the_action_list_and_opens_the_license(
@@ -56,6 +58,17 @@ def test_it_is_first_in_the_action_list_and_opens_the_license(
     assert (mine[0]["rank"], mine[0]["target"]) == (0, {"type": "asset",
                                                         "id": closed.asset_id})
     assert items[0]["reason"] == "expiry_not_updated"
+
+
+def test_listed_once_even_with_another_case_running_on_an_old_date(
+        session: Session, closed: Case) -> None:
+    asset = closed.asset
+    asset.expiry_date = NOW.date().replace(year=NOW.year - 1)        # the old date passed
+    session.add(Case(tenant_id=T, asset_id=asset.id, template_id=closed.template_id,
+                     state="in_progress", trigger="suspended"))
+    session.commit()
+    items, _ = action_list(session, T, None, None, day=NOW.date(), now=NOW)
+    assert [i["reason"] for i in items if i["asset_id"] == asset.id] == ["expiry_not_updated"]
 
 
 def test_no_second_renewal_case_until_the_expiry_is_updated(

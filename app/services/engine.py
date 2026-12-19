@@ -141,10 +141,11 @@ def _skip_unserved(session: Session, case: Case, task: Task, at: datetime) -> Ta
 def close_case(session: Session, case: Case, at: datetime) -> None:
     """Every step is done: the asset takes the renewed license's expiry, and the case is
     closed. A renewal without a readable expiry marks the license (expiry_missing). Flushes."""
-    if renewal.apply_new_expiry(session, case, at) is None and case.trigger == EXPIRING:
-        expiry_missing.mark(session, case, at)
+    renewed = renewal.apply_new_expiry(session, case, at)
     before = {"state": case.state}
     case.state, case.closed_at = "closed", at
+    if renewed is None and case.trigger == EXPIRING:    # after: its audit names "closed"
+        expiry_missing.mark(session, case, at)
     audit.record(session, case.tenant_id, audit.SYSTEM, "case.close", "case", case.id,
                  before=before, after={"state": "closed", "asset_id": case.asset_id})
     session.flush()

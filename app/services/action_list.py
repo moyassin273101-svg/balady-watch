@@ -64,7 +64,7 @@ def _asset_items(tid: str, branch_ids: Collection[int] | None, day: date) -> lis
              (2, "expiring_no_case", and_(soon, ~has_case, ~marked)),
              (3, "suspended", Asset.status == "suspended"),
              (4, "cancelled", Asset.status == "cancelled"),
-             (7, "expired_in_case", and_(expired, has_case)))
+             (7, "expired_in_case", and_(expired, has_case, ~marked)))
     return [_assets(tid, branch_ids).with_only_columns(
                 literal(rank, Integer).label("rank"), literal(reason).label("reason"),
                 Asset.id.label("asset_id"), case_id.label("case_id"),

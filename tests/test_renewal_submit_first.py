@@ -11,7 +11,15 @@ from sqlalchemy.orm import Session
 
 from app.models import IN_RENEWAL, MANUAL_STATUSES, Asset, AuditLog, Branch, Case, Company, Tenant
 from app.portals import registry
-from app.services import asset_status, engine, handoff, renewal_status, robot_results, supersede
+from app.services import (
+    asset_status,
+    engine,
+    handoff,
+    renewal_status,
+    robot_guards,
+    robot_results,
+    supersede,
+)
 from app.services import robots as svc
 from app.services.cases import open_due_cases
 from app.services.master_sheet import STATUSES
@@ -141,6 +149,18 @@ def test_cancelling_the_case_brings_the_previous_status_back(
     ended = session.query(AuditLog).filter_by(action="asset.renewal_ended").one()
     assert (ended.actor, ended.after["case_id"], ended.after["status"]) == (
         "system", case.id, "active")
+
+
+def test_the_guard_stays_out_once_the_robot_submitted(session: Session, world: dict) -> None:
+    case = world["cases"]["RYD-001"]
+    robot_submits(session, case)
+    cd = session.query(Asset).filter_by(kind="civil_defense", number="CD-RYD-001").one()
+    cd.status = "suspended"                    # edited after the submission
+    session.commit()
+    [task] = [t for t in case.tasks if t.step.key == "submit_renewal"]
+    task.state = "checking"                    # the agent has not checked the output yet
+    assert robot_guards.dependency_guard(session, task, T0) is None
+    assert not (task.check_result or {}).get("handoff")
 
 
 def test_the_authority_wins_over_in_renewal(session: Session, world: dict) -> None:

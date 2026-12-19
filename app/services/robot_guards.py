@@ -109,14 +109,14 @@ def submit_blockers(task: Task) -> list[str]:
 def dependency_guard(session: Session, task: Task, at: datetime) -> str | None:
     """Before the submission robot runs: when submit_blockers() finds a problem, the step
     goes to a person (the branch officer, else the licensing manager) with the reason, on
-    the live panel too. Returns the reason, or None. Not while a run is open: the robot
-    already started. Flushes (the caller commits)."""
+    the live panel too. Returns the reason, or None. Not once the robot started or
+    submitted (a run of the step's own robot open or done). Flushes (the caller commits)."""
     if task.state not in OPEN_TASK_STATES or is_handoff(task):
         return None
     blockers = submit_blockers(task)
-    if not blockers or session.scalars(select(RobotRun.id).where(
+    if not blockers or any(not is_gate_run(r) for r in session.scalars(select(RobotRun).where(
             RobotRun.tenant_id == task.tenant_id, RobotRun.task_id == task.id,
-            RobotRun.status.in_(ACTIVE_RUN_STATUSES))).first() is not None:
+            RobotRun.status.in_((*ACTIVE_RUN_STATUSES, "done"))))):
         return None
     reason = DEPENDENCY_AR.format(issues="؛ ".join(blockers))
     hand_to_human(session, task, reason, 1.0, at, roles=HANDOFF_ROLES)

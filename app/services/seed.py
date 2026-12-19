@@ -152,8 +152,8 @@ DEMO_PROGRESS: dict[str, tuple[tuple[tuple[str, str, float, str], ...],
         ("read_asset", "info", 0.99, "رخصة بلدي لفرع العليا تنتهي خلال 5 أيام: التجديد عاجل."),
         ("check_dependencies", "approved", 0.96,
          "شهادة الدفاع المدني والسجل التجاري ساريان وينتهيان بعد رخصة بلدي."),
-        ("read_documents", "rejected", 0.91,
-         "لم يرفق الروبوت رقم الطلب في نتيجته الأولى، فأُعيد التحقق منه على البوابة."),
+        ("read_documents", "approved", 0.91,
+         "قرأ الوكيل نتيجة الروبوت: رقم الطلب وفاتورة سداد موجودان."),
         ("request_robot_run", "info", 0.95,
          "قدّم الروبوت طلب التجديد على بوابة بلدي: الرسوم بانتظار الاعتماد."),
     ), ("approve_fees", "finance@deraah.test", 1, 4)),
@@ -226,6 +226,8 @@ def _wait_on_first(session: Session, first: Task, user_id: int | None, reason: s
                               "confidence": 0.55}
         first.assigned_at = now - timedelta(days=since_days)
         case.state = "waiting_human"
+    else:                                         # the robot's step: the case is under way
+        case.state = "in_progress"
     first.due_at = now + timedelta(days=due_days)
     session.flush()
     emit(session, first.tenant_id, case.id, "task", {"task_id": first.id})

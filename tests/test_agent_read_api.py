@@ -241,7 +241,7 @@ def test_the_demo_seed_gives_the_three_endpoints_something_to_show(
 
     ryd = cases["RYD-001"]
     steps = api_client.get(f"/cases/{ryd.id}/agent-steps", headers=auth(ADMIN)).json()
-    assert [s["decision"] for s in reversed(steps)] == ["info", "approved", "rejected", "info"]
+    assert [s["decision"] for s in reversed(steps)] == ["info", "approved", "approved", "info"]
     assert all(s["task_id"] == ryd.tasks[0].id and s["summary"] for s in steps)
     finance = "finance@deraah.test"                 # v3: the robot submitted, fees wait
     items, total = my_tasks(session, uid(session, finance), None, today=TODAY, now=T0)
@@ -254,6 +254,7 @@ def test_the_demo_seed_gives_the_three_endpoints_something_to_show(
     detail = api_client.get(f"/cases/{cases['BRD-006'].id}", headers=auth(ADMIN)).json()
     assert [t["state"] for t in detail["timeline"][:2]] == ["pending", "upcoming"]
     assert detail["current_step"]["type"] == "robot" and detail["timeline"][0]["robot"]
+    assert detail["state"] == "in_progress"                   # under way at the robot
     assert api_client.get(f"/cases/{ryd.id}", headers=auth(ADMIN)).json()["state"] == (
         "waiting_human")
 

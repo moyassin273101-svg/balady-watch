@@ -8,8 +8,9 @@ from .schemas_common import UtcDateTime
 
 LicenseBand = Literal["cancelled", "suspended", "expired", "in_renewal", "d0_30", "d31_60",
                       "d61_90", "valid"]
-ActionReason = Literal["expired_no_case", "expiring_no_case", "suspended", "cancelled",
-                       "overdue_task", "waiting_on_person", "expired_in_case"]
+ActionReason = Literal["expiry_not_updated", "expired_no_case", "expiring_no_case",
+                       "suspended", "cancelled", "overdue_task", "waiting_on_person",
+                       "expired_in_case"]
 
 
 class BandCounts(BaseModel):
@@ -81,7 +82,7 @@ class ActionTarget(BaseModel):
 
 
 class ActionItem(BaseModel):
-    rank: int = Field(description="1 most urgent; the reason's rank")
+    rank: int = Field(description="0 most urgent; the reason's rank")
     reason: ActionReason
     reason_label: str = Field(description="Arabic")
     asset_id: int

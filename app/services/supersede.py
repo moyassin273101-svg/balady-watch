@@ -27,7 +27,7 @@ from app.models import (
     Case,
     RobotRun,
 )
-from app.services import audit, renewal_status
+from app.services import audit, expiry_missing, renewal_status
 from app.services.events import emit
 from app.templates import EXPIRING
 
@@ -198,6 +198,7 @@ def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
                             actor, at)
     for old in found.assets:
         old.superseded_by_id, old.superseded_at = new.id, at
+        expiry_missing.clear(session, old, at, "superseded")   # the new license has its date
         case_note = ({"case_id": found.case.id, "case": done}
                      if found.case is not None and old.id == case_asset else {})
         audit.record(session, new.tenant_id, actor, "asset.supersede", "asset", old.id,

@@ -34,6 +34,7 @@ regenerated):
 | `GET /api/v1/assets?band=in_renewal` | the same rule as the card (`app/services/bands.py`) |
 | `GET /api/v1/assets?status=in_renewal` | the status filter (a string) finds it |
 | `GET /api/v1/licenses?status=` | the legacy `LicenseStatus` enum gains `in_renewal` |
+| `GET /api/v1/dashboard/actions` | `ActionReason` gains `expiry_not_updated` (rank 0) |
 | `POST /api/v1/assets/{id}/status` | unchanged: `in_renewal` is not in `ManualStatus` → 422 |
 
 ## 4. Data touched
@@ -42,6 +43,7 @@ regenerated):
 | `workflow_templates`, `template_steps` | `balady_renewal` **v3** written by `ensure_template` on first use; v2 is deactivated | |
 | `assets.status` | new value `in_renewal` (no check constraint on the column: `docs/REVIEW_BACKLOG.md`) | `asset.in_renewal`, `asset.renewal_ended` (actor `system`) |
 | `assets.status_before_renewal` | new column (migration `0022_in_renewal`); the status before in_renewal | |
+| `assets.expiry_update_due_at`, `alerts` | new column (0022): renewed without a readable expiry; a critical alert | `asset.expiry_not_updated`, `asset.expiry_updated` |
 
 **Template v3** (`app/portals/adapters/balady.py`): 1 `submit_renewal` (robot), 2
 `nafath_approval`, 3 `approve_fees`, 4 `pay_sadad`, 5 `verify_payment`, 6 `track_request`,
@@ -71,6 +73,19 @@ Arabic reason, on the live panel too (`dependency_guard`), and the run button is
 There is no "failed" case state today: a case ends `closed` or `cancelled`. A future end
 without renewal must call `renewal_status.restore_status`.
 
+**A renewal without a readable new expiry** (owner 2026-12-19; `app/services/expiry_missing.py`):
+the download robot's date cannot be read (missing, Hijri, garbled). The case still closes;
+the license takes its previous status back and keeps its old date, and is **marked**
+(`assets.expiry_update_due_at`, migration 0022): a critical alert «تم التجديد ولم يُحدَّث
+تاريخ الانتهاء» (audit `asset.expiry_not_updated`), the action list's first item
+`expiry_not_updated` (target: the asset), and **no new renewal (`expiring`) case** for it
+while marked, so the robot never submits the same renewal twice. A suspension or
+cancellation still opens its own case. The mark goes away by itself when the expiry is
+updated: a new license uploaded or imported supersedes this one (`supersede`, the call of
+intake, import and master import), or a later readable date (`apply_new_expiry`); audit
+`asset.expiry_updated`. The fuller fix (the case waits on a person's "update the expiry"
+task with the downloaded document) is in `docs/REVIEW_BACKLOG.md`.
+
 **Bands** (`app/services/bands.py`): cancelled > suspended > expired > **in_renewal** >
 d0_30 > d31_60 > d61_90 > valid. An expired license stays `expired` even when in_renewal.
 The action list adds no item: an expired one with a running case is `expired_in_case`.
@@ -82,6 +97,7 @@ Web: the band card and the status label «قيد التجديد» come from the 
 ## 6. Tests that prove it
 | What | Test |
 |---|---|
+| Renewed without a readable expiry: marked, alert, first in the action list, no second renewal case, a suspension still opens, the mark lifted by a new license or a readable date | `tests/test_expiry_missing.py` |
 | v3 first step; a v2 case keeps v2; robot success → in_renewal with audit; by hand → in_renewal; the guard refuses and hands off; cancel restores; suspended wins; nobody sets it (422, sheet); expired stays expired, band list = card, status filter, other tenant not counted; downgrade refuses | `tests/test_renewal_submit_first.py` |
 | The demo on v3 (HAS-002 at the robot with its button, JED-014 handed off by the guard, RYD-001 escalated at the fees) | `tests/test_demo_seed.py`, `tests/test_demo_driver.py` |
 | Band order | `tests/test_dashboard_api.py` |
@@ -96,5 +112,9 @@ Web: the band card and the status label «قيد التجديد» come from the 
 - `renewing` (the old daily check's status) stays until after the demo
   (`docs/REVIEW_BACKLOG.md`); no new code sets it.
 - No check constraint on `assets.status` (backlog).
+- The license becomes in_renewal when the robot reports `done`, before the agent's check of
+  its output (owner: any end of the step). A check that hands the step to a person leaves
+  it in_renewal; the person's close confirms it.
+- A v2 case's `submit_renewal` (its step 3) also gets the guard and in_renewal.
 - A person who closes a guarded step by hand makes the license in_renewal (owner): the
   close note is the record of the manual submission.

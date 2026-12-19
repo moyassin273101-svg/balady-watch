@@ -35,6 +35,7 @@ export const zActionItem = z.object({
     number: z.string().nullable(),
     rank: z.int(),
     reason: z.enum([
+        'expiry_not_updated',
         'expired_no_case',
         'expiring_no_case',
         'suspended',

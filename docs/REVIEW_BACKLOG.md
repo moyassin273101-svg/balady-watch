@@ -36,6 +36,7 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - `feat/backend-import-hardening` `app/services/branches.py` `create`: a code conflict rolls back the caller's whole transaction (both callers roll back anyway). Use a savepoint, or say so in the docstring.
 - `feat/backend-import-hardening` `app/services/master_import.py` `_replaced_ids`: runs `supersede.plan` again after `_license_action`; return the plan's asset ids from it instead (two queries less per superseded license).
 - `feat/backend-renewal-submit-first` (owner 2026-12-17): remove the old status `renewing` (`app/services/checks.py` daily check, `seed.py`, the Streamlit labels, `LicenseStatus`) after the demo; `in_renewal` replaces it.
+- `feat/backend-renewal-submit-first` (owner 2026-12-19): a renewal without a readable new expiry should not close: a person's task "تحديث تاريخ الانتهاء يدويًا" with the downloaded document, the asset stays in_renewal, the person enters the date (validated, audited), the asset becomes active and the case closes. Today: `expiry_missing` (restore + critical alert + no new renewal case until the date is updated).
 - `feat/backend-renewal-submit-first` (owner 2026-12-17): add a check constraint on `assets.status` (`ASSET_STATUSES`) after the demo; check existing databases for other values first.
 
 ## #99 CodeRabbit findings, not fixed yet

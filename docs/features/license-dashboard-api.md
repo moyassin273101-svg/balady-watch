@@ -57,6 +57,7 @@ query count does not grow with 30 more branches.
 
 | Rank | `reason` | What | `target` |
 |---|---|---|---|
+| 0 | `expiry_not_updated` | renewed, but the new expiry could not be read (`docs/features/renewal-submit-first.md`); not listed again as 1 or 2 | asset |
 | 1 | `expired_no_case` | expired, no running case | asset |
 | 2 | `expiring_no_case` | 0–30 days, no running case | asset |
 | 3 | `suspended` | suspended | the running case, else the asset |

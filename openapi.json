@@ -121,12 +121,13 @@
             "title": "Number"
           },
           "rank": {
-            "description": "1 most urgent; the reason's rank",
+            "description": "0 most urgent; the reason's rank",
             "title": "Rank",
             "type": "integer"
           },
           "reason": {
             "enum": [
+              "expiry_not_updated",
               "expired_no_case",
               "expiring_no_case",
               "suspended",

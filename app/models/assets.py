@@ -47,6 +47,9 @@ class Asset(TenantScoped, Base):
     # The status the license had when it became in_renewal; it comes back when the renewal
     # case is cancelled (app/services/renewal_status.py).
     status_before_renewal = Column(String(16))
+    # Set when a renewal closed without a readable new expiry: no new renewal case until
+    # the expiry is updated (app/services/expiry_missing.py).
+    expiry_update_due_at = Column(DateTime)
     notes = Column(Text)                            # free notes (e.g. the master sheet's)
     branch = relationship("Branch", back_populates="assets")
     alerts = relationship("Alert", back_populates="asset")

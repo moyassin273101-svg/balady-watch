@@ -8,6 +8,8 @@ Create Date: 2026-12-19
   `in_renewal` (app/services/renewal_status.py); it comes back when the renewal case is
   cancelled. `in_renewal` itself is a value of the existing `status` column, which has no
   check constraint (adding one is in docs/REVIEW_BACKLOG.md).
+- assets.expiry_update_due_at: a renewal closed without a readable new expiry; no new
+  renewal case until the expiry is updated (app/services/expiry_missing.py).
 
 Downgrade refuses while a license is `in_renewal`: the older code does not know the status
 and could not bring the previous one back.
@@ -26,6 +28,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     with op.batch_alter_table("assets") as batch:
         batch.add_column(sa.Column("status_before_renewal", sa.String(16), nullable=True))
+        batch.add_column(sa.Column("expiry_update_due_at", sa.DateTime(), nullable=True))
 
 
 def downgrade() -> None:
@@ -36,4 +39,5 @@ def downgrade() -> None:
         raise RuntimeError(f"cannot downgrade: {found} asset(s) are in_renewal; finish or "
                            "cancel their renewal cases first")
     with op.batch_alter_table("assets") as batch:
+        batch.drop_column("expiry_update_due_at")
         batch.drop_column("status_before_renewal")

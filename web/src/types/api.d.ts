@@ -1293,14 +1293,14 @@ export interface components {
             number: string | null;
             /**
              * Rank
-             * @description 1 most urgent; the reason's rank
+             * @description 0 most urgent; the reason's rank
              */
             rank: number;
             /**
              * Reason
              * @enum {string}
              */
-            reason: "expired_no_case" | "expiring_no_case" | "suspended" | "cancelled" | "overdue_task" | "waiting_on_person" | "expired_in_case";
+            reason: "expiry_not_updated" | "expired_no_case" | "expiring_no_case" | "suspended" | "cancelled" | "overdue_task" | "waiting_on_person" | "expired_in_case";
             /**
              * Reason Label
              * @description Arabic

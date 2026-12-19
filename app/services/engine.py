@@ -33,7 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import audit, nafath, notify, renewal, sla
+from app.services import audit, expiry_missing, nafath, notify, renewal, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -140,8 +140,9 @@ def _skip_unserved(session: Session, case: Case, task: Task, at: datetime) -> Ta
 
 def close_case(session: Session, case: Case, at: datetime) -> None:
     """Every step is done: the asset takes the renewed license's expiry, and the case is
-    closed. Flushes."""
-    renewal.apply_new_expiry(session, case, at)
+    closed. A renewal without a readable expiry marks the license (expiry_missing). Flushes."""
+    if renewal.apply_new_expiry(session, case, at) is None and case.trigger == EXPIRING:
+        expiry_missing.mark(session, case, at)
     before = {"state": case.state}
     case.state, case.closed_at = "closed", at
     audit.record(session, case.tenant_id, audit.SYSTEM, "case.close", "case", case.id,

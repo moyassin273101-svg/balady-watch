@@ -1,8 +1,8 @@
 # Review: feat/backend-renewal-submit-first
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -86,6 +86,22 @@ Test-only fix after 3 AI rounds: the two Temporal integration tests run their v2
 
 ### Approved commits
 - c68a3bb test: the Temporal relay tests run their v2 mechanics on v2 (renewal_v2 fixture)
+
+### Findings
+None.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...a9badd80130b on 2026-12-20 00:16._
+
+### Verdict
+owner approval
+
+### Reason
+Test-only: the Temporal relay test's branch gets a valid civil-defense certificate, so the dependency guard lets the robot run (integration CI)
+
+### Approved commits
+- a9badd8 test: the Temporal relay test's branch has a valid civil-defense certificate (the dependency guard lets the robot run)
 
 ### Findings
 None.

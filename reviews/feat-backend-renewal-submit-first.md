@@ -1,6 +1,6 @@
 # Review: feat/backend-renewal-submit-first
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -53,3 +53,22 @@ approve with nits
 - `docs/DECISIONS.md` has the 2026-12-17 entry but no 2026-12-19 entry for the "renewal without a readable expiry" rule that both the feature doc and `expiry_missing.py` cite; consider adding it.
 - The audit screen will show raw codes for the four new audit actions (`asset.in_renewal`, `asset.renewal_ended`, `asset.expiry_not_updated`, `asset.expiry_updated`): `web/src/i18n/ar.json` `audit.actions` has no labels for them and `audit-labels.ts` falls back to the action name.
 - `change-under-review.diff` was not in the tree, so this round was done from the branch files; the PR's "MCP verification" and "Security review (Claude, extra layer)" sections and the owner exception still need checking on GitHub.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...ada04424a415 on 2026-12-19 20:28._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `web/src/components/dashboard/status-cards.tsx:15` — rule §1.1: `CARD_ORDER` now has eight bands after this diff added `in_renewal` (`web/src/lib/license-dashboard.ts:16`), but the grid is still `grid-cols-2 … sm:grid-cols-4 xl:grid-cols-7` and the comment on line 11 still says "Seven cards". On `xl` screens the eighth card wraps onto a second row alone (7 + 1), so the dashboard's card row is misaligned at desktop widths. Fix: the frontend session (this file is outside the owner exception listed in `docs/features/renewal-submit-first.md` §5) changes the `xl` track count for eight cards (e.g. `xl:grid-cols-4 2xl:grid-cols-8` or `xl:grid-cols-8`) and updates the comment, or the item is logged in `docs/REVIEW_BACKLOG.md`.
+2. **[minor]** `app/services/dashboard.py:126` — rule §1.1: `kpis()` counts `renewing` only for `l.status == "renewing"`, but the new flow sets the license to `in_renewal` when the `submit_renewal` step ends at case opening (up to 90 days out), while the legacy daily check (`app/services/checks.py:51`) only flips `active` → `renewing`; once a license is `in_renewal` it is never counted. The Streamlit dashboard's "قيد التجديد" KPI therefore drops to 0 for every license handled by the new pipeline, even though the diff added the `in_renewal` label to `STATUS_AR` (line 35). Fix: count `l.status in ("renewing", "in_renewal")` in `kpis()` (a bug fix, allowed on the frozen `dashboard/`), or record it in the backlog.
+3. **[nit]** `web/src/lib/license-dashboard.ts:15` — rule §1.1: the comment "valid first, then by days, then the blocked" no longer describes line 16, where `in_renewal` sits between `d61_90` and `expired`. Fix: state where `in_renewal` goes (e.g. "then `in_renewal`, then expired and the blocked").
+4. **[nit]** `docs/features/README.md:33` — rule §10.2: the new index row's Screens column says "none (the band and status come from the contract)", while `docs/features/renewal-submit-first.md` §5 records that this PR hand-edited six `web/` files (styles, band order, labels, tests) under the owner exception for the frontend session to review; the index hides those edits from a reader who only scans the table. Fix: mention the owner-exception web edits in the row (e.g. "no new screen; `web/` edits under owner exception, see §5").
+
+### Notes
+- Already parked in `docs/REVIEW_BACKLOG.md` (lines 40–43) and not re-reported: `audit.actions` in `web/src/i18n/ar.json` has no labels for `asset.in_renewal`, `asset.renewal_ended`, `asset.expiry_not_updated`, `asset.expiry_updated` (so the admin audit log falls back to the raw code), `next_definition` checking blockers before `needs_status_check`, `_last_run_id` possibly picking the `check_status` gate run, and rank 0 `expiry_not_updated` taking a running suspension case as target.
+- Rechecked and found sound: migration `0022` refuses downgrade while any asset is `in_renewal` and mirrors the models; `expiry_missing.mark`/`clear` match the 2026-12-19 decision and the mark clears on both update paths (`renewal.apply_new_expiry`, `supersede`); `open_due_cases` blocks only new `expiring` cases for a marked asset while `suspended`/`cancelled` links still open; `bandOf`/`LICENSE_BANDS` match `app/services/bands.py` (expired before `in_renewal`); `renewed_status` keeps a suspended/cancelled status while taking the new date; `renewal_v2` fixture registration/unregistration does not leak; all touched code files and tests are within the size limits.
+- `assets.assetStatus.renewing` and `in_renewal` both read «قيد التجديد» (`web/src/i18n/ar.json:212-213`); harmless while the legacy status is kept for the demo, but the two values become indistinguishable in the status column.
+- Review covers only the attached diff; the PR's MCP/security-review sections and CI state are outside it.

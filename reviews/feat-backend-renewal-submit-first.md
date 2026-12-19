@@ -1,7 +1,8 @@
 # Review: feat/backend-renewal-submit-first
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -72,3 +73,19 @@ approve with nits
 - Rechecked and found sound: migration `0022` refuses downgrade while any asset is `in_renewal` and mirrors the models; `expiry_missing.mark`/`clear` match the 2026-12-19 decision and the mark clears on both update paths (`renewal.apply_new_expiry`, `supersede`); `open_due_cases` blocks only new `expiring` cases for a marked asset while `suspended`/`cancelled` links still open; `bandOf`/`LICENSE_BANDS` match `app/services/bands.py` (expired before `in_renewal`); `renewed_status` keeps a suspended/cancelled status while taking the new date; `renewal_v2` fixture registration/unregistration does not leak; all touched code files and tests are within the size limits.
 - `assets.assetStatus.renewing` and `in_renewal` both read «قيد التجديد» (`web/src/i18n/ar.json:212-213`); harmless while the legacy status is kept for the demo, but the two values become indistinguishable in the status column.
 - Review covers only the attached diff; the PR's MCP/security-review sections and CI state are outside it.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...c68a3bb42fae on 2026-12-19 23:49._
+
+### Verdict
+owner approval
+
+### Reason
+Test-only fix after 3 AI rounds: the two Temporal integration tests run their v2 mechanics on the renewal_v2 fixture (they waited for complete_documents, which template v3 does not have)
+
+### Approved commits
+- c68a3bb test: the Temporal relay tests run their v2 mechanics on v2 (renewal_v2 fixture)
+
+### Findings
+None.

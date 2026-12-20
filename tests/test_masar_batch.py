@@ -210,6 +210,20 @@ def test_another_number_for_the_same_case_is_a_conflict(api_client: TestClient,
     assert session.query(AuditLog).filter_by(action="masar.request_conflict").count() == 1
 
 
+def test_a_number_already_used_by_another_case_is_a_conflict(
+        api_client: TestClient, session: Session, branch, case: Case, token: str) -> None:  # noqa: ANN001
+    other = _case(session, branch.id, number="LIC-2")
+    claim_id = _open(api_client, token, session, case)     # one claim holds both cases
+    r = _results(api_client, token, claim_id, [
+        {"work_id": _task(session, other, OPEN).id, "status": "done",
+         "masar_request_no": "MS-100"}])
+    assert _verdicts(r) == ["conflict"]
+    assert r.json()["items"][0]["detail"] == "رقم طلب مسار هذا مسجّل بالفعل لحالة أخرى"
+    session.expire_all()
+    assert session.query(MasarRequest).count() == 1
+    assert "مسجّل لحالة أخرى" in session.query(Alert).one().message
+
+
 def test_an_expired_claim_is_invalid_and_stores_nothing(api_client: TestClient,
                                                         session: Session, case: Case,
                                                         token: str) -> None:

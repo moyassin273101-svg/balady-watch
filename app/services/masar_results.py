@@ -33,6 +33,8 @@ UNCERTAIN = "BRANCH_MATCH_UNCERTAIN"
 MIN_SCORE = 0.9
 EXPIRED_AR = "انتهت مدة حجز هذا العنصر أو لا يخص هذا الحجز؛ يُعاد في التشغيل التالي"
 BAD_NO_AR = "رقم طلب مسار غير صالح (حروف إنجليزية وأرقام و- حتى 64)"
+TAKEN_AR = ("أبلغ روبوت مسار عن رقم الطلب {no} لهذه الحالة وهو مسجّل لحالة أخرى؛ "
+            "راجع الطلب في مسار")
 CONFLICT_AR = ("أبلغ روبوت مسار عن رقم طلب مختلف ({new}) لحالة سُجّل لها الطلب {old}؛ "
                "راجع الطلبين في مسار")
 
@@ -69,8 +71,7 @@ def each(session: Session, items: list[dict[str, Any]],
     return out
 
 
-def claimed_task(session: Session, client: RobotClient, work_id: object, claim_id: str,
-                 at: datetime) -> Task | None:
+def claimed_task(session: Session, client: RobotClient, work_id: object) -> Task | None:
     """The tenant's task of this work id (None: unknown)."""
     if not isinstance(work_id, int) or isinstance(work_id, bool):
         raise Invalid("work_id مطلوب")
@@ -146,7 +147,7 @@ def open_results(session: Session, client: RobotClient, body: dict[str, Any],
 
 def _open_item(session: Session, client: RobotClient, body: dict[str, Any],
                item: dict[str, Any], at: datetime) -> dict[str, Any]:
-    task = claimed_task(session, client, item.get("work_id"), body["claim_id"], at)
+    task = claimed_task(session, client, item.get("work_id"))
     if task is None:
         _refused(session, client, item, "unknown_work")
         return verdict(item, "unknown")
@@ -175,13 +176,18 @@ def _opened(session: Session, client: RobotClient, body: dict[str, Any], task: T
     if mine is not None:
         if mine.request_no == number:
             return verdict(item, "already_recorded")
-        return _conflict(session, client, task, str(mine.request_no), number)(item)
+        return _conflict(session, client, task, CONFLICT_AR.format(old=mine.request_no,
+                                                                   new=number),
+                         {"recorded": mine.request_no, "reported": number},
+                         "سُجّل لهذه الحالة رقم طلب آخر")(item)
     if task.case.state not in ACTIVE_CASE_STATES:
         return verdict(item, "case_closed")
     taken = session.scalars(select(MasarRequest).where(
         MasarRequest.tenant_id == task.tenant_id, MasarRequest.request_no == number)).first()
     if taken is not None:
-        return _conflict(session, client, task, str(taken.request_no), number)(item)
+        return _conflict(session, client, task, TAKEN_AR.format(no=number),
+                         {"reported": number, "recorded_case_id": taken.case_id},
+                         "رقم طلب مسار هذا مسجّل بالفعل لحالة أخرى")(item)
     check_claim(task, body["claim_id"], at)
     name = _branch_name(item)
     run = run_row(session, client, task, OPEN, "done", body, item, at)
@@ -198,12 +204,12 @@ def _opened(session: Session, client: RobotClient, body: dict[str, Any], task: T
     return verdict(item, "recorded")
 
 
-def _conflict(session: Session, client: RobotClient, task: Task, old: str,
-              new: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    alert(session, task, CONFLICT_AR.format(old=old, new=new))
+def _conflict(session: Session, client: RobotClient, task: Task, message: str,
+              data: dict[str, Any], detail: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    alert(session, task, message)
     audit.record(session, task.tenant_id, actor(client), "masar.request_conflict", "task",
-                 task.id, after={"recorded": old, "reported": new}, outcome="denied")
-    return lambda item: verdict(item, "conflict", "سُجّل لهذه الحالة رقم طلب آخر")
+                 task.id, after=data, outcome="denied")
+    return lambda item: verdict(item, "conflict", detail)
 
 
 def _branch_name(item: dict[str, Any]) -> str | None:

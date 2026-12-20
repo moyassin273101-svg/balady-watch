@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 
 /** Literal class names shared by the forms (Tailwind must see them). */
 export const INPUT = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand";
-const BUTTON = "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
-export const BTN_PRIMARY = `${BUTTON} bg-brand text-white hover:opacity-90`;
+const BUTTON = "inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
+/** Primary: brand with white SemiBold text, brand-dark on hover. Secondary: white with a line border. */
+export const BTN_PRIMARY = `${BUTTON} bg-brand text-white hover:bg-brand-dark`;
 export const BTN_SECONDARY = `${BUTTON} border border-line bg-surface text-ink hover:bg-canvas`;
 export const BTN_DANGER = `${BUTTON} bg-danger text-white hover:opacity-90`;
 

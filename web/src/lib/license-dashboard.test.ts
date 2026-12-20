@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  actionHref, bandHref, bandOf, byUrgency, CARD_ORDER, dashboardQuery, isBand, isTaskReason, LICENSE_BANDS, NO_REGION, percentOf, regionParam,
+  actionHref, bandHref, bandOf, byUrgency, CARD_GRID_ORDER, CARD_ORDER, dashboardQuery, isBand, isTaskReason, LICENSE_BANDS, NO_REGION, percentOf, regionParam,
 } from "./license-dashboard";
 import ar from "@/i18n/ar.json";
 import type { ActionReason, AssetItem, BandCounts, CountsGroup } from "@/types";
@@ -37,6 +37,11 @@ describe("one band per license", () => {
       expect(isBand(band)).toBe(true);
     }
     expect([isBand("x"), isBand(null), isBand("__proto__")]).toEqual([false, false, false]);
+  });
+
+  it("lays the cards out most urgent first, every band once", () => {
+    expect(CARD_GRID_ORDER).toEqual(["expired", "d0_30", "d31_60", "d61_90", "in_renewal", "suspended", "cancelled", "valid"]);
+    expect([...CARD_GRID_ORDER].sort()).toEqual([...LICENSE_BANDS].sort());
   });
 });
 

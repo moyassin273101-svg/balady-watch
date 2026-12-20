@@ -14,6 +14,8 @@ export const LICENSE_BANDS = ["suspended", "cancelled", "expired", "in_renewal",
 
 /** The order of the cards on the page (design): valid first, then by days, then the blocked. */
 export const CARD_ORDER: readonly LicenseBand[] = ["valid", "d0_30", "d31_60", "d61_90", "in_renewal", "expired", "suspended", "cancelled"];
+/** The status cards, four to a row, the most urgent first (Deraah design, owner 2026-12-20). */
+export const CARD_GRID_ORDER: readonly LicenseBand[] = ["expired", "d0_30", "d31_60", "d61_90", "in_renewal", "suspended", "cancelled", "valid"];
 
 /** The region key of branches without a region: `region=-` on every dashboard and list route. */
 export const NO_REGION = "-";

@@ -30,7 +30,7 @@ export function RobotRunButton({ task, busy, onDone }: RobotRunButtonProps) {
         type="button"
         onClick={() => void run(() => startRobotRun(taskId))}
         disabled={pending || busy}
-        className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex items-center gap-2 rounded-[10px] bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
       >
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Play className="size-4" aria-hidden />}
         {t("robot.runButton")}

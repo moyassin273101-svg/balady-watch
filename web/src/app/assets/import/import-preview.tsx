@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/screen-state";
 import { formatDate } from "@/lib/datetime";
 import { pageOfRows, ROW_FILTERS, type RowFilter } from "@/lib/license-import";
 import type { ImportCounts, ImportPreview, ImportRow } from "@/types";
+import { pillClass } from "@/components/ui/status-pill";
 
 const COUNT_KEYS = ["rows", "valid", "invalid", "new_licenses", "superseded", "unchanged", "new_branches"] as const;
 
@@ -94,7 +95,7 @@ function RowsTable({ rows }: { rows: ImportRow[] }) {
               <td className="px-3 py-2 text-muted">{row.row}</td>
               <td className="px-3 py-2">
                 {row.branch_name} <span className="text-xs text-muted">({row.branch_code})</span>
-                {row.new_branch && <span className="ms-2 rounded-full bg-brand-soft px-2 py-0.5 text-xs text-brand">{t("licenseImport.newBranch")}</span>}
+                {row.new_branch && <span className={`ms-2 ${pillClass("brand")}`}>{t("licenseImport.newBranch")}</span>}
               </td>
               <td className="whitespace-nowrap px-3 py-2">{row.kind ? t(`assetKinds.${row.kind}`, row.kind) : "—"}</td>
               <td className="whitespace-nowrap px-3 py-2 font-mono text-xs" dir="ltr">{row.number ?? "—"}</td>

@@ -9,6 +9,7 @@ import { AssetStatusBadge } from "@/components/ui/asset-status-badge";
 import { Notice } from "@/components/ui/form-bits";
 import { ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { pillClass } from "@/components/ui/status-pill";
 import { useLoad } from "@/hooks/use-load";
 import { assetHref, isBlockedStatus } from "@/lib/asset-status";
 import { formatDate, formatDateTime } from "@/lib/datetime";
@@ -100,7 +101,7 @@ function AssetHeader({ asset, canSeeCases }: { asset: AssetItem; canSeeCases: bo
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-bold">{t(`assetKinds.${asset.kind}`, asset.kind)}</h1>
         <AssetStatusBadge status={asset.status} />
-        {archived && <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs font-medium text-muted">{t("assetPage.archived")}</span>}
+        {archived && <span className={pillClass("neutral")}>{t("assetPage.archived")}</span>}
         {!archived && <StatusBadge tone={toneFromDaysLeft(asset.days_left)}>{daysLeftText(asset.days_left, t)}</StatusBadge>}
       </div>
       <p className="text-sm text-muted">

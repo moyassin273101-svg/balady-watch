@@ -48,7 +48,7 @@ export function TaskLinkOpener({ token }: { token: string }) {
         {t(failure.errorKey)}
       </p>
       {failure.detail && <p className="mt-2 text-xs text-muted">{failure.detail}</p>}
-      <Link href="/tasks" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
+      <Link href="/tasks" className="mt-5 inline-flex items-center gap-2 rounded-[10px] bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">
         <ListTodo className="size-4" aria-hidden />
         {t("taskLink.toMyTasks")}
       </Link>

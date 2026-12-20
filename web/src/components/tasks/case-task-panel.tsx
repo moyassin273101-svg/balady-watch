@@ -5,6 +5,7 @@ import { ClipboardCheck } from "lucide-react";
 import { useEffect } from "react";
 
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
+import { pillClass } from "@/components/ui/status-pill";
 import { myOpenTask } from "@/lib/human-tasks";
 import { useAuth } from "@/providers/auth-provider";
 import type { CaseDetail } from "@/types";
@@ -37,7 +38,7 @@ export function CaseTaskPanel({ c, onDone }: { c: CaseDetail; onDone: () => void
       <p className="mt-1 flex items-center gap-2 text-sm">
         <StepTypeIcon type={task.step_type} className="size-4 text-muted" />
         {task.step_name}
-        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`, task.state)}</span>
+        <span className={pillClass("neutral")}>{t(`taskStates.${task.state}`, task.state)}</span>
       </p>
       {task.return_reason && task.state === "rejected" && (
         <p className="mt-2 rounded-lg bg-escalated-soft px-3 py-2 text-sm text-escalated-ink">

@@ -12,7 +12,7 @@ const COLUMNS = ["branch", "city", "municipality", "region", "status", "licenses
 export function BranchTable({ rows }: { rows: BranchRow[] }) {
   const t = useTranslate();
   return (
-    <div className="overflow-x-auto rounded-[14px] border border-line bg-surface">
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
       <table className="w-full text-sm">
         <thead className="bg-canvas text-muted">
           <tr>
@@ -37,7 +37,7 @@ export function BranchTable({ rows }: { rows: BranchRow[] }) {
                 {row.attention === null ? (
                   <span className="text-muted">—</span>
                 ) : row.attention > 0 ? (
-                  <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger-ink">{row.attention}</span>
+                  <span className="inline-flex whitespace-nowrap rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold text-white">{row.attention}</span>
                 ) : (
                   <span className="text-muted">0</span>
                 )}

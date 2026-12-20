@@ -29,7 +29,7 @@ export function BranchDetails({ branch }: { branch: BranchView }) {
   const t = useTranslate();
   const none = "—";
   return (
-    <section className="rounded-[14px] border border-line bg-surface p-4" aria-labelledby="branch-details">
+    <section className="rounded-xl border border-line bg-surface p-4" aria-labelledby="branch-details">
       <h2 id="branch-details" className="mb-3 text-base font-bold">{t("branches.details")}</h2>
       {noMasterData(branch) && <div className="mb-3"><Notice tone="info">{t("branches.noMasterData")}</Notice></div>}
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

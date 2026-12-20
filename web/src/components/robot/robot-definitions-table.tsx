@@ -3,6 +3,7 @@
 import { AlertTriangle, Pencil, RefreshCw } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
+import { pillClass } from "@/components/ui/status-pill";
 import type { RobotDefinitionOut } from "@/types";
 
 interface RobotDefinitionsTableProps {
@@ -86,16 +87,7 @@ function RobotDefinitionRow({
       <td className="px-4 py-3" dir="ltr">{d.last_robot_version ?? "—"}</td>
       <td className="px-4 py-3" dir="ltr">{d.last_contract_version ?? "—"}</td>
       <td className="px-4 py-3">
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-            d.is_active ? "bg-ok-soft text-ok-ink" : "bg-danger-soft text-danger-ink"
-          }`}
-        >
-          {d.is_active ? (
-            <span className="size-2 rounded-full bg-ok" aria-hidden />
-          ) : (
-            <span className="size-2 rounded-full bg-muted" aria-hidden />
-          )}
+        <span className={pillClass(d.is_active ? "ok" : "danger")}>
           {d.is_active ? t("robot.manage.active") : t("robot.manage.inactive")}
         </span>
       </td>

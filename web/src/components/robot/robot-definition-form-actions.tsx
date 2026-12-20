@@ -25,7 +25,7 @@ export function RobotDefinitionFormActions({
       <button
         type="submit"
         disabled={submitting}
-        className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+        className="rounded-[10px] bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
       >
         {submitting ? t("app.saving") : t("robot.manage.form.save")}
       </button>

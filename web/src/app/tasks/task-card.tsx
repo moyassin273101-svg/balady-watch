@@ -5,6 +5,7 @@ import { Clock, Paperclip, RotateCcw } from "lucide-react";
 import Link from "next/link";
 
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
+import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { TaskActionForm } from "@/components/tasks/task-action-form";
 import { formatDate, formatDateTime } from "@/lib/datetime";
@@ -52,7 +53,7 @@ function TaskSummary({ task, tone }: { task: MyTaskOut; tone: StatusTone }) {
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <StatusBadge tone={tone}>{t(`status.${tone}`)}</StatusBadge>
         <SlaStageBadge stage={task.sla_stage} />
-        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">{t(`taskStates.${task.state}`, task.state)}</span>
+        <span className={pillClass("neutral")}>{t(`taskStates.${task.state}`, task.state)}</span>
         {task.requires_evidence && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
             <Paperclip className="size-3.5" aria-hidden />

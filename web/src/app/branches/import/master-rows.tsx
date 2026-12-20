@@ -2,15 +2,16 @@
 
 import { useTranslate } from "@refinedev/core";
 
+import { pillClass, type PillTone } from "@/components/ui/status-pill";
 import { useLoad } from "@/hooks/use-load";
 import { regionsById } from "@/lib/branches-api";
 import { formatDate } from "@/lib/datetime";
 import type { MasterImportLicense, MasterImportRow } from "@/types";
 
-const BRANCH_TONE: Record<string, string> = {
-  create: "bg-brand-soft text-brand",
-  update: "bg-warning-soft text-warning-ink",
-  unchanged: "bg-canvas text-muted",
+const BRANCH_TONE: Record<string, PillTone> = {
+  create: "brand",
+  update: "warning",
+  unchanged: "neutral",
 };
 
 function Lines({ items, tone }: { items: string[]; tone: string }) {
@@ -26,7 +27,7 @@ function BranchCell({ row }: { row: MasterImportRow }) {
   }
   return (
     <div className="space-y-1">
-      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${BRANCH_TONE[row.branch_action]}`}>{t(`masterImport.branchActions.${row.branch_action}`)}</span>
+      <span className={pillClass(BRANCH_TONE[row.branch_action] ?? "neutral")}>{t(`masterImport.branchActions.${row.branch_action}`)}</span>
       {row.branch_changes.length > 0 && <p className="text-xs text-muted">{t("masterImport.changes", { fields: row.branch_changes.map((field) => t(`masterImport.fields.${field}`, field)).join("، ") })}</p>}
     </div>
   );
@@ -44,7 +45,7 @@ function LicenseLine({ license }: { license: MasterImportLicense }) {
       <span className={`ms-2 text-xs ${refused ? "text-danger-ink" : "text-ok-ink"}`}>
         {license.action ? t(`masterImport.licenseActions.${license.action}`) : "—"}
       </span>
-      {license.hijri_only && <span className="ms-2 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning-ink">{t("masterImport.hijriOnly")}</span>}
+      {license.hijri_only && <span className={`ms-2 ${pillClass("warning")}`}>{t("masterImport.hijriOnly")}</span>}
       <Lines items={license.reasons} tone="text-danger-ink" />
       <Lines items={license.warnings} tone="text-warning-ink" />
     </li>

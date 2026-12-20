@@ -7,6 +7,7 @@ import { AgentPanel } from "@/components/agent/agent-panel";
 import { CaseRobotPanel } from "@/components/robot/case-robot-panel";
 import { CaseTaskPanel } from "@/components/tasks/case-task-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
 import { CaseAssetStatus, CaseTitle } from "@/components/cases/case-asset-status";
@@ -70,7 +71,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <CaseTitle c={c} />
-            <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs font-medium text-muted">
+            <span className={pillClass("neutral")}>
               {t(`caseStates.${c.state}`, c.state)}
             </span>
           </div>

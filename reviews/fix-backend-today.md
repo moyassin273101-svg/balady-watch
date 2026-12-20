@@ -1,6 +1,6 @@
 # Review: fix/backend-today
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -23,3 +23,23 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...03ec1958
 - `ruff` is pinned to `0.17.6` in `pyproject.toml` and the DTZ rules are selected without `preview = true`; if that pin still treats `DTZ*` as preview, lint errors out instead of checking — CI's lint job is the place to confirm.
 - Branch name `fix/backend-today` and both commits (`fix:` then `chore:`, English, conventional) fit `AGENTS.md`.
 - The PR body still owes the "MCP verification" and "Security review (Claude, extra layer)" sections (§9.1 and §10.3 of the checklist); "docs/backlog line closed" is the right handoff for a non-feature change (§10.1 N/A).
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...865e4b7c18ef on 2026-12-20 09:38._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** `tests/test_time_sources.py:10` — rule 7.3: the guard scans only `app`, `api`, `agents`, `workflows`, `tests` and `cli.py`, while the new rule applies to all code and tests; `orchestrator/`, `scripts/`, `cli_demo.py`, `cli_intake.py` and `alembic/` are omitted, so a bare `default=datetime.utcnow` reference there depends solely on ruff seeing it. Fix: derive `_sources()` from every tracked `.py` outside `dashboard/` (or add those folders/explicitly name `cli_demo.py`, `cli_intake.py`, `orchestrator`, `scripts`, `alembic`).
+2. **[nit]** `tests/test_time_sources.py:11` — rule 8.1: the regex runs over raw file text including comments and docstrings, so a comment or docstring explaining "never use datetime.now()" would fail the test (a false positive that pushes authors to obfuscate text). Fix: scan tokens via `tokenize`/`ast` (skip `COMMENT` and docstrings) instead of raw lines.
+3. **[nit]** `pyproject.toml:73` — rule 7.3: only `DTZ003`/`DTZ005`/`DTZ011` are enabled; `datetime.today()` (`DTZ002`) and naive `datetime.utcfromtimestamp()` (`DTZ004`) are the same machine-clock naive calls and are neither refused by ruff nor matched by the test regex. Fix: add `DTZ002` and `DTZ004` to `select` (and/or the regex).
+4. **[nit]** `docs/REVIEW_BACKLOG.md:44` — rule 7.5 / the file's own rule: "Remove a line when its fix merges"; this entry's fix is this PR, yet the line stays annotated `[closed by fix/backend-today]`. Fix: delete the line in this PR so no closed item remains in the backlog.
+
+### Notes
+- The core replacement is behaviour-preserving: `utc_now()` returns naive UTC exactly like `datetime.utcnow()`, and `riyadh_today()` closes the 21:00–24:00 UTC window where tests compared against the machine's local date. `utc_now`/`riyadh_date` in `api/stream.py`, `workflows/relay.py`, `agents/renewal/runner.py` and `app/models/*` defaults keep the same implied/naive UTC contract.
+- `tests/test_demo_driver.py` pins one module-level `NOW` for seed, engine, agent and mock robot (consistent across the module); the `{start, riyadh_today()} + 365` allowance in `tests/test_demo_e2e.py:97` is appropriate for a run crossing Riyadh midnight.
+- `tests/test_api_days_left.py:44` monkeypatches `timeutil.utc_now`, which only affects code that resolves "today" through `riyadh_today()`. Direct `utc_now()` imports inside other modules (e.g. `assets.summary`'s `at`, `tasks.my_tasks`'s `at`) still use the real clock; the test only asserts `days_left`, so it is sound today, but any future assertion on `generated_at` or SLA fields would need `today=`/`now=` passed or those modules patched too.
+- `tests/test_time_sources.py` excludes itself and splits its regex strings to avoid self-matching; that works, but it is also why the guard's false-positive edge (finding 2) matters for other files.
+- `dashboard/` remains outside both ruff and the guard (frozen area), which matches its frozen status.

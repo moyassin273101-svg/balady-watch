@@ -1,6 +1,6 @@
 # Review: docs/backend-renewal-v4-design
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -33,3 +33,34 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...a17cc807
 - This file sits in `docs/features/` but is not in the 8-section `TEMPLATE.md` shape; PR 1 (`feat/backend-step-outcomes`) must convert it into the feature handoff (purpose, roles, endpoints, data, screens, tests, security notes) per skill `feature-handoff`.
 - The "no duplicate Masar request" heading overstates the guarantee: if a robot is still alive past the 4 h lease when a second run claims the item, the `attempt > 1` search only finds requests already created, so two requests can still be opened. Worth listing under "Known limits" with the manual follow-up in Masar.
 - Docs-only PR: per `AGENTS.md` "Review gate" it needs a non-Claude round (non-Claude reviewer down → owner round), and the design is marked "for the owner's approval", so record that round before merge.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...6008d6e1431f on 2026-12-20 14:52._
+
+### Verdict
+`changes requested`
+
+### Findings
+1. **[major]** docs/features/renewal-v4-design.md:62 — rule §1.1 / §2.1: the rollout plan ("keeps both definitions in the Balady adapter", §h PR3's `extra_accounts`) cannot work with the adapter/registry code as it stands. `app/portals/base.py:84-86` rejects repeated template kinds ("template kinds repeat"), `app/portals/registry.py:56-70` `_check` rejects the same `kind` twice in one adapter (`template 'balady_renewal' is also used by 'balady'`) on first discovery (all adapters fail with `AdapterError`), `templates()`/`template_def(kind)` (93-99) and `ensure_templates` assume one definition per kind, `PortalAdapter.problems()` (base.py:102-113) validates every `RobotSpec.step_key` only against `self.template.steps` (so v4 Masar robots fail on a v3 `template`, and v3 robots fail on a v4 one), `RobotSpec` (base.py:25-32) has no `account_key`, and `base.py:10-13` keeps its own `ROBOT_ACTIONS` copy that PR3's widening of `app/models/robots.py`'s CHECK constraints does not touch. Fix: name the multi-version/multi-account adapter shape in the design and PR plan: e.g. `template_versions` beside `template`, `account_key` on `RobotSpec`, `_check`/`problems` keyed by (kind, version) and checking robots against all versions/accounts, `templates()`/`template_def`/`templates_for`/`robot_steps()` made version/account-aware, and both `ROBOT_ACTIONS` lists widened together.
+
+2. **[major]** docs/features/renewal-v4-design.md:63 — rule §1.1: `renewal_template_for` decides v4 by "the tenant has the portal account `masar_main`", but `ensure_robot_setup` (`app/services/robot_registry.py:156-187`) creates every adapter account for every tenant and is called by `seed_base` (`app/services/seed.py:137`) and `set_robot_operator`. Once PR3 puts `masar_main` in the adapter, the next `make seed` or CLI setup on the demo tenant (which line 69 says "stays on v3") creates the row and silently switches it to v4 — exactly the "wrong tenants switched to v4" risk PR4 lists. Fix: state that `masar_main` is created only by an explicit admin/owner action (not by `ensure_robot_setup`/`seed_base`), or make the switch an explicit opt-in column/flag (e.g. on `portal_accounts` or `case_settings`) that the resolver reads; add a test that seeding/setup alone does not switch a tenant to v4.
+
+3. **[minor]** docs/features/renewal-v4-design.md:90 — rule §1.1: "In `step_case`, when the current task is `done`" cannot happen as written: `engine.current_task()` (`app/services/engine.py:77-80`) returns only open tasks (`OPEN_TASK_STATES`), and `_step` (228-235) goes straight to `next_step()` when there is no open task. Literally implemented, a `done` step 2/3 never triggers the branch, and `next_step()` opens step 3 for a `no_closure` answer or step 4 for `"end"`. Fix: state that the branch is evaluated in `_step` when there is no open task, over the most recent `done` task of the highest step that has a task (before `next_step()`), idempotently (existing `skipped` rows mean already branched).
+
+4. **[minor]** docs/features/renewal-v4-design.md:168 — rule §1.1: the `masar_read_reply` item is keyed by `masar_request_no` and has no `work_id`, but §g (lines 274-275) requires `work_id` to be "a task of this tenant, of this action's step, claimed by this `claim_id` (else `invalid`)". As written the claim/lease binding is either impossible for every reply item or absent, letting the reply robot report without ever calling `/work`. Fix: either keep `work_id` on reply items or state that for `masar_read_reply` the `claim_id` check resolves `request_no` → its step-2 task (`batch_claim_id == claim_id`, else `invalid`).
+
+5. **[minor]** docs/features/renewal-v4-design.md:190 — rule §1.1: "Every result writes a `robot_runs` row ... work as for attended runs" hides different semantics. Attended `robots.finish_run` (`app/services/robots.py:338-356`) also runs `after_finish` and, for a `done` own-step run, `awaits_check` moves the task to `checking`, starting the LLM agent check (`agent_checks.py:20-24`); batch results are supposed to complete the task themselves (step 2 with outcome). Also the step-1 `done` write path (inserting `masar_requests`, marking step 1 `done`, timeline/audit) is never stated, and `request_run` (`robots.py:207-243`) never refuses a `mode=batch` definition. Fix: say batch results write the `robot_runs` row directly (no `awaits_check`/agent check; name `robot_definition_id`, `portal_account_id`, `requested_by`), that a `done` step-1 result stores `masar_requests` and completes the task in the item transaction, and that the run button/refuses batch definitions.
+
+6. **[minor]** docs/features/renewal-v4-design.md:112 — rule §6.1: the plan regenerates only `openapi.json` (PR1 line 292, PR3 line 294); an API change must also regenerate `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts` (`gen:api`, `gen:zod`) in the same PR. "The web shows them in its own PR" only covers screens. Fix: add the generated web outputs to PR1/PR3/PR4 in §h.
+
+7. **[nit]** docs/features/renewal-v4-design.md:53 — rule §1.1: "Only cases opened after the v4 deploy use v4" and "The kind has two live versions" (line 56) contradict the per-tenant switch that follows: a tenant without `masar_main` keeps opening v3 after the deploy, and per tenant only one version is active. Fix: reword to "cases opened after the tenant is switched to v4" and "two versions, one active per tenant".
+
+8. **[nit]** docs/features/renewal-v4-design.md:133 — rule §1.1: `GET .../work` claims items and (for `masar_open_request`) counts `attempt` toward the 3-claim escalation; a client timeout/retry or a second GET in the same day burns attempts without the robot doing anything wrong (e.g. three restarts inside a 4 h lease). Fix: state that a repeated work call is idempotent (same `claim_id`, no new attempt) or count `attempt` only on a first lease per day / on failed results; consider making the claim a POST.
+
+### Notes
+- §b.1 extends `ensure_template`'s field comparison only with `next_by_outcome`; `StepDef.outcomes` (PR1) and `wait_stages` (PR4) are also written to `template_steps` and must join `_step_fields`/`expected` (`app/services/templates.py:15-17,29-30`), otherwise a stored row mismatches or a change goes undetected.
+- `masar_requests` `UNIQUE (tenant_id, case_id)` leaves no way to record a second Masar request if the first is closed/rejected in Masar; add it to Known limits or allow a new row per reopened request.
+- `ensure_robot_setup` currently writes every `RobotSpec` on `spec.key` (the adapter's single account) with mode `attended`; PR3 should say it uses the robot's own `account_key` and `batch` mode, and does not seed Masar robots for tenants without the account.
+- `robot_definitions.definitions_by_step`/`robot_steps()` and `case_triggers.compatible_robots` filter on `adapter.account.key`; they need the extra-account lookup or v4 Masar steps show the wrong account / get no definitions.
+- Round 1 findings 1–7 are addressed in the text; the items above are what remains (plus the round-1 notes on the DECISIONS row and the later 8-section handoff).

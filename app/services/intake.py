@@ -31,6 +31,7 @@ from app.services.access import Principal
 from app.services.documents import sniff
 from app.services.licenses import MAX_NUMBER, asset_fields, field_problems, uncertain_fields
 from app.services.storage import get_storage
+from app.timeutil import utc_now
 
 log = logging.getLogger("balady_watch.intake")
 
@@ -126,7 +127,7 @@ def extract_draft(session: Session, principal: Principal, branch_code: str, file
                   data: bytes, kind: str | None = None,
                   now: datetime | None = None) -> LicenseDraft:
     """Step 1. Commits the draft; creates no license."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     branch = branch_for(session, principal, branch_code)
     if kind is not None and kind not in asset_kinds():
         raise IntakeError("نوع الترخيص غير معروف", 422)
@@ -169,7 +170,7 @@ def get_draft(session: Session, principal: Principal, draft_id: int,
                                   or principal.can("license_drafts", "manage"))
     if not mine or not principal.can("assets", "create", draft.branch_id):
         raise IntakeError(NOT_FOUND, 404)
-    if draft.confirmed_at is None and draft.expires_at <= (now or datetime.utcnow()):
+    if draft.confirmed_at is None and draft.expires_at <= (now or utc_now()):
         raise IntakeError("انتهت صلاحية هذه المسودة؛ ارفع الشهادة من جديد", 410,
                           "draft_expired")
     return draft
@@ -204,7 +205,7 @@ def confirm_draft(session: Session, principal: Principal, draft_id: int, fields:
     attach the file. One transaction. Returns (the new license, the archived ones, True).
     Idempotent: a draft that is already confirmed changes nothing and returns what was
     saved with False, so a client that lost the first answer can ask again."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     tid = principal.tenant_id
     draft = get_draft(session, principal, draft_id, at, lock=True)
     saved = confirmed(session, draft)

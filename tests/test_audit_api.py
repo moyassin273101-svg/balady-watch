@@ -2,7 +2,6 @@
 `access.denied` row, the audit read pages by cursor, and every route that changes something
 is either audited or listed here with the reason it is not."""
 from collections.abc import Iterator
-from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +13,7 @@ from app.models import AuditLog, Branch, Case, Notification, User
 from app.services import audit
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import utc_now
 
 from .authz_routes import endpoints
 from .conftest import auth
@@ -158,7 +158,7 @@ def test_the_check_and_a_used_email_link_are_audited(api_client: TestClient, ses
     session.add(Notification(tenant_id=T, task_id=tid, user_id=_uid(session, OFFICER),
                              kind="assigned", status="queued", attempts=0))
     session.commit()
-    token = _emailed_token(session, datetime.utcnow())
+    token = _emailed_token(session, utc_now())
     assert api_client.post("/task-links/resolve", headers=auth(MANAGER),
                            json={"token": token}).status_code == 403
     assert api_client.post("/task-links/resolve", headers=auth(OFFICER),

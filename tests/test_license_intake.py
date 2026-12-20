@@ -1,20 +1,21 @@
 """License intake: the reviewed certificate upload (extract -> confirm), drafts and their
 owners, and what the old one-step upload does now. Fake data only; the extractor and S3
 are replaced (no network)."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Asset, AuditLog, Branch, Document, LicenseDraft, Tenant
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today, utc_now
 from tests.conftest import auth
 
 OFFICER, OTHER, ADMIN, VIEWER = ("officer@intake.test", "other@intake.test",
                                  "admin@intake.test", "viewer@intake.test")
 PDF = b"%PDF-1.4 fake certificate"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
-SOON = date.today() + timedelta(days=400)
+SOON = riyadh_today() + timedelta(days=400)
 
 
 @pytest.fixture
@@ -197,7 +198,7 @@ def test_a_draft_of_another_tenant_is_not_found(api_client, session, people, rea
 def test_a_draft_expires(api_client, session, people, reads, memory_storage) -> None:  # noqa: ANN001
     draft_id = extract(api_client).json()["draft_id"]
     session.query(LicenseDraft).filter_by(id=draft_id).update(
-        {"expires_at": datetime.utcnow() - timedelta(seconds=1)})
+        {"expires_at": utc_now() - timedelta(seconds=1)})
     session.commit()
     assert confirm(api_client, draft_id).status_code == 410
     assert api_client.get(f"/api/v1/licenses/drafts/{draft_id}",
@@ -280,10 +281,10 @@ def test_replacing_a_license_with_a_running_case_is_the_managers(
     grant("manager@intake.test", "licensing_manager", "branch", "RYD-001")
     branch = session.query(Branch).filter_by(code="RYD-001").one()
     old = Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
-                expiry_date=date.today() + timedelta(days=20))
+                expiry_date=riyadh_today() + timedelta(days=20))
     session.add(old)
     session.flush()
-    [case] = open_due_cases(session, date.today())
+    [case] = open_due_cases(session, riyadh_today())
     session.commit()
     draft = extract(api_client).json()
     assert draft["supersedes"]["open_case_id"] == case.id

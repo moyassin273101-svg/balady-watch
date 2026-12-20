@@ -13,7 +13,7 @@ from app.services.robot_registry import ensure_robot_setup
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 DEMO_COMPANY = "Demo Retail"
 
@@ -99,7 +99,7 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
     seed_base(session, tid, t)
     cases = open_due_cases(session, today=t, tenant_id=tid,   # the 90-day renewal window
                            actor=audit.CLI)
-    _seed_case_progress(session, tid, cases, now or datetime.utcnow())
+    _seed_case_progress(session, tid, cases, now or utc_now())
     audit.record(session, tid, audit.CLI, "seed.demo", "database",
                  after={"reset": reset, "branches": len(DEMO_BRANCHES), "cases": len(cases)})
     session.commit()

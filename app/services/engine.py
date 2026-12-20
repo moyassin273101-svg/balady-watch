@@ -49,6 +49,7 @@ from app.services.handoff import (
 from app.services.robot_definitions import linked_robot
 from app.services.robot_guards import dependency_guard
 from app.templates import EXPIRING
+from app.timeutil import utc_now
 
 PERSON_STEPS: tuple[str, ...] = ("human", "approval")
 ENGINE_TOOL = "workflow"
@@ -220,7 +221,7 @@ def _is_open_step_conflict(error: IntegrityError) -> bool:
 
 
 def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) -> Next:
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     case = find_case(session, tenant_id, case_id)
     if case is None or case.state not in ACTIVE_CASE_STATES:
         return Next("closed")

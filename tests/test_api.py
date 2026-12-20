@@ -1,10 +1,11 @@
 """API tests: in-memory DB via dependency override, extractor mocked (no network)."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
 from app.models import Branch, Company, License
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 
 from .conftest import auth
 
@@ -28,7 +29,7 @@ def seeded(session):
     b2 = Branch(tenant_id=T, company_id=co.id, code="JED-014", name="فرع التحلية", city="جدة")
     session.add_all([b1, b2])
     session.flush()
-    t = date.today()
+    t = riyadh_today()
     session.add_all([
         License(tenant_id=T, branch_id=b1.id, type="balady", expiry_date=t + timedelta(days=5)),
         License(tenant_id=T, branch_id=b1.id, type="civil_defense", expiry_date=t + timedelta(days=200)),

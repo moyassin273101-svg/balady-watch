@@ -2,7 +2,7 @@
 real agent with the scripted model, the mock robot through the callback checks, and the
 people's actions through their services (app/services/demo_driver.py)."""
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -16,8 +16,11 @@ from app.services.demo_driver import act, drive, run_live
 from app.services.seed import seed_base
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_date, utc_now
 
-TODAY = date.today()
+# one clock for the whole module: the seed, the engine, the agent and the mock robot
+NOW = utc_now()
+TODAY = riyadh_date(NOW)
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +32,7 @@ def storage() -> Iterator[MemoryStorage]:
 
 
 def check(session: Session, task_id: int) -> None:
-    run_check(session, task_id, model=scripted_model(), tenant_id=T)
+    run_check(session, task_id, model=scripted_model(), today=TODAY, now=NOW, tenant_id=T)
 
 
 def _case(session: Session, code: str) -> Case:
@@ -41,7 +44,7 @@ def _case(session: Session, code: str) -> Case:
 def test_the_happy_path_closes_the_case_with_a_new_expiry(session: Session) -> None:
     case = _case(session, "BRD-006")                  # Civil Defense valid after Balady
     old_expiry = case.asset.expiry_date
-    assert drive(session, T, case.id, check) == "closed"
+    assert drive(session, T, case.id, check, at=NOW) == "closed"
     session.expire_all()
     case = session.get(Case, case.id)
     assert case.state == "closed"
@@ -69,7 +72,7 @@ def test_the_happy_path_closes_the_case_with_a_new_expiry(session: Session) -> N
 
 def test_an_expired_civil_defense_goes_to_a_person_with_the_reason(session: Session) -> None:
     case = _case(session, "JED-014")                  # Civil Defense ends before Balady
-    assert drive(session, T, case.id, check) == "wait"
+    assert drive(session, T, case.id, check, at=NOW) == "wait"
     session.expire_all()
     first = session.query(Task).filter_by(case_id=case.id).order_by(Task.id).first()
     assert first.step.key == "submit_renewal" and first.state == "escalated"
@@ -82,7 +85,7 @@ def test_an_expired_civil_defense_goes_to_a_person_with_the_reason(session: Sess
 
 def test_without_people_a_case_stops_at_the_first_persons_task(session: Session) -> None:
     case = _case(session, "BRD-006")
-    assert drive(session, T, case.id, check, people=False) == "wait"
+    assert drive(session, T, case.id, check, people=False, at=NOW) == "wait"
     task = session.query(Task).filter_by(case_id=case.id).order_by(Task.id.desc()).first()
     assert (task.step.key, task.state) == ("submit_renewal", "pending")  # the operator's
 
@@ -91,8 +94,8 @@ def test_the_driver_refuses_production(session: Session, monkeypatch) -> None:
     case = _case(session, "BRD-006")
     monkeypatch.setenv("APP_ENV", "production")
     with pytest.raises(ProductionRefusedError):
-        drive(session, T, case.id, check)
+        drive(session, T, case.id, check, at=NOW)
     with pytest.raises(ProductionRefusedError):
-        act(session, T, case.id)
+        act(session, T, case.id, NOW)
     with pytest.raises(ProductionRefusedError):
         run_live(lambda: session, T, case.id, timeout=1)

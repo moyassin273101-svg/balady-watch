@@ -22,7 +22,7 @@ from app.services.handoff import is_handoff
 from app.services.robot_guards import next_definition
 from app.services.robot_mock import run_mock
 from app.services.storage import get_storage
-from app.timeutil import riyadh_date
+from app.timeutil import riyadh_date, utc_now
 from orchestrator.mock import PNG
 
 log = logging.getLogger("balady_watch.demo")
@@ -112,7 +112,7 @@ def act(session: Session, tid: str, case_id: int, at: datetime | None = None) ->
     what was done (Arabic, for the CLI), or None when the case waits for something else:
     the engine, the agent, a robot run, or a hand-off a real person must decide."""
     refuse_production()
-    now = at or datetime.utcnow()
+    now = at or utc_now()
     done = _launch_waiting_run(session, case_id, tid, now)
     if done:
         return done

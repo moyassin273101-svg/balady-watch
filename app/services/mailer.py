@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.models import OPEN_TASK_STATES, Notification
 from app.services.email_render import Email, render
-from app.timeutil import riyadh_date
+from app.timeutil import riyadh_date, utc_now
 
 MAX_ATTEMPTS = 5
 BATCH = 50
@@ -70,7 +70,7 @@ def send_pending(session: Session, now: datetime | None = None, send: Sender | N
                  today: date | None = None) -> int:
     """Send up to BATCH queued emails, oldest first; each is committed on its own.
     Returns how many were sent. `send` defaults to SMTP (smtp_send)."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     send = send or smtp_send
     ids = session.scalars(select(Notification.id).where(_claimable(at))
                           .order_by(Notification.id).limit(BATCH)).all()

@@ -35,7 +35,7 @@ from app.services import agent_checks as checks
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import REVIEW_ROLES
 from app.tenancy import current_tenant
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 log = logging.getLogger(__name__)
 VERDICT_TOOL = "verdict"
@@ -171,7 +171,7 @@ def run_check(session: Session, task_id: int, *, model: Model | None = None,
     it comes from LLM_PROVIDER. A model failure is recorded as `retry` and leaves the task
     in `checking`; after AGENT_LLM_OUTAGE_HOURS of failures it is handed to a person."""
     tid = current_tenant(tenant_id)
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     task = checks.checkable_task(session, tid, task_id)
     lease = timedelta(minutes=settings.check_lease_minutes())
     if not checks.claim_check(session, task, at, lease):

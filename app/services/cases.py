@@ -150,7 +150,7 @@ def list_cases(session: Session, branch_ids: Collection[int] | None,
     tenant. Order: overdue first, then fewest days left."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     f = filters or CaseFilters()
     q = _scoped_cases(session, tid, branch_ids)
     if f.states:
@@ -188,7 +188,7 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     case is not in the tenant or outside branch_ids."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     c = scoped_case(session, tid, branch_ids, case_id)
     if c is None:
         return None
@@ -225,7 +225,7 @@ def case_counts(session: Session, branch_ids: Collection[int] | None,
                 tenant_id: str | None = None) -> dict[str, Any]:
     """Cases by state and open-task counts over the scope (for /dashboard/summary)."""
     tid = current_tenant(tenant_id)
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     scoped = _scoped_cases(session, tid, branch_ids).subquery()
     by_state = dict(session.execute(
         select(scoped.c.state, func.count()).group_by(scoped.c.state)).all())

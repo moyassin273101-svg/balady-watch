@@ -23,6 +23,7 @@ from app.services.cases import CaseFilters, get_case, list_cases, open_case, ope
 from app.services.templates import TemplateMismatchError, ensure_template, ensure_templates
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 
 from .conftest import TODAY, auth
 
@@ -359,8 +360,8 @@ def test_summary_counts_per_scope(session: Session, org: dict[str, int]) -> None
 
 @pytest.fixture
 def api_world(session: Session, org: dict[str, int], grant) -> dict[str, int]:
-    """Real today (the API uses date.today()); a balady case per branch."""
-    today = date.today()
+    """Real today (the API uses riyadh_today()); a balady case per branch."""
+    today = riyadh_today()
     for code, days in (("RYD-001", 10), ("RYD-002", 20), ("JED-014", 30)):
         _asset(session, org[code], "balady", days, today=today)
     open_due_cases(session, today=today)
@@ -418,7 +419,7 @@ def test_case_detail_api_shape(api_client: TestClient, api_world: dict[str, int]
 def test_check_opens_cases(api_client: TestClient, session: Session,
                            org: dict[str, int], grant) -> None:
     grant(ADMIN, "admin")
-    _asset(session, org["RYD-001"], "balady", 45, today=date.today())
+    _asset(session, org["RYD-001"], "balady", 45, today=riyadh_today())
     r = api_client.post("/check", headers=auth(ADMIN))
     assert r.status_code == 200 and r.json()["cases_opened"] == 1
     assert api_client.post("/check", headers=auth(ADMIN)).json()["cases_opened"] == 0

@@ -2,7 +2,7 @@
 of the valid rows (all or none). Fake data only."""
 import io
 import zipfile
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -13,11 +13,12 @@ from app.services import import_file
 from app.services.case_opening import open_due_cases
 from app.services.importer import HEADERS, safe_cell
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today, utc_now
 from tests.conftest import auth
 
 GLOBAL, SCOPED, OTHER, VIEWER = ("global@import.test", "scoped@import.test",
                                  "other@import.test", "viewer@import.test")
-DAY = date.today()
+DAY = riyadh_today()
 LATER = (DAY + timedelta(days=400)).isoformat()
 
 
@@ -367,7 +368,6 @@ def test_array_formulas_are_refused_too(api_client, people) -> None:  # noqa: AN
 
 def test_previews_do_not_pile_up_and_cells_go_after_the_commit(
         api_client, session, people, monkeypatch) -> None:  # noqa: ANN001
-    from datetime import datetime
 
     from app.services import import_plan
     data = sheet(["RYD-001", "", "", "رخصة بلدي", "B-9", LATER])
@@ -381,7 +381,7 @@ def test_previews_do_not_pile_up_and_cells_go_after_the_commit(
     done = session.get(LicenseImport, ids[-1])
     assert done.rows == [] and done.result["valid"] == 1        # committed: kept, no cells
     session.query(LicenseImport).filter(LicenseImport.id == ids[-2]).update(
-        {"expires_at": datetime.utcnow() - timedelta(minutes=1)})
+        {"expires_at": utc_now() - timedelta(minutes=1)})
     session.commit()
     upload(api_client, data, who=OTHER)                         # anyone's upload purges
     session.expire_all()

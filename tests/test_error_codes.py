@@ -1,6 +1,6 @@
 """Two things the web asked for (license intake screens): one license by id, and a
 machine-readable `code` next to the Arabic sentence on the refusals a screen branches on."""
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -9,6 +9,7 @@ from api.errors import ERROR_CODES
 from app.models import Asset, Branch, Case, LicenseDraft, LicenseImport, Tenant
 from app.services.case_opening import open_due_cases
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today, utc_now
 
 from . import test_import_api as imports
 from . import test_license_intake as intake
@@ -38,7 +39,7 @@ def test_draft_refusals_carry_their_codes(api_client: TestClient, session: Sessi
     again = extract(api_client).json()["draft_id"]
     coded(confirm(api_client, again), 409, "license_unchanged")
     session.query(LicenseDraft).filter_by(id=again).update(
-        {"expires_at": datetime.utcnow() - timedelta(seconds=1)})
+        {"expires_at": utc_now() - timedelta(seconds=1)})
     session.commit()
     coded(confirm(api_client, again), 410, "draft_expired")
     coded(api_client.get(f"/api/v1/licenses/drafts/{again}", headers=auth(OFFICER)),
@@ -49,13 +50,13 @@ def test_the_case_decision_refusal_says_so_in_its_code(
         api_client: TestClient, session: Session, people, reads, memory_storage) -> None:  # noqa: ANN001
     branch = session.query(Branch).filter_by(code="RYD-001").one()
     old = Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
-                expiry_date=date.today() + timedelta(days=80))
+                expiry_date=riyadh_today() + timedelta(days=80))
     session.add(old)
     session.flush()
-    [case] = open_due_cases(session, date.today())
+    [case] = open_due_cases(session, riyadh_today())
     session.commit()
     draft_id = extract(api_client, who=ADMIN).json()["draft_id"]
-    earlier = (date.today() + timedelta(days=40)).isoformat()      # not later: a decision
+    earlier = (riyadh_today() + timedelta(days=40)).isoformat()      # not later: a decision
     coded(confirm(api_client, draft_id, who=ADMIN, expiry_date=earlier),
           409, "case_decision_required")
     session.expire_all()
@@ -70,7 +71,7 @@ def test_import_refusals_carry_their_codes(api_client: TestClient, session: Sess
     data = imports.sheet(["RYD-001", "", "", "رخصة بلدي", "B-9", imports.LATER])
     first = imports.upload(api_client, data).json()["import_id"]
     session.add(Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
-                      expiry_date=date.today() + timedelta(days=100)))
+                      expiry_date=riyadh_today() + timedelta(days=100)))
     session.commit()
     coded(imports.commit(api_client, first), 409, "import_changed")
     second = imports.upload(api_client, data).json()["import_id"]
@@ -81,7 +82,7 @@ def test_import_refusals_carry_their_codes(api_client: TestClient, session: Sess
           409, "import_already_committed")
     third = imports.upload(api_client, data).json()["import_id"]
     session.query(LicenseImport).filter_by(id=third).update(
-        {"expires_at": datetime.utcnow() - timedelta(minutes=1)})
+        {"expires_at": utc_now() - timedelta(minutes=1)})
     session.commit()
     coded(imports.commit(api_client, third), 410, "import_expired")
 
@@ -108,12 +109,12 @@ def test_one_license_by_id_matches_the_list_and_keeps_the_scope(
     session.flush()
     grant(FAR, "licensing_manager", "branch", far.code)
     old = Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
-                expiry_date=date.today() + timedelta(days=20))
+                expiry_date=riyadh_today() + timedelta(days=20))
     theirs = Asset(tenant_id=T, branch_id=far.id, kind="balady", number="B-2",
-                   expiry_date=date.today() + timedelta(days=300))
+                   expiry_date=riyadh_today() + timedelta(days=300))
     session.add_all([old, theirs])
     session.flush()
-    [case] = open_due_cases(session, date.today())
+    [case] = open_due_cases(session, riyadh_today())
     session.commit()
 
     one = api_client.get(f"/api/v1/assets/{old.id}", headers=auth(OFFICER))
@@ -131,7 +132,7 @@ def test_one_license_by_id_matches_the_list_and_keeps_the_scope(
     assert api_client.get("/api/v1/assets/0", headers=auth(ADMIN)).status_code == 422
 
     # an archived version is still readable by id (the license page shows the history)
-    old.superseded_at, old.superseded_by_id = datetime.utcnow(), theirs.id
+    old.superseded_at, old.superseded_by_id = utc_now(), theirs.id
     case.state = "closed"
     session.commit()
     archived = api_client.get(f"/api/v1/assets/{old.id}", headers=auth(OFFICER)).json()
@@ -153,7 +154,7 @@ def test_another_tenants_license_is_not_found(api_client: TestClient, session: S
     session.add(b)
     session.flush()
     asset = Asset(tenant_id="other", branch_id=b.id, kind="balady", number="X",
-                  expiry_date=date.today() + timedelta(days=50))
+                  expiry_date=riyadh_today() + timedelta(days=50))
     session.add(asset)
     session.commit()
     assert api_client.get(f"/api/v1/assets/{asset.id}", headers=auth(ADMIN)).status_code == 404
@@ -166,7 +167,7 @@ def test_confirming_twice_answers_the_saved_result_and_changes_nothing(
         api_client: TestClient, session: Session, people, reads, memory_storage) -> None:  # noqa: ANN001
     branch = session.query(Branch).filter_by(code="RYD-001").one()
     old = Asset(tenant_id=T, branch_id=branch.id, kind="balady", number="B-1",
-                expiry_date=date.today() + timedelta(days=200))
+                expiry_date=riyadh_today() + timedelta(days=200))
     session.add(old)
     session.commit()
     draft_id = extract(api_client).json()["draft_id"]
@@ -183,7 +184,7 @@ def test_confirming_twice_answers_the_saved_result_and_changes_nothing(
     assert seen.status_code == 200 and seen.json()["result"] == first.json()
     assert seen.json()["confirmed_at"] is not None and seen.json()["supersedes"] is None
     session.query(LicenseDraft).filter_by(id=draft_id).update(         # long after: still
-        {"expires_at": datetime.utcnow() - timedelta(days=30)})        # the saved result
+        {"expires_at": utc_now() - timedelta(days=30)})        # the saved result
     session.commit()
     assert confirm(api_client, draft_id).json() == first.json()
     assert session.query(Asset).count() == 2

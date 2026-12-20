@@ -45,7 +45,6 @@ from app.models import (
 )
 from app.services import audit, nafath
 from app.services.access import Principal
-from app.services.audit import Actor
 from app.services.events import emit
 from app.services.robot_definitions import case_definitions
 from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
@@ -53,6 +52,7 @@ from app.services.robot_guards import after_finish, awaits_check, next_definitio
 from app.services.robot_settings import RpaSettings, insecure_urls, rpa_settings  # noqa: F401
 from app.services.storage import get_storage
 from app.tenancy import current_tenant
+from app.timeutil import utc_now
 from orchestrator.contract import (
     STEP_BY_SEQ,
     build_input,
@@ -82,7 +82,7 @@ def _matches(token: str | None, stored: str | None) -> bool:
 # --- Setup ------------------------------------------------------------------------------
 
 
-def set_account_people(session: Session, tenant_id: str, key: str, actor: Actor, *,
+def set_account_people(session: Session, tenant_id: str, key: str, actor: audit.Actor, *,
                        nafath_owner_user_id: int | None,
                        robot_operator_user_id: int | None) -> PortalAccount:
     """Admin setting: the account's Nafath owner and its one robot operator (audited). The
@@ -207,7 +207,7 @@ def _scoped_task(session: Session, principal: Principal, task_id: int) -> Task:
 def request_run(session: Session, principal: Principal, task_id: int,
                 now: datetime | None = None) -> tuple[RobotRun, dict[str, Any] | None]:
     """The run button: a run `ready` (with the launch block) or `queued`. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     tid = principal.tenant_id
     sweep(session, tid, at)
     task = _scoped_task(session, principal, task_id)
@@ -248,7 +248,7 @@ def emit_run(session: Session, run: RobotRun) -> None:
     emit(session, run.tenant_id, run.case_id, "robot_run", {"run_id": run.id})
 
 
-def audit_run(session: Session, run: RobotRun, actor: Actor, event: str) -> None:
+def audit_run(session: Session, run: RobotRun, actor: audit.Actor, event: str) -> None:
     """audit_log `robot_run.<event>`: start, launch, cancel, result or timeout."""
     bad = run.status in ("failed", "expired")
     audit.record(session, run.tenant_id, actor, f"robot_run.{event}", "robot_run", run.id,
@@ -275,7 +275,7 @@ def _operator_run(session: Session, principal: Principal, run_id: int) -> RobotR
 def launch(session: Session, principal: Principal, run_id: int,
            now: datetime | None = None) -> tuple[RobotRun, dict[str, Any]]:
     """Re-issue the launch block of a `ready` run (new tokens; the old ones stop). Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
     if not may_run(principal, run.account, run.case.asset.branch_id):
@@ -291,7 +291,7 @@ def launch(session: Session, principal: Principal, run_id: int,
 def cancel(session: Session, principal: Principal, run_id: int,
            now: datetime | None = None) -> RobotRun:
     """Operator or manager cancels a queued/ready run; the lock goes to the next. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     run = _operator_run(session, principal, run_id)
     from app.services.robot_views import may_cancel  # it imports this module
     if not may_cancel(principal, run):
@@ -308,7 +308,7 @@ def cancel(session: Session, principal: Principal, run_id: int,
 def heartbeat(session: Session, principal: Principal, run_id: int,
               now: datetime | None = None) -> None:
     """The launching tab is still open. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
     if run.account.robot_operator_user_id != principal.user_id:
@@ -328,7 +328,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
         raise RobotError("غير مسموح", 403)
     if run.status in LOCK_STATUSES:
         finish_run(session, run, "failed", "TAB_CLOSED", "أُغلقت صفحة تشغيل الروبوت",
-                   now or datetime.utcnow(), event="abandon")
+                   now or utc_now(), event="abandon")
         session.commit()
 
 
@@ -336,7 +336,7 @@ def abandon(session: Session, run_id: int, launch_token: str,
 
 
 def finish_run(session: Session, run: RobotRun, status: str, error_code: str | None,
-               error: str | None, at: datetime, actor: Actor = audit.SYSTEM,
+               error: str | None, at: datetime, actor: audit.Actor = audit.SYSTEM,
                event: str = "timeout") -> None:
     """The run ends (audited as robot_run.<event>; the sweep's timeouts are the system's)."""
     was_holding = run.status in LOCK_STATUSES
@@ -377,7 +377,7 @@ def sweep(session: Session, tenant_id: str | None = None,
     same result whoever calls it, and records the outcome on the run itself (status,
     error_code, error, finished_at) and in audit_log as the system's robot_run.timeout."""
     tid = current_tenant(tenant_id)
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     s = rpa_settings()
     done = 0
     for run in session.scalars(select(RobotRun).where(
@@ -441,7 +441,7 @@ def record_step(session: Session, run: RobotRun, meta: dict[str, Any],
                 screenshot: tuple[bytes, str] | None, now: datetime | None = None
                 ) -> RobotRunStep:
     """§5.1, idempotent on (run, seq, status). Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     try:
         seq, status = int(meta["seq"]), str(meta["status"])
         name = str(meta.get("name") or STEP_BY_SEQ[seq].name)
@@ -491,7 +491,7 @@ def record_file(session: Session, run: RobotRun, kind: str, filename: str,
         raise RobotError("هذا التشغيل لا يرفع ملفات", 422)
     if content_type != "application/pdf" or not data.startswith(b"%PDF") or len(data) > MAX_FILE:
         raise RobotError("يجب أن يكون الملف PDF وأقل من 10 ميجابايت", 422)
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     touch_run(session, run, at)
     safe = _SAFE.sub("_", filename)[-100:] or "file.pdf"
     key = f"{run.tenant_id}/cases/{run.case_id}/documents/{uuid.uuid4().hex}-{safe}"

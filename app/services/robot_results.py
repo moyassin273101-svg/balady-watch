@@ -18,6 +18,7 @@ from app.models import LOCK_STATUSES, RobotRun
 from app.services import audit
 from app.services.robot_errors import RobotError
 from app.services.robots import finish_run, touch_run
+from app.timeutil import utc_now
 from orchestrator.contract import (
     ERROR_CODES,
     OUTPUT_KEYS,
@@ -57,7 +58,7 @@ def _repeat(run: RobotRun, status: str, output: dict[str, str], code: str | None
 def record_result(session: Session, run: RobotRun, body: dict[str, Any],
                   now: datetime | None = None) -> RobotRun:
     """§5.3: idempotent; a different second result is 409. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     status = body.get("status")
     output = body.get("output") or {}
     code = body.get("error_code") or None

@@ -41,6 +41,7 @@ after a clean round still needs a new round before it is pushed (`scripts/review
 - #111 round 2 [minor] `app/services/renewal_status.py` `_last_run_id`: on a hand-close it takes the task's latest `done` run, which may be the `check_status` gate run; take the step's own robot run.
 - #111 round 2 [minor] `app/services/action_list.py` rank 0 `expiry_not_updated`: with a running suspension / cancellation case the target becomes that case; force `target` to the asset for this reason.
 - #111 round 2 [minor] `web/` lines edited by the backend under the owner's exception (PR #111 "Web changes (owner exception)"): the frontend session reviews them, and adds Arabic labels in `audit.actions` for `asset.in_renewal`, `asset.renewal_ended`, `asset.expiry_not_updated`, `asset.expiry_updated`.
+- #111 CI (owner 2026-12-19) [closed by `fix/backend-today`]: tests took "today" from `date.today()` (the machine's date) while the app uses Riyadh's, so `test_api`, `test_asset_versions` and `test_demo_driver` failed on every branch from 21:00 to 24:00 UTC. Tests now take `riyadh_today()` or pin the date; ruff `DTZ003`/`DTZ005`/`DTZ011` refuses `datetime.utcnow()`, `datetime.now()` without tz and `date.today()`.
 - `feat/backend-renewal-submit-first` (owner 2026-12-17): add a check constraint on `assets.status` (`ASSET_STATUSES`) after the demo; check existing databases for other values first.
 
 ## #99 CodeRabbit findings, not fixed yet

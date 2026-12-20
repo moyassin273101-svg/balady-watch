@@ -1,12 +1,12 @@
 """Assets (licenses, contracts, documents with an expiry date) and their alerts."""
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship, synonym
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 # Asset kinds. Government licenses for now; contracts/documents arrive with P7.
 # Asset kinds are not fixed here: app.portals.asset_kinds() lists them (one per Portal
@@ -74,7 +74,7 @@ class Alert(TenantScoped, Base):
     asset_id = Column(Integer, ForeignKey("assets.id"), nullable=False)
     level = Column(String, nullable=False)         # info / warn / escalate / critical
     message = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     asset = relationship("Asset", back_populates="alerts")
 
     license_id = synonym("asset_id")  # pre-v2 names

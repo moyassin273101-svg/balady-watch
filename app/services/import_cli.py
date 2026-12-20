@@ -23,6 +23,7 @@ from app.services.importer import ImportFileError, RowError, _get_company
 
 __all__ = ["ImportFileError", "ImportReport", "import_excel"]
 from app.services.tenants import ensure_tenant
+from app.timeutil import utc_now
 
 
 @dataclass
@@ -49,7 +50,7 @@ def import_excel(session: Session, path: str | Path, company_name: str = "Demo R
                  now: datetime | None = None) -> ImportReport:
     """Import the first sheet of an .xlsx file. Audited like the API import: `branch.create`,
     `asset.create`, `asset.supersede` per row and one `asset.import` summary. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     name = Path(path).name
     try:
         data = Path(path).read_bytes()

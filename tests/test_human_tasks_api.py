@@ -11,6 +11,7 @@ from app.models import AgentStep, AuditLog, Case, CaseEvent, Document, Notificat
 from app.services import mailer
 from app.services.cases import open_due_cases
 from app.services.storage import MemoryStorage, set_storage
+from app.timeutil import utc_now
 
 from .conftest import TODAY, auth
 from .test_cases import NOW, _advance, _asset
@@ -236,7 +237,7 @@ def test_an_email_link_opens_the_task_once_for_its_recipient(
     session.add(Notification(tenant_id="deraah", task_id=tid, user_id=_uid(session, OFFICER),
                              kind="assigned", status="queued", attempts=0))
     session.commit()
-    token = _emailed_token(session, datetime.utcnow())
+    token = _emailed_token(session, utc_now())
     assert api_client.post("/task-links/resolve", headers=auth(OTHER),
                            json={"token": token}).status_code == 403
     r = api_client.post("/task-links/resolve", headers=auth(OFFICER), json={"token": token})

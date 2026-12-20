@@ -13,6 +13,7 @@ from app.services import audit, notify, renewal_status, robots
 from app.services.handoff import escalate_to_manager, set_case_state, touch
 from app.services.handoff import hand_to_human as hand_to_human  # the agent's hand-off
 from app.services.robot_guards import MAX_FAILED_RUNS, failed_runs, next_definition
+from app.timeutil import utc_now
 
 # A person's submission is returned to them this many times, then it is escalated.
 MAX_REJECTIONS = 2
@@ -102,7 +103,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     """Queue the robot of the task's own step (the agent cannot choose another robot or
     action). Returns the unfinished run when there is one. The run waits for the account
     lock and for the robot operator like any other (attended, DESIGN §8). Flushes."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     tid = task.tenant_id
     if not is_agent_step(task):
         raise CheckError("طلب الروبوت متاح لخطوات تحقق الوكيل فقط")
@@ -143,7 +144,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
 def pass_check(session: Session, task: Task, reason: str, now: datetime | None = None) -> None:
     """The check passed: the task is done. Flushes."""
     task.state = "done"
-    task.completed_at = now or datetime.utcnow()
+    task.completed_at = now or utc_now()
     task.check_result = {"ok": True, "reason": reason}
     set_case_state(session, task.case, "in_progress")
     touch(session, task)
@@ -168,7 +169,7 @@ def fail_check(session: Session, task: Task, reason: str, now: datetime | None =
         task.state = "rejected"
     else:
         previous = task.assignee
-        restart_sla(task, now or datetime.utcnow())
+        restart_sla(task, now or utc_now())
         if task.attempts >= MAX_REJECTIONS:
             escalate_to_manager(session, task)
             notify.queue(session, task, "escalated", [task.assignee, previous])

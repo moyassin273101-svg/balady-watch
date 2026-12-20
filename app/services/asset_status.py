@@ -11,6 +11,7 @@ from app.models import MANUAL_STATUSES, Alert, Asset, Case
 from app.services import audit, case_opening, renewal_status
 from app.services.access import Principal
 from app.services.status_plan import StatusPlan, plan_for_status, unchanged_plan
+from app.timeutil import utc_now
 
 
 class StatusError(Exception):
@@ -61,7 +62,7 @@ def set_status(session: Session, principal: Principal, asset_id: int, status: st
     (`asset.status`); suspended and cancelled raise a critical alert and open the case the
     admin linked to that situation, if any. Returns the asset and the case it opened.
     Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     asset = _changeable(session, principal, asset_id, status)
     note = (reason or "").strip() or None
     if status in rules.STATUS_ALERTS and note is None:

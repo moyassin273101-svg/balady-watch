@@ -12,6 +12,7 @@ from app.models import AGENT_DECISIONS, AgentStep
 from app.services.cases import scoped_case
 from app.services.events import emit
 from app.tenancy import current_tenant
+from app.timeutil import utc_now
 
 # Tool key -> short Arabic label shown in the live panel. An unknown key is shown as it is.
 TOOL_LABELS: dict[str, str] = {
@@ -50,7 +51,7 @@ def record_agent_step(session: Session, tenant_id: str, case_id: int, *, tool: s
     step = AgentStep(tenant_id=tenant_id, case_id=case_id, task_id=task_id, tool=tool,
                      summary_ar=summary_ar.strip(), decision=decision, confidence=confidence,
                      input_json=input_json, output_json=output_json, trace_id=trace_id,
-                     at=at or datetime.utcnow())
+                     at=at or utc_now())
     session.add(step)
     session.flush()
     emit(session, tenant_id, case_id, "agent_step", {"agent_step_id": step.id})

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.models import Document, LicenseDraft, LicenseImport, Tenant
 from app.services import audit
 from app.services.storage import get_storage
+from app.timeutil import utc_now
 
 DEFAULT_DAYS = 7
 log = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ def _imports(session: Session, tid: str, before: datetime, at: datetime) -> int:
 def cleanup(session: Session, now: datetime | None = None, days: int | None = None,
             actor: audit.Actor = audit.SYSTEM) -> dict[str, Any]:
     """One run over every tenant. Commits per tenant. Returns the total counts."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     keep = cleanup_days() if days is None else max(1, days)
     before = at - timedelta(days=keep)
     total: dict[str, Any] = {"days": keep, "draft_files_deleted": 0, "draft_files_kept": 0,

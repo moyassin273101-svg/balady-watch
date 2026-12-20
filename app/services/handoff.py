@@ -16,6 +16,7 @@ from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
 from app.services.events import emit
+from app.timeutil import utc_now
 
 # DESIGN §2: a human task goes to the branch's officer, or to the licensing manager.
 HANDOFF_ROLES: tuple[str, ...] = ("branch_officer", "licensing_manager")
@@ -52,7 +53,7 @@ def hand_to_human(session: Session, task: Task, reason: str, confidence: float,
     branch's officer (or the licensing manager) as `assigned`; any other step (a person's
     own submission, a robot step) goes to the licensing manager as `escalated`. With nobody
     to assign it is unassigned and `escalated`. Flushes."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     agent_step = task.step.type == "agent_check"
     wanted = roles or (HANDOFF_ROLES if agent_step else REVIEW_ROLES)
     person = default_assignee(session, task.tenant_id, wanted, task.case.asset.branch)
@@ -126,7 +127,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     """A person closes a handed-off task: a human decision instead of the agent's. The note
     (the reason) is mandatory, and the evidence when the step requires it. Writes the
     decision to agent_steps (live) and audit_log with the person's name. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     task = _handed_task(session, principal, task_id)
     reason = (note or "").strip()
     if not reason:

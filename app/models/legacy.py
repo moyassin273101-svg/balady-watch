@@ -1,10 +1,10 @@
 """Legacy MVP renewal queue for UiPath, kept (never deleted) after the move to Cases (P2)."""
-from datetime import datetime
 
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.timeutil import utc_now
 
 # done carries new_expiry_date; cancelled/escalated were added for v2 hand-over.
 LEGACY_JOB_STATUSES: tuple[str, ...] = (
@@ -19,7 +19,7 @@ class LegacyRenewalJob(TenantScoped, Base):
     status = Column(String, default="queued")      # one of LEGACY_JOB_STATUSES
     new_expiry_date = Column(Date)                 # set when status == "done"
     log = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 
 RenewalJob = LegacyRenewalJob  # pre-v2 name

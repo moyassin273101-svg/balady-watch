@@ -42,6 +42,7 @@ class Limits:
     imports: RateLimitItem            # Excel import preview, per user
     anonymous: RateLimitItem          # failed sign-ins, beacon, callbacks: per client address
     robot_callback: RateLimitItem     # per run and callback token
+    robot_batch: RateLimitItem        # per robot client (batch robots, renewal v4 §g)
 
 
 def _item(name: str, default: str) -> RateLimitItem:
@@ -60,6 +61,7 @@ def settings() -> Limits:
         imports=_item("RATE_LIMIT_IMPORT", "10/minute"),
         anonymous=_item("RATE_LIMIT_ANONYMOUS", "120/minute"),
         robot_callback=_item("RATE_LIMIT_ROBOT_CALLBACK", "120/minute"),
+        robot_batch=_item("RATE_LIMIT_ROBOT_BATCH", "30/minute"),
     )
 
 
@@ -145,3 +147,8 @@ def limit_robot_callback(request: Request) -> None:
     digest = hashlib.sha256(token.encode()).hexdigest()[:16]
     run = str(request.path_params.get("run_id", ""))
     limiter().check(settings().robot_callback, "robot-callback", run, digest)
+
+
+def limit_robot_batch(client_id: int) -> None:
+    """A batch robot's calls, once its token is known: per robot client (never the token)."""
+    limiter().check(settings().robot_batch, "robot-batch", str(client_id))

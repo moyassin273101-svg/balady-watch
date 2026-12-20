@@ -1,0 +1,21 @@
+# Review: feat/backend-masar-batch
+
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 1 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+
+## Round 1
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...3625345727d3 on 2026-12-20 22:37._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/services/masar_results.py:196 — rule 1.1: When `taken is not None`, the request number is already assigned to another case in the tenant. Calling `_conflict(..., str(taken.request_no), number)` sets `old == new == number`, producing an alert message that redundantly claims the robot reported `{number}` for a case already having `{number}` ("أبلغ روبوت مسار عن رقم طلب مختلف..."), and returns a verdict detail stating another request number was recorded for *this* case ("سُجّل لهذه الحالة رقم طلب آخر"). Fix: Differentiate the duplicate request number scenario across cases with an appropriate alert message (e.g. indicating `number` is already recorded for case `taken.case_id`) and an accurate verdict detail (e.g. "رقم طلب مسار هذا مسجّل بالفعل لحالة أخرى").
+2. **[nit]** app/services/masar_results.py:73 — rule 7.1: `claimed_task(session, client, work_id, claim_id, at)` receives `claim_id` and `at`, but neither parameter is used inside the function (lease validation is executed separately via `check_claim()`). Fix: Remove `claim_id` and `at` from `claimed_task()`'s parameters and callers.
+
+### Notes
+- Multi-tenancy isolation is well handled: queries are strictly scoped to `client.tenant_id`, and unknown or cross-tenant `work_id` values return identical `unknown` verdicts without leaking data.
+- Per-item transaction boundaries in `each()` cleanly isolate failed items so that an invalid or malformed item does not drop the rest of the batch.
+- File size limits (code files ≤ 300, tests ≤ 500, functions ≤ 60) and API contract sync rules (`openapi.json`, `api.d.ts`, `zod.gen.ts`) are fully respected.

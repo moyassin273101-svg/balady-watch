@@ -31,6 +31,7 @@ pick a feature up without reading its whole history.
 | Web session (sign-in, tokens in memory only, silent sign-in after a reload, sign-out) | [`web-session.md`](web-session.md) | sign-in screen, `/auth/callback`, `/auth/silent-callback` | Keycloak only (no platform endpoint) | 2026-12-13 |
 | Web validation (Zod: forms before sending, API answers before rendering) | [`web-validation.md`](web-validation.md) | every form and every screen that shows API data | none changed (schemas generated from `openapi.json`) | 2026-12-13 |
 | Balady renewal v3: the robot submits first, the dependency guard, the status «قيد التجديد» | [`renewal-submit-first.md`](renewal-submit-first.md) | none (the band and status come from the contract) | `GET /api/v1/dashboard/licenses` (band `in_renewal`), `GET /api/v1/assets?band=in_renewal` | 2026-12-19 |
+| Balady renewal v4 (design only): Masar clearance before the submission, step outcomes, batch robots | [`renewal-v4-design.md`](renewal-v4-design.md) | design, not built | none yet (proposed `/api/v1/rpa/batch/...`) | 2026-12-20 |
 
 Features built before this rule (2026-12-13) get their file the next time a PR changes them:
 cases list, assets and dashboard summary, my tasks and approvals, document upload, robot

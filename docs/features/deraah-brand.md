@@ -55,7 +55,7 @@ warning 7.02, ink on escalated 6.74. The test computes them from `globals.css`.
 
 **Browser check (2026-12-20, local stack, `licensing.manager`):** the sign-in screen, the
 dashboard (1440px and 390px with the ☰ menu), «المزيد» (shows «التقويم» only for this role),
-and a case page; the favicon and apple-touch-icon links point at `deraah-mark.svg`; no
+and a case page; the tab title «متابعة التراخيص | درعة» (`app.name`, owner); the favicon and apple-touch-icon links point at `deraah-mark.svg`; no
 console error or warning; no horizontal scroll at 390px.
 
 | Before | After |
@@ -82,4 +82,3 @@ self-hosted, so no request leaves for a font CDN at run time.
   and the import, robots and the activity log (badges, buttons, cards per the spec).
 - The «اعتماد» button in the task form keeps white on success: 5.34 now (was 3.3).
 - Keycloak's sign-in page keeps its own theme (infra/, backend session).
-- The browser tab still reads «بلدي ووتش» (`app.name`): no owner decision on the product name.

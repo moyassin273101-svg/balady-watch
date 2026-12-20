@@ -4,7 +4,6 @@ A Case is the renewal of one asset and follows one template; a Task is one templ
 being worked on (by a robot, a person or the agent). State values are published in the API
 contract (docs/API_CONTRACT_P2.md).
 """
-from datetime import datetime
 
 from sqlalchemy import (
     JSON,
@@ -25,6 +24,7 @@ from sqlalchemy.orm import relationship
 from app.db import Base
 from app.models.tenancy import TenantScoped
 from app.templates import EXPIRING, TRIGGERS
+from app.timeutil import utc_now
 
 STEP_TYPES: tuple[str, ...] = ("robot", "human", "approval", "agent_check")
 
@@ -65,7 +65,7 @@ class WorkflowTemplate(TenantScoped, Base):
     name = Column(String, nullable=False)                # Arabic label
     version = Column(Integer, nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     steps = relationship("TemplateStep", back_populates="template",
                          order_by="TemplateStep.seq")
 
@@ -110,7 +110,7 @@ class Case(TenantScoped, Base):
     robot_definition_id = Column(Integer, ForeignKey("robot_definitions.id"))
     temporal_workflow_id = Column(String(128))           # set from P2.4
     state = Column(String(16), nullable=False, default="open")
-    opened_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    opened_at = Column(DateTime, nullable=False, default=utc_now)
     closed_at = Column(DateTime)
     asset = relationship("Asset")
     template = relationship("WorkflowTemplate")
@@ -152,7 +152,7 @@ class Task(TenantScoped, Base):
     # SLA reminders done: 0 none, 1 reminder (50%), 2 overdue (100%), 3 escalated (150%).
     sla_stage = Column(Integer, nullable=False, default=0, server_default="0")
     check_claimed_at = Column(DateTime)                  # an agent check is running (lease)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     case = relationship("Case", back_populates="tasks")
     step = relationship("TemplateStep")
     assignee = relationship("User", foreign_keys=[assignee_id])

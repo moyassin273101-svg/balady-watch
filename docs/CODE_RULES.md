@@ -34,7 +34,8 @@ duplicate logic there.
 - Functions that depend on "today" take an optional `today: date | None` so tests can pin dates.
 - "Today" is `app.timeutil.riyadh_today()` and now is `app.timeutil.utc_now()` (naive UTC, the
   stored form), in code and tests; ruff refuses `date.today()`, `datetime.utcnow()` and
-  `datetime.now()` without tz (`DTZ011`, `DTZ003`, `DTZ005`).
+  `datetime.now()` without tz (`DTZ011`, `DTZ003`, `DTZ005`), and `tests/test_time_sources.py`
+  also refuses a bare reference such as a column's `default=datetime.utcnow`.
 - Every tenant-owned table uses `TenantScoped`; set `tenant_id` explicitly on every insert and
   filter by it in every query (services take `tenant_id: str | None` → `current_tenant()`).
 - Schema changes go through an Alembic migration with a working `downgrade`; keep

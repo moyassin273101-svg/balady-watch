@@ -1,11 +1,12 @@
 """License intake (docs/features/license-intake.md): a certificate that was uploaded and
 read, waiting for its uploader to review the fields and confirm."""
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import JSON, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.timeutil import utc_now
 
 DRAFT_TTL = timedelta(hours=24)
 
@@ -24,7 +25,7 @@ class LicenseDraft(TenantScoped, Base):
     content_type = Column(String(128), nullable=False)    # from the file's first bytes
     size = Column(Integer, nullable=False)
     extracted = Column(JSON, nullable=False)              # the extractor's fields, unverified
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     expires_at = Column(DateTime, nullable=False)
     confirmed_at = Column(DateTime)
     asset_id = Column(Integer, ForeignKey("assets.id"))   # the license it became
@@ -48,7 +49,7 @@ class LicenseImport(TenantScoped, Base):
     size = Column(Integer, nullable=False)
     rows = Column(JSON, nullable=False)
     plan = Column(JSON, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     expires_at = Column(DateTime, nullable=False)
     committed_at = Column(DateTime)
     result = Column(JSON)                                 # the commit's counts

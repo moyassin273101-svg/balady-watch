@@ -6,7 +6,6 @@ is ready to display (never the model's raw reasoning; prompts and traces stay in
 An event's payload only points at what changed (ids); the stream renders the row as it is
 when read, for the reader, so no stale or scope-sensitive data is stored here.
 """
-from datetime import datetime
 
 from sqlalchemy import (
     JSON,
@@ -24,6 +23,7 @@ from sqlalchemy.orm import relationship
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.timeutil import utc_now
 
 AGENT_DECISIONS = ("approved", "rejected", "retry", "info", "handoff_human")
 EVENT_TYPES = ("agent_step", "robot_step", "robot_run", "task", "case")
@@ -43,7 +43,7 @@ class AgentStep(TenantScoped, Base):
     id = Column(Integer, primary_key=True)
     case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
     task_id = Column(Integer, ForeignKey("tasks.id"), index=True)
-    at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    at = Column(DateTime, nullable=False, default=utc_now)
     tool = Column(String(64), nullable=False)            # tool key (agent registry)
     summary_ar = Column(Text, nullable=False)
     decision = Column(String(16), nullable=False)
@@ -62,7 +62,7 @@ class CaseEvent(TenantScoped, Base):
     )
     id = Column(Integer, primary_key=True)               # sent as the SSE id (Last-Event-ID)
     case_id = Column(Integer, ForeignKey("cases.id"), nullable=False)
-    at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    at = Column(DateTime, nullable=False, default=utc_now)
     type = Column(String(16), nullable=False)
     payload_json = Column(JSON, nullable=False)
     # The API request that wrote the event (X-Request-ID), passed to Temporal by the relay as

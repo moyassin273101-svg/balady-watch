@@ -1,18 +1,18 @@
 """Tenants and the mixin that scopes every tenant-owned table."""
 import secrets
-from datetime import datetime
 
 from sqlalchemy import Column, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column
 
 from app.db import Base
+from app.timeutil import utc_now
 
 
 class Tenant(Base):
     __tablename__ = "tenants"
     id = Column(String(64), primary_key=True)          # slug, e.g. "deraah"
     name = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
     # Part of every case workflow id (case-<tenant>-<key>-<case>): new with each database
     # (a rebuilt demo DB reuses case ids), so a workflow of a wiped DB never meets a new case.
     workflow_key = Column(String(16), default=lambda: new_workflow_key(), nullable=False)

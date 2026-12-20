@@ -5,7 +5,6 @@ One run at a time per portal account (the account lock) and one active run per t
 partial unique indexes. Values are published in docs/API_CONTRACT_P2.md and
 docs/rpa/BALADY_ROBOT_CONTRACT.md.
 """
-from datetime import datetime
 
 from sqlalchemy import (
     JSON,
@@ -26,6 +25,7 @@ from sqlalchemy.orm import relationship
 from app.db import Base
 from app.models.cases import _in
 from app.models.tenancy import TenantScoped
+from app.timeutil import utc_now
 
 ROBOT_ACTIONS: tuple[str, ...] = (
     "submit_renewal", "check_status", "verify_payment", "download_license",
@@ -55,7 +55,7 @@ class PortalAccount(TenantScoped, Base):
     credential_asset = Column(String(128), nullable=False)  # Orchestrator asset name
     nafath_owner_user_id = Column(Integer, ForeignKey("users.id"))     # admin setting
     robot_operator_user_id = Column(Integer, ForeignKey("users.id"))   # admin setting
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     nafath_owner = relationship("User", foreign_keys=[nafath_owner_user_id])
     robot_operator = relationship("User", foreign_keys=[robot_operator_user_id])
 
@@ -117,7 +117,7 @@ class RobotRun(TenantScoped, Base):
     status = Column(String(16), nullable=False, default="queued")
     callback_token_hash = Column(String(64))               # SHA-256 hex, robot callbacks
     launch_token_hash = Column(String(64))                 # SHA-256 hex, tab beacon
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     ready_at = Column(DateTime)
     launched_at = Column(DateTime)
     started_at = Column(DateTime)
@@ -152,7 +152,7 @@ class RobotRunStep(TenantScoped, Base):
     screenshot_key = Column(String(512))                   # S3 key
     message = Column(Text)
     data = Column(JSON)
-    at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    at = Column(DateTime, nullable=False, default=utc_now)
     run = relationship("RobotRun", back_populates="steps")
 
 
@@ -173,6 +173,6 @@ class Document(TenantScoped, Base):
     size = Column(Integer, nullable=False)
     uploaded_by = Column(Integer, ForeignKey("users.id"))   # NULL = a robot run
     robot_run_id = Column(Integer, ForeignKey("robot_runs.id"))
-    uploaded_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    uploaded_at = Column(DateTime, nullable=False, default=utc_now)
     extracted_json = Column(JSON)
     uploader = relationship("User")

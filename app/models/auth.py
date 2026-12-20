@@ -3,7 +3,6 @@
 Keycloak only proves identity (`users.keycloak_sub`); what a user may do lives here and is
 enforced with Casbin (app/authz.py).
 """
-from datetime import datetime
 
 from sqlalchemy import (
     JSON,
@@ -22,6 +21,7 @@ from sqlalchemy.orm import relationship
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.timeutil import utc_now
 
 SCOPE_TYPES: tuple[str, ...] = ("global", "region", "branch")
 
@@ -35,7 +35,7 @@ class User(TenantScoped, Base):
     # Keycloak `sub`; NULL until the user's first login links the account.
     keycloak_sub = Column(String(64), unique=True)
     is_active = Column(Boolean, nullable=False, default=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     last_login_at = Column(DateTime)
     # No delete cascade: grants are only removed through users.revoke_role (audited).
     roles = relationship("UserRole", back_populates="user", foreign_keys="UserRole.user_id")
@@ -68,7 +68,7 @@ class UserRole(TenantScoped, Base):
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
     scope_type = Column(String(16), nullable=False)           # one of SCOPE_TYPES
     scope_id = Column(Integer)                                # regions.id / branches.id
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     created_by = Column(Integer, ForeignKey("users.id"))      # NULL = CLI / system
     user = relationship("User", back_populates="roles", foreign_keys=[user_id])
     role = relationship("Role")
@@ -85,7 +85,7 @@ class AuditLog(TenantScoped, Base):
     entity_id = Column(String(64))
     before = Column(JSON)
     after = Column(JSON)
-    at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)   # naive UTC
+    at = Column(DateTime, nullable=False, default=utc_now, index=True)   # naive UTC
     # "success", "denied" (a refused attempt) or "failed" (app/services/audit.py OUTCOMES)
     outcome = Column(String(16), nullable=False, default="success", server_default="success")
     # The API request (X-Request-ID) or, in the worker, the request that woke the workflow;

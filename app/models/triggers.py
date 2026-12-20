@@ -1,7 +1,6 @@
 """Case triggers: which case template, and which robot, runs for which license situation.
 The situations (app.templates.TRIGGERS) and the templates are code; the LINK is this table,
 managed by the tenant's admin (owner, 2026-12-14)."""
-from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
@@ -18,6 +17,7 @@ from app.db import Base
 from app.models.cases import _in
 from app.models.tenancy import TenantScoped
 from app.templates import TRIGGERS
+from app.timeutil import utc_now
 
 
 class CaseTrigger(TenantScoped, Base):
@@ -37,4 +37,4 @@ class CaseTrigger(TenantScoped, Base):
     robot_definition_id = Column(Integer, ForeignKey("robot_definitions.id"))
     enabled = Column(Boolean, nullable=False, default=False)
     updated_by = Column(Integer, ForeignKey("users.id"))    # null: the system's default row
-    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utc_now)

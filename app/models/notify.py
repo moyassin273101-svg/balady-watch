@@ -6,13 +6,13 @@ is made when the email is sent, so only its SHA-256 is ever stored: the raw toke
 the email alone. A link is bound to the recipient, expires, and works once
 (POST /task-links/resolve, with the recipient's own Keycloak login).
 """
-from datetime import datetime
 
 from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import relationship
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
+from app.timeutil import utc_now
 
 # assigned: a task is yours; reminder: 50% of the SLA; overdue: 100% (assignee and their
 # manager); escalated: 150% or returned twice (licensing manager); returned: the agent sent
@@ -48,7 +48,7 @@ class Notification(TenantScoped, Base):
     token_used_at = Column(DateTime)
     error = Column(String(500))
     claimed_at = Column(DateTime)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
     sent_at = Column(DateTime)
 
     task = relationship("Task")

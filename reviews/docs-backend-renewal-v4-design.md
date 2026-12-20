@@ -1,6 +1,6 @@
 # Review: docs/backend-renewal-v4-design
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -64,3 +64,18 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...6008d6e1
 - `ensure_robot_setup` currently writes every `RobotSpec` on `spec.key` (the adapter's single account) with mode `attended`; PR3 should say it uses the robot's own `account_key` and `batch` mode, and does not seed Masar robots for tenants without the account.
 - `robot_definitions.definitions_by_step`/`robot_steps()` and `case_triggers.compatible_robots` filter on `adapter.account.key`; they need the extra-account lookup or v4 Masar steps show the wrong account / get no definitions.
 - Round 1 findings 1–7 are addressed in the text; the items above are what remains (plus the round-1 notes on the DECISIONS row and the later 8-section handoff).
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...c41a2ff62510 on 2026-12-20 14:57._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** docs/features/renewal-v4-design.md:188 — rule 1.1: Minor schema ambiguity in `no_reply` payload specification. Line 188 states that a `no_reply` item is `{"masar_request_no": "…", "status": "no_reply"}` (keyed by request number without `work_id`), whereas lines 193–195 state that "Reply items carry the `work_id` they were claimed with, like step-1 items: the platform checks `work_id` belongs to this tenant, to step 2, to this `claim_id`... otherwise `invalid`". Fix: Clarify whether `no_reply` items must also include `work_id` (recommended, as the robot received `work_id` when claiming work via `/work`) or specify that the platform resolves `work_id` from `masar_request_no` for `no_reply` results within the active claim.
+
+### Notes
+- The phased PR implementation roadmap in §h is cleanly decoupled and minimizes regression risks on v2/v3 cases.
+- The derived display state approach in §f («بانتظار إفادة الإخلاء») avoids unnecessary schema churn or state desynchronization.
+- Explicit opt-in per tenant via `case_settings.balady_renewal_version` safeguards unmigrated tenants effectively.

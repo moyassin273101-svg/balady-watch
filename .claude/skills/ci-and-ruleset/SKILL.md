@@ -29,7 +29,8 @@ checks on every PR; the names are the job names, character for character:
   the `changes` job (`scripts/ci_paths.py`, the base branch's copy), as "Backend -
   integration" and "Infra" do. A filter fails open: an unknown path or an error runs the job.
 - Not required, do not make them required without the owner: "Changed paths", "Backend -
-  integration", "Infra", "New dependencies are vetted", "PR-Agent", the Dependabot status.
+  integration", "Infra", "Type check" (mypy against `scripts/mypy_baseline.json`; owner decides after the
+  demo), "New dependencies are vetted", "PR-Agent", the Dependabot status.
 - `tests/test_public_repo_workflows.py` pins the names and these rules; update it in the same
   PR as an agreed change.
 

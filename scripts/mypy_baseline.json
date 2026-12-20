@@ -1,0 +1,1406 @@
+[
+ {
+  "file": "api/admin.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_robots.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument types \"_\", \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/branches.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/branches.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument types \"_\", \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/deps.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/errors.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\" (not iterable)",
+  "count": 1
+ },
+ {
+  "file": "api/imports.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/imports.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/intake.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/intake.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 19
+ },
+ {
+  "file": "api/ratelimit.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/robots.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/robots.py",
+  "code": "dict-item",
+  "message": "Unpacked dict entry 0 has incompatible type \"_\"; expected \"_\"",
+  "count": 4
+ },
+ {
+  "file": "api/routes_core.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/routes_core.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "type-var",
+  "message": "Value of type variable \"_\" of \"_\" cannot be \"_\"",
+  "count": 1
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "misc",
+  "message": "Type of TypedDict is ambiguous, none of (\"_\", \"_\", \"_\") matches cleanly",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 11
+ },
+ {
+  "file": "app/models/cases.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/rules.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument 1 to <set> has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 6
+ },
+ {
+  "file": "app/services/action_list.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument types \"_\", \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/action_list.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 10
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_steps.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument types \"_\", \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/assignment.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/audit.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/audit.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/audit.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/bands.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/bands.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branch_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/branch_import.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "misc",
+  "message": "Key expression in dictionary comprehension has incompatible type \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "misc",
+  "message": "Value expression in dictionary comprehension has incompatible type \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\" (hint: \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\" (hint: \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\" (hint: \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/checks.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/checks.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 7
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", target has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 2 has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/documents.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/documents.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/email_render.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 6
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 7
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/expiry_missing.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/expiry_missing.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 13
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 11
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 9 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 1 has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/intake_cleanup.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/intake_cleanup.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/license_dashboard.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/license_dashboard.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 5
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "misc",
+  "message": "Generator has incompatible item type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\" (hint: \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/nafath.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/nafath.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/nafath.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/notify.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/renewal.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/renewal_status.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/renewal_status.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "dict-item",
+  "message": "Dict entry 0 has incompatible type \"_\": \"_\"; expected \"_\": \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_mock.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_mock.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 7
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument types \"_\", \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "union-attr",
+  "message": "Item \"_\" of \"_\" has no attribute \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 9
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 16
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "misc",
+  "message": "Key expression in dictionary comprehension has incompatible type \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 6
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument \"_\" to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"_\" of \"_\" matches argument type \"_\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/stream.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/stream.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/stream.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 6 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "misc",
+  "message": "List comprehension has incompatible type List[Column[int]]; expected List[int]",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/task_links.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/tasks.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/templates.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_\" of \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_\" has incompatible type \"_\"; expected \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"_\", variable has type \"_\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "attr-defined",
+  "message": "\"_\" has no attribute \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "index",
+  "message": "Invalid index type \"_\" for \"_\"; expected type \"_\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "misc",
+  "message": "Key expression in dictionary comprehension has incompatible type \"_\"; expected type \"_\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"_\", expected \"_\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"_\"",
+  "count": 2
+ }
+]

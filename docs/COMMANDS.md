@@ -44,6 +44,7 @@ streamlit run dashboard/streamlit_app.py   # dashboard at http://localhost:8501
 
 pytest                               # unit tests (integration excluded by default)
 pytest -m integration                # needs Postgres/Temporal (CI, or after docker compose up)
+python scripts/typecheck.py          # mypy on app/ and api/: fails on errors not in the baseline
 pytest tests/test_rules.py -q        # one file
 ```
 

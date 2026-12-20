@@ -72,7 +72,7 @@ def _scripts(text: str) -> list[str]:
 def test_the_text_reader_sees_the_workflows() -> None:
     ci = WORKFLOWS["ci.yml"]
     assert _triggers(ci) == {"pull_request", "push"}
-    assert set(REQUIRED["ci.yml"]) < set(_jobs(ci)) and len(_jobs(ci)) == 7
+    assert set(REQUIRED["ci.yml"]) < set(_jobs(ci)) and len(_jobs(ci)) == 8    # 7 + the type check
     assert len(_scripts(ci)) >= 15 and any("git diff --name-only" in s for s in _scripts(ci))
     assert _condition(_jobs(ci)[REQUIRED["ci.yml"][1]]) == "github.event_name == 'pull_request'"
     assert "${{" in "\n".join(_scripts("    run: echo ${{ github.head_ref }}\n"))
@@ -143,6 +143,16 @@ def test_required_checks_report_on_every_pr() -> None:
         assert "    needs: [backend, changes]\n" in ci[name]
     changes = ci["Changed paths (integration and infra only when needed)"]
     assert 'git show "HEAD^1:scripts/ci_paths.py"' in changes        # the base's rules
+
+
+def test_the_type_check_runs_on_every_pr_and_is_not_required() -> None:
+    """mypy against its baseline (ci/backend-typecheck): reported on every PR, not required
+    until the owner decides (after the demo)."""
+    name = "Type check (mypy on app/ and api/, new errors only)"
+    job = _jobs(WORKFLOWS["ci.yml"])[name]
+    assert all(name not in checks for checks in REQUIRED.values())
+    assert _condition(job) == "" and "needs:" not in job
+    assert "run: python scripts/typecheck.py\n" in job
 
 
 @pytest.mark.parametrize(("paths", "backend", "infra"), [

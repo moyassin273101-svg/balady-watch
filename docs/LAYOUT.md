@@ -213,7 +213,9 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0022 assets.status_before_renewal, expiry_update_due_at (in_renewal)
                      → 0023 step outcomes: template_steps.outcomes, next_by_outcome;
                        tasks.outcome; cases.outcome
-                     → 0024 robot_clients (batch robot tokens, SHA-256 only))
+                     → 0024 robot_clients (batch robot tokens, SHA-256 only)
+                     → 0025 masar_requests; tasks.batch_claim_*; branches.masar_branch_name;
+                       robot actions masar_*, mode batch)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

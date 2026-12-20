@@ -2,8 +2,7 @@
 
 Only a robot client token reaches them (`Authorization: Bearer bwr_...`), never a user's
 Keycloak session, and only for the actions the client holds; the client's row gives the
-tenant. PR 2 ships the guard and `GET .../check` (a robot verifies its token and action);
-the work and results routes come with PR 3 on the same guard.
+tenant. The contract: docs/rpa/MASAR_ROBOT_CONTRACT.md.
 """
 from typing import Annotated, Any, cast
 
@@ -13,9 +12,13 @@ from sqlalchemy.orm import Session
 from app import log_context
 from app.models import BATCH_ACTIONS, RobotClient
 from app.services import robot_clients as svc
+from app.services.masar_replies import reply_results
+from app.services.masar_results import open_results
+from app.services.masar_work import MASAR_CONTRACT_VERSION, OPEN, claim
 
 from .deps import get_db
 from .ratelimit import limit_anonymous, limit_robot_batch
+from .schemas_masar import BatchResultsIn, BatchResultsOut, BatchWorkIn, BatchWorkOut
 from .schemas_robot_clients import BatchCheckOut
 
 router = APIRouter(prefix="/rpa/batch", tags=["robot-batch"])
@@ -56,3 +59,27 @@ def check(action: Action, client: RobotClient = Depends(batch_client)) -> dict:
     """The robot checks its token and action before its daily run. Changes nothing but the
     client's last use."""
     return {"client_key": client.key, "action": action, "expires_at": client.expires_at}
+
+
+MISMATCH_AR = ("إصدار عقد روبوت مسار ({sent}) يختلف عن إصدار المنصة ({ours})؛ حدّث الروبوت. "
+               "لم يُسجَّل شيء")
+
+
+@router.post("/{action}/work", response_model=BatchWorkOut, responses=REFUSALS)
+def work(action: Action, body: BatchWorkIn, client: RobotClient = Depends(batch_client),
+         db: Session = Depends(get_db)) -> dict:
+    """Claim the items waiting for this action, for a lease (`claimed_until`)."""
+    return claim(db, client, action, body.limit, body.request_key)
+
+
+@router.post("/{action}/results", response_model=BatchResultsOut,
+             responses={**REFUSALS, 409: {"description": "ROBOT_CONTRACT_MISMATCH"}})
+def results(action: Action, body: BatchResultsIn, client: RobotClient = Depends(batch_client),
+            db: Session = Depends(get_db)) -> dict:
+    """One verdict per item; each item is its own transaction."""
+    if body.contract_version != MASAR_CONTRACT_VERSION:
+        raise HTTPException(409, detail=MISMATCH_AR.format(sent=body.contract_version[:16],
+                                                           ours=MASAR_CONTRACT_VERSION))
+    data = body.model_dump(exclude_none=True)
+    handler = open_results if action == OPEN else reply_results
+    return {"items": handler(db, client, data)}

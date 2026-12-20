@@ -216,6 +216,64 @@ export const zBatchCheckOut = z.object({
 });
 
 /**
+ * BatchItem
+ */
+export const zBatchItem = z.object({
+    attempt: z.int(),
+    branch_code: z.string(),
+    branch_name: z.string(),
+    civil_defense_permit_no: z.string().nullable(),
+    expiry_date: z.iso.date(),
+    license_number: z.string().nullable(),
+    masar_branch_name: z.string().nullable(),
+    masar_request_no: z.string().nullable(),
+    work_id: z.int()
+});
+
+/**
+ * BatchVerdict
+ */
+export const zBatchVerdict = z.object({
+    detail: z.string().nullish(),
+    masar_request_no: z.string().nullable(),
+    verdict: z.enum([
+        'recorded',
+        'acknowledged',
+        'already_recorded',
+        'conflict',
+        'case_closed',
+        'unknown',
+        'invalid'
+    ]),
+    work_id: z.int().nullable()
+});
+
+/**
+ * BatchResultsOut
+ */
+export const zBatchResultsOut = z.object({
+    items: z.array(zBatchVerdict)
+});
+
+/**
+ * BatchWorkIn
+ */
+export const zBatchWorkIn = z.object({
+    limit: z.int().gte(1).lte(200).optional().default(50),
+    request_key: z.string().min(1).max(64).nullish()
+});
+
+/**
+ * BatchWorkOut
+ */
+export const zBatchWorkOut = z.object({
+    claim_id: z.string().nullable(),
+    claimed_until: z.iso.datetime({ offset: true, local: true }).nullable(),
+    contract_version: z.string(),
+    items: z.array(zBatchItem)
+});
+
+/**
  * Body_extract_license_licenses_extract_post
  */
 export const zBodyExtractLicenseLicensesExtractPost = z.object({
@@ -374,6 +432,41 @@ export const zCallbackStepOut = z.object({
         'success',
         'failed'
     ])
+});
+
+/**
+ * Candidate
+ */
+export const zCandidate = z.object({
+    name: z.string().max(400).nullish(),
+    score: z.number().nullish()
+});
+
+/**
+ * BatchResultItem
+ */
+export const zBatchResultItem = z.object({
+    candidates: z.array(zCandidate).max(10).nullish(),
+    closure: z.string().max(8).nullish(),
+    error_code: z.string().max(64).nullish(),
+    error_message: z.string().max(2000).nullish(),
+    masar_branch_name: z.string().max(400).nullish(),
+    masar_request_no: z.string().max(128).nullish(),
+    match_score: z.number().gte(0).lte(1).nullish(),
+    replied_at: z.string().max(64).nullish(),
+    reply_text: z.string().max(4000).nullish(),
+    status: z.string().max(16),
+    work_id: z.int().nullish()
+});
+
+/**
+ * BatchResultsIn
+ */
+export const zBatchResultsIn = z.object({
+    claim_id: z.string().min(1).max(40),
+    contract_version: z.string().max(16),
+    items: z.array(zBatchResultItem).min(1).max(100),
+    robot_version: z.string().max(64).nullish()
 });
 
 /**
@@ -2208,6 +2301,36 @@ export const zCheckRpaBatchActionCheckGetPath = z.object({
  * Successful Response
  */
 export const zCheckRpaBatchActionCheckGetResponse = zBatchCheckOut;
+
+export const zResultsRpaBatchActionResultsPostBody = zBatchResultsIn;
+
+export const zResultsRpaBatchActionResultsPostHeaders = z.object({
+    authorization: z.string().nullish()
+});
+
+export const zResultsRpaBatchActionResultsPostPath = z.object({
+    action: z.string().max(64)
+});
+
+/**
+ * Successful Response
+ */
+export const zResultsRpaBatchActionResultsPostResponse = zBatchResultsOut;
+
+export const zWorkRpaBatchActionWorkPostBody = zBatchWorkIn;
+
+export const zWorkRpaBatchActionWorkPostHeaders = z.object({
+    authorization: z.string().nullish()
+});
+
+export const zWorkRpaBatchActionWorkPostPath = z.object({
+    action: z.string().max(64)
+});
+
+/**
+ * Successful Response
+ */
+export const zWorkRpaBatchActionWorkPostResponse = zBatchWorkOut;
 
 export const zRobotFileRpaRunsRunIdFilesPostBody = zBodyRobotFileRpaRunsRunIdFilesPost;
 

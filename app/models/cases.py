@@ -157,6 +157,11 @@ class Task(TenantScoped, Base):
     sla_stage = Column(Integer, nullable=False, default=0, server_default="0")
     check_claimed_at = Column(DateTime)                  # an agent check is running (lease)
     outcome = Column(String(32))                         # one of its step's outcomes
+    # Batch robots (renewal v4 §c): the lease of a daily robot's work call.
+    batch_claim_id = Column(String(40), index=True)
+    batch_claimed_until = Column(DateTime)
+    batch_request_key = Column(String(64))
+    batch_attempts = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, nullable=False, default=utc_now)
     case = relationship("Case", back_populates="tasks")
     step = relationship("TemplateStep")

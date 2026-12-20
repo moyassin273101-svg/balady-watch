@@ -230,6 +230,14 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
                                           "with its screenshot; the Nafath confirmation it "
                                           "may carry is task.nafath_confirmed",
     ("POST", "/rpa/runs/{run_id}/files"): "document.upload",
+    ("POST", "/rpa/batch/{action}/work"): "exempt: a lease on tasks (tasks.batch_claim_*); "
+                                          "a lease that ends without a result is counted, and "
+                                          "the escalation is in the case timeline",
+    ("POST", "/rpa/batch/{action}/results"): "masar.request_opened, masar.request_failed, "
+                                             "masar.request_conflict, masar.result_refused, "
+                                             "masar.reply, masar.reply_conflict, "
+                                             "masar.reply_late, masar.reply_refused, "
+                                             "branch.masar_name",
     ("POST", "/rpa/runs/{run_id}/result"): "robot_run.result",
     ("POST", "/licenses/upload"): "asset.create",
     ("POST", "/licenses/extract"): "license_draft.create",

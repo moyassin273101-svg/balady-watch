@@ -30,6 +30,7 @@ from orchestrator.contract import OUTPUT_KEYS, ROBOT_CONTRACT_VERSION
 from . import test_robots as base
 from .conftest import TODAY, auth
 from .renewal_v2 import v2_adapter
+from .steps import step_keys, task_keys
 from .test_cases import _asset
 from .test_renewal_close import _download
 from .test_robots import MANAGER, OPERATOR, T0, principal
@@ -60,7 +61,7 @@ def robot_submits(session: Session, case: Case) -> int:
 
 def test_a_new_case_starts_with_the_robots_submission(session: Session, world: dict) -> None:
     case = world["cases"]["RYD-001"]
-    assert (case.template.version, case.template.steps[0].key) == (3, "submit_renewal")
+    assert (case.template.version, step_keys(case)[0]) == (3, "submit_renewal")
     assert "check_requirements" not in {s.key for s in case.template.steps}
     task = submit_task(session, case)
     assert (task.state, task.step.type) == ("pending", "robot")
@@ -85,7 +86,7 @@ def test_a_case_opened_on_v2_keeps_its_version(session: Session, branch: Branch)
     session.expire_all()
     assert (old.template.version, old.template.is_active) == (2, False)
     assert [t.step.key for t in old.tasks] == ["check_requirements"]
-    assert (new.template.version, new.tasks[0].step.key) == (3, "submit_renewal")
+    assert (new.template.version, task_keys(new)[0]) == (3, "submit_renewal")
 
 
 def test_the_robots_submission_makes_the_license_in_renewal_audited(

@@ -23,6 +23,7 @@ from workflows.relay import Relay
 from workflows.types import CaseInput, CheckInput, StepResult
 
 from .conftest import TODAY
+from .steps import task_at, task_keys
 from .test_cases import _asset
 
 # Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
@@ -55,18 +56,14 @@ def step(session: Session, case: Case, at: datetime = NOW) -> engine.Next:
     return engine.step_case(session, T, case.id, at)
 
 
-def keys(case: Case) -> list[str]:
-    return [t.step.key for t in sorted(case.tasks, key=lambda t: t.id)]
-
-
 # --- Moving from step to step ----------------------------------------------------------------
 
 
 def test_a_new_case_asks_for_the_agent_check_of_its_first_step(session: Session,
                                                                case: Case) -> None:
     nxt = step(session, case)
-    assert nxt == engine.Next("check", case.tasks[0].id)
-    assert keys(case) == ["check_requirements"]
+    assert nxt == engine.Next("check", task_at(case, "check_requirements").id)
+    assert task_keys(case) == ["check_requirements"]
 
 
 def test_a_done_step_starts_the_next_one_assigned_with_its_sla(session: Session,
@@ -74,7 +71,7 @@ def test_a_done_step_starts_the_next_one_assigned_with_its_sla(session: Session,
     finish(session, case, "check_requirements")
     nxt = step(session, case)
     task = case.tasks[-1]
-    assert keys(case) == ["check_requirements", "complete_documents"]
+    assert task_keys(case) == ["check_requirements", "complete_documents"]
     assert nxt == engine.Next("wait", task.id, int(2.5 * 24 * 3600) + 1)   # 50% reminder
     assert task.state == "assigned" and task.assignee.email == OFFICER
     assert task.due_at == NOW + timedelta(days=5) and case.state == "waiting_human"
@@ -95,7 +92,7 @@ def test_a_robot_step_waits_for_its_operator(session: Session, case: Case) -> No
 
 def test_a_robot_run_in_progress_holds_the_check(session: Session, case: Case) -> None:
     ensure_robot_setup(session, T)
-    first = case.tasks[0]
+    first = task_at(case, "check_requirements")
     run = RobotRun(tenant_id=T, case_id=case.id, task_id=first.id, robot_definition_id=1,
                    portal_account_id=1, action="verify_payment", mode="attended",
                    provider="mock", status="queued")
@@ -128,7 +125,7 @@ def test_a_cancelled_case_is_left_alone(session: Session, case: Case) -> None:
 
 def test_a_rejected_agent_check_goes_to_the_branch_officer(session: Session,
                                                            case: Case) -> None:
-    task = case.tasks[0]
+    task = task_at(case, "check_requirements")
     task.state, task.check_result = "rejected", {"ok": False, "reason": "الدفاع المدني منتهي"}
     session.commit()
     assert step(session, case) == engine.Next("wait", task.id)
@@ -147,7 +144,7 @@ def test_a_rejected_robot_work_goes_to_the_licensing_manager(session: Session,
     step(session, case)
     finish(session, case, "complete_documents")
     step(session, case)
-    task = case.tasks[-1]
+    task = task_at(case, "submit_renewal")
     task.state, task.check_result = "rejected", {"ok": False, "reason": "رقم الطلب ناقص"}
     session.commit()
     step(session, case)
@@ -156,7 +153,7 @@ def test_a_rejected_robot_work_goes_to_the_licensing_manager(session: Session,
 
 def test_after_a_model_failure_the_check_waits_before_trying_again(session: Session,
                                                                    case: Case) -> None:
-    task = case.tasks[0]
+    task = task_at(case, "check_requirements")
     record_agent_step(session, T, case.id, tool="verdict", summary_ar="فشل", decision="retry",
                       confidence=0.0, task_id=task.id, output_json={"error": "ModelHTTPError"},
                       at=NOW - timedelta(minutes=1))
@@ -179,7 +176,7 @@ def on_test_db(session_factory) -> Iterator[None]:
 def test_the_step_activity_returns_the_engine_answer(session: Session, case: Case,
                                                      on_test_db) -> None:
     assert activities.step_case(CaseInput(T, case.id)) == StepResult(
-        "check", case.tasks[0].id, None)
+        "check", task_at(case, "check_requirements").id, None)
 
 
 def test_the_check_activity_returns_the_decision_or_none(monkeypatch: pytest.MonkeyPatch,

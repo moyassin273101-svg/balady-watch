@@ -18,6 +18,8 @@ from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
 from app.timeutil import riyadh_date, utc_now
 
+from .steps import step_keys
+
 # one clock for the whole module: the seed, the engine, the agent and the mock robot
 NOW = utc_now()
 TODAY = riyadh_date(NOW)
@@ -59,7 +61,7 @@ def test_the_happy_path_closes_the_case_with_a_new_expiry(session: Session) -> N
     assert {"assigned", "nafath"} <= kinds
     tools = [s.tool for s in session.query(AgentStep).filter_by(case_id=case.id)
              .order_by(AgentStep.id)]
-    assert case.template.steps[0].key == "submit_renewal"           # v3: the robot first
+    assert step_keys(case)[0] == "submit_renewal"           # v3: the robot first
     assert "request_robot_run" in tools and tools[-1] == "workflow"
     submitted = session.query(AuditLog).filter_by(action="asset.in_renewal").one()
     assert submitted.after["case_id"] == case.id and submitted.after["run_id"]

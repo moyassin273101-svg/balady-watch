@@ -15,6 +15,7 @@ from app.services.tasks import my_tasks
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY, auth
+from .steps import open_task, task_at
 from .test_cases import ADMIN, OFFICER, VIEWER, api_world, org  # noqa: F401 - fixtures
 
 T0 = datetime(2026, 1, 1, 12, 0)
@@ -36,9 +37,9 @@ def decide(session: Session, case: Case, n: int = 1, **kw: object) -> list[Agent
 def test_recording_a_step_queues_it_for_the_live_stream(session: Session,
                                                         api_world: dict) -> None:  # noqa: F811
     case = case_of(session, "RYD-001")
-    [step] = decide(session, case, task_id=case.tasks[0].id, input_json={"asset_id": 1},
+    [step] = decide(session, case, task_id=open_task(case).id, input_json={"asset_id": 1},
                     trace_id="trace-1")
-    assert (step.tenant_id, step.case_id, step.task_id) == (T, case.id, case.tasks[0].id)
+    assert (step.tenant_id, step.case_id, step.task_id) == (T, case.id, open_task(case).id)
     event = session.query(CaseEvent).filter_by(case_id=case.id, type="agent_step").one()
     assert (event.tenant_id, event.payload_json) == (T, {"agent_step_id": step.id})
 
@@ -242,7 +243,7 @@ def test_the_demo_seed_gives_the_three_endpoints_something_to_show(
     ryd = cases["RYD-001"]
     steps = api_client.get(f"/cases/{ryd.id}/agent-steps", headers=auth(ADMIN)).json()
     assert [s["decision"] for s in reversed(steps)] == ["info", "approved", "approved", "info"]
-    assert all(s["task_id"] == ryd.tasks[0].id and s["summary"] for s in steps)
+    assert all(s["task_id"] == task_at(ryd, "submit_renewal").id and s["summary"] for s in steps)
     finance = "finance@deraah.test"                 # v3: the robot submitted, fees wait
     items, total = my_tasks(session, uid(session, finance), None, today=TODAY, now=T0)
     assert total == 1 and (items[0]["case_id"], items[0]["overdue"]) == (ryd.id, False)

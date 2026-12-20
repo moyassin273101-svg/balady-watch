@@ -16,6 +16,7 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from app.timeutil import riyadh_today, utc_now
 
 from .conftest import auth
+from .steps import open_task
 
 ADMIN, CENTRAL = "admin@dash.test", "central@dash.test"
 
@@ -133,7 +134,7 @@ def test_the_action_list_is_ranked_and_paged(api_client: TestClient, session: Se
     for other in opened:                         # keep one running case
         if other is not case:
             other.state = "closed"
-    task = case.tasks[0]
+    task = open_task(case)
     task.state, task.due_at = "assigned", utc_now() - timedelta(hours=1)
     session.commit()
     page = api_client.get("/api/v1/dashboard/actions", params={"limit": 3},

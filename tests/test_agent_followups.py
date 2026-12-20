@@ -21,6 +21,7 @@ from app.services.robot_registry import ensure_robot_setup
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY
+from .steps import task_at
 from .test_agent_core import MANAGER, NOW, OFFICER, check, scripted, steps, verdict
 
 # Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
@@ -37,7 +38,7 @@ def case_task(session: Session, branch: Branch) -> Task:
     _asset(session, branch.id, "balady", 30, number="LIC-1")
     _asset(session, branch.id, "civil_defense", 200)
     [case] = open_due_cases(session, today=TODAY)
-    return case.tasks[0]
+    return task_at(case, "check_requirements")
 
 
 @pytest.fixture

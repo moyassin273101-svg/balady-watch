@@ -23,6 +23,8 @@ from app.services.robot_registry import ensure_robot_setup
 from app.services.templates import ensure_templates
 from app.tenancy import DEFAULT_TENANT_ID as T
 
+from .steps import task_at
+
 # Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
 pytestmark = pytest.mark.usefixtures("renewal_v2")
 
@@ -115,7 +117,7 @@ def test_an_unrenewed_asset_keeps_its_alerts(session: Session, case: Case) -> No
 def test_a_persons_step_without_a_role_holder_goes_to_the_licensing_manager(
         session: Session, case: Case, grant) -> None:
     grant("lm@deraah.test", "licensing_manager")
-    first = case.tasks[0]
+    first = task_at(case, "check_requirements")
     first.state = "done"
     session.commit()
     engine.step_case(session, T, case.id, NOW)       # no branch officer on the branch

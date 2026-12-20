@@ -8,8 +8,7 @@
   python cli.py set-robot-operator EMAIL [--account balady_main] [--no-nafath-owner]
   python cli.py worker               # case engine: Temporal workflows + the event relay
   python cli.py add-license FILE --branch CODE
-  python cli.py status
-  python cli.py check
+  python cli.py status | check       # robot-client create/rotate/revoke/list: cli_robot_clients.py
   python cli.py export-openapi [--check]   # openapi.json (API contract for web/)
 """
 import logging
@@ -32,6 +31,7 @@ from app.services.users import UserAdminError, create_admin
 from app.tenancy import current_tenant
 from cli_demo import register as register_demo
 from cli_intake import register as register_intake
+from cli_robot_clients import register as register_robot_clients
 
 cli = typer.Typer(help="Balady Watch — مراقب التراخيص الذكي")
 # Full technical logs (with tracebacks) go to a file so the terminal stays readable.
@@ -56,9 +56,9 @@ def _print_detail(detail: str) -> None:
 con = Console()
 COLORS = {"critical": "red", "escalate": "magenta", "warn": "yellow", "info": "cyan"}
 
-
 register_demo(cli, con)
 register_intake(cli, con)
+register_robot_clients(cli, con)
 
 
 def _init_db_or_exit() -> None:

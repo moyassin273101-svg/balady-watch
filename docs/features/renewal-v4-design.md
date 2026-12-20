@@ -1,0 +1,311 @@
+# Renewal v4 — Masar clearance before the Balady submission (design only)
+
+> Status: **design for the owner's approval**. No code in this PR. Owner decision
+> (Mohamed, 2026-12-20): add the Masar steps before the Balady renewal. Read with
+> `docs/DESIGN.md` §2–§5, `docs/rpa/BALADY_ROBOT_CONTRACT.md`,
+> `docs/features/renewal-submit-first.md` (v3).
+
+## 0. The real-world flow (from the owner)
+
+1. **Masar robot** (exists, UiPath, attended, daily batch) opens a "طلب سداد مدفوعات حكومية"
+   request in Masar for every license with ≤ 90 days left and returns the request number.
+   Masar routes the request to the evictions officer.
+2. **Evictions officer** (a person, outside the platform) answers in Masar: is the branch
+   to be closed or not.
+3. **Reply robot** (being built, daily batch) reads the Masar inbox, renewal requests only,
+   and reads the answer.
+4. a. **No closure** → the Balady robot submits the renewal (`submit_renewal` as today, with
+   the Civil Defense guard before it), then the rest of v3.
+   b. **Closure** → a person's decision (licensing manager): transfer the license or cancel
+   it. The case closes with that decision, audited. **Nothing disables the branch
+   automatically.**
+
+## What exists today (survey)
+
+| Area | Today | Matters for v4 |
+|---|---|---|
+| Templates | `TemplateDef`/`StepDef` in the adapter (`app/portals/adapters/balady.py`), written to `workflow_templates`/`template_steps` by `ensure_template`; a stored version is never rewritten, a new version deactivates the old one, **running cases keep their version** | v4 is a new version; v2/v3 cases go on unchanged |
+| Engine | `app/services/engine.py` `step_case`: `next_step` = the first step by `seq` with no non-cancelled task. Strictly linear. `skipped` tasks count as taken (used by `_skip_unserved`) | No branching today. The `skipped` state is the hook for the smallest branching design (§b) |
+| Workflow | `workflows/case.py`: a loop of `step_case` → check / wait (signal or timer) → closed. Rules live in the activity | No workflow code change needed: branching lives in `step_case` |
+| SLA | `app/services/sla.py`: stages at 50/100/150% of `due_at`, **person steps only** (`human`, `approval`), calendar time, `tasks.sla_stage` | The 3/5 business-day wait is on a **robot** step: needs a small extension (§e) |
+| Robots | `robot_runs` per task: attended, one-time callback token (SHA-256), account lock (one ready/running per portal account), queue, heartbeat, 3 failures → licensing manager. Push model: the platform starts each run | Batch robots are **pull**: a new caller type and new endpoints (§c). No change to attended runs |
+| Robot contract | `BALADY_ROBOT_CONTRACT.md` v3, `orchestrator/contract.py` | Masar gets its own contract file and version (§c, §i) |
+| License status | `in_renewal` set by `renewal_status.mark_submitted` when `submit_renewal` ends; `status_before_renewal` restores it on cancel | Unchanged (§f) |
+| Authz | Casbin roles in DB; `robot_operator` has `robots:run`. No machine (non-user) callers except run tokens | Robot client tokens are new (§g) |
+
+## a) Template v4
+
+`balady_renewal` **version 4** (adapter `balady`). New steps first, then v3's steps renumbered.
+
+| seq | key | Arabic name | type | role / robot | SLA | next |
+|---|---|---|---|---|---|---|
+| 1 | `masar_clearance_request` | فتح طلب إفادة الإخلاء في مسار | `robot` (batch) | Masar robot (`masar_open_request`) | 1 day (business) | → 2 |
+| 2 | `masar_clearance_reply` | انتظار إفادة الإخلاء | `robot` (batch) | reply robot (`masar_read_reply`) | wait 3 / 5 business days (§e) | outcome `no_closure` → 4; `closure` → 3 |
+| 3 | `closure_decision` | قرار الإغلاق: نقل الرخصة أو إلغاؤها | `approval` | `licensing_manager` | 2 days | outcome `transfer` / `cancel` → **end** |
+| 4 | `submit_renewal` | الدخول وتقديم طلب التجديد | `robot` (attended) | as v3 (Civil Defense guard before it) | 1 day | → 5 |
+| 5–11 | `nafath_approval` … `close_case` | as v3 steps 2–8 | as v3 | as v3 | as v3 | linear |
+
+- The step keys of v3 do not change, so every rule keyed on a step key (`SUBMIT_STEP`,
+  Nafath, `dependency_guard`, `needs_status_check`, the agent's strategies, the
+  `steps-by-key` tests of #118) keeps working without edits.
+- **v2 and v3 cases keep their version.** `ensure_template` already deactivates the old
+  active version and never rewrites a stored one; a case points at its `template_id`. Only
+  cases opened after the v4 deploy use v4. No data migration of running cases.
+- One template, not two (no separate "Masar" template), so a license has one renewal case
+  from 90 days to the new expiry, and the dashboards count it once.
+- **Rollout switch:** v4 becomes the active Balady renewal template only for tenants that
+  have a Masar account set up (`portal_accounts.key = masar_main`). A tenant without it
+  keeps opening v3. This keeps the demo tenant and tests on v3 until the owner switches.
+
+## b) Branching: an outcome chooses the next step
+
+**Today the engine cannot branch.** Smallest addition, without touching v2/v3:
+
+1. `template_steps.next_by_outcome` (JSON, nullable; `StepDef.next_by_outcome:
+   tuple[tuple[str, str], ...] | None`, frozen). A map `outcome → step key | "end"`.
+   NULL = linear, exactly as today. v2/v3 rows stay NULL, so `ensure_template`'s field
+   comparison (extended with this field) still matches them.
+2. `tasks.outcome` (String 32, nullable): the outcome a finished task reports, from a
+   closed list per step (`StepDef.outcomes`, validated on write; unknown → 422).
+3. In `step_case`, when the current task is `done` and its step has `next_by_outcome`:
+   - the target is `next_by_outcome[task.outcome]` (a missing or unknown outcome → the
+     task goes to the licensing manager as a hand-off; it never guesses);
+   - every step between the current one and the target (by `seq`) gets a task in state
+     **`skipped`** with `note = "branch:<outcome>"`, in the same transaction, audited
+     (`task.skip`, reason `branch`, outcome, from/to step keys) and one timeline entry;
+   - `"end"` skips every remaining step, and the case closes through `close_case` with
+     `cases.outcome` set (new nullable String 32: `transfer` / `cancel`). `close_case`
+     skips `renewal.apply_new_expiry` and `expiry_missing.mark` when `cases.outcome` is
+     set: no renewed license is expected.
+   - The existing `next_step()` then finds the target naturally (skipped tasks count as
+     taken), so the rest of the engine, the unique open-step index and the idempotency of
+     `step_case` are unchanged. A second `step_case` sees the skipped rows and does nothing.
+4. Only forward jumps are allowed (target `seq` > current `seq`); checked in a unit test
+   over every registered template, so a loop cannot be written.
+
+**Timeline.** One `agent_steps` row by the `workflow` tool, decision `info`:
+«إفادة الإخلاء: لا إغلاق ← تقديم طلب التجديد» / «إفادة الإخلاء: إغلاق ← قرار مدير التراخيص»,
+with the Masar request number. The skipped steps show greyed with «تُخطّيت (المسار: …)».
+The closed case shows «أُغلقت بقرار: نقل الرخصة» or «… إلغاء الرخصة» with the person and the
+note. The API adds `outcome` to the task and case views (additive, `openapi.json`
+regenerated in that PR); the web shows them in its own PR.
+
+## c) Batch (pull) robot contract
+
+Attended runs are pushed by the platform per task. The Masar robots run once a day over
+many licenses, so they **pull** their work and **report per item**.
+
+**Endpoints** (under `/api/v1/rpa/batch`, robot client token only, never a user session):
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/rpa/batch/{action}/work?limit=N` | The items waiting for this action, claimed for this caller |
+| `POST` | `/rpa/batch/{action}/results` | One result per item, up to 100 items per call |
+
+`action` ∈ `masar_open_request`, `masar_read_reply` (closed list; another → 404).
+
+**Authentication:** `Authorization: Bearer <robot client token>` (§g). The token row gives
+the tenant and the actions it may use; the path's action must be one of them (else 403,
+audited). No tenant in the path or the body.
+
+**Work (`GET`).** `limit` default 50, max **200** (above → 422). Returns:
+```json
+{"claim_id": "c_...", "claimed_until": "2026-12-21T06:00:00Z", "contract_version": "1",
+ "items": [{"work_id": 812, "case_ref": "BW-RYD-003-…", "license_number": "…",
+            "branch_code": "RYD-003", "masar_request_no": null, "attempt": 1}]}
+```
+- For `masar_open_request`: open tasks of step 1 with no Masar request yet. For
+  `masar_read_reply`: open tasks of step 2, each with its `masar_request_no`, so the reply
+  robot reads **only these requests** in the inbox (renewals only).
+- **Claim (lease):** the returned tasks get `batch_claim_id` + `batch_claimed_until`
+  (default 4 h, `RPA_BATCH_CLAIM_HOURS`). A claimed item is not returned to another call
+  until the lease ends. `attempt` counts claims; at the 3rd claim without a result the
+  task goes to the licensing manager (same rule as three failed attended runs).
+- The exact item fields are the ones the Masar robot reads from Excel today (§i lists the
+  question to the owner); nothing beyond them (data minimisation; the repo is public, the
+  fields are not).
+
+**Results (`POST`).** Body:
+```json
+{"claim_id": "c_...", "contract_version": "1", "robot_version": "2.0.0",
+ "items": [
+   {"work_id": 812, "status": "done", "masar_request_no": "…"},
+   {"work_id": 813, "status": "failed", "error_code": "LICENSE_NOT_FOUND",
+    "error_message": "…"}]}
+```
+For `masar_read_reply` an item is `{"masar_request_no": "…", "status": "done",
+"closure": "yes" | "no", "reply_text": "…" (≤ 2000), "replied_at": "…"}` (keyed by the
+request number, not `work_id`, since the robot finds it in the inbox).
+
+Answer: HTTP 200 with **one verdict per item**, never all-or-nothing:
+`recorded`, `already_recorded` (same item, same values: idempotent repeat),
+`conflict` (a different value for something already recorded), `unknown`, `invalid`
+(with an Arabic `detail`). Each item is its own transaction, so one bad item does not drop
+the others. A `contract_version` other than the platform's → 409 for the whole call
+(as `ROBOT_CONTRACT_MISMATCH`), nothing stored.
+
+**Idempotency (no duplicate Masar request).**
+- Platform side: one Masar request per case (§d unique index). A second `done` for the
+  same `work_id` with the same number → `already_recorded`; with another number →
+  `conflict`, the first stays, an alert goes to the licensing manager, audited.
+- Robot side, the real risk: the robot opened the request in Masar but its report was lost
+  (network, crash). Two defences: (1) the item stays claimed until the lease ends, so the
+  next daily run does not see it the same day; (2) when it comes back with `attempt > 1`,
+  the robot **must first search Masar for an open request of this license** and report
+  that number instead of opening a new one (as `check_existing_request` in Balady). The
+  robot also reports **each item right after it is opened**, not at the end of the batch.
+- Every result writes a `robot_runs` row (`mode = batch`, `provider = uipath`, status
+  `done`/`failed`, `result_json`, `robot_version`, `contract_version`, no callback token,
+  never in `ready`/`running`, so the account lock index is not involved). The case page,
+  the diagnostics and the "3 failures" rule then work as for attended runs.
+
+## d) The Masar request number
+
+New table `masar_requests` (`TenantScoped`):
+
+| column | |
+|---|---|
+| `id`, `tenant_id` | |
+| `case_id` FK, `task_id` FK (step 1) | |
+| `request_no` String(64) | validated: digits/letters/`-`, ≤ 64 |
+| `state` | `opened` → `replied` |
+| `closure` Boolean NULL | NULL until the reply |
+| `reply_text` Text NULL, `replied_at`, `opened_at`, `opened_run_id`, `reply_run_id` | |
+
+- `UNIQUE (tenant_id, request_no)` and `UNIQUE (tenant_id, case_id)`.
+- A number is unique per tenant, not globally (two tenants may use the same Masar).
+- Reply robot verdicts: unknown number for this tenant → `unknown` (nothing stored, audit
+  `masar.reply_refused`, warning log, no case touched; never a 404 that leaks whether
+  another tenant has it); already `replied` with the same answer → `already_recorded`;
+  with a different answer → `conflict` (the first answer stays; the licensing manager gets
+  an alert to look in Masar); a number whose case is no longer active → `already_recorded`
+  with a note, nothing changes.
+- The reply sets `tasks.outcome` of step 2 (`closure` / `no_closure`) and completes it;
+  the engine then branches (§b).
+
+## e) Waiting and escalation
+
+Step 2 waits for a person outside the platform. Today's SLA works on person steps in
+calendar time; v4 adds:
+
+- `StepDef.wait_stages` (for a robot step that waits on a reply): stage 1 after **3
+  business days** → a ticket (notification + action-list item) to the licensing manager
+  «لم تصل إفادة الإخلاء لطلب مسار رقم …»; stage 2 after **5 business days** → escalation:
+  the case becomes `escalated`, the step is shown red, the licensing manager and their
+  manager are notified. The task stays open for the robot; it does not move.
+- **Business days:** Sunday–Thursday (Saudi week); official holidays from a tenant list
+  (empty at first, admin-edited later; noted as a limit). Computed in `app/rules.py`
+  (pure, takes `today`), unit-tested across weekends.
+- **Settings:** the two numbers are per-tenant settings (`case_settings`, admin only,
+  audited, bounds 1–30, stage 2 > stage 1), defaults 3 and 5. The engine reads them when
+  it computes the next wake-up, so a change applies to waiting cases at their next step.
+- **Manual reply:** after stage 1 the licensing manager may record the reply by hand
+  (outcome + mandatory note + optional screenshot of the Masar answer), audited as theirs.
+  This covers the reply robot being down; the robot's later report of the same answer is
+  `already_recorded`, a different one is `conflict`.
+- `tasks.sla_stage` keeps the stage reached, so a ticket is never sent twice.
+
+## f) License status
+
+- `in_renewal` («قيد التجديد») starts at `submit_renewal`, unchanged
+  (`renewal_status.mark_submitted`).
+- Before that, while a v4 case is on steps 1–2, the license **shows** «بانتظار إفادة
+  الإخلاء». Recommendation: a **derived display state** from the open case's current step,
+  not a new stored status. It needs no migration, no restore logic and cannot get out of
+  step with the case. The license list, the license page and the dashboard read it from
+  the case. Step 3 shows «بانتظار قرار الإغلاق».
+- A closure decision does **not** change the license status (no automatic transfer,
+  cancellation or branch disable). The person then changes the status by hand through the
+  existing `POST /assets/{id}/status` (preview, audit), which is already the path for
+  `cancelled`.
+
+## g) Security
+
+- **Robot client tokens** (new table `robot_clients`, `TenantScoped`): `key`, `token_hash`
+  (SHA-256 hex, rule 5), `actions` (closed list, at least one), `is_active`, `created_by`,
+  `last_used_at`, `expires_at` (≤ 1 year). Created and rotated by an admin
+  (`robots:manage`) through the CLI or an admin endpoint; the token is shown **once**,
+  never stored or logged in clear. Revoking = `is_active = false`.
+- **Least privilege:** a token reaches only `/rpa/batch/{its actions}`. It is not a user:
+  it cannot call any other route (`get_principal` refuses it), and it reaches only its own
+  tenant's rows. One tenant per token.
+- **Input checks (rule 1):** `limit` ≤ 200; ≤ 100 items per results call; body ≤ 256 KB;
+  `request_no` pattern and length; `closure` ∈ yes/no; `reply_text` ≤ 2000 chars, stored
+  as text, never rendered as HTML; `error_code` from the contract's closed list;
+  `work_id` must be a task of this tenant, of this action's step, claimed by this
+  `claim_id` (else `invalid`).
+- **Rate limits (rule 8):** per token, e.g. 30 calls / minute on both routes; 429 in
+  Arabic.
+- **Audit (rule 10):** every recorded item (`masar.request_opened`, `masar.reply`), every
+  refused item (`unknown`, `conflict`, `invalid`), every 401/403 by token, token
+  create/rotate/revoke, the closure decision (`case.closure_decision`), and the manual
+  reply. Actor = the robot client's key, or the person.
+- **Tests (rule 12):** no token, wrong token, revoked, expired, other tenant's work_id,
+  action not allowed, a user session on the batch routes, a robot token on a user route.
+- TLS outside localhost (rule 7): the production check that refuses `http://` callback
+  URLs also covers the batch base URL. Errors: Arabic 500 with request id (rule 9).
+- PRs touching tokens owe a Codex round after 2026-12-22 (`docs/REVIEW_GATE.md`).
+
+## h) Implementation PRs, in order
+
+| # | Branch | What | Size | Risks |
+|---|---|---|---|---|
+| 1 | `feat/backend-step-outcomes` | `template_steps.next_by_outcome`, `StepDef.outcomes`, `tasks.outcome`, `cases.outcome`, branch skipping in `step_case`, `close_case` without renewal for an outcome close, forward-only test; migration 0023. No template uses it yet | M (~250 lines + tests) | Engine regression: covered by keeping v2/v3 NULL and the existing engine tests unchanged |
+| 2 | `feat/backend-robot-clients` | `robot_clients` table, hash, create/rotate/revoke (CLI + admin route), principal type that only batch routes accept, audit, rate limit, unauthorized tests; migration 0024 | M | Security control: a non-Claude round, Codex owed. A mistake here opens the API to a machine caller |
+| 3 | `feat/backend-masar-batch` | `masar_requests`, batch `work`/`results` for both actions, claims, idempotency verdicts, per-item `robot_runs`, `MASAR_ROBOT_CONTRACT.md` v1, mock batch robot; migration 0025; `openapi.json` | L (split if > 400 lines) | Duplicate Masar requests if a report is lost (§c defences); per-item transactions |
+| 4 | `feat/backend-renewal-v4` | Template v4 in the adapter, Masar portal account + robot definitions (`mode = batch`, no run button), rollout switch, wait stages + business days + `case_settings`, manual reply, derived display state, demo seed (opt-in) | L | Wrong tenants switched to v4; holiday list empty at first |
+| 5 | `feat/web-renewal-v4` (frontend session) | Timeline outcome and skipped steps, closure-decision task, manual reply form, «بانتظار إفادة الإخلاء», settings screen | M | Depends on 1, 3, 4 contracts |
+| 6 | owner | Masar robot changes (§i), then the reply robot against the same contract | — | UiPath work outside the repo |
+
+Each backend PR: tests, `pr-security-review`, `feature-handoff` (this file becomes the
+feature file), review round, one PR at a time, merged before the next.
+
+## i) Changes to the existing Masar robot (spec for Mohamed, not code)
+
+Today the robot reads a daily Excel sheet and writes results back to it. To work with the
+platform:
+
+1. **Input:** instead of the Excel sheet, at the start of the daily run call
+   `GET {base_url}/api/v1/rpa/batch/masar_open_request/work?limit=50` with header
+   `Authorization: Bearer <token>`. The token is an Orchestrator **Credential asset**
+   (`BW_Masar_Robot_Token`), never in the project or the Excel. Keep `claim_id`.
+2. **Per item** (`items[]`), in order:
+   - if `attempt > 1`: first search Masar for an open "طلب سداد مدفوعات حكومية" for this
+     license; if found, report its number and do not open another;
+   - otherwise open the request as today, read the request number;
+   - **immediately** `POST …/masar_open_request/results` with that one item (`done` +
+     `masar_request_no`, or `failed` + `error_code` + Arabic `error_message`). Do not wait
+     for the end of the batch.
+3. **Answers:** `recorded` / `already_recorded` → next item. `conflict` / `invalid` /
+   `unknown` → log it with the item and go on (the platform has already alerted the
+   licensing manager). HTTP 409 for the whole call (contract version) → stop the batch.
+   HTTP 401/403 → stop and alert the RPA owner (token revoked or expired).
+4. **Network:** timeout 30 s, 3 attempts (5 s / 15 s). If the result still fails, write the
+   item and number to the Orchestrator log and a local fallback file, and stop opening new
+   requests in this run (the next run's `attempt > 1` search finds it).
+5. **Error codes** (closed list, the contract file fixes the Arabic texts):
+   `LICENSE_NOT_FOUND`, `LOGIN_FAILED`, `PORTAL_UNAVAILABLE`, `PORTAL_CHANGED`,
+   `UNEXPECTED_TERMS`, `SYSTEM_ERROR`.
+6. **Versions:** send `contract_version` (`"1"`) and `robot_version` (package version) in
+   every results call.
+7. **Never:** pay, accept terms, cancel or delete anything in Masar; never open a request
+   for a license that the work list did not return.
+8. **Reply robot (being built):** call `…/masar_read_reply/work`, look in the inbox **only**
+   for the returned request numbers, and report `closure` yes/no with the reply text and
+   date, one item at a time, with the same rules 3–7.
+
+**Questions for the owner before PR 3:**
+- Which fields does the robot read from the Excel today (license number, CR, municipality,
+  amount…)? Only those go in `items[]`.
+- Is the Masar login per user (Nafath) or a service account? If it needs Nafath, the
+  attended Nafath task of Balady applies here too.
+- Does "transfer" in the closure decision mean a new license on another branch (a new
+  asset), or only a note? v4 records the decision and closes; the follow-up stays manual.
+
+## Known limits
+
+- Official holidays are not known to the platform until the admin list exists; until then
+  only weekends are excluded.
+- The reply robot's inbox reading is the owner's; the platform trusts only numbers it
+  issued work for.
+- Unattended (Orchestrator queue) mode stays out of scope, as in the Balady contract.

@@ -84,6 +84,7 @@ def test_the_happy_path_closes_on_temporal(db: Engine, monkeypatch) -> None:
     set_storage(store)
     factory = sessionmaker(bind=db)
     case_id = _case(factory)
+    start = riyadh_today()                          # the run may cross Riyadh midnight
     activities.use_sessions(factory)
     try:
         assert _drive(factory, case_id) == "closed"
@@ -93,7 +94,8 @@ def test_the_happy_path_closes_on_temporal(db: Engine, monkeypatch) -> None:
     with factory() as s:
         case = s.get(Case, case_id)
         assert case.state == "closed"
-        assert case.asset.expiry_date == riyadh_today() + timedelta(days=365)
+        assert case.asset.expiry_date in {start + timedelta(days=365),
+                                          riyadh_today() + timedelta(days=365)}
         tasks = s.scalars(select(Task).where(Task.case_id == case_id)).all()
         assert {t.state for t in tasks} == {"done"}
         events = s.scalars(select(CaseEvent).where(CaseEvent.case_id == case_id)

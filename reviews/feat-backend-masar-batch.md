@@ -1,8 +1,8 @@
 # Review: feat/backend-masar-batch
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -19,3 +19,20 @@ approve with nits
 - Multi-tenancy isolation is well handled: queries are strictly scoped to `client.tenant_id`, and unknown or cross-tenant `work_id` values return identical `unknown` verdicts without leaking data.
 - Per-item transaction boundaries in `each()` cleanly isolate failed items so that an invalid or malformed item does not drop the rest of the batch.
 - File size limits (code files ≤ 300, tests ≤ 500, functions ≤ 60) and API contract sync rules (`openapi.json`, `api.d.ts`, `zod.gen.ts`) are fully respected.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...4ec5184de799 on 2026-12-20 22:41._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** app/services/masar_results.py:192 — rule 1.1: in `_opened()`, `check_claim(task, body["claim_id"], at)` is evaluated after the `taken` check. If a result item arrives with an expired or mismatched lease and reports a request number already taken by another case, it logs an audit conflict and creates an `Alert` before the lease check can reject the item. Fix: consider placing `check_claim(task, body["claim_id"], at)` before the `taken` query (keeping it after the `mine.request_no == number` check which handles repeated reports).
+
+### Notes
+- Clean transactional isolation: each item runs in its own sub-transaction in `each()`, ensuring individual failures or validation errors never roll back successful items in the batch.
+- Multi-tenancy is properly enforced across all models, queries, and error paths, preventing cross-tenant enumeration or leaks.
+- All code files stay comfortably within the 300-line limit (and test files under 500 lines), with all individual functions well under 60 lines.
+- User-facing text across alerts, timeline entries, and API errors adheres strictly to Modern Standard Arabic (فصحى).
+- OpenAPI spec, TypeScript declarations, and Zod schemas are cleanly generated and in sync with the new batch endpoints.

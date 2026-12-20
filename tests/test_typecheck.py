@@ -1,15 +1,12 @@
 """scripts/typecheck.py: mypy fails CI on new errors only, against scripts/mypy_baseline.json."""
 import json
 import subprocess
-import sys
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import typecheck  # noqa: E402
+from scripts import typecheck
 
 
 def _line(file: str, line: int, code: str, message: str, severity: str = "error") -> str:
@@ -41,9 +38,9 @@ def test_errors_are_counted_per_file_code_and_message_shape() -> None:
 
 
 def test_a_moved_renamed_or_reworded_old_error_is_not_new() -> None:
-    changed = OLD.replace('"line": 10', '"line": 99').replace('"int"', '"A | B | C"').replace(
+    changed = OLD.replace('"line": 10', '"line": 99').replace('\\"int\\"', '\\"A | B | C\\"').replace(
         'to \\"f\\"', 'to \\"renamed\\"')
-    assert changed != OLD
+    assert '\\"A | B | C\\"' in changed and 'to \\"renamed\\"' in changed
     assert typecheck.compare(typecheck.parse(OLD), typecheck.parse(changed)) == ([], [])
 
 
@@ -75,6 +72,10 @@ def test_update_shrinks_the_baseline_but_refuses_to_grow_it(
     monkeypatch.setattr(typecheck, "run_mypy", lambda: grown)
     assert typecheck.main(["--update"]) == 1
     assert typecheck.load(baseline) == typecheck.parse(OLD)            # untouched
+    swapped = "\n".join(OLD.splitlines()[1:]) + "\n" + _line("app/c.py", 1, "return-value", "y")
+    monkeypatch.setattr(typecheck, "run_mypy", lambda: swapped)       # same total, a new key
+    assert typecheck.main(["--update"]) == 1
+    monkeypatch.setattr(typecheck, "run_mypy", lambda: grown)
     assert typecheck.main(["--update", "--allow-growth"]) == 0
     assert typecheck.load(baseline) == typecheck.parse(grown)
     monkeypatch.setattr(typecheck, "run_mypy", lambda: OLD)
@@ -89,6 +90,19 @@ def test_a_mypy_that_did_not_run_fails_loudly(monkeypatch: pytest.MonkeyPatch, c
     monkeypatch.setattr(typecheck.subprocess, "run", lambda *a, **k: done)
     with pytest.raises(SystemExit, match="mypy did not run"):
         typecheck.run_mypy()
+
+
+@pytest.mark.parametrize("argv", [["--updte"], ["--allow-growth"]])
+def test_unknown_or_incomplete_arguments_are_refused(argv: list[str]) -> None:
+    assert typecheck.main(argv) == 2
+
+
+def test_a_missing_baseline_is_a_clear_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                               capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setattr(typecheck, "BASELINE", tmp_path / "scripts" / "none.json")
+    monkeypatch.setattr(typecheck, "ROOT", tmp_path)
+    monkeypatch.setattr(typecheck, "run_mypy", lambda: OLD)
+    assert typecheck.main([]) == 2 and "is missing" in capsys.readouterr().out
 
 
 def test_the_committed_baseline_covers_app_and_api_only() -> None:

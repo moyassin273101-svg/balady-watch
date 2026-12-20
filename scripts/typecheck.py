@@ -1,14 +1,14 @@
 """mypy on app/ and api/ (settings: pyproject.toml [tool.mypy]); fails on new errors only.
 
 The errors that existed when the check was added are in scripts/mypy_baseline.json, counted
-per (file, error code, message shape). The shape is the message with every quoted part
-replaced by "_": no line numbers and no type or variable names, so an edit above an old error,
-a renamed variable or a library whose stubs name their types differently does not make it
-"new". A key whose count grows, or a new key, fails the check; the failure prints mypy's own
+per (file, error code, message shape). The shape is the message without its line number and
+with every quoted part replaced by "_", so an edit above an old error, a renamed variable or a
+library whose stubs name a quoted type differently does not make it "new". Unquoted text is
+kept as it is (a few messages name types without quotes). A key whose count grows, or a new key, fails the check; the failure prints mypy's own
 lines for it.
 
 Fixing an old error is welcome: the script says so, and `--update` rewrites the baseline. It
-refuses a baseline that grows unless `--allow-growth` is given (a library bump that changes
+refuses a baseline with any new key or higher count unless `--allow-growth` is given (a library bump that changes
 how many errors mypy reports, never new code to get past the check; say why in the PR).
 
     python scripts/typecheck.py                  # check (CI)
@@ -76,11 +76,13 @@ def _show(keys: list[Key], output: str) -> list[str]:
             for i in _errors(output) if key(i) in wanted]
 
 
-def update(found: Counter[Key], allow_growth: bool) -> int:
+def update(found: Counter[Key], output: str, allow_growth: bool) -> int:
     old = load(BASELINE) if BASELINE.exists() else Counter()
-    if sum(found.values()) > sum(old.values()) and old and not allow_growth:
-        print(f"refused: the baseline would grow from {sum(old.values())} to "
-              f"{sum(found.values())} errors (fix the new ones, or --allow-growth with a reason)")
+    new, _ = compare(old, found)
+    if old and new and not allow_growth:
+        print("refused: these errors are not in the baseline (fix them, or --allow-growth "
+              "with a reason in the PR):")
+        print("\n".join(_show(new, output)))
         return 1
     dump(found, BASELINE)
     print(f"baseline written: {sum(found.values())} errors")
@@ -88,10 +90,17 @@ def update(found: Counter[Key], allow_growth: bool) -> int:
 
 
 def main(argv: list[str]) -> int:
+    unknown = set(argv) - {"--update", "--allow-growth"}
+    if unknown or ("--allow-growth" in argv and "--update" not in argv):
+        print(f"usage: python scripts/typecheck.py [--update [--allow-growth]] (got {argv})")
+        return 2
     output = run_mypy()
     found = parse(output)
     if "--update" in argv:
-        return update(found, "--allow-growth" in argv)
+        return update(found, output, "--allow-growth" in argv)
+    if not BASELINE.exists():
+        print(f"{BASELINE.relative_to(ROOT)} is missing: create it with --update")
+        return 2
     baseline = load(BASELINE)
     new, fixed = compare(baseline, found)
     if fixed:

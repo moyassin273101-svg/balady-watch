@@ -17,6 +17,7 @@ from app.services.robot_registry import ensure_robot_setup
 from app.tenancy import DEFAULT_TENANT_ID as T
 
 from .conftest import TODAY
+from .steps import task_at
 from .test_cases import _asset
 
 # Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
@@ -40,7 +41,7 @@ def case(session: Session, branch, grant) -> Case:
 
 def _docs_task(session: Session, case: Case) -> Task:
     """Pass the first check: the engine opens complete_documents (5 days, branch officer)."""
-    pass_check(session, case.tasks[0], "تمام", NOW)
+    pass_check(session, task_at(case, "check_requirements"), "تمام", NOW)
     session.commit()
     engine.step_case(session, T, case.id, now=NOW)
     return session.query(Task).filter(Task.case_id == case.id,
@@ -169,7 +170,7 @@ def submit_run(session: Session, case: Case, grant) -> Iterator[RobotRun]:
     steps = {s.key: s for s in case.template.steps}
     task = Task(tenant_id=T, case_id=case.id, step_id=steps["submit_renewal"].id,
                 state="pending")
-    case.tasks[0].state = "done"
+    task_at(case, "check_requirements").state = "done"
     session.add_all([task, Task(tenant_id=T, case_id=case.id, state="done",
                                 step_id=steps["complete_documents"].id)])
     session.flush()

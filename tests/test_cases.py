@@ -26,6 +26,7 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from app.timeutil import riyadh_today
 
 from .conftest import TODAY, auth
+from .steps import advance_to
 
 NOW = datetime(2026, 1, 1, 12, 0)
 ADMIN = "admin@deraah.test"
@@ -183,22 +184,10 @@ def test_database_refuses_two_running_cases_per_asset(session: Session,
 def _advance(session: Session, case: Case, step_key: str, state: str, *,
              assignee_id: int | None = None, assigned_hours_ago: float = 2,
              due_in_hours: float = 2, check_result: dict | None = None) -> Task:
-    """Finish the case's open tasks and put a task on `step_key` (test helper)."""
-    for t in case.tasks:
-        if t.state not in ("done", "skipped", "cancelled"):
-            t.state = "done"
-            t.completed_at = NOW
-    step = next(s for s in case.template.steps if s.key == step_key)
-    task = Task(tenant_id=T, case_id=case.id, step_id=step.id, state=state,
-                assignee_id=assignee_id,
-                assigned_at=NOW - timedelta(hours=assigned_hours_ago),
-                due_at=NOW + timedelta(hours=due_in_hours), check_result=check_result,
-                attempts=1 if check_result else 0)
-    session.add(task)
-    case.state = "waiting_human"
-    session.commit()
-    session.refresh(case)
-    return task
+    """Finish the case's open tasks and put a task on `step_key` (tests/steps.py)."""
+    return advance_to(session, case, step_key, state, now=NOW, assignee_id=assignee_id,
+                      assigned_hours_ago=assigned_hours_ago, due_in_hours=due_in_hours,
+                      check_result=check_result)
 
 
 @pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
@@ -233,7 +222,8 @@ def test_overdue_and_assignee_filters_ignore_other_tenants_tasks(
     [our] = open_due_cases(session, today=TODAY)
     session.add(Tenant(id="other", name="Other"))
     session.flush()
-    step = our.template.steps[1]               # steps[0] has our open task (uq_tasks_open_step)
+    used_steps = {t.step_id for t in our.tasks}
+    step = next(s for s in our.template.steps if s.id not in used_steps)   # uq_tasks_open_step
     session.add(Task(tenant_id="other", case_id=our.id, step_id=step.id, state="assigned",
                      assignee_id=officer, assigned_at=NOW - timedelta(hours=5),
                      due_at=NOW - timedelta(hours=1)))

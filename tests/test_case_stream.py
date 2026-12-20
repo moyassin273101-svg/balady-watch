@@ -20,6 +20,7 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from app.timeutil import utc_now
 
 from .conftest import auth
+from .steps import task_at
 from .test_agent_read_api import case_of, decide
 from .test_cases import ADMIN, OFFICER, VIEWER, api_world, org  # noqa: F401 - fixtures
 from .test_robots import MANAGER, OPERATOR, robot_task, storage, world  # noqa: F401 - fixtures
@@ -83,7 +84,7 @@ def test_an_event_cannot_show_another_case(session: Session, api_world: dict) ->
     mine, other = case_of(session, "RYD-001"), case_of(session, "JED-014")
     [foreign] = decide(session, other)
     events.emit(session, T, mine.id, "agent_step", {"agent_step_id": foreign.id})
-    events.emit(session, T, mine.id, "task", {"task_id": other.tasks[0].id})
+    events.emit(session, T, mine.id, "task", {"task_id": task_at(other, "check_requirements").id})
     events.emit(session, T, mine.id, "robot_run", {"run_id": 12345})
     session.commit()
     admin = load_principal(session, session.query(User).filter_by(email=ADMIN).one())
@@ -145,8 +146,8 @@ def test_stream_sends_the_history_in_the_rest_shapes_and_ends_when_the_case_clos
         monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SSE_MAX_SECONDS", "30")        # only the closed case ends the stream
     case = case_of(session, "RYD-001")
-    [step] = decide(session, case, task_id=case.tasks[0].id)
-    events.emit(session, T, case.id, "task", {"task_id": case.tasks[0].id})
+    [step] = decide(session, case, task_id=task_at(case, "check_requirements").id)
+    events.emit(session, T, case.id, "task", {"task_id": task_at(case, "check_requirements").id})
     close(session, case)
 
     started = time.monotonic()

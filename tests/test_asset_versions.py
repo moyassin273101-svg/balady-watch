@@ -27,6 +27,8 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from app.timeutil import riyadh_today
 from tests.conftest import auth
 
+from .steps import open_task
+
 MANAGER, OFFICER, VIEWER, FAR = ("manager@versions.test", "officer@versions.test",
                                  "viewer@versions.test", "far@versions.test")
 DAY = riyadh_today()
@@ -157,7 +159,7 @@ def test_a_working_robot_blocks_the_change(session: Session, make) -> None:  # n
     case = open_case_for(session, old)
     [account] = [a for a in ensure_robot_setup(session, T) if a.portal == "balady"][:1]
     definition = session.query(RobotDefinition).filter_by(tenant_id=T).first()
-    session.add(RobotRun(tenant_id=T, case_id=case.id, task_id=case.tasks[0].id,
+    session.add(RobotRun(tenant_id=T, case_id=case.id, task_id=open_task(case).id,
                          robot_definition_id=definition.id, portal_account_id=account.id,
                          action=definition.action, mode="attended", provider="mock",
                          status="running"))

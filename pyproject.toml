@@ -62,6 +62,7 @@ markers = [
 # Type check of app/ and api/ (ci/backend-typecheck). CI fails on new errors only:
 # scripts/typecheck.py compares with scripts/mypy_baseline.json (errors already there).
 python_version = "3.11"
+platform = "linux"                 # the same answer on Windows and on the CI runner
 files = ["app", "api"]
 plugins = ["pydantic.mypy"]
 # libraries without type information are not errors of ours

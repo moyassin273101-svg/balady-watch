@@ -163,7 +163,8 @@ scripts/             review.ps1 (independent review chain), review_gate.py (pre-
                      + green checks, no review file, only the bot's own PR from this
                      repository; pnpm_gate.py + pnpm_lock.py: its pnpm-lock.yaml rules; a
                      package-lock.json is refused by name), ci_paths.py (CI: integration and
-                     infra jobs only for the paths that need them),
+                     infra jobs only for the paths that need them), typecheck.py +
+                     mypy_baseline.json (mypy on app/ and api/, new errors only),
                      hooks/eslint_web.py, hooks/file_size.py,
                      setup-dev.ps1 (git hooks), security.ps1 + security_report.py (the
                      Security workflow's checks locally; docs/SECURITY.md),

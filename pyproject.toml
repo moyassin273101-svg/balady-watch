@@ -42,7 +42,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff==0.17.6", "pre-commit>=4", "mypy==2.5.0"]
+# One requirement per line: the Dependabot gate (scripts/dependabot_gate.py) accepts a bump
+# only on a line that holds a single requirement.
+dev = [
+    "pytest>=8",
+    "ruff==0.17.6",
+    "pre-commit>=4",
+    "mypy==2.5.0",
+]
 # Optional agent traces (agents/renewal/tracing.py); the agent runs without it.
 observability = ["langfuse>=5,<6"]
 

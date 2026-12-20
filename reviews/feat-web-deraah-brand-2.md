@@ -1,7 +1,8 @@
 # Review: feat/web-deraah-brand-2
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash); round 3: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 3 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -33,3 +34,18 @@ None.
 * All status badges across the remaining screens now uniformly use `pillClass` / `PILL` / `PILL_TONE` tokens with verified WCAG AA contrast.
 * Card corner radiuses were normalized to `rounded-xl` (12px) per the Deraah brand specification.
 * Feature documentation in `docs/features/deraah-brand.md` and screenshots in `docs/features/deraah-brand/` thoroughly document before/after states for all updated screens.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...e199ba41b698 on 2026-12-21 00:06._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- The transition of status pills across views to use `pillClass` / `PILL` / `PILL_TONE` ensures consistent contrast ratios (meeting WCAG AA) and unified styling.
+- `case-detail.tsx` respects the oversized-file shrinking rule (reduced by 1 line).
+- Part 2 documentation in `docs/features/deraah-brand.md` has been thoroughly updated with browser verification notes, contrast ratios, and before/after screenshots.

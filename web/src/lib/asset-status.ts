@@ -4,6 +4,11 @@
  * web does not know is shown as the API sent it, in the neutral style.
  */
 export const ASSET_STATUSES = ["active", "renewing", "in_renewal", "expired", "suspended", "cancelled"] as const;
+/**
+ * The status filter's options. `renewing` is left out: the system now writes `in_renewal`
+ * (#111), and both read «قيد التجديد». Old rows still show their label and badge.
+ */
+export const FILTER_STATUSES = ASSET_STATUSES.filter((status) => status !== "renewing");
 /** The statuses a person records by hand (AssetStatusChange). */
 export const MANUAL_STATUSES = ["active", "suspended", "cancelled"] as const;
 export type ManualStatus = (typeof MANUAL_STATUSES)[number];

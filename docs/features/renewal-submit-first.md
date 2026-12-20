@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend built (`feat/backend-renewal-submit-first`, PR 1 of 2; PR 2: the payment and the robot contract) |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-20: the web asset list's status filter lists «قيد التجديد» once |
 | Owners | backend: Claude Code backend session · web: shows the new band and status from the contract |
 | Design | `docs/DECISIONS.md` 2026-12-17 (owner); `docs/features/license-dashboard-api.md` (bands); `docs/rpa/BALADY_ROBOT_CONTRACT.md` |
 
@@ -101,6 +101,11 @@ exhaustive maps. Only these, for the frontend session to review after the demo:
 `src/i18n/ar.json` (three labels), and the counts of `src/lib/branch-profile.test.ts` and
 `src/lib/license-dashboard.test.ts`.
 
+**Asset list status filter (frontend session, 2026-12-20, after #111):** the «الوضع» filter
+showed «قيد التجديد» twice (`renewing` and `in_renewal`). It now offers `FILTER_STATUSES`
+(`src/lib/asset-status.ts`): every status but `renewing`. An old `renewing` row still shows
+«قيد التجديد» with the in_renewal colour; `ASSET_STATUSES` and `ar.json` keep it.
+
 ## 6. Tests that prove it
 | What | Test |
 |---|---|
@@ -108,6 +113,7 @@ exhaustive maps. Only these, for the frontend session to review after the demo:
 | v3 first step; a v2 case keeps v2; robot success → in_renewal with audit; by hand → in_renewal; the guard refuses and hands off; cancel restores; suspended wins; nobody sets it (422, sheet); expired stays expired, band list = card, status filter, other tenant not counted; downgrade refuses | `tests/test_renewal_submit_first.py` |
 | The demo on v3 (HAS-002 at the robot with its button, JED-014 handed off by the guard, RYD-001 escalated at the fees) | `tests/test_demo_seed.py`, `tests/test_demo_driver.py` |
 | Band order | `tests/test_dashboard_api.py` |
+| Web: the status filter lists «قيد التجديد» once (no `renewing`); an old `renewing` row keeps its label and colour | `web/src/lib/asset-status.test.ts` |
 
 ## 7. Security notes
 - Only the system sets `in_renewal`; the manual statuses and the master sheet's mapping do

@@ -30,8 +30,9 @@ from app.timeutil import utc_now
 ROBOT_ACTIONS: tuple[str, ...] = (
     "submit_renewal", "check_status", "verify_payment", "download_license",
     "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
+    "masar_open_request", "masar_read_reply",   # daily batch robots (renewal v4 §c)
 )
-ROBOT_MODES: tuple[str, ...] = ("attended", "unattended")
+ROBOT_MODES: tuple[str, ...] = ("attended", "unattended", "batch")
 ROBOT_PROVIDERS: tuple[str, ...] = ("uipath", "mock")
 RUN_STATUSES: tuple[str, ...] = (
     "queued", "ready", "running", "done", "failed", "expired", "cancelled",

@@ -47,7 +47,7 @@ from app.services import audit, nafath
 from app.services.access import Principal
 from app.services.events import emit
 from app.services.robot_definitions import case_definitions
-from app.services.robot_errors import RobotError  # noqa: F401  (re-exported)
+from app.services.robot_errors import BATCH_STEP_AR, NO_ROBOT_AR, RobotError  # noqa: F401
 from app.services.robot_guards import after_finish, awaits_check, next_definition
 from app.services.robot_settings import RpaSettings, insecure_urls, rpa_settings  # noqa: F401
 from app.services.storage import get_storage
@@ -215,8 +215,8 @@ def request_run(session: Session, principal: Principal, task_id: int,
         raise RobotError("هذه الخطوة ليست خطوة روبوت مفتوحة", 409)
     definition = next_definition(
         session, task, case_definitions(session, task.case))
-    if definition is None:
-        raise RobotError("لا يوجد روبوت معرَّف لهذه الخطوة", 409)
+    if definition is None or definition.mode == "batch":     # batch: the daily robot's
+        raise RobotError(NO_ROBOT_AR if definition is None else BATCH_STEP_AR, 409)
     account = accounts_by_key(session, tid).get(definition.account_key)
     if not may_run(principal, account, task.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)

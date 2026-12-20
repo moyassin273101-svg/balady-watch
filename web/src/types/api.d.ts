@@ -1186,6 +1186,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rpa/batch/{action}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Results
+         * @description One verdict per item; each item is its own transaction.
+         */
+        post: operations["results_rpa_batch__action__results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rpa/batch/{action}/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Work
+         * @description Claim the items waiting for this action, for a lease (`claimed_until`).
+         */
+        post: operations["work_rpa_batch__action__work_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rpa/runs/{run_id}/files": {
         parameters: {
             query?: never;
@@ -1720,6 +1760,112 @@ export interface components {
              */
             expires_at: string;
         };
+        /** BatchItem */
+        BatchItem: {
+            /** Attempt */
+            attempt: number;
+            /** Branch Code */
+            branch_code: string;
+            /** Branch Name */
+            branch_name: string;
+            /** Civil Defense Permit No */
+            civil_defense_permit_no: string | null;
+            /**
+             * Expiry Date
+             * Format: date
+             */
+            expiry_date: string;
+            /** License Number */
+            license_number: string | null;
+            /** Masar Branch Name */
+            masar_branch_name: string | null;
+            /** Masar Request No */
+            masar_request_no: string | null;
+            /** Work Id */
+            work_id: number;
+        };
+        /** BatchResultItem */
+        BatchResultItem: {
+            /** Candidates */
+            candidates?: components["schemas"]["Candidate"][] | null;
+            /** Closure */
+            closure?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Masar Branch Name */
+            masar_branch_name?: string | null;
+            /** Masar Request No */
+            masar_request_no?: string | null;
+            /** Match Score */
+            match_score?: number | null;
+            /** Replied At */
+            replied_at?: string | null;
+            /** Reply Text */
+            reply_text?: string | null;
+            /** Status */
+            status: string;
+            /** Work Id */
+            work_id?: number | null;
+        };
+        /** BatchResultsIn */
+        BatchResultsIn: {
+            /** Claim Id */
+            claim_id: string;
+            /** Contract Version */
+            contract_version: string;
+            /** Items */
+            items: components["schemas"]["BatchResultItem"][];
+            /** Robot Version */
+            robot_version?: string | null;
+        };
+        /** BatchResultsOut */
+        BatchResultsOut: {
+            /** Items */
+            items: components["schemas"]["BatchVerdict"][];
+        };
+        /** BatchVerdict */
+        BatchVerdict: {
+            /** Detail */
+            detail?: string | null;
+            /** Masar Request No */
+            masar_request_no: string | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "recorded" | "acknowledged" | "already_recorded" | "conflict" | "case_closed" | "unknown" | "invalid";
+            /** Work Id */
+            work_id: number | null;
+        };
+        /** BatchWorkIn */
+        BatchWorkIn: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Request Key
+             * @description The robot's run id: a retry within the lease returns the same claim
+             */
+            request_key?: string | null;
+        };
+        /** BatchWorkOut */
+        BatchWorkOut: {
+            /**
+             * Claim Id
+             * @description null when there is no work
+             */
+            claim_id: string | null;
+            /** Claimed Until */
+            claimed_until: string | null;
+            /** Contract Version */
+            contract_version: string;
+            /** Items */
+            items: components["schemas"]["BatchItem"][];
+        };
         /** Body_extract_license_licenses_extract_post */
         Body_extract_license_licenses_extract_post: {
             /** Branch Code */
@@ -1937,6 +2083,13 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "success" | "failed";
+        };
+        /** Candidate */
+        Candidate: {
+            /** Name */
+            name?: string | null;
+            /** Score */
+            score?: number | null;
         };
         /** CaseDetail */
         CaseDetail: {
@@ -8821,6 +8974,171 @@ export interface operations {
             /** @description The stored workflow template differs from the code */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    results_rpa_batch__action__results_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer <robot client token> */
+                authorization?: string | null;
+            };
+            path: {
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchResultsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResultsOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description No, unknown, revoked or expired robot token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The robot client does not hold this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown action */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROBOT_CONTRACT_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    work_rpa_batch__action__work_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer <robot client token> */
+                authorization?: string | null;
+            };
+            path: {
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchWorkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchWorkOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description No, unknown, revoked or expired robot token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The robot client does not hold this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown action */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

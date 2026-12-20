@@ -1,6 +1,6 @@
 # Review: feat/web-deraah-brand-2
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -17,3 +17,19 @@ changes requested
 ### Notes
 - Status pill contrast and tone mappings across the rest of the application align with the Deraah brand specification and are verified by unit tests in `asset-status.test.ts`.
 - Documentation in `docs/features/deraah-brand.md` and `docs/features/README.md` is cleanly updated with part 2 screenshots and verification details.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...9d920a11ed9a on 2026-12-20 22:43._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+* `case-detail.tsx` shrank by 1 line (159 lines, was 160), respecting the restriction that oversized files must not grow (§2.5).
+* All status badges across the remaining screens now uniformly use `pillClass` / `PILL` / `PILL_TONE` tokens with verified WCAG AA contrast.
+* Card corner radiuses were normalized to `rounded-xl` (12px) per the Deraah brand specification.
+* Feature documentation in `docs/features/deraah-brand.md` and screenshots in `docs/features/deraah-brand/` thoroughly document before/after states for all updated screens.

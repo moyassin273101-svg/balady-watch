@@ -14,17 +14,19 @@ import { ACTIONS_PAGE_SIZE, actionHref, isTaskReason } from "@/lib/license-dashb
 import { countText, daysLeftText } from "@/lib/time-text";
 import type { ActionItem, ActionReason } from "@/types";
 
+import { pillClass, type PillTone } from "@/components/ui/status-pill";
+
 import { PANEL } from "./band-style";
 
-const REASON_CLASS: Record<ActionReason, string> = {
-  expiry_not_updated: "bg-danger-soft text-danger-ink",
-  expired_no_case: "bg-danger-soft text-danger-ink",
-  expiring_no_case: "bg-danger-soft text-danger-ink",
-  suspended: "bg-escalated-soft text-escalated-ink",
-  cancelled: "bg-canvas text-muted",
-  overdue_task: "bg-danger-soft text-danger-ink",
-  waiting_on_person: "bg-warning-soft text-warning-ink",
-  expired_in_case: "bg-warning-soft text-warning-ink",
+const REASON_TONE: Record<ActionReason, PillTone> = {
+  expiry_not_updated: "danger",
+  expired_no_case: "danger",
+  expiring_no_case: "danger",
+  suspended: "escalated",
+  cancelled: "neutral",
+  overdue_task: "danger",
+  waiting_on_person: "warning",
+  expired_in_case: "warning",
 };
 
 function ActionRow({ item }: { item: ActionItem }) {
@@ -35,7 +37,7 @@ function ActionRow({ item }: { item: ActionItem }) {
   return (
     <tr className="border-t border-line">
       <td className="px-3 py-2.5">
-        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${REASON_CLASS[item.reason]}`}>
+        <span className={pillClass(REASON_TONE[item.reason])}>
           {t(`licenseDashboard.reasons.${item.reason}`, item.reason_label)}
         </span>
       </td>

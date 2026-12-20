@@ -17,24 +17,33 @@ import { regionParam } from "@/lib/license-dashboard";
 import { can } from "@/lib/permissions";
 import { useAuth } from "@/providers/auth-provider";
 
-function Panels({ data, region, onRegion }: { data: DashboardData; region: string | null; onRegion: (code: string) => void }) {
+/** The side column (440px on wide screens): by region, by kind, then the renewal cases. */
+function SidePanels({ data, region, onRegion }: { data: DashboardData; region: string | null; onRegion: (code: string) => void }) {
   const t = useTranslate();
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <section className={`${PANEL} p-4`} aria-labelledby="regions-title">
-        <h2 id="regions-title" className="text-base font-bold">{t("licenseDashboard.byRegion")}</h2>
-        <p className="mb-3 text-xs text-muted">{t("licenseDashboard.byRegionHint")}</p>
-        <StackedBars groups={data.regions} selected={region} onSelect={onRegion} />
-      </section>
-      <section className={`${PANEL} p-4`} aria-labelledby="kinds-title">
-        <h2 id="kinds-title" className="mb-3 text-base font-bold">{t("licenseDashboard.byKind")}</h2>
-        <StackedBars groups={data.dashboard.by_kind} />
-      </section>
+    <div className="space-y-4">
+      {data.regions.length > 0 && (
+        <section className={`${PANEL} p-5`} aria-labelledby="regions-title">
+          <h2 id="regions-title" className="text-base font-bold">{t("licenseDashboard.byRegion")}</h2>
+          <p className="mb-3 text-xs text-muted">{t("licenseDashboard.byRegionHint")}</p>
+          <StackedBars groups={data.regions} selected={region} onSelect={onRegion} />
+        </section>
+      )}
+      {data.regions.length > 0 && (
+        <section className={`${PANEL} p-5`} aria-labelledby="kinds-title">
+          <h2 id="kinds-title" className="mb-3 text-base font-bold">{t("licenseDashboard.byKind")}</h2>
+          <StackedBars groups={data.dashboard.by_kind} />
+        </section>
+      )}
+      <CasesSummary cases={data.dashboard.cases} />
     </div>
   );
 }
 
-/** The counts (GET /dashboard/licenses): cards, groups and the cases summary of the same branches. */
+/**
+ * The page (GET /dashboard/licenses and the action list): the cards, then «تحتاج تدخّل» wide on
+ * the start side and the counts by region, by kind and the cases on the other.
+ */
 function Counts({ region, setRegion }: { region: string | null; setRegion: (code: string | null) => void }) {
   const t = useTranslate();
   const data = useLoad(() => loadDashboard(region), region ?? "");
@@ -44,20 +53,18 @@ function Counts({ region, setRegion }: { region: string | null; setRegion: (code
       <DashboardHeader scope={dashboard?.scope ?? null} asOf={dashboard?.generated_at ?? null} region={region} onClear={() => setRegion(null)} />
       {data.loading && <LoadingState />}
       {data.error && <ErrorState error={data.error} onRetry={data.reload} />}
-      {data.data && dashboard && (
+      {dashboard && (dashboard.total === 0 ? (
+        <EmptyState message={t("licenseDashboard.empty")} hint={t("licenseDashboard.emptyHint")} />
+      ) : (
         <>
-          {dashboard.total === 0 ? (
-            <EmptyState message={t("licenseDashboard.empty")} hint={t("licenseDashboard.emptyHint")} />
-          ) : (
-            <>
-              <StatusCards totals={dashboard.totals} total={dashboard.total} region={region} />
-              <BandLegend />
-            </>
-          )}
-          {data.data.regions.length > 0 && <Panels data={data.data} region={region} onRegion={(code) => setRegion(code === region ? null : code)} />}
-          <CasesSummary cases={dashboard.cases} />
+          <StatusCards totals={dashboard.totals} total={dashboard.total} region={region} />
+          <BandLegend />
         </>
-      )}
+      ))}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_440px]">
+        <ActionList key={`actions:${region ?? ""}`} region={region} />
+        {data.data && <SidePanels data={data.data} region={region} onRegion={(code) => setRegion(code === region ? null : code)} />}
+      </div>
     </>
   );
 }
@@ -75,7 +82,6 @@ export function LicenseDashboardPage() {
   return (
     <section className="space-y-4">
       <Counts region={region} setRegion={setRegion} />
-      <ActionList key={`actions:${region ?? ""}`} region={region} />
     </section>
   );
 }

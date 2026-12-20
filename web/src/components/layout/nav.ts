@@ -22,23 +22,33 @@ export interface NavItem {
   icon: LucideIcon;
   /** Match only the exact path, not sub-routes. */
   exact?: boolean;
+  /** Listed under «المزيد» in the top bar, not in the bar itself. */
+  more?: boolean;
 }
 
-/** Sidebar order; Dashboard was added ahead of the DESIGN.md §6 list. */
+/**
+ * Top bar order (Deraah brand, owner 2026-12-20): the bar's links first, then the «المزيد»
+ * menu's. «مهامي» sits in the bar after «الحالات»: most people work from it.
+ */
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
-  { href: "/tasks", labelKey: "nav.tasks", icon: ListTodo },
-  { href: "/robots", labelKey: "nav.robots", icon: Monitor },
-  { href: "/admin/robots", labelKey: "nav.manageRobots", icon: Settings },
-  { href: "/admin/case-triggers", labelKey: "nav.caseTriggers", icon: Workflow },
   { href: "/cases", labelKey: "nav.cases", icon: SquareKanban },
+  { href: "/tasks", labelKey: "nav.tasks", icon: ListTodo },
   { href: "/assets", labelKey: "nav.assets", icon: Files },
   { href: "/branches", labelKey: "nav.branches", icon: Store },
-  { href: "/calendar", labelKey: "nav.calendar", icon: CalendarDays },
-  { href: "/reports", labelKey: "nav.reports", icon: ChartColumn },
-  { href: "/admin", labelKey: "nav.admin", icon: ShieldCheck, exact: true },
+  { href: "/robots", labelKey: "nav.robots", icon: Monitor },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText },
+  { href: "/calendar", labelKey: "nav.calendar", icon: CalendarDays, more: true },
+  { href: "/reports", labelKey: "nav.reports", icon: ChartColumn, more: true },
+  { href: "/admin/robots", labelKey: "nav.manageRobots", icon: Settings, more: true },
+  { href: "/admin/case-triggers", labelKey: "nav.caseTriggers", icon: Workflow, more: true },
+  { href: "/admin", labelKey: "nav.admin", icon: ShieldCheck, exact: true, more: true },
 ];
+
+/** Whether `pathname` is the item's page (or one under it, unless the item is exact). */
+export function isActiveNav(item: NavItem, pathname: string): boolean {
+  return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
 
 /**
  * The links the signed-in user may see: exactly the pages they may open

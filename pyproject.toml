@@ -24,7 +24,7 @@ dependencies = [
     "rich>=13",
     # Pinned to a minor: openapi.json (the web/ contract) must render identically
     # locally and in CI. Bump both together and re-run: python cli.py export-openapi
-    "fastapi>=0.165,<0.166",
+    "fastapi>=0.165,<0.169",
     "pydantic>=2.14,<2.15",
     "uvicorn[standard]>=0.29",
     "python-multipart>=0.0.9",

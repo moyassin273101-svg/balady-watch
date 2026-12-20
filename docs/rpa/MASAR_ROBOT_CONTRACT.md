@@ -4,8 +4,11 @@ The contract between the platform and the two daily Masar robots (UiPath, attend
 **`masar_open_request`** opens a "طلب سداد مدفوعات حكومية" request per license and
 **`masar_read_reply`** reads the evictions officer's answer. Design:
 `docs/features/renewal-v4-design.md` §c, §d, §j. Code: `api/batch.py`,
-`app/services/masar_work.py`, `masar_results.py`, `masar_replies.py`; mock:
-`orchestrator/mock_batch.py`. The attended Balady robot has its own contract
+`app/services/masar_work.py`, `masar_results.py`.
+
+**Status:** `masar_open_request` is live (PR 3a). `masar_read_reply` (its work and results
+answer 404 until then) and the mock robot of §7 come with PR 3b; this file is the agreed v1
+for both, so the reply robot can be built now. The attended Balady robot has its own contract
 (`BALADY_ROBOT_CONTRACT.md`).
 
 ## 1. Authentication

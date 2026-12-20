@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend only; no registered template uses the Masar steps until PR 4 (renewal v4) |
-| Last updated | 2026-12-20, `feat/backend-masar-batch` (renewal v4 PR 3) |
+| Last updated | 2026-12-20, `feat/backend-masar-batch` (renewal v4 PR 3a: `masar_open_request`) |
 | Owners | backend: Claude Code backend session · web: — |
 | Design | `docs/features/renewal-v4-design.md` §c, §d, §j.1–4; contract `docs/rpa/MASAR_ROBOT_CONTRACT.md` v1 |
 
@@ -52,11 +52,9 @@ None yet (PR 5, web). The robot button answers 409 «ينفذ هذه الخطو�
 422; action not held → 403 (work and results); lapsed leases → attempt, 3 → licensing
 manager; done → request + task done + run + branch name; repeat → already_recorded; other
 number → conflict + alert; expired claim → invalid; one bad item among good ones;
-BRANCH_MATCH_UNCERTAIN → escalated with candidates; contract mismatch 409; reply recorded with
-outcome, repeat, conflict; no_reply needs work_id and is acknowledged; unknown number (another
-tenant's) → unknown, identical answer, nothing touched; late reply on a closed case stored;
-Hijri/naive dates invalid; user session 401. `tests/test_masar_mock.py`: the mock robot end to
-end, the uncertain scenario, the robot button's 409.
+BRANCH_MATCH_UNCERTAIN → escalated with candidates; contract mismatch 409; another tenant's
+work id → unknown, the same answer as a missing one, nothing touched; reply routes 404 until
+3b; the robot button's 409; user session 401.
 
 ## 7. Security notes
 - The tenant is always the robot client's; every lookup filters by it. An unknown work id or
@@ -67,8 +65,10 @@ end, the uncertain scenario, the robot button's 409.
 - Codex round owed after 2026-12-22 (`docs/REVIEW_GATE.md`).
 
 ## 8. Limits
-- Split (over 400 lines): **PR 3b** (`feat/backend-masar-setup`) brings the adapter and
-  registry shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`,
+- Split (over 400 lines): **PR 3b** (`feat/backend-masar-replies`): `masar_read_reply`
+  results (recorded / acknowledged / already_recorded / conflict / case_closed / unknown, the
+  late reply), its tests and the mock batch robot. **PR 3c** (`feat/backend-masar-setup`):
+  the adapter and registry shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`,
   registry by (kind, version)), `ensure_robot_setup` for Masar robots, the admin registry's
   new actions, and the licensing manager's confirm-branch action. Until then batch robots
   are seeded by hand (tests do).

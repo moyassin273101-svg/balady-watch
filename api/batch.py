@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from app import log_context
 from app.models import BATCH_ACTIONS, RobotClient
 from app.services import robot_clients as svc
-from app.services.masar_replies import reply_results
 from app.services.masar_results import open_results
 from app.services.masar_work import MASAR_CONTRACT_VERSION, OPEN, claim
 
@@ -61,6 +60,15 @@ def check(action: Action, client: RobotClient = Depends(batch_client)) -> dict:
     return {"client_key": client.key, "action": action, "expires_at": client.expires_at}
 
 
+NOT_YET_AR = "قراءة إفادات مسار غير متاحة بعد في المنصة"
+
+
+def _available(action: str) -> None:
+    """masar_read_reply's work and results come with the next PR (3b, the reply robot)."""
+    if action != OPEN:
+        raise HTTPException(404, detail=NOT_YET_AR)
+
+
 MISMATCH_AR = ("إصدار عقد روبوت مسار ({sent}) يختلف عن إصدار المنصة ({ours})؛ حدّث الروبوت. "
                "لم يُسجَّل شيء")
 
@@ -69,6 +77,7 @@ MISMATCH_AR = ("إصدار عقد روبوت مسار ({sent}) يختلف عن �
 def work(action: Action, body: BatchWorkIn, client: RobotClient = Depends(batch_client),
          db: Session = Depends(get_db)) -> dict:
     """Claim the items waiting for this action, for a lease (`claimed_until`)."""
+    _available(action)
     return claim(db, client, action, body.limit, body.request_key)
 
 
@@ -77,9 +86,8 @@ def work(action: Action, body: BatchWorkIn, client: RobotClient = Depends(batch_
 def results(action: Action, body: BatchResultsIn, client: RobotClient = Depends(batch_client),
             db: Session = Depends(get_db)) -> dict:
     """One verdict per item; each item is its own transaction."""
+    _available(action)
     if body.contract_version != MASAR_CONTRACT_VERSION:
         raise HTTPException(409, detail=MISMATCH_AR.format(sent=body.contract_version[:16],
                                                            ours=MASAR_CONTRACT_VERSION))
-    data = body.model_dump(exclude_none=True)
-    handler = open_results if action == OPEN else reply_results
-    return {"items": handler(db, client, data)}
+    return {"items": open_results(db, client, body.model_dump(exclude_none=True))}

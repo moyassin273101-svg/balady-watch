@@ -144,14 +144,14 @@ def test_limit_above_200_is_422(api_client: TestClient, token: str) -> None:
 
 def test_a_robot_on_an_action_it_does_not_hold_is_403(api_client: TestClient, session: Session,
                                                       case: Case) -> None:
-    only_open = clients.create(session, T, audit.CLI, key="opener", display_name_ar="فتح",
-                               actions=[OPEN]).token
+    only_read = clients.create(session, T, audit.CLI, key="reader", display_name_ar="قراءة",
+                               actions=[READ]).token
     session.commit()
     for path in ("work", "results"):
         body = {} if path == "work" else {"claim_id": "c_x", "contract_version": "1",
-                                          "items": [{"masar_request_no": "MS-1",
-                                                     "status": "no_reply"}]}
-        r = api_client.post(f"/api/v1/rpa/batch/{READ}/{path}", headers=_h(only_open),
+                                          "items": [{"work_id": 1, "status": "done",
+                                                     "masar_request_no": "MS-1"}]}
+        r = api_client.post(f"/api/v1/rpa/batch/{OPEN}/{path}", headers=_h(only_read),
                             json=body)
         assert r.status_code == 403, path
 
@@ -263,99 +263,44 @@ def test_a_contract_mismatch_is_409_and_stores_nothing(api_client: TestClient,
     assert r.status_code == 409 and session.query(MasarRequest).count() == 0
 
 
-# --- Results: masar_read_reply ------------------------------------------------------------
+# --- Tenants, the robot button -------------------------------------------------------------
 
 
-def _reply(**over: object) -> dict:
-    return {"status": "done", "masar_request_no": "MS-100", "closure": "no",
-            "reply_text": "لا يوجد إخلاء", "replied_at": "2026-12-22T09:15:00+03:00", **over}
-
-
-def test_the_reply_robot_gets_the_request_and_records_the_answer(
-        api_client: TestClient, session: Session, case: Case, token: str) -> None:
-    _open(api_client, token, session, case)
-    w = _work(api_client, token, READ)
-    [item] = w["items"]
-    assert item["masar_request_no"] == "MS-100"
-    r = _results(api_client, token, w["claim_id"], [_reply(work_id=item["work_id"])], READ)
-    assert _verdicts(r) == ["recorded"]
-    session.expire_all()
-    request = session.query(MasarRequest).one()
-    assert request.state == "replied" and request.closure is False
-    assert request.replied_at == utc_now().replace(year=2026, month=12, day=22, hour=6,
-                                                   minute=15, second=0, microsecond=0)
-    assert _task(session, case, READ).outcome == "no_closure"
-    again = _results(api_client, token, w["claim_id"],
-                     [_reply(work_id=item["work_id"])], READ)
-    assert _verdicts(again) == ["already_recorded"]
-    other = _results(api_client, token, w["claim_id"],
-                     [_reply(work_id=item["work_id"], closure="yes")], READ)
-    assert _verdicts(other) == ["conflict"]
-
-
-def test_no_reply_is_acknowledged_and_needs_its_work_id(api_client: TestClient,
-                                                        session: Session, case: Case,
-                                                        token: str) -> None:
-    _open(api_client, token, session, case)
-    w = _work(api_client, token, READ)
-    wid = w["items"][0]["work_id"]
-    no_id = _results(api_client, token, w["claim_id"],
-                     [{"masar_request_no": "MS-100", "status": "no_reply"}], READ)
-    assert _verdicts(no_id) == ["invalid"]
-    ok = _results(api_client, token, w["claim_id"],
-                  [{"work_id": wid, "masar_request_no": "MS-100", "status": "no_reply"}], READ)
-    assert _verdicts(ok) == ["acknowledged"]
-    session.expire_all()
-    task = _task(session, case, READ)
-    assert task.state == "pending" and task.batch_claim_id is None
-    assert task.batch_attempts == 0
-
-
-def test_an_unknown_number_reveals_nothing_about_another_tenant(
+def test_another_tenants_work_id_is_unknown_and_reveals_nothing(
         api_client: TestClient, session: Session, branch, case: Case, token: str) -> None:  # noqa: ANN001
     session.add(Tenant(id="other", name="Other"))
     session.commit()
     _setup_tenant(session, "other")
-    theirs = _case(session, branch.id, tid="other", number="LIC-X")
-    session.add(MasarRequest(tenant_id="other", case_id=theirs.id,
-                             task_id=_task(session, theirs, OPEN).id, request_no="MS-777",
-                             state="opened"))
-    session.commit()
-    r = _results(api_client, token, "c_none", [_reply(masar_request_no="MS-777", work_id=1),
-                                                _reply(masar_request_no="MS-778", work_id=1)],
-                 READ)
-    assert r.json()["items"][0] == r.json()["items"][1] | {"masar_request_no": "MS-777"}
-    assert _verdicts(r) == ["unknown", "unknown"]
+    theirs = _task(session, _case(session, branch.id, tid="other", number="LIC-X"), OPEN)
+    w = _work(api_client, token)
+    assert [i["work_id"] for i in w["items"]] == [_task(session, case, OPEN).id]
+    r = _results(api_client, token, w["claim_id"], [
+        {"work_id": theirs.id, "status": "done", "masar_request_no": "MS-5"},
+        {"work_id": 2147483647, "status": "done", "masar_request_no": "MS-5"}])
+    first, second = r.json()["items"]
+    assert first == second | {"work_id": theirs.id} and first["verdict"] == "unknown"
     session.expire_all()
-    assert session.query(MasarRequest).filter_by(tenant_id="other").one().state == "opened"
-    assert session.query(AuditLog).filter_by(action="masar.reply_refused").count() == 2
+    assert theirs.state == "pending" and session.query(MasarRequest).count() == 0
+    assert session.query(AuditLog).filter_by(action="masar.result_refused").count() == 2
 
 
-def test_a_late_reply_is_stored_on_a_closed_case(api_client: TestClient, session: Session,
-                                                 case: Case, token: str) -> None:
-    _open(api_client, token, session, case)
-    w = _work(api_client, token, READ)
-    case.state = "cancelled"
+def test_the_reply_routes_come_with_the_next_pr(api_client: TestClient, token: str) -> None:
+    r = api_client.post(f"/api/v1/rpa/batch/{READ}/work", headers=_h(token), json={})
+    assert r.status_code == 404
+
+
+def test_the_robot_button_refuses_a_batch_step(api_client: TestClient, session: Session,
+                                               grant, case: Case) -> None:  # noqa: ANN001
+    from .conftest import auth
+    grant("admin@deraah.test", "admin")
+    task = _task(session, case, OPEN)
+    # The case names its robot (a non-renewal link): the Masar adapter wiring is PR 3c.
+    case.trigger = "suspended"
+    case.robot_definition_id = session.query(RobotDefinition).filter_by(action=OPEN).one().id
     session.commit()
-    r = _results(api_client, token, w["claim_id"],
-                 [_reply(work_id=w["items"][0]["work_id"], closure="yes")], READ)
-    assert _verdicts(r) == ["case_closed"]
-    session.expire_all()
-    request = session.query(MasarRequest).one()
-    assert request.state == "replied" and request.closure is True and request.note
-    assert session.query(Alert).count() == 1
-
-
-def test_a_hijri_or_naive_date_is_invalid(api_client: TestClient, session: Session,
-                                          case: Case, token: str) -> None:
-    _open(api_client, token, session, case)
-    w = _work(api_client, token, READ)
-    wid = w["items"][0]["work_id"]
-    r = _results(api_client, token, w["claim_id"],
-                 [_reply(work_id=wid, replied_at="1448-06-20"),
-                  _reply(work_id=wid, replied_at="2026-12-22T09:15:00")], READ)
-    assert _verdicts(r) == ["invalid", "invalid"]
-    assert session.query(MasarRequest).one().state == "opened"
+    r = api_client.post(f"/api/v1/tasks/{task.id}/robot-run", headers=auth("admin@deraah.test"))
+    assert r.status_code == 409, r.text
+    assert "الدفعة اليومية" in r.json()["detail"]
 
 
 def test_a_user_session_cannot_call_the_batch_routes(api_client: TestClient, grant) -> None:  # noqa: ANN001

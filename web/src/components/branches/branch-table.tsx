@@ -4,6 +4,7 @@ import { useTranslate } from "@refinedev/core";
 import Link from "next/link";
 
 import { BranchStatusBadge } from "./branch-status-badge";
+import { pillClass } from "@/components/ui/status-pill";
 import { statusOf, type BranchRow } from "@/lib/branch-profile";
 
 const COLUMNS = ["branch", "city", "municipality", "region", "status", "licenses", "attention"] as const;
@@ -37,7 +38,7 @@ export function BranchTable({ rows }: { rows: BranchRow[] }) {
                 {row.attention === null ? (
                   <span className="text-muted">—</span>
                 ) : row.attention > 0 ? (
-                  <span className="inline-flex whitespace-nowrap rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold text-white">{row.attention}</span>
+                  <span className={pillClass("danger")}>{row.attention}</span>
                 ) : (
                   <span className="text-muted">0</span>
                 )}

@@ -71,9 +71,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <CaseTitle c={c} />
-            <span className={pillClass("neutral")}>
-              {t(`caseStates.${c.state}`, c.state)}
-            </span>
+            <span className={pillClass("neutral")}>{t(`caseStates.${c.state}`, c.state)}</span>
           </div>
           <p className="mt-1 text-sm text-muted">
             <span className="font-mono" dir="ltr">

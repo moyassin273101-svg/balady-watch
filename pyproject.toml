@@ -46,7 +46,7 @@ dependencies = [
 # only on a line that holds a single requirement.
 dev = [
     "pytest>=8",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "pre-commit>=4",
     "mypy==2.5.0",
 ]

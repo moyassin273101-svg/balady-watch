@@ -2,7 +2,7 @@ import { Search, X } from "lucide-react";
 import { useTranslate } from "@refinedev/core";
 
 import { KINDS, EXPIRY_OPTIONS } from "./filters";
-import { ASSET_STATUSES, assetStatusKey } from "@/lib/asset-status";
+import { FILTER_STATUSES, assetStatusKey } from "@/lib/asset-status";
 import { assetSearch, MAX_SEARCH_LENGTH } from "@/schemas/forms";
 import { NO_REGION, type LicenseBand } from "@/lib/license-dashboard";
 import type { BranchOut } from "@/types";
@@ -153,7 +153,7 @@ function AssetStatusSelect({ value, onChange }: { value: string; onChange: (v: s
         className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
       >
         <option value="all">{t("assets.allStatuses")}</option>
-        {ASSET_STATUSES.map((status) => (
+        {FILTER_STATUSES.map((status) => (
           <option key={status} value={status}>{t(assetStatusKey(status), status)}</option>
         ))}
       </select>

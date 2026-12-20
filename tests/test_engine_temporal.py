@@ -32,7 +32,8 @@ from workflows.case import CaseWorkflow
 from workflows.relay import Relay
 from workflows.types import CaseInput, CaseRun, CheckInput, StepResult
 
-pytestmark = pytest.mark.integration
+# Cases opened on the v2 template (tests/renewal_v2.py): the relay mechanics are v2's steps.
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("renewal_v2")]
 
 
 @asynccontextmanager
@@ -174,6 +175,9 @@ def _world(factory: sessionmaker) -> int:
         s.flush()
         s.add(Asset(tenant_id=T, branch_id=b.id, kind="balady", number="LIC-1",
                     expiry_date=date.today() + timedelta(days=30), status="active"))
+        # a valid civil-defense certificate: the dependency guard lets the robot run
+        s.add(Asset(tenant_id=T, branch_id=b.id, kind="civil_defense", number="CD-1",
+                    expiry_date=date.today() + timedelta(days=365), status="active"))
         s.commit()
         [case] = open_due_cases(s)
         return case.id

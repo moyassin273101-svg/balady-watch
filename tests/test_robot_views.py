@@ -1,4 +1,5 @@
 """Robot read models (app.services.robot_views): what the lists cost."""
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.orm import Session
@@ -18,6 +19,9 @@ from .test_robots import (  # noqa: F401 - storage and world are fixtures
     use_provider,
     world,
 )
+
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
 
 
 def test_the_queue_costs_the_same_queries_however_long_it_is(session: Session, engine,

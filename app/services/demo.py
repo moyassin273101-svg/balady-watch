@@ -5,13 +5,15 @@ emails as the development Keycloak realm), the Balady robot account, and Balady 
 known stages, each brought there by the real engine, the real agent (scripted model) and
 the mock robot (app/services/demo_driver.py):
 
-    RYD-003  new, 90 days left: waits for the agent (the live part of the demo)
-    BRD-006  waits for the accountant's payment (step 6), email in Mailpit
-    RYD-001  escalated: the officer's documents step is past 150% of its SLA
+    RYD-003  new, 90 days left: waits for the robot operator at "submit renewal" (step 1 of
+             the renewal template v3; the live part of the demo)
+    BRD-006  waits for the accountant's payment (step 4), email in Mailpit; in_renewal
+    RYD-001  escalated: the finance approver's fees step is past 150% of its SLA
     JBL-003  closed, the license renewed with a new expiry date
-    JED-014  failure: Civil Defense ends before Balady, the agent handed it to a person
+    JED-014  failure: Civil Defense ends before Balady, the dependency guard handed the
+             submission step to a person (the robot does not run)
     HAS-002  waits for the robot operator at "submit renewal": the run button is visible
-    others   checked by the agent, waiting at their first person's step
+    others   waiting at "submit renewal" (or with a person, when the guard stopped it)
 
 The Balady situations are linked (docs/DEMO_SCRIPT.md "تغيير وضع الرخصة"): suspended to the
 suspension-lift template, cancelled to the reissue template, each with an active mock robot,
@@ -56,7 +58,7 @@ NAMES: dict[str, str] = {
     "procurement@deraah.test": "ريم الزهراني", "viewer@deraah.test": "ماجد الحربي",
     "robot.operator@deraah.test": "مشغّل الروبوت",
 }
-ESCALATED_DAYS_AGO = 8          # the documents step's SLA is 5 days: 150% is 7.5 days
+ESCALATED_DAYS_AGO = 4          # the fees step's SLA is 2 days: 150% is 3 days
 # (situation, template, robot key, Arabic name, step = action): the Balady situations the
 # demo links, each with its mock robot on balady_main, in the demo robots' one process.
 SITUATION_LINKS: tuple[tuple[str, str, str, str, str], ...] = (
@@ -191,8 +193,7 @@ def _bring(session: Session, tid: str, case: Case, stage: str, now: datetime) ->
         drive(session, tid, case.id, check, until=lambda t: _at(t, "submit_renewal"), at=now)
     elif stage == "escalated":
         past = now - timedelta(days=ESCALATED_DAYS_AGO)
-        drive(session, tid, case.id, check, until=lambda t: _at(t, "complete_documents"),
-              at=past)
+        drive(session, tid, case.id, check, until=lambda t: _at(t, "approve_fees"), at=past)
         engine.step_case(session, tid, case.id, now)       # the SLA stages catch up
     elif stage == "closed":
         drive(session, tid, case.id, check, at=now)

@@ -121,12 +121,13 @@
             "title": "Number"
           },
           "rank": {
-            "description": "1 most urgent; the reason's rank",
+            "description": "0 most urgent; the reason's rank",
             "title": "Rank",
             "type": "integer"
           },
           "reason": {
             "enum": [
+              "expiry_not_updated",
               "expired_no_case",
               "expiring_no_case",
               "suspended",
@@ -816,6 +817,11 @@
             "title": "Expired",
             "type": "integer"
           },
+          "in_renewal": {
+            "description": "«قيد التجديد»: the renewal was submitted (not expired)",
+            "title": "In Renewal",
+            "type": "integer"
+          },
           "suspended": {
             "title": "Suspended",
             "type": "integer"
@@ -829,6 +835,7 @@
           "cancelled",
           "suspended",
           "expired",
+          "in_renewal",
           "d0_30",
           "d31_60",
           "d61_90",
@@ -857,6 +864,7 @@
               "cancelled",
               "suspended",
               "expired",
+              "in_renewal",
               "d0_30",
               "d31_60",
               "d61_90",
@@ -7690,6 +7698,7 @@
                     "cancelled",
                     "suspended",
                     "expired",
+                    "in_renewal",
                     "d0_30",
                     "d31_60",
                     "d61_90",
@@ -11436,7 +11445,8 @@
                     "renewing",
                     "expired",
                     "suspended",
-                    "cancelled"
+                    "cancelled",
+                    "in_renewal"
                   ],
                   "type": "string"
                 },

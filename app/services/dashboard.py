@@ -32,6 +32,7 @@ LEVEL_AR: dict[str, str] = {
 STATUS_AR: dict[str, str] = {
     "active": "نشط",
     "renewing": "تحت التجديد",
+    "in_renewal": "قيد التجديد",
     "expired": "منتهي",
 }
 

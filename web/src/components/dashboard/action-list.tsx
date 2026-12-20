@@ -17,6 +17,7 @@ import type { ActionItem, ActionReason } from "@/types";
 import { PANEL } from "./band-style";
 
 const REASON_CLASS: Record<ActionReason, string> = {
+  expiry_not_updated: "bg-danger-soft text-danger-ink",
   expired_no_case: "bg-danger-soft text-danger-ink",
   expiring_no_case: "bg-danger-soft text-danger-ink",
   suspended: "bg-escalated-soft text-escalated-ink",

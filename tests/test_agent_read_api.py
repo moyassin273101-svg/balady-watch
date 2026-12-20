@@ -152,6 +152,7 @@ def test_sla_stage_comes_from_the_sla_limits() -> None:
         None, 0, 0, 1, 1, 2, 2, 3, 3]
 
 
+@pytest.mark.usefixtures("renewal_v2")      # tasks of a case opened on v2
 def test_my_tasks_are_mine_open_and_overdue_first(session: Session, api_world: dict,  # noqa: F811
                                                   grant) -> None:
     me = grant(ACCOUNTANT, "accountant").user_id
@@ -190,6 +191,7 @@ def test_my_tasks_are_mine_open_and_overdue_first(session: Session, api_world: d
     assert ([t["id"] for t in page], total) == ([no_due.id], 5)
 
 
+@pytest.mark.usefixtures("renewal_v2")      # tasks of a case opened on v2
 def test_my_tasks_follow_the_branch_scope(session: Session, api_world: dict) -> None:  # noqa: F811
     """A task on a branch the user's grant no longer covers is not listed."""
     officer = uid(session, OFFICER)                       # branch_officer on RYD-001 only
@@ -201,6 +203,7 @@ def test_my_tasks_follow_the_branch_scope(session: Session, api_world: dict) -> 
     assert my_tasks(session, officer, frozenset(), today=TODAY, now=T0) == ([], 0)
 
 
+@pytest.mark.usefixtures("renewal_v2")      # tasks of a case opened on v2
 def test_my_tasks_api(api_client: TestClient, session: Session, api_world: dict) -> None:  # noqa: F811
     officer = uid(session, OFFICER)
     mine = give(session, case_of(session, "RYD-001"), "complete_documents", officer)
@@ -238,21 +241,20 @@ def test_the_demo_seed_gives_the_three_endpoints_something_to_show(
 
     ryd = cases["RYD-001"]
     steps = api_client.get(f"/cases/{ryd.id}/agent-steps", headers=auth(ADMIN)).json()
-    assert [s["decision"] for s in reversed(steps)] == ["info", "approved", "rejected", "info"]
+    assert [s["decision"] for s in reversed(steps)] == ["info", "approved", "approved", "info"]
     assert all(s["task_id"] == ryd.tasks[0].id and s["summary"] for s in steps)
-    officer = "officer.ryd001@deraah.test"
-    items, total = my_tasks(session, uid(session, officer), None, today=TODAY, now=T0)
+    finance = "finance@deraah.test"                 # v3: the robot submitted, fees wait
+    items, total = my_tasks(session, uid(session, finance), None, today=TODAY, now=T0)
     assert total == 1 and (items[0]["case_id"], items[0]["overdue"]) == (ryd.id, False)
-    assert (items[0]["step_name"], items[0]["sla_ratio"]) == ("استكمال المستندات الناقصة", 0.2)
+    assert items[0]["step_name"] == "اعتماد الرسوم"
     [late] = my_tasks(session, uid(session, "licensing.manager@deraah.test"), None,
                       today=TODAY, now=T0)[0]
     assert (late["branch_code"], late["overdue"]) == ("JED-014", True)
 
     detail = api_client.get(f"/cases/{cases['BRD-006'].id}", headers=auth(ADMIN)).json()
-    assert detail["state"] == "in_progress"
-    assert [t["state"] for t in detail["timeline"][:4]] == ["done", "skipped", "pending",
-                                                            "upcoming"]
-    assert detail["current_step"]["type"] == "robot" and detail["timeline"][2]["robot"]
+    assert [t["state"] for t in detail["timeline"][:2]] == ["pending", "upcoming"]
+    assert detail["current_step"]["type"] == "robot" and detail["timeline"][0]["robot"]
+    assert detail["state"] == "in_progress"                   # under way at the robot
     assert api_client.get(f"/cases/{ryd.id}", headers=auth(ADMIN)).json()["state"] == (
         "waiting_human")
 

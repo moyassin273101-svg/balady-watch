@@ -3,6 +3,7 @@ needs a person, ranked by urgency, paged on the server. One UNION query and one 
 the details of the page, whatever the number of branches.
 
 Ranks (then soonest expiry or due time first):
+  0 expiry_not_updated  renewed, but the new expiry could not be read (expiry_missing)
   1 expired_no_case     expired (band rule), no running case
   2 expiring_no_case    0 to 30 days left, no running case
   3 suspended           suspended by the authority
@@ -25,6 +26,7 @@ from app.services.license_dashboard import scoped_branches
 from app.timeutil import riyadh_today
 
 REASONS: dict[str, str] = {
+    "expiry_not_updated": "تم التجديد ولم يُحدَّث تاريخ الانتهاء",
     "expired_no_case": "منتهية ولا توجد حالة تجديد",
     "expiring_no_case": "تنتهي خلال 30 يومًا ولا توجد حالة تجديد",
     "suspended": "موقوفة من الجهة المُصدِرة",
@@ -54,13 +56,15 @@ def _asset_items(tid: str, branch_ids: Collection[int] | None, day: date) -> lis
     has_case = exists().where(Case.asset_id == Asset.id, Case.tenant_id == tid,
                               Case.state.in_(ACTIVE_CASE_STATES))
     blocked = Asset.status.in_(("suspended", "cancelled"))
+    marked = Asset.expiry_update_due_at.is_not(None)
     expired = and_(~blocked, or_(Asset.status == "expired", Asset.expiry_date < day))
     soon = and_(~blocked, ~expired, Asset.expiry_date <= day + timedelta(days=30))
-    picks = ((1, "expired_no_case", and_(expired, ~has_case)),
-             (2, "expiring_no_case", and_(soon, ~has_case)),
+    picks = ((0, "expiry_not_updated", and_(marked, ~blocked)),
+             (1, "expired_no_case", and_(expired, ~has_case, ~marked)),
+             (2, "expiring_no_case", and_(soon, ~has_case, ~marked)),
              (3, "suspended", Asset.status == "suspended"),
              (4, "cancelled", Asset.status == "cancelled"),
-             (7, "expired_in_case", and_(expired, has_case)))
+             (7, "expired_in_case", and_(expired, has_case, ~marked)))
     return [_assets(tid, branch_ids).with_only_columns(
                 literal(rank, Integer).label("rank"), literal(reason).label("reason"),
                 Asset.id.label("asset_id"), case_id.label("case_id"),

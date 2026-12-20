@@ -22,6 +22,9 @@ from app.tenancy import DEFAULT_TENANT_ID as T
 from .conftest import TODAY
 from .test_cases import _asset
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 NOW = datetime(2026, 1, 1, 9, 0)
 OFFICER = "officer@deraah.test"
 MANAGER = "licensing.manager@deraah.test"

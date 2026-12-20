@@ -3,6 +3,7 @@ from app.db import DB_URL, Base, SessionLocal, engine, init_db
 from app.models.agent import AGENT_DECISIONS, EVENT_TYPES, AgentStep, CaseEvent
 from app.models.assets import (
     ASSET_STATUSES,
+    IN_RENEWAL,
     MANUAL_STATUSES,
     VERSIONED_EXCEPT,
     Alert,
@@ -45,7 +46,7 @@ from app.models.triggers import CaseTrigger
 __all__ = [
     "ACTIONABLE_TASK_STATES", "ACTIVE_CASE_STATES", "CASE_STATES", "OPEN_TASK_STATES",
     "STEP_TYPES", "TASK_STATES", "Case", "Task", "TemplateStep", "WorkflowTemplate", "case_ref",
-    "ASSET_STATUSES", "Alert", "Asset", "AuditLog", "Base", "Branch", "Company",
+    "ASSET_STATUSES", "IN_RENEWAL", "Alert", "Asset", "AuditLog", "Base", "Branch", "Company",
     "DB_URL", "LEGACY_JOB_STATUSES", "LegacyRenewalJob", "License", "Region",
     "RenewalJob", "Role", "SCOPE_TYPES", "SessionLocal", "Tenant", "TenantScoped", "User",
     "UserRole", "engine", "init_db",

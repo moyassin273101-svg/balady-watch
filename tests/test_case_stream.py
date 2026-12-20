@@ -23,6 +23,9 @@ from .test_agent_read_api import case_of, decide
 from .test_cases import ADMIN, OFFICER, VIEWER, api_world, org  # noqa: F401 - fixtures
 from .test_robots import MANAGER, OPERATOR, robot_task, storage, world  # noqa: F401 - fixtures
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 
 @pytest.fixture(autouse=True)
 def fast_stream(monkeypatch: pytest.MonkeyPatch) -> None:

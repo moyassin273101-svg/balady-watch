@@ -6,31 +6,30 @@ from app.portals.base import AccountSpec, ExtractionSpec, PortalAdapter, RobotSp
 from app.templates import CANCELLED, DAY, SUSPENDED, StepDef, TemplateDef
 
 # DESIGN §3 "تجديد رخصة بلدي". Robot steps match docs/rpa/BALADY_ROBOT_CONTRACT.md actions.
+# v3 (owner, 2026-12-17): the robot submits the renewal first. The old first two steps (the
+# agent's requirements check and the officer's documents) are gone; the dependency rule
+# (Civil Defense valid and not ending before Balady) is a guard before the submission robot
+# runs (app/services/robot_guards.py, dependency_guard). Cases opened on v2 keep v2.
 BALADY_RENEWAL = TemplateDef(
     kind="balady_renewal",
     asset_kind="balady",
     name="تجديد رخصة بلدي",
-    version=2,  # v2: step 8 name in standard Arabic
+    version=3,
     steps=(
-        StepDef(1, "check_requirements", "فحص المتطلبات (إيجار، دفاع مدني، سجل)",
-                "agent_check", check_strategy="dependencies"),
-        StepDef(2, "complete_documents", "استكمال المستندات الناقصة", "human",
-                default_role="branch_officer", sla_minutes=5 * DAY, requires_evidence=True,
-                check_strategy="document_llm"),
-        StepDef(3, "submit_renewal", "الدخول وتقديم طلب التجديد", "robot", sla_minutes=DAY),
+        StepDef(1, "submit_renewal", "الدخول وتقديم طلب التجديد", "robot", sla_minutes=DAY),
         # The account's Nafath owner (nafath_step below); this role is the fallback.
-        StepDef(4, "nafath_approval", "موافقة نفاذ", "human",
+        StepDef(2, "nafath_approval", "موافقة نفاذ", "human",
                 default_role="licensing_manager", sla_minutes=5),
-        StepDef(5, "approve_fees", "اعتماد الرسوم", "approval",
+        StepDef(3, "approve_fees", "اعتماد الرسوم", "approval",
                 default_role="finance_approver", sla_minutes=2 * DAY),
-        StepDef(6, "pay_sadad", "السداد عبر سداد", "human", default_role="accountant",
+        StepDef(4, "pay_sadad", "السداد عبر سداد", "human", default_role="accountant",
                 sla_minutes=2 * DAY, requires_evidence=True),
-        StepDef(7, "verify_payment", "التحقق من السداد على البوابة", "agent_check",
+        StepDef(5, "verify_payment", "التحقق من السداد على البوابة", "agent_check",
                 sla_minutes=DAY, check_strategy="robot_verify_payment"),
-        StepDef(8, "track_request", "متابعة الطلب يوميًا حتى الإصدار", "robot"),
-        StepDef(9, "download_license", "تنزيل الرخصة الجديدة وتحديث تاريخ الانتهاء", "robot",
+        StepDef(6, "track_request", "متابعة الطلب يوميًا حتى الإصدار", "robot"),
+        StepDef(7, "download_license", "تنزيل الرخصة الجديدة وتحديث تاريخ الانتهاء", "robot",
                 check_strategy="license_llm"),
-        StepDef(10, "close_case", "إغلاق الحالة وأرشفة المستندات", "agent_check",
+        StepDef(8, "close_case", "إغلاق الحالة وأرشفة المستندات", "agent_check",
                 check_strategy="close"),
     ),
 )

@@ -33,7 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import audit, nafath, notify, renewal, sla
+from app.services import audit, expiry_missing, nafath, notify, renewal, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -47,6 +47,7 @@ from app.services.handoff import (
     touch,
 )
 from app.services.robot_definitions import linked_robot
+from app.services.robot_guards import dependency_guard
 from app.templates import EXPIRING
 
 PERSON_STEPS: tuple[str, ...] = ("human", "approval")
@@ -139,10 +140,12 @@ def _skip_unserved(session: Session, case: Case, task: Task, at: datetime) -> Ta
 
 def close_case(session: Session, case: Case, at: datetime) -> None:
     """Every step is done: the asset takes the renewed license's expiry, and the case is
-    closed. Flushes."""
-    renewal.apply_new_expiry(session, case, at)
+    closed. A renewal without a readable expiry marks the license (expiry_missing). Flushes."""
+    renewed = renewal.apply_new_expiry(session, case, at)
     before = {"state": case.state}
     case.state, case.closed_at = "closed", at
+    if renewed is None and case.trigger == EXPIRING:    # after: its audit names "closed"
+        expiry_missing.mark(session, case, at)
     audit.record(session, case.tenant_id, audit.SYSTEM, "case.close", "case", case.id,
                  before=before, after={"state": "closed", "asset_id": case.asset_id})
     session.flush()
@@ -235,6 +238,9 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
             close_case(session, case, at)
             session.commit()
             return Next("closed")
+    if dependency_guard(session, task, at) is not None:     # the submission waits for a person
+        session.commit()
+        return Next("wait", task.id)
     if (task.state == "rejected" and task.step.type in ("agent_check", "robot")
             and not is_handoff(task)):
         _hand_rejected(session, task, at)

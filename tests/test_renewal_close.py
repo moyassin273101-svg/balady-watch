@@ -23,6 +23,9 @@ from app.services.robot_registry import ensure_robot_setup
 from app.services.templates import ensure_templates
 from app.tenancy import DEFAULT_TENANT_ID as T
 
+# Cases opened on the v2 template (tests/renewal_v2.py): the engine keeps running them.
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+
 NOW = datetime(2026, 12, 8, 9, 0)
 
 

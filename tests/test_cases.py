@@ -70,7 +70,7 @@ def test_templates_are_written_once_from_code(session: Session) -> None:
     assert [t.id for t in first] == [t.id for t in again]
     tpl = first[0]
     assert (tpl.kind, tpl.asset_kind, tpl.version, tpl.is_active) == ("balady_renewal",
-                                                                       "balady", 2, True)
+                                                                       "balady", 3, True)
     steps = sorted(tpl.steps, key=lambda s: s.seq)
     assert [(s.seq, s.key, s.type) for s in steps] == [
         (s.seq, s.key, s.type) for s in BALADY_RENEWAL.steps]
@@ -101,6 +101,7 @@ def test_new_version_deactivates_the_old_one(session: Session) -> None:
 # --- Opening cases --------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
 def test_cases_open_inside_the_window_only_for_kinds_with_a_template(
         session: Session, org: dict[str, int]) -> None:
     inside = _asset(session, org["RYD-001"], "balady", RENEWAL_WINDOW_DAYS)
@@ -199,6 +200,7 @@ def _advance(session: Session, case: Case, step_key: str, state: str, *,
     return task
 
 
+@pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
 def test_list_cases_orders_overdue_first_then_days_left(session: Session,
                                                         org: dict[str, int]) -> None:
     _asset(session, org["RYD-001"], "balady", 10)
@@ -243,6 +245,7 @@ def test_overdue_and_assignee_filters_ignore_other_tenants_tasks(
     assert total(assignee_id=officer) == 0
 
 
+@pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
 def test_list_cases_filters_and_pages(session: Session, org: dict[str, int], grant) -> None:
     officer = grant(OFFICER, "branch_officer", "branch", "RYD-001").user_id
     for code, days in (("RYD-001", 10), ("RYD-002", 20), ("JED-014", 30)):
@@ -268,6 +271,7 @@ def test_list_cases_filters_and_pages(session: Session, org: dict[str, int], gra
     assert total == 1 and scoped[0]["branch_code"] == "JED-014"
 
 
+@pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
 def test_case_detail_timeline_has_every_step(session: Session, org: dict[str, int],
                                              grant) -> None:
     officer = grant(OFFICER, "branch_officer", "branch", "RYD-001").user_id
@@ -332,6 +336,7 @@ def test_list_assets_filters_and_open_case(session: Session, org: dict[str, int]
     assert len(list_assets(session, {org["JED-014"]}, today=TODAY)[0]) == 1
 
 
+@pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
 def test_summary_counts_per_scope(session: Session, org: dict[str, int]) -> None:
     _asset(session, org["RYD-001"], "balady", 10)
     _asset(session, org["RYD-002"], "balady", -1)
@@ -401,6 +406,7 @@ def test_branch_officer_sees_only_their_branch(api_client: TestClient,
     assert (summary_["assets_total"], summary_["cases_active"]) == (1, 1)
 
 
+@pytest.mark.usefixtures("renewal_v2")      # a case opened on v2
 def test_case_detail_api_shape(api_client: TestClient, api_world: dict[str, int]) -> None:
     cid = api_client.get("/cases", headers=auth(ADMIN)).json()[0]["id"]
     body = api_client.get(f"/cases/{cid}", headers=auth(ADMIN)).json()

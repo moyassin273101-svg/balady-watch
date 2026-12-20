@@ -39,7 +39,8 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 ALLOWED_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
-LicenseStatus = Literal["active", "renewing", "expired", "suspended", "cancelled"]
+LicenseStatus = Literal["active", "renewing", "expired", "suspended", "cancelled",
+                        "in_renewal"]
 
 # Every endpoint needs a Keycloak access token (Authorization: Bearer ...). What the user
 # may do comes from their roles in the platform DB (Casbin), limited to their scope.

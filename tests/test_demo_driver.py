@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from agents.renewal import run_check
 from agents.renewal.scripted import scripted_model
-from app.models import AgentStep, AuditLog, Case, CaseEvent, Notification, Task
+from app.models import AgentStep, AuditLog, Case, CaseEvent, Notification, RobotRun, Task
 from app.runtime import ProductionRefusedError
 from app.services.cases import open_due_cases
 from app.services.demo_driver import act, drive, run_live
@@ -56,8 +56,11 @@ def test_the_happy_path_closes_the_case_with_a_new_expiry(session: Session) -> N
     assert {"assigned", "nafath"} <= kinds
     tools = [s.tool for s in session.query(AgentStep).filter_by(case_id=case.id)
              .order_by(AgentStep.id)]
-    assert tools[:3] == ["read_asset", "check_dependencies", "verdict"]
+    assert case.template.steps[0].key == "submit_renewal"           # v3: the robot first
     assert "request_robot_run" in tools and tools[-1] == "workflow"
+    submitted = session.query(AuditLog).filter_by(action="asset.in_renewal").one()
+    assert submitted.after["case_id"] == case.id and submitted.after["run_id"]
+    assert (case.asset.status, case.asset.status_before_renewal) == ("active", None)
     events = [e.type for e in session.query(CaseEvent).filter_by(case_id=case.id)
               .order_by(CaseEvent.id)]
     assert events[0] == "case" and events[-1] == "case"
@@ -69,8 +72,9 @@ def test_an_expired_civil_defense_goes_to_a_person_with_the_reason(session: Sess
     assert drive(session, T, case.id, check) == "wait"
     session.expire_all()
     first = session.query(Task).filter_by(case_id=case.id).order_by(Task.id).first()
-    assert first.step.key == "check_requirements" and first.state == "assigned"
+    assert first.step.key == "submit_renewal" and first.state == "escalated"
     assert first.check_result["handoff"] is True
+    assert session.query(RobotRun).filter_by(case_id=case.id).count() == 0   # never ran
     assert "الدفاع المدني" in first.check_result["reason"]
     assert first.assignee.email == "licensing.manager@deraah.test"
     assert session.get(Case, case.id).state == "waiting_human"
@@ -80,7 +84,7 @@ def test_without_people_a_case_stops_at_the_first_persons_task(session: Session)
     case = _case(session, "BRD-006")
     assert drive(session, T, case.id, check, people=False) == "wait"
     task = session.query(Task).filter_by(case_id=case.id).order_by(Task.id.desc()).first()
-    assert (task.step.key, task.state) == ("complete_documents", "assigned")
+    assert (task.step.key, task.state) == ("submit_renewal", "pending")  # the operator's
 
 
 def test_the_driver_refuses_production(session: Session, monkeypatch) -> None:

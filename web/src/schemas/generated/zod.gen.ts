@@ -35,6 +35,7 @@ export const zActionItem = z.object({
     number: z.string().nullable(),
     rank: z.int(),
     reason: z.enum([
+        'expiry_not_updated',
         'expired_no_case',
         'expiring_no_case',
         'suspended',
@@ -179,6 +180,7 @@ export const zBandCounts = z.object({
     d31_60: z.int(),
     d61_90: z.int(),
     expired: z.int(),
+    in_renewal: z.int(),
     suspended: z.int(),
     valid: z.int()
 });
@@ -192,6 +194,7 @@ export const zBandInfo = z.object({
         'cancelled',
         'suspended',
         'expired',
+        'in_renewal',
         'd0_30',
         'd31_60',
         'd61_90',
@@ -1649,6 +1652,7 @@ export const zGetAssetsAssetsGetQuery = z.object({
         'cancelled',
         'suspended',
         'expired',
+        'in_renewal',
         'd0_30',
         'd31_60',
         'd61_90',
@@ -1956,7 +1960,8 @@ export const zListLicensesLicensesGetQuery = z.object({
         'renewing',
         'expired',
         'suspended',
-        'cancelled'
+        'cancelled',
+        'in_renewal'
     ]).nullish()
 });
 

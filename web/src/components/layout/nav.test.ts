@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NAV_ITEMS, visibleNavItems } from "./nav";
+import { NAV_ITEMS, isActiveNav, visibleNavItems } from "./nav";
 
 const hrefs = (permissions: string[]): string[] => visibleNavItems(permissions).map((item) => item.href);
 
@@ -66,9 +66,32 @@ describe("visibleNavItems", () => {
     expect(hrefs(["cases:*"])).toEqual(["/cases"]);
   });
 
-  it("keeps the sidebar order", () => {
+  it("keeps the top bar order", () => {
     const order = NAV_ITEMS.map((item) => item.href);
     const shown = hrefs(ROLE.licensing_manager);
     expect(shown).toEqual(order.filter((href) => shown.includes(href)));
+  });
+
+  it("puts the design's links in the bar and the rest under «المزيد»", () => {
+    const bar = NAV_ITEMS.filter((item) => !item.more).map((item) => item.href);
+    const more = NAV_ITEMS.filter((item) => item.more).map((item) => item.href);
+    expect(bar).toEqual(["/dashboard", "/cases", "/tasks", "/assets", "/branches", "/robots", "/audit"]);
+    expect(more).toEqual(["/calendar", "/reports", "/admin/robots", "/admin/case-triggers", "/admin"]);
+  });
+});
+
+describe("isActiveNav", () => {
+  const item = (href: string) => NAV_ITEMS.find((entry) => entry.href === href)!;
+
+  it("marks a page and the pages under it", () => {
+    expect(isActiveNav(item("/cases"), "/cases")).toBe(true);
+    expect(isActiveNav(item("/cases"), "/cases/2")).toBe(true);
+    expect(isActiveNav(item("/cases"), "/casesx")).toBe(false);
+  });
+
+  it("marks «إدارة النظام» only on its own page", () => {
+    expect(isActiveNav(item("/admin"), "/admin")).toBe(true);
+    expect(isActiveNav(item("/admin"), "/admin/robots")).toBe(false);
+    expect(isActiveNav(item("/admin/robots"), "/admin/robots")).toBe(true);
   });
 });

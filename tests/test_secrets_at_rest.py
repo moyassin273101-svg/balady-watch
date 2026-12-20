@@ -24,7 +24,7 @@ SECRET_NAME = re.compile(r"password|passwd|secret|token|api_key|otp|credential",
 NOT_A_SECRET = {("notifications", "token_expires_at"), ("notifications", "token_used_at"),
                 ("portal_accounts", "credential_asset")}
 HASHED = {("notifications", "token_hash"), ("robot_runs", "callback_token_hash"),
-          ("robot_runs", "launch_token_hash")}
+          ("robot_runs", "launch_token_hash"), ("robot_clients", "token_hash")}
 
 
 def _secret_columns() -> set[tuple[str, str]]:

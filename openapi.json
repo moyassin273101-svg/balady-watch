@@ -926,6 +926,34 @@
         "title": "BandInfo",
         "type": "object"
       },
+      "BatchCheckOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "masar_open_request",
+              "masar_read_reply"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "client_key": {
+            "title": "Client Key",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_key",
+          "action",
+          "expires_at"
+        ],
+        "title": "BatchCheckOut",
+        "type": "object"
+      },
       "Body_extract_license_licenses_extract_post": {
         "properties": {
           "branch_code": {
@@ -4372,6 +4400,245 @@
         "title": "RenewalJobOut",
         "type": "object"
       },
+      "RobotClientCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "enum": [
+                "masar_open_request",
+                "masar_read_reply"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Actions",
+            "type": "array"
+          },
+          "days": {
+            "default": 365,
+            "description": "Validity in days (at most a year)",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "display_name_ar": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[a-z][a-z0-9_]+$",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "actions"
+        ],
+        "title": "RobotClientCreate",
+        "type": "object"
+      },
+      "RobotClientIssued": {
+        "properties": {
+          "actions": {
+            "items": {
+              "enum": [
+                "masar_open_request",
+                "masar_read_reply"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "rotated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotated At"
+          },
+          "token": {
+            "description": "The robot's token, shown this once: store it in the Orchestrator credential asset. Only its SHA-256 is kept.",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "actions",
+          "is_active",
+          "expires_at",
+          "created_at",
+          "rotated_at",
+          "revoked_at",
+          "last_used_at",
+          "token"
+        ],
+        "title": "RobotClientIssued",
+        "type": "object"
+      },
+      "RobotClientOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "enum": [
+                "masar_open_request",
+                "masar_read_reply"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name_ar": {
+            "title": "Display Name Ar",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "rotated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotated At"
+          }
+        },
+        "required": [
+          "key",
+          "display_name_ar",
+          "actions",
+          "is_active",
+          "expires_at",
+          "created_at",
+          "rotated_at",
+          "revoked_at",
+          "last_used_at"
+        ],
+        "title": "RobotClientOut",
+        "type": "object"
+      },
+      "RobotClientRotate": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "default": 365,
+            "description": "Validity of the new token in days",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "title": "RobotClientRotate",
+        "type": "object"
+      },
       "RobotDefinitionCreate": {
         "additionalProperties": false,
         "properties": {
@@ -6656,6 +6923,446 @@
         "summary": "Set Portal Account People",
         "tags": [
           "robots",
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/robot-clients": {
+      "get": {
+        "description": "Every robot client of the tenant, without tokens.",
+        "operationId": "list_robot_clients_admin_robot_clients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RobotClientOut"
+                  },
+                  "title": "Response List Robot Clients Admin Robot Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "List Robot Clients",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "A new robot client; the token is in this response only.",
+        "operationId": "create_robot_client_admin_robot_clients_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobotClientCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotClientIssued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "409": {
+            "description": "Key taken"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Create Robot Client",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/robot-clients/{key}/revoke": {
+      "post": {
+        "description": "The token stops working for good (no un-revoke: create a new client).",
+        "operationId": "revoke_robot_client_admin_robot_clients__key__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]+$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotClientOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "description": "Unknown robot client"
+          },
+          "409": {
+            "description": "Already revoked"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Revoke Robot Client",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/robot-clients/{key}/rotate": {
+      "post": {
+        "description": "A new token; the old one stops working at once.",
+        "operationId": "rotate_robot_client_admin_robot_clients__key__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[a-z][a-z0-9_]+$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobotClientRotate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobotClientIssued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "description": "Unknown robot client"
+          },
+          "409": {
+            "description": "Revoked"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Rotate Robot Client",
+        "tags": [
           "admin"
         ]
       }
@@ -13318,6 +14025,113 @@
         "summary": "Get Robot Diagnostics",
         "tags": [
           "robots"
+        ]
+      }
+    },
+    "/api/v1/rpa/batch/{action}/check": {
+      "get": {
+        "description": "The robot checks its token and action before its daily run. Changes nothing but the\nclient's last use.",
+        "operationId": "check_rpa_batch__action__check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Bearer <robot client token>",
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bearer <robot client token>",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No, unknown, revoked or expired robot token"
+          },
+          "403": {
+            "description": "The robot client does not hold this action"
+          },
+          "404": {
+            "description": "Unknown action"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The stored workflow template differs from the code"
+          }
+        },
+        "summary": "Check",
+        "tags": [
+          "robot-batch"
         ]
       }
     },

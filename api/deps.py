@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import log_context
 from app.models import SessionLocal
 from app.services.access import Principal, load_principal
+from app.services.robot_clients import looks_like_robot_token
 from app.services.users import IdentityError, sync_login
 from app.tenancy import current_tenant
 
@@ -103,6 +104,9 @@ def verified_claims(request: Request,
     if creds is None or creds.scheme.lower() != "bearer":
         limit_failed_sign_in(request)
         raise HTTPException(401, detail=UNAUTHENTICATED, headers={"WWW-Authenticate": "Bearer"})
+    if looks_like_robot_token(creds.credentials):   # a batch robot's token: batch routes only
+        limit_failed_sign_in(request)
+        raise HTTPException(401, detail=INVALID_TOKEN, headers={"WWW-Authenticate": "Bearer"})
     try:
         return verifier.verify(creds.credentials)
     except TokenError as e:

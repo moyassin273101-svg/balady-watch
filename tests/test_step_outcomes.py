@@ -260,6 +260,8 @@ def test_the_migration_downgrade_refuses_while_an_outcome_is_stored(tmp_path) ->
     from app.migrations import alembic_config, upgrade_to_head
     eng = create_engine(f"sqlite:///{tmp_path / 'outcomes.db'}")
     upgrade_to_head(eng)
+    with eng.begin() as c:     # later revisions first: SQLite does not roll back their DDL
+        command.downgrade(alembic_config(c), "0023_step_outcomes")
     with eng.begin() as c:
         c.execute(text("INSERT INTO workflow_templates (tenant_id, kind, asset_kind, name, "
                        "version, is_active, created_at) VALUES ('deraah', 'k', 'balady', "

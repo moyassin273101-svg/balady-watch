@@ -207,6 +207,15 @@ export const zBandInfo = z.object({
 });
 
 /**
+ * BatchCheckOut
+ */
+export const zBatchCheckOut = z.object({
+    action: z.enum(['masar_open_request', 'masar_read_reply']),
+    client_key: z.string(),
+    expires_at: z.iso.datetime({ offset: true, local: true })
+});
+
+/**
  * Body_extract_license_licenses_extract_post
  */
 export const zBodyExtractLicenseLicensesExtractPost = z.object({
@@ -918,6 +927,54 @@ export const zRenewalJobOut = z.object({
 });
 
 /**
+ * RobotClientCreate
+ */
+export const zRobotClientCreate = z.object({
+    actions: z.array(z.enum(['masar_open_request', 'masar_read_reply'])).min(1).max(2),
+    days: z.int().gte(1).lte(365).optional().default(365),
+    display_name_ar: z.string().min(1).max(200),
+    key: z.string().min(2).max(64).regex(/^[a-z][a-z0-9_]+$/)
+});
+
+/**
+ * RobotClientIssued
+ */
+export const zRobotClientIssued = z.object({
+    actions: z.array(z.enum(['masar_open_request', 'masar_read_reply'])),
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    display_name_ar: z.string(),
+    expires_at: z.iso.datetime({ offset: true, local: true }),
+    is_active: z.boolean(),
+    key: z.string(),
+    last_used_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    revoked_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    rotated_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    token: z.string()
+});
+
+/**
+ * RobotClientOut
+ */
+export const zRobotClientOut = z.object({
+    actions: z.array(z.enum(['masar_open_request', 'masar_read_reply'])),
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    display_name_ar: z.string(),
+    expires_at: z.iso.datetime({ offset: true, local: true }),
+    is_active: z.boolean(),
+    key: z.string(),
+    last_used_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    revoked_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    rotated_at: z.iso.datetime({ offset: true, local: true }).nullable()
+});
+
+/**
+ * RobotClientRotate
+ */
+export const zRobotClientRotate = z.object({
+    days: z.int().gte(1).lte(365).optional().default(365)
+});
+
+/**
  * RobotDefinitionCreate
  */
 export const zRobotDefinitionCreate = z.object({
@@ -1571,6 +1628,40 @@ export const zSetPortalAccountPeopleAdminPortalAccountsKeyPutPath = z.object({
 export const zSetPortalAccountPeopleAdminPortalAccountsKeyPutResponse = zPortalAccountOut;
 
 /**
+ * Response List Robot Clients Admin Robot Clients Get
+ *
+ * Successful Response
+ */
+export const zListRobotClientsAdminRobotClientsGetResponse = z.array(zRobotClientOut);
+
+export const zCreateRobotClientAdminRobotClientsPostBody = zRobotClientCreate;
+
+/**
+ * Successful Response
+ */
+export const zCreateRobotClientAdminRobotClientsPostResponse = zRobotClientIssued;
+
+export const zRevokeRobotClientAdminRobotClientsKeyRevokePostPath = z.object({
+    key: z.string().min(2).max(64).regex(/^[a-z][a-z0-9_]+$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zRevokeRobotClientAdminRobotClientsKeyRevokePostResponse = zRobotClientOut;
+
+export const zRotateRobotClientAdminRobotClientsKeyRotatePostBody = zRobotClientRotate;
+
+export const zRotateRobotClientAdminRobotClientsKeyRotatePostPath = z.object({
+    key: z.string().min(2).max(64).regex(/^[a-z][a-z0-9_]+$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zRotateRobotClientAdminRobotClientsKeyRotatePostResponse = zRobotClientIssued;
+
+/**
  * Response List Robot Definitions Admin Robot Definitions Get
  *
  * Successful Response
@@ -2104,6 +2195,19 @@ export const zLaunchRobotRunRobotRunsRunIdLaunchPostResponse = zRobotRunStarted;
  * Successful Response
  */
 export const zGetRobotDiagnosticsRobotsDiagnosticsGetResponse = zRobotDiagnostics;
+
+export const zCheckRpaBatchActionCheckGetHeaders = z.object({
+    authorization: z.string().nullish()
+});
+
+export const zCheckRpaBatchActionCheckGetPath = z.object({
+    action: z.string().max(64)
+});
+
+/**
+ * Successful Response
+ */
+export const zCheckRpaBatchActionCheckGetResponse = zBatchCheckOut;
 
 export const zRobotFileRpaRunsRunIdFilesPostBody = zBodyRobotFileRpaRunsRunIdFilesPost;
 

@@ -70,7 +70,7 @@ def test_a_done_step_starts_the_next_one_assigned_with_its_sla(session: Session,
                                                                case: Case) -> None:
     finish(session, case, "check_requirements")
     nxt = step(session, case)
-    task = case.tasks[-1]
+    task = task_at(case, "complete_documents")
     assert task_keys(case) == ["check_requirements", "complete_documents"]
     assert nxt == engine.Next("wait", task.id, int(2.5 * 24 * 3600) + 1)   # 50% reminder
     assert task.state == "assigned" and task.assignee.email == OFFICER
@@ -85,7 +85,8 @@ def test_a_robot_step_waits_for_its_operator(session: Session, case: Case) -> No
     step(session, case)
     finish(session, case, "complete_documents")
     nxt = step(session, case)
-    task = case.tasks[-1]
+    assert task_keys(case)[-1] == "submit_renewal"           # the newest task
+    task = task_at(case, "submit_renewal")
     assert (task.step.key, task.state, task.assignee_id) == ("submit_renewal", "pending", None)
     assert nxt.action == "wait" and case.state == "in_progress"
 

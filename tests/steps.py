@@ -8,9 +8,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.models import Case, Task, TemplateStep
-
-FINISHED = ("done", "skipped", "cancelled")
+from app.models import OPEN_TASK_STATES, Case, Task, TemplateStep
 
 
 def step_keys(case: Case) -> list[str]:
@@ -39,7 +37,7 @@ def task_at(case: Case, key: str) -> Task:
 
 def open_task(case: Case) -> Task:
     """The case's one open task, whatever its step; fails when there is none or more."""
-    tasks = [t for t in case.tasks if t.state not in FINISHED]
+    tasks = [t for t in case.tasks if t.state in OPEN_TASK_STATES]
     assert len(tasks) == 1, task_keys(case)
     return tasks[0]
 
@@ -49,7 +47,7 @@ def advance_to(session: Session, case: Case, key: str, state: str, *, now: datet
                due_in_hours: float = 2, check_result: dict | None = None) -> Task:
     """Finish the case's open tasks and put a task on step `key` in `state`. Commits."""
     for t in case.tasks:
-        if t.state not in FINISHED:
+        if t.state in OPEN_TASK_STATES:
             t.state, t.completed_at = "done", now
     task = Task(tenant_id=case.tenant_id, case_id=case.id, step_id=step_of(case, key).id,
                 state=state, assignee_id=assignee_id,

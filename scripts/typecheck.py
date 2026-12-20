@@ -49,7 +49,8 @@ def load(path: Path) -> Counter[Key]:
 def dump(found: Counter[Key], path: Path) -> None:
     rows = [{"file": f, "code": c, "message": m, "count": n}
             for (f, c, m), n in sorted(found.items())]
-    path.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
+                    newline="\n")
 
 
 def run_mypy() -> str:

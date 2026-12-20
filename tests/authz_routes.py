@@ -24,6 +24,10 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/rpa/batch/{action}/check"): "a robot client token (Bearer bwr_..., SHA-256 "
                                           "stored), batch robots only; tests/"
                                           "test_robot_clients.py",
+    ("POST", "/rpa/batch/{action}/work"): "a robot client token (batch guard); "
+                                          "tests/test_masar_batch.py",
+    ("POST", "/rpa/batch/{action}/results"): "a robot client token (batch guard); "
+                                             "tests/test_masar_batch.py",
 }
 
 MISSING_ID = "2147483647"        # the largest DbId: valid, never present in a test database

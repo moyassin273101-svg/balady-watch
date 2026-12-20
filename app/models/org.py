@@ -41,6 +41,7 @@ class Branch(TenantScoped, Base):
     # CR number, license class, signboard size): {key: text}, keys in
     # app.services.master_sheet.ATTRIBUTES. Shown, never used by a rule.
     attributes = Column(JSON)
+    masar_branch_name = Column(String(200))   # the branch's name in Masar's list (§j.1)
     company = relationship("Company", back_populates="branches")
     region = relationship("Region", back_populates="branches")
     assets = relationship("Asset", back_populates="branch")

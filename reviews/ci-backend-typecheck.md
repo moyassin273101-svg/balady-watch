@@ -1,6 +1,6 @@
 # Review: ci/backend-typecheck
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -51,3 +51,21 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...efb3a790
 - PR body items for a tooling PR: `## New dependency` (finding 1), "MCP verification", "Security review (Claude, extra layer)" (scripts + a workflow changed), and `docs/features/` N/A with the reason (tooling). The workflow change is a security control: non-Claude round only, no owner approval instead; the code fix `efb3a79` after round 1 (`37eebfc`) needs round 2 before push.
 - Branch `ci/backend-typecheck` is outside the branch prefixes AGENTS.md "Branches" / `docs/REVIEW_GATE.md` allow (`feat|fix/backend-*`, `docs|chore/backend-*`); the tooling prefix for this change is `chore/backend-typecheck`. `ci:` is a commit prefix only.
 - `tests/test_public_repo_workflows.py` (job count 8, non-required type check, `run: python scripts/typecheck.py`) and `tests/test_instruction_files.py` (the new `` `scripts/mypy_baseline.json` `` reference in the skill) are consistent with the change; the CI job has no path filter and no `if:`, as the skill requires for a non-required job.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...0d4938ce7a3f on 2026-12-20 12:26._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[nit]** `scripts/typecheck.py:82` — rule 1.1: `update()` distinguishes "no baseline yet" from "baseline exists" by truthiness of `old` (`if old and new and not allow_growth`), so an existing-but-empty baseline (a committed `[]` or a keyless file) writes any currently found errors without refusing, silently bypassing the "refuses any new key" rule that the rest of the function implements. Fix: gate the refusal on the file existing, not on `old` being non-empty — e.g. compute `new, _ = compare(old, found)` and refuse when `BASELINE.exists() and new and not allow_growth`; only the genuinely missing baseline (first generation) skips the check.
+2. **[nit]** `scripts/typecheck.py:11-12` — rule 7.2 (docs in English, accurate): the docstring still describes `--allow-growth` as "a library bump that changes how many errors mypy reports", but after the round-2 change every new *key* needs it, including a stub that only rewords a message shape with the same or a lower total count. Fix: say "a library bump that changes the message shapes or the counts mypy reports".
+3. **[nit]** `docs/REVIEW_BACKLOG.md:45` and `.gitignore:5-7` — rule 7.5: still bundled unrelated hunks: the #118 backlog item (about `tests/test_authz_scope.py`'s fixture) rides with the type-check docs, and `.ruff_cache/` sits in the commit about the baseline's LF line endings. Fix: move each to its own commit/PR (or drop them here); previously raised as round-2 nit 7.
+
+### Notes
+- The PR body is still what gates merge here: `## New dependency` must name `mypy 2.5.0 (pip)` on a `Package(s):` line with the checklist box ticked (`docs/DEPENDENCIES.md`; `dependency-vetting.yml` fails otherwise). The vetting text in the `docs/DECISIONS.md` row records the choice, not the PR-body record. Also needed: "MCP verification" and "Security review (Claude, extra layer)"; workflow change = security control, so non-Claude round, no owner approval.
+- Residual effect of the shape key: a new error whose `(file, code, message shape)` already exists in the baseline passes until its count exceeds the stored count (e.g. `app/services/robots.py` `assignment` ×16, `api/main.py` `arg-type` ×19). Documented in the docstring, so not a finding, but a class of new errors this gate cannot see.
+- One message keeps concrete unquoted types: `app/services/supersede.py` `misc` (`List[Column[int]]; expected List[int]`). A SQLAlchemy stub change reads as one fixed + one new key and turns the job red; regenerate then with `--update --allow-growth` and say why in the PR.
+- This is the third AI round for the branch (`reviews/ci-backend-typecheck.md` has rounds 1 and 2; round 2's major, the PR-body vetting, is not visible in the diff). A further code fix after this round needs the owner. The branch name `ci/backend-typecheck` still does not match the allowed prefixes (`docs|chore/backend-*`); if renamed, the review file name must follow.

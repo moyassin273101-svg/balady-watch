@@ -1621,6 +1621,18 @@
             "title": "Opened At",
             "type": "string"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when a step's outcome ended the case (no renewed license expected)",
+            "title": "Outcome"
+          },
           "ref": {
             "description": "\"BW-CASE-\" + id zero-padded to 6 digits",
             "title": "Ref",
@@ -1821,6 +1833,18 @@
             "format": "date-time",
             "title": "Opened At",
             "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when a step's outcome ended the case (no renewed license expected)",
+            "title": "Outcome"
           },
           "ref": {
             "description": "\"BW-CASE-\" + id zero-padded to 6 digits",
@@ -3979,6 +4003,33 @@
             ],
             "title": "Note"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outcome the finished task reported",
+            "title": "Outcome"
+          },
+          "outcomes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outcomes this step is finished with (renewal v4 §b); null = no choice",
+            "title": "Outcomes"
+          },
           "overdue": {
             "description": "sla_ratio >= 1 and the task waits for the assignee",
             "title": "Overdue",
@@ -5559,6 +5610,20 @@
             ],
             "description": "Optional; mandatory (the reason) when closing a handed-off task",
             "title": "Note"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z_]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the step's `outcomes` (TaskOut); required, with a note, when the step has outcomes, refused otherwise (422)",
+            "title": "Outcome"
           }
         },
         "title": "TaskComplete",
@@ -5741,6 +5806,33 @@
               }
             ],
             "title": "Note"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outcome the finished task reported",
+            "title": "Outcome"
+          },
+          "outcomes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outcomes this step is finished with (renewal v4 §b); null = no choice",
+            "title": "Outcomes"
           },
           "requires_evidence": {
             "title": "Requires Evidence",

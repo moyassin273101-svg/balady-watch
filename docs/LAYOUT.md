@@ -209,7 +209,10 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0018 license_imports: an Excel import waiting for its commit
                      → 0019 intake cleanup marks: file_deleted_at, purged_at
                      → 0020 case_triggers; cases.trigger and robot_definition_id
-                     → 0021 branches.is_active, attributes; assets.notes; license_imports.kind)
+                     → 0021 branches.is_active, attributes; assets.notes; license_imports.kind
+                     → 0022 assets.status_before_renewal, expiry_update_due_at (in_renewal)
+                     → 0023 step outcomes: template_steps.outcomes, next_by_outcome;
+                       tasks.outcome; cases.outcome)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py)
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

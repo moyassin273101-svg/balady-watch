@@ -24,7 +24,8 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | Case closed | `case.close` (+ `asset.renewed`) | `system` | `engine.close_case`, `renewal.apply_new_expiry` | `test_audit_coverage.py`, `test_renewal_close.py` |
 | Case cancelled | `case.cancel` (reason `superseded`: a new license replaced the case's one and the user chose to cancel) | user | `supersede._end_case` | `test_asset_versions.py` |
 | Daily check | `check.run` | user or `cli` | `checks.run_daily` | `test_audit_api.py` |
-| Task done ("تم") | `task.complete` | user | `human_tasks.complete_task` | `test_human_tasks_api.py` |
+| Task done ("تم") | `task.complete` (`after.outcome` on a step with outcomes) | user | `human_tasks.complete_task` | `test_human_tasks_api.py`, `test_step_outcomes.py` |
+| Branch taken by a step's outcome | `task.skip` (reason `branch`, outcome, from/to step) per skipped step; `case.close` with `after.outcome` when the outcome ends the case | `system` | `outcomes.apply_branch`, `engine.close_case` | `test_step_outcomes.py` |
 | Hand-off closed by a person | `task.human_decision` | user | `handoff.close_handoff` | `test_agent_followups.py` |
 | Approval | `task.approve`, `task.reject` | user | `human_tasks.decide` | `test_human_tasks_api.py`, `test_audit_api.py` |
 | Nafath confirmed | `task.nafath_confirmed` | `system` | `nafath.on_robot_step` | `test_task_emails.py` |

@@ -263,6 +263,8 @@ def test_the_migration_downgrade_refuses_while_a_license_is_in_renewal(tmp_path:
         c.execute(text("INSERT INTO assets (tenant_id, branch_id, kind, expiry_date, status, "
                        "status_before_renewal) VALUES ('deraah', 1, 'balady', '2027-01-01', "
                        "'in_renewal', 'active')"))
+    with eng.begin() as c:     # the later revisions first: SQLite does not roll back DDL
+        command.downgrade(alembic_config(c), "0022_in_renewal")
     with pytest.raises(RuntimeError, match="in_renewal"), eng.begin() as c:
         command.downgrade(alembic_config(c), "0021_branch_management")
     with eng.begin() as c:

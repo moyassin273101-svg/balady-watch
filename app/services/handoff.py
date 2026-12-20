@@ -123,12 +123,16 @@ def check_evidence(session: Session, task: Task, evidence_file_id: int | None) -
 
 
 def close_handoff(session: Session, principal: Principal, task_id: int, note: str,
-                  evidence_file_id: int | None = None, now: datetime | None = None) -> Task:
+                  evidence_file_id: int | None = None, now: datetime | None = None,
+                  outcome: str | None = None) -> Task:
     """A person closes a handed-off task: a human decision instead of the agent's. The note
-    (the reason) is mandatory, and the evidence when the step requires it. Writes the
-    decision to agent_steps (live) and audit_log with the person's name. Commits."""
+    (the reason) is mandatory, and the evidence when the step requires it; a step with
+    outcomes needs one. Writes the decision to agent_steps (live) and audit_log with the
+    person's name. Commits."""
+    from app.services.outcomes import validate_outcome  # outcomes imports this module
     at = now or utc_now()
     task = _handed_task(session, principal, task_id)
+    chosen = validate_outcome(task.step, outcome)
     reason = (note or "").strip()
     if not reason:
         raise HandoffError("اكتب سبب القرار أو ملاحظة", 422)
@@ -139,6 +143,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     # Shown to every viewer of the case: a name, never the email address.
     name = (principal.display_name or "").strip() or f"مستخدم رقم {principal.user_id}"
     task.state, task.note, task.evidence_file_id = "done", reason, file_id
+    task.outcome = chosen  # type: ignore[assignment]  # untyped Column (mypy baseline)
     task.completed_by, task.completed_at = principal.user_id, at
     task.check_result = {"ok": True, "reason": reason, "handoff": True, "decided_by": "human",
                          "decided_by_user_id": principal.user_id, "decided_by_name": name}
@@ -148,7 +153,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     audit.record(session, task.tenant_id, audit.Actor(principal.email, principal.user_id),
                  "task.human_decision", "task", task.id, before=before,
                  after={"state": "done", "note": reason, "evidence_file_id": file_id,
-                        "instead_of": "agent"})
+                        "instead_of": "agent", "outcome": chosen})
     record_agent_step(
         session, task.tenant_id, task.case_id, tool=HUMAN_TOOL, decision="approved",
         summary_ar=f"قرار بشري بدل الوكيل — {name}: {reason[:200]}", confidence=1.0,

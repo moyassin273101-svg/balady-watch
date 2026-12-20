@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.models import TemplateStep, WorkflowTemplate
 from app.portals.registry import templates
-from app.templates import TemplateDef
+from app.templates import StepDef, TemplateDef
 from app.tenancy import current_tenant
 
 
@@ -14,7 +14,14 @@ class TemplateMismatchError(RuntimeError):
 
 def _step_fields(step: TemplateStep) -> tuple:
     return (step.seq, step.key, step.name, step.type, step.default_role, step.sla_minutes,
-            bool(step.requires_evidence), step.check_strategy)
+            bool(step.requires_evidence), step.check_strategy, step.outcomes,
+            step.next_by_outcome)
+
+
+def _branching(s: StepDef) -> tuple[list[str] | None, dict[str, str] | None]:
+    """The step's outcomes and targets as stored (JSON list and map; None when linear)."""
+    return (list(s.outcomes) if s.outcomes is not None else None,
+            dict(s.next_by_outcome) if s.next_by_outcome is not None else None)
 
 
 def ensure_template(session: Session, definition: TemplateDef,
@@ -27,7 +34,8 @@ def ensure_template(session: Session, definition: TemplateDef,
            .filter_by(tenant_id=tid, kind=definition.kind, version=definition.version)
            .one_or_none())
     expected = [(s.seq, s.key, s.name, s.type, s.default_role, s.sla_minutes,
-                 s.requires_evidence, s.check_strategy) for s in definition.steps]
+                 s.requires_evidence, s.check_strategy, *_branching(s))
+                for s in definition.steps]
     if tpl is not None:
         stored = [_step_fields(s) for s in sorted(tpl.steps, key=lambda s: s.seq)]
         if stored != expected:
@@ -44,11 +52,13 @@ def ensure_template(session: Session, definition: TemplateDef,
     session.add(tpl)
     session.flush()
     for s in definition.steps:
+        outcomes, targets = _branching(s)
         session.add(TemplateStep(tenant_id=tid, template_id=tpl.id, seq=s.seq, key=s.key,
                                  name=s.name, type=s.type, default_role=s.default_role,
                                  sla_minutes=s.sla_minutes,
                                  requires_evidence=s.requires_evidence,
-                                 check_strategy=s.check_strategy))
+                                 check_strategy=s.check_strategy, outcomes=outcomes,
+                                 next_by_outcome=targets))
     session.flush()
     session.refresh(tpl)
     return tpl

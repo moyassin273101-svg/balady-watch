@@ -33,7 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import audit, expiry_missing, nafath, notify, renewal, sla
+from app.services import audit, expiry_missing, nafath, notify, outcomes, renewal, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -141,14 +141,17 @@ def _skip_unserved(session: Session, case: Case, task: Task, at: datetime) -> Ta
 
 def close_case(session: Session, case: Case, at: datetime) -> None:
     """Every step is done: the asset takes the renewed license's expiry, and the case is
-    closed. A renewal without a readable expiry marks the license (expiry_missing). Flushes."""
-    renewed = renewal.apply_new_expiry(session, case, at)
+    closed. A renewal without a readable expiry marks the license (expiry_missing). A case
+    an outcome ended (cases.outcome) expects no renewed license. Flushes."""
+    ended = case.outcome is not None
+    renewed = None if ended else renewal.apply_new_expiry(session, case, at)
     before = {"state": case.state}
     case.state, case.closed_at = "closed", at
-    if renewed is None and case.trigger == EXPIRING:    # after: its audit names "closed"
+    if renewed is None and case.trigger == EXPIRING and not ended:  # after: audit "closed"
         expiry_missing.mark(session, case, at)
     audit.record(session, case.tenant_id, audit.SYSTEM, "case.close", "case", case.id,
-                 before=before, after={"state": "closed", "asset_id": case.asset_id})
+                 before=before, after={"state": "closed", "asset_id": case.asset_id,
+                                       "outcome": case.outcome})
     session.flush()
     emit(session, case.tenant_id, case.id, "case")
 
@@ -227,6 +230,9 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
         return Next("closed")
     task = current_task(session, case)
     if task is None:
+        if outcomes.apply_branch(session, case, at) is outcomes.Branch.STUCK:
+            session.commit()
+            return Next("wait")
         step = next_step(case)
         if step is None:
             close_case(session, case, at)

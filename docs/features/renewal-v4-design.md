@@ -160,8 +160,10 @@ within the lease returns the **same** `claim_id` and items, and counts no new at
 timeout and retry or a restart does not burn attempts. Returns:
 ```json
 {"claim_id": "c_...", "claimed_until": "2026-12-21T06:00:00Z", "contract_version": "1",
- "items": [{"work_id": 812, "case_ref": "BW-RYD-003-…", "license_number": "…",
-            "branch_code": "RYD-003", "masar_request_no": null, "attempt": 1}]}
+ "items": [{"work_id": 812, "branch_name": "…", "branch_code": "RYD-003",
+            "license_number": "…", "civil_defense_permit_no": null,
+            "expiry_date": "2027-03-18", "masar_branch_name": null,
+            "masar_request_no": null, "attempt": 1}]}
 ```
 - For `masar_open_request`: open tasks of step 1 with no Masar request yet. For
   `masar_read_reply`: open tasks of step 2, each with its `masar_request_no`, so the reply
@@ -296,10 +298,10 @@ calendar time; v4 adds:
   not a new stored status. It needs no migration, no restore logic and cannot get out of
   step with the case. The license list, the license page and the dashboard read it from
   the case. Step 3 shows «بانتظار قرار الإغلاق».
-- A closure decision does **not** change the license status (no automatic transfer,
-  cancellation or branch disable). The person then changes the status by hand through the
-  existing `POST /assets/{id}/status` (preview, audit), which is already the path for
-  `cancelled`.
+- A closure decision never disables a branch. `cancel` does not change the license
+  status by itself: the person changes it by hand through the existing
+  `POST /assets/{id}/status` (preview, audit). `transfer` **moves the license to another
+  branch** in the decision's transaction (§j.5).
 
 ## g) Security
 
@@ -337,8 +339,8 @@ calendar time; v4 adds:
 |---|---|---|---|---|
 | 1 | `feat/backend-step-outcomes` | `template_steps.next_by_outcome` + `outcomes`, `tasks.outcome`, `cases.outcome`, the `outcome` field on task completion (422 rules; `openapi.json` and the two generated web outputs), branch skipping in `step_case`, `close_case` without renewal for an outcome close, forward-only test; migration 0023. No template uses it yet. This file becomes the 8-section feature handoff (`TEMPLATE.md`) | M (~250 lines + tests) | Engine regression: covered by keeping v2/v3 NULL and the existing engine tests unchanged |
 | 2 | `feat/backend-robot-clients` | `robot_clients` table, hash, create/rotate/revoke (CLI + admin route), principal type that only batch routes accept, audit, rate limit, unauthorized tests; migration 0024 | M | Security control: a non-Claude round, Codex owed. A mistake here opens the API to a machine caller |
-| 3 | `feat/backend-masar-batch` | `masar_requests`, batch `work`/`results` for both actions, claims, idempotency verdicts, per-item `robot_runs`, `MASAR_ROBOT_CONTRACT.md` v1, mock batch robot; `openapi.json` + `web/src/types/api.d.ts` + `web/src/schemas/generated/*.gen.ts`. **Migration 0025** also widens the CHECK constraints of `robot_definitions`/`robot_runs` (`ROBOT_MODES` + `batch`, `ROBOT_ACTIONS` + `masar_open_request`, `masar_read_reply`); its downgrade refuses with a clear message while batch rows exist. **Adapter and registry:** the multi-version, multi-account shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`, registry keyed by (kind, version), both `ROBOT_ACTIONS` lists); `ensure_robot_setup` writes each robot on its own `account_key` and `mode`, and skips Masar robots for a tenant without `masar_main` | L (split if > 400 lines) | Duplicate Masar requests if a report is lost (§c defences); per-item transactions |
-| 4 | `feat/backend-renewal-v4` | Template v4 in the adapter beside v3, the per-tenant resolver (§a), wait stages + business days, manual reply, derived display state, the admin switch to v4, demo seed (opt-in); API changes regenerate `openapi.json` and the two generated web outputs. **Migration 0026:** `case_settings` table and `template_steps.wait_stages` (JSON, nullable) | L | Wrong tenants switched to v4 (resolver tests); holiday list empty at first |
+| 3 | `feat/backend-masar-batch` | `masar_requests`, batch `work`/`results` for both actions, claims, idempotency verdicts, per-item `robot_runs`, `MASAR_ROBOT_CONTRACT.md` v1, mock batch robot; `openapi.json` + `web/src/types/api.d.ts` + `web/src/schemas/generated/*.gen.ts`. **Migration 0025** also widens the CHECK constraints of `robot_definitions`/`robot_runs` (`ROBOT_MODES` + `batch`, `ROBOT_ACTIONS` + `masar_open_request`, `masar_read_reply`); its downgrade refuses with a clear message while batch rows exist. **Adapter and registry:** the multi-version, multi-account shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`, registry keyed by (kind, version), both `ROBOT_ACTIONS` lists); `ensure_robot_setup` writes each robot on its own `account_key` and `mode`, and skips Masar robots for a tenant without `masar_main`. **Owner answers §j.1–4:** branch matching (`branches.masar_branch_name` in 0025, `BRANCH_MATCH_UNCERTAIN` + candidates, the licensing manager's confirm-branch action, audited), the item fields, the Microsoft-account login, `work_id` on `no_reply` | L (split if > 400 lines) | Duplicate Masar requests if a report is lost (§c defences); per-item transactions |
+| 4 | `feat/backend-renewal-v4` | Template v4 in the adapter beside v3, the per-tenant resolver (§a), wait stages + business days, manual reply, derived display state, the admin switch to v4, demo seed (opt-in); **§j.5 transfer** (`target_branch_id`, 404/409 rules, asset `branch_id` change with audit and both branches' timelines, and its six tests); API changes regenerate `openapi.json` and the two generated web outputs. **Migration 0026:** `case_settings` table and `template_steps.wait_stages` (JSON, nullable) | L | Wrong tenants switched to v4 (resolver tests); holiday list empty at first |
 | 5 | `feat/web-renewal-v4` (frontend session) | Timeline outcome and skipped steps, closure-decision task, manual reply form, «بانتظار إفادة الإخلاء», settings screen | M | Depends on 1, 3, 4 contracts |
 | 6 | owner | Masar robot changes (§i), then the reply robot against the same contract | — | UiPath work outside the repo |
 
@@ -371,7 +373,7 @@ platform:
    requests in this run (the next run's `attempt > 1` search finds it).
 5. **Error codes** (closed list, the contract file fixes the Arabic texts):
    `LICENSE_NOT_FOUND`, `LOGIN_FAILED`, `PORTAL_UNAVAILABLE`, `PORTAL_CHANGED`,
-   `UNEXPECTED_TERMS`, `SYSTEM_ERROR`.
+   `UNEXPECTED_TERMS`, `SYSTEM_ERROR`, `BRANCH_MATCH_UNCERTAIN` (§j.1).
 6. **Versions:** send `contract_version` (`"1"`) and `robot_version` (package version) in
    every results call.
 7. **Never:** pay, accept terms, cancel or delete anything in Masar; never open a request
@@ -383,13 +385,47 @@ platform:
    the reply text and `replied_at` (Gregorian ISO 8601 with offset; convert Hijri), or
    `no_reply` when nothing came yet. One item at a time, with the same rules 3–8.
 
-**Questions for the owner before PR 3:**
-- Which fields does the robot read from the Excel today (license number, CR, municipality,
-  amount…)? Only those go in `items[]`.
-- Is the Masar login per user (Nafath) or a service account? If it needs Nafath, the
-  attended Nafath task of Balady applies here too.
-- Does "transfer" in the closure decision mean a new license on another branch (a new
-  asset), or only a note? v4 records the decision and closes; the follow-up stays manual.
+The owner's answers to the questions that stood here are §j.
+
+## j) Owner answers (Mohamed, 2026-12-20)
+
+These answers are binding and override anything above that differs.
+
+1. **Choosing the branch in Masar.** A `done` result of `masar_open_request` also returns
+   `masar_branch_name` (the name the robot chose in Masar's list) and `match_score`
+   (0–1). After the first success the platform stores that name on the branch
+   (`branches.masar_branch_name`, audited) and sends it in later items. When no name is
+   stored and the robot's best `match_score` is **below 0.9**, the robot opens **no**
+   request and reports `failed` with `error_code = BRANCH_MATCH_UNCERTAIN` and
+   `candidates` (up to 5 `{name, score}`). The task goes to the licensing manager, who
+   confirms the branch name (one of the candidates or typed, ≤ 200 characters); the
+   confirmation is stored on the branch (audited) and the item is offered again on the
+   next run with `masar_branch_name` set.
+2. **Item fields, nothing else:** `branch_name`, `branch_code`, `license_number`,
+   `civil_defense_permit_no` (the number of the branch's current `civil_defense` asset, or
+   `null`), `expiry_date` (Gregorian, ISO date), `masar_branch_name` (when stored), plus
+   the protocol fields `work_id`, `masar_request_no`, `attempt`.
+3. **Masar login:** a Microsoft account held in an Orchestrator Credential asset, not
+   Nafath. No Nafath task in the Masar steps.
+4. **`no_reply` items include `work_id`** (the open round-3 nit), like every reply item;
+   fixed in the PR 3 contract file.
+5. **"Transfer" moves the old license to another branch** (a real data change):
+   - `outcome = transfer` needs `target_branch_id`: an **active** branch of the **same
+     tenant** within the user's **branch scope** (out of scope or another tenant: **404**);
+   - the target already has a **current license of the same kind** → **409** in Arabic,
+     nothing changes;
+   - in the decision's transaction: the asset's `branch_id` changes, an audit row with
+     before/after (`asset.transfer`), a timeline row on **both** branches, and the case
+     closes with `outcome = transfer`;
+   - the old branch is **not** disabled; the transfer on the Balady portal is done outside
+     the platform;
+   - tests: successful transfer, inactive branch, branch out of scope, other tenant, kind
+     conflict, missing permission.
+
+Where each answer lands: 1, 2, 3 and 4 in PR 3 (`feat/backend-masar-batch`, with
+`branches.masar_branch_name` in migration 0025 and the confirm-branch action); 5 in PR 4
+(`feat/backend-renewal-v4`), since `closure_decision` exists only in v4. PR 1 builds the
+generic outcome mechanism they use.
 
 ## Known limits
 

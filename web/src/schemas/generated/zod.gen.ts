@@ -815,6 +815,7 @@ export const zCaseItem = z.object({
     expiry_date: z.iso.date(),
     id: z.int(),
     opened_at: z.iso.datetime({ offset: true, local: true }),
+    outcome: z.string().nullish(),
     ref: z.string(),
     region_code: z.string().nullable(),
     state: z.enum([
@@ -1016,6 +1017,8 @@ export const zMyTaskOut = z.object({
     expiry_date: z.iso.date(),
     id: z.int(),
     note: z.string().nullable(),
+    outcome: z.string().nullish(),
+    outcomes: z.array(z.string()).nullish(),
     overdue: z.boolean(),
     requires_evidence: z.boolean(),
     return_reason: z.string().nullable(),
@@ -1320,7 +1323,8 @@ export const zLicenseDraftOut = z.object({
  */
 export const zTaskComplete = z.object({
     evidence_file_id: z.int().gte(1).lte(2147483647).nullish(),
-    note: z.string().max(2000).nullish()
+    note: z.string().max(2000).nullish(),
+    outcome: z.string().max(32).regex(/^[a-z_]+$/).nullish()
 });
 
 /**
@@ -1361,6 +1365,8 @@ export const zTaskOut = z.object({
     evidence_file_id: z.int().nullable(),
     id: z.int().nullable(),
     note: z.string().nullable(),
+    outcome: z.string().nullish(),
+    outcomes: z.array(z.string()).nullish(),
     requires_evidence: z.boolean(),
     return_reason: z.string().nullable(),
     robot: zRobotRef.nullable(),
@@ -1404,6 +1410,7 @@ export const zCaseDetail = z.object({
     expiry_date: z.iso.date(),
     id: z.int(),
     opened_at: z.iso.datetime({ offset: true, local: true }),
+    outcome: z.string().nullish(),
     ref: z.string(),
     region_code: z.string().nullable(),
     state: z.enum([

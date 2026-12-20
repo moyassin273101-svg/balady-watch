@@ -57,7 +57,7 @@ def complete_task(task_id: DbId, body: TaskComplete,
     step has no check; a handed-off task is closed as a human decision (note required)."""
     try:
         task = human_tasks.complete_task(db, principal, task_id, body.note,
-                                         body.evidence_file_id)
+                                         body.evidence_file_id, outcome=body.outcome)
     except HandoffError as e:
         raise _fail(db, e.status, e.message) from None
     return _out(db, principal, task)

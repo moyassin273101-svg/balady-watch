@@ -1873,6 +1873,11 @@ export interface components {
              */
             opened_at: string;
             /**
+             * Outcome
+             * @description Set when a step's outcome ended the case (no renewed license expected)
+             */
+            outcome?: string | null;
+            /**
              * Ref
              * @description "BW-CASE-" + id zero-padded to 6 digits
              */
@@ -1948,6 +1953,11 @@ export interface components {
              * Format: date-time
              */
             opened_at: string;
+            /**
+             * Outcome
+             * @description Set when a step's outcome ended the case (no renewed license expected)
+             */
+            outcome?: string | null;
             /**
              * Ref
              * @description "BW-CASE-" + id zero-padded to 6 digits
@@ -2808,6 +2818,16 @@ export interface components {
             /** Note */
             note: string | null;
             /**
+             * Outcome
+             * @description The outcome the finished task reported
+             */
+            outcome?: string | null;
+            /**
+             * Outcomes
+             * @description The outcomes this step is finished with (renewal v4 §b); null = no choice
+             */
+            outcomes?: string[] | null;
+            /**
              * Overdue
              * @description sla_ratio >= 1 and the task waits for the assignee
              */
@@ -3387,6 +3407,11 @@ export interface components {
              * @description Optional; mandatory (the reason) when closing a handed-off task
              */
             note?: string | null;
+            /**
+             * Outcome
+             * @description One of the step's `outcomes` (TaskOut); required, with a note, when the step has outcomes, refused otherwise (422)
+             */
+            outcome?: string | null;
         };
         /** TaskDecide */
         TaskDecide: {
@@ -3449,6 +3474,16 @@ export interface components {
             id: number | null;
             /** Note */
             note: string | null;
+            /**
+             * Outcome
+             * @description The outcome the finished task reported
+             */
+            outcome?: string | null;
+            /**
+             * Outcomes
+             * @description The outcomes this step is finished with (renewal v4 §b); null = no choice
+             */
+            outcomes?: string[] | null;
             /** Requires Evidence */
             requires_evidence: boolean;
             /** Return Reason */

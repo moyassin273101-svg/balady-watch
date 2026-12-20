@@ -12,6 +12,10 @@ class TaskComplete(BaseModel):
     evidence_file_id: DbId | None = Field(default=None, description=(
         "A document of the same case (POST /documents); required when the step "
         "requires_evidence"))
+    outcome: str | None = Field(default=None, max_length=32, pattern=r"^[a-z_]+$",
+                                description=(
+        "One of the step's `outcomes` (TaskOut); required, with a note, when the step "
+        "has outcomes, refused otherwise (422)"))
 
 
 class TaskDecide(BaseModel):

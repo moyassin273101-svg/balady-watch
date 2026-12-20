@@ -21,6 +21,44 @@ class StepDef:
     sla_minutes: int | None = None
     requires_evidence: bool = False
     check_strategy: str | None = None
+    # Branching (docs/features/renewal-v4-design.md §b). `outcomes`: the closed list a
+    # finished task of this step reports; `next_by_outcome`: outcome → the step key it
+    # jumps to, or END to close the case. Both None = linear, as every step before v4.
+    outcomes: tuple[str, ...] | None = None
+    next_by_outcome: tuple[tuple[str, str], ...] | None = None
+
+
+# The target of next_by_outcome that closes the case (every step left is skipped).
+END = "end"
+# The step types a person or a robot finishes with an outcome (an approval decides
+# approve/reject, an agent check has its own verdict).
+OUTCOME_STEP_TYPES: tuple[str, ...] = ("human", "robot")
+MAX_OUTCOME = 32
+
+
+def outcome_problems(steps: tuple["StepDef", ...]) -> list[str]:
+    """What is wrong with a template's branching: every outcome has a target, every target
+    is END or a later step (no loops), only human/robot steps branch."""
+    problems: list[str] = []
+    seq_of = {s.key: s.seq for s in steps}
+    for s in steps:
+        if s.outcomes is None and s.next_by_outcome is None:
+            continue
+        where = f"step {s.key}"
+        if s.type not in OUTCOME_STEP_TYPES:
+            problems.append(f"{where}: a {s.type} step cannot have outcomes")
+        outcomes, targets = s.outcomes or (), dict(s.next_by_outcome or ())
+        if not outcomes or len(set(outcomes)) != len(outcomes):
+            problems.append(f"{where}: outcomes must be a non-empty list without repeats")
+        if any(not o or len(o) > MAX_OUTCOME for o in outcomes):
+            problems.append(f"{where}: an outcome is empty or longer than {MAX_OUTCOME}")
+        if set(targets) != set(outcomes):
+            problems.append(f"{where}: next_by_outcome must name every outcome once")
+        for outcome, target in targets.items():
+            if target != END and seq_of.get(target, 0) <= s.seq:
+                problems.append(f"{where}: outcome {outcome} must jump forward, not to "
+                                f"{target!r}")
+    return problems
 
 
 # The license situations that can open a case (owner, 2026-12-14). The list is code: an

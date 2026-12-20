@@ -87,6 +87,8 @@ class TemplateStep(TenantScoped, Base):
     sla_minutes = Column(Integer)                        # NULL = no SLA
     requires_evidence = Column(Boolean, nullable=False, default=False)
     check_strategy = Column(String(64))                  # how agent_check verifies
+    outcomes = Column(JSON)                              # list[str]; NULL = no branching
+    next_by_outcome = Column(JSON)                       # {outcome: step key | "end"}
     template = relationship("WorkflowTemplate", back_populates="steps")
 
 
@@ -112,6 +114,8 @@ class Case(TenantScoped, Base):
     state = Column(String(16), nullable=False, default="open")
     opened_at = Column(DateTime, nullable=False, default=utc_now)
     closed_at = Column(DateTime)
+    # Set when a step's outcome ended the case (renewal-v4 §b): no renewed license expected.
+    outcome = Column(String(32))
     asset = relationship("Asset")
     template = relationship("WorkflowTemplate")
     tasks = relationship("Task", back_populates="case", order_by="Task.id")
@@ -152,6 +156,7 @@ class Task(TenantScoped, Base):
     # SLA reminders done: 0 none, 1 reminder (50%), 2 overdue (100%), 3 escalated (150%).
     sla_stage = Column(Integer, nullable=False, default=0, server_default="0")
     check_claimed_at = Column(DateTime)                  # an agent check is running (lease)
+    outcome = Column(String(32))                         # one of its step's outcomes
     created_at = Column(DateTime, nullable=False, default=utc_now)
     case = relationship("Case", back_populates="tasks")
     step = relationship("TemplateStep")

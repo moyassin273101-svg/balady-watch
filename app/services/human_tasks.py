@@ -32,6 +32,7 @@ from app.services.handoff import (
     set_case_state,
     touch,
 )
+from app.services.outcomes import validate_outcome
 from app.timeutil import utc_now
 
 WORK_STATES = ("assigned", "rejected", "escalated")
@@ -77,29 +78,34 @@ def _name(principal: Principal) -> str:
 
 
 def complete_task(session: Session, principal: Principal, task_id: int, note: str | None,
-                  evidence_file_id: int | None, now: datetime | None = None) -> Task:
-    """"تم" on a person's task (see the module docstring)."""
+                  evidence_file_id: int | None, now: datetime | None = None,
+                  outcome: str | None = None) -> Task:
+    """"تم" on a person's task (see the module docstring). A step with outcomes needs one
+    (outcomes.validate_outcome), and then a note saying why."""
     at = now or utc_now()
     task = _task(session, principal, task_id)
     if is_handoff(task):
-        return close_handoff(session, principal, task_id, note or "", evidence_file_id, at)
+        return close_handoff(session, principal, task_id, note or "", evidence_file_id, at,
+                             outcome=outcome)
     if task.step.type != "human":
         raise HandoffError("هذه الخطوة ليست مهمة بشرية — يُتخذ قرار الاعتماد من زر القرار")
     if task.state not in WORK_STATES:
         raise HandoffError("هذه المهمة لا تنتظر التنفيذ")
     _allowed(principal, task, "tasks", "complete")
-    text = _note(note, required=False)
+    chosen = validate_outcome(task.step, outcome)
+    text = _note(note, required=chosen is not None)
     file_id = check_evidence(session, task, evidence_file_id)
     before = {"state": task.state}
     checked = bool(task.step.check_strategy)
     task.state = "submitted" if checked else "done"
-    task.note, task.evidence_file_id = text, file_id
+    task.note, task.evidence_file_id, task.outcome = text, file_id, chosen
     task.completed_by, task.completed_at = principal.user_id, at
     set_case_state(session, task.case, "in_progress")
     touch(session, task)
     audit.record(session, task.tenant_id, audit.Actor(principal.email, principal.user_id),
                  "task.complete", "task", task.id, before=before,
-                 after={"state": task.state, "note": text, "evidence_file_id": file_id})
+                 after={"state": task.state, "note": text, "evidence_file_id": file_id,
+                        "outcome": chosen})
     session.commit()
     return task
 

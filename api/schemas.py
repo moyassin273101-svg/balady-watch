@@ -175,6 +175,8 @@ class CaseItem(BaseModel):
     expiry_date: date
     days_left: int
     current_step: CurrentStep | None = Field(description="null when closed or cancelled")
+    outcome: str | None = Field(None, description=(
+        "Set when a step's outcome ended the case (no renewed license expected)"))
 
 
 class RobotRef(BaseModel):
@@ -202,6 +204,9 @@ class TaskOut(BaseModel):
     attempts: int
     robot: RobotRef | None = Field(description="Robot behind the run button (P2.2)")
     can_run_robot: bool = Field(description="The caller may start the robot (P2.2)")
+    outcomes: list[str] | None = Field(None, description=(
+        "The outcomes this step is finished with (renewal v4 §b); null = no choice"))
+    outcome: str | None = Field(None, description="The outcome the finished task reported")
 
 
 class CaseDocument(BaseModel):

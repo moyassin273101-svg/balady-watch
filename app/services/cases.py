@@ -68,6 +68,7 @@ def task_view(task: Task) -> dict[str, Any]:
         "return_reason": (result or {}).get("reason") if task.state == "rejected" else None,
         "attempts": task.attempts,
         "robot": None, "can_run_robot": False,     # P2.2 (robot definitions)
+        "outcomes": task.step.outcomes, "outcome": task.outcome,
     }
 
 
@@ -78,7 +79,7 @@ def _upcoming_view(step: TemplateStep) -> dict[str, Any]:
         "assignee": None, "state": "upcoming", "assigned_at": None, "due_at": None,
         "completed_by": None, "completed_at": None, "note": None, "evidence_file_id": None,
         "check_result": None, "return_reason": None, "attempts": 0,
-        "robot": None, "can_run_robot": False,
+        "robot": None, "can_run_robot": False, "outcomes": step.outcomes, "outcome": None,
     }
 
 
@@ -95,7 +96,7 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
         "asset_number": asset.number, "branch_id": branch.id, "branch_code": branch.code,
         "branch_name": branch.name, "region_code": branch.region.code if branch.region else None,
         "template_id": c.template_id, "template_kind": c.template.kind,
-        "trigger": c.trigger, "state": c.state,
+        "trigger": c.trigger, "state": c.state, "outcome": c.outcome,
         "opened_at": c.opened_at, "closed_at": c.closed_at, "expiry_date": asset.expiry_date,
         "days_left": asset.days_left(today),
         "current_step": None if current is None else {

@@ -5,7 +5,7 @@ app.portals.registry and never names a portal. See docs/ADDING_A_PORTAL.md.
 import re
 from dataclasses import dataclass, field
 
-from app.templates import EXPIRING, TRIGGERS, TemplateDef
+from app.templates import EXPIRING, TRIGGERS, TemplateDef, outcome_problems
 
 ROBOT_ACTIONS: tuple[str, ...] = (       # same list as app.models.robots (DB constraint)
     "submit_renewal", "check_status", "verify_payment", "download_license",
@@ -99,6 +99,8 @@ class PortalAdapter:
         seqs = [s.seq for s in self.template.steps]
         if len(steps) != len(self.template.steps) or len(set(seqs)) != len(seqs):
             out.append(f"template {self.template.kind} repeats a step key or seq")
+        for t in self.templates:
+            out += [f"template {t.kind}: {p}" for p in outcome_problems(t.steps)]
         for r in self.robots:
             step = steps.get(r.step_key)
             if r.action not in ROBOT_ACTIONS:

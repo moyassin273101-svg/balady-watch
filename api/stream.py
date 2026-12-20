@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.services.access import Principal
 from app.services.stream import LOOK_BACK_IDS, Batch, StreamEvent, read_events
+from app.timeutil import utc_now
 
 from .cases import CASE_NOT_FOUND
 from .deps import get_db, require, token_expiry
@@ -124,7 +125,7 @@ async def stream_case_events(
     poll, ping = _seconds("SSE_POLL_SECONDS", 1), _seconds("SSE_PING_SECONDS", 15)
     lifetime = _seconds("SSE_MAX_SECONDS", 900)
     if expires_at is not None:
-        lifetime = min(lifetime, (expires_at - datetime.utcnow()).total_seconds())
+        lifetime = min(lifetime, (expires_at - utc_now()).total_seconds())
     deadline = time.monotonic() + lifetime
 
     async def events() -> AsyncIterator[str]:

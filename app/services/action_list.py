@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import ACTIONABLE_TASK_STATES, ACTIVE_CASE_STATES, Asset, Branch, Case, Task
 from app.portals.registry import kind_labels
 from app.services.license_dashboard import scoped_branches
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 REASONS: dict[str, str] = {
     "expiry_not_updated": "تم التجديد ولم يُحدَّث تاريخ الانتهاء",
@@ -108,7 +108,7 @@ def action_list(session: Session, tid: str, asset_branches: Collection[int] | No
                 now: datetime | None = None) -> tuple[list[dict[str, Any]], int]:
     """(page of items, total). case_branches=frozenset(): no task items (no cases:read).
     region: one region's branches (NO_REGION: branches without one)."""
-    day, at = day or riyadh_today(), now or datetime.utcnow()
+    day, at = day or riyadh_today(), now or utc_now()
     if region is not None:
         asset_branches = set(session.scalars(scoped_branches(tid, asset_branches, region)
                                              .with_only_columns(Branch.id)))

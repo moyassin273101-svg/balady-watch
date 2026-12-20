@@ -17,6 +17,7 @@ from app.services import robot_views as robots
 from app.services.access import Principal
 from app.services.agent_steps import step_item
 from app.services.cases import case_brief, scoped_case, task_view
+from app.timeutil import utc_now
 
 FINAL_CASE_STATES = ("closed", "cancelled")
 # Ids are given at INSERT but rows appear at COMMIT, so two writers on one case can commit
@@ -85,7 +86,7 @@ def read_events(session: Session, principal: Principal, case_id: int, after_id: 
     if case is None:
         return None
     late = and_(CaseEvent.id > after_id - LOOK_BACK_IDS, CaseEvent.id.not_in(sent),
-                CaseEvent.at >= (now or datetime.utcnow()) - look_back)
+                CaseEvent.at >= (now or utc_now()) - look_back)
     rows = session.scalars(select(CaseEvent).where(
         CaseEvent.tenant_id == tid, CaseEvent.case_id == case.id,
         or_(CaseEvent.id > after_id, late)).order_by(CaseEvent.id).limit(limit)).all()

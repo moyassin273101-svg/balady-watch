@@ -1,6 +1,6 @@
 """The license dashboard API (docs/features/license-dashboard-api.md): one band per license,
 grouped counts, the action list, and that a card's count equals its list total. Fake data."""
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +13,7 @@ from app.services.action_list import action_list
 from app.services.case_opening import open_due_cases
 from app.services.license_dashboard import dashboard
 from app.tenancy import DEFAULT_TENANT_ID as T
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 from .conftest import auth
 
@@ -66,7 +66,7 @@ def org(session: Session, grant) -> dict:  # noqa: ANN001
     lic("TST-2", "civil_defense", 400)               # valid
     lic("TST-2", "signboard", 400, "cancelled")
     lic("TST-3", "balady", 40)                       # d31_60, no region
-    lic("TST-3", "civil_defense", 5, superseded_at=datetime.utcnow())   # archived: out
+    lic("TST-3", "civil_defense", 5, superseded_at=utc_now())   # archived: out
     lic("TST-9", "balady", -1)                       # deactivated branch: out
     session.commit()
     grant(ADMIN, "admin")
@@ -134,7 +134,7 @@ def test_the_action_list_is_ranked_and_paged(api_client: TestClient, session: Se
         if other is not case:
             other.state = "closed"
     task = case.tasks[0]
-    task.state, task.due_at = "assigned", datetime.utcnow() - timedelta(hours=1)
+    task.state, task.due_at = "assigned", utc_now() - timedelta(hours=1)
     session.commit()
     page = api_client.get("/api/v1/dashboard/actions", params={"limit": 3},
                           headers=auth(ADMIN)).json()

@@ -30,6 +30,7 @@ from app.services import audit, import_file, supersede
 from app.services.access import Principal
 from app.services.importer import ImportFileError
 from app.services.licenses import asset_fields, field_problems
+from app.timeutil import utc_now
 
 NO_BRANCH = "الفرع غير موجود أو خارج صلاحيتك"
 NOT_FOUND = "عملية الاستيراد غير موجودة"
@@ -137,7 +138,7 @@ def preview(session: Session, principal: Principal, filename: str, data: bytes,
             now: datetime | None = None) -> LicenseImport:
     """Parse and plan; keep the parsed rows for the commit. No license or branch is written.
     Commits the import row and its audit row (`asset.import_preview`, counts only)."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     if not data:
         raise LicenseImportError("الملف فارغ", 400)
     if len(data) > import_file.MAX_BYTES:
@@ -192,7 +193,7 @@ def get_import(session: Session, principal: Principal, import_id: int,
         if committed_ok:
             return batch
         raise LicenseImportError("سبق تنفيذ هذا الاستيراد", 409, "import_already_committed")
-    if batch.expires_at <= (now or datetime.utcnow()):
+    if batch.expires_at <= (now or utc_now()):
         raise LicenseImportError("انتهت صلاحية المعاينة؛ ارفع الملف من جديد", 410,
                                  "import_expired")
     return batch
@@ -256,7 +257,7 @@ def commit(session: Session, principal: Principal, import_id: int,
     `asset.create`, `asset.supersede` per row and one `asset.import` with the counts.
     Idempotent: an import that is already committed writes nothing and returns the counts
     of its one commit, so a client that lost the first answer can ask again."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     tid, actor = principal.tenant_id, audit.actor_of(principal)
     batch = get_import(session, principal, import_id, at, lock=True, committed_ok=True)
     if batch.committed_at is not None:

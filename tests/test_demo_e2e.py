@@ -10,7 +10,7 @@ import os
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import Engine, create_engine, select
@@ -24,6 +24,7 @@ from app.services.demo_driver import run_live
 from app.services.seed import seed_base
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 from tests.test_engine_temporal import temporal
 from workflows import activities
 from workflows.case import CaseWorkflow
@@ -48,12 +49,12 @@ def db(request: pytest.FixtureRequest, tmp_path) -> Iterator[Engine]:
 
 def _case(factory: sessionmaker) -> int:
     with factory() as s:
-        seed_base(s, T, date.today())
+        seed_base(s, T, riyadh_today())
         for asset in s.scalars(select(Asset)):     # only BRD-006's Balady license is due
             if (asset.branch.code, asset.kind) != ("BRD-006", "balady"):
-                asset.expiry_date = date.today() + timedelta(days=400)
+                asset.expiry_date = riyadh_today() + timedelta(days=400)
         s.commit()
-        cases = open_due_cases(s, today=date.today(), tenant_id=T)
+        cases = open_due_cases(s, today=riyadh_today(), tenant_id=T)
         [case] = cases
         return case.id
 
@@ -92,7 +93,7 @@ def test_the_happy_path_closes_on_temporal(db: Engine, monkeypatch) -> None:
     with factory() as s:
         case = s.get(Case, case_id)
         assert case.state == "closed"
-        assert case.asset.expiry_date == date.today() + timedelta(days=365)
+        assert case.asset.expiry_date == riyadh_today() + timedelta(days=365)
         tasks = s.scalars(select(Task).where(Task.case_id == case_id)).all()
         assert {t.state for t in tasks} == {"done"}
         events = s.scalars(select(CaseEvent).where(CaseEvent.case_id == case_id)

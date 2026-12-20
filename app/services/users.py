@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 from app.authz import ROLES
 from app.models import SCOPE_TYPES, Branch, Region, Role, User, UserRole
 from app.services import audit
-from app.services.audit import Actor
 from app.services.tenants import ensure_tenant
 from app.tenancy import current_tenant
+from app.timeutil import utc_now
 
 LOGIN_TOUCH_EVERY = timedelta(minutes=5)   # avoid a DB write on every request
 # Pre-registered emails must match Keycloak's verified email exactly, so reject typos early.
@@ -99,7 +99,7 @@ def scope_code(session: Session, grant: UserRole) -> str | None:
 
 
 def create_user(session: Session, tenant_id: str, email: str, display_name: str | None,
-                actor: Actor) -> User:
+                actor: audit.Actor) -> User:
     """Pre-register a user (by email) so roles can be granted before their first login."""
     email = normalize_email(email)
     if not EMAIL_RE.fullmatch(email):
@@ -152,7 +152,7 @@ def _has_grant(session: Session, tenant_id: str, user_id: int, role_id: int,
 
 
 def grant_role(session: Session, tenant_id: str, user_id: int, role_key: str,
-               scope_type: str, scope_code_: str | None, actor: Actor) -> UserRole:
+               scope_type: str, scope_code_: str | None, actor: audit.Actor) -> UserRole:
     user = get_user(session, tenant_id, user_id)
     if role_key in ROLES:
         ensure_roles(session, tenant_id)    # a role added in code (e.g. robot_operator)
@@ -209,7 +209,7 @@ def _find_grant(session: Session, tenant_id: str, user_id: int,
 
 
 def revoke_role(session: Session, tenant_id: str, user_id: int, grant_id: int,
-                actor: Actor) -> None:
+                actor: audit.Actor) -> None:
     user = get_user(session, tenant_id, user_id)
     grant = _find_grant(session, tenant_id, user.id, grant_id)
     is_global_admin = (grant is not None and grant.role.key == "admin"
@@ -303,7 +303,7 @@ def sync_login(session: Session, tenant_id: str, claims: dict[str, Any],
     By `sub` first; else link a pre-registered user by *verified* email; else create a user
     with no roles (an admin grants them). Never reads roles from the token.
     """
-    now = now or datetime.utcnow()
+    now = now or utc_now()
     sub = claims["sub"]
     user = _find_by_sub(session, sub)
     if user is None:

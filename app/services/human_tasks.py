@@ -32,6 +32,7 @@ from app.services.handoff import (
     set_case_state,
     touch,
 )
+from app.timeutil import utc_now
 
 WORK_STATES = ("assigned", "rejected", "escalated")
 DECIDE_STATES = ("assigned", "escalated")
@@ -78,7 +79,7 @@ def _name(principal: Principal) -> str:
 def complete_task(session: Session, principal: Principal, task_id: int, note: str | None,
                   evidence_file_id: int | None, now: datetime | None = None) -> Task:
     """"تم" on a person's task (see the module docstring)."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     task = _task(session, principal, task_id)
     if is_handoff(task):
         return close_handoff(session, principal, task_id, note or "", evidence_file_id, at)
@@ -106,7 +107,7 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
 def decide(session: Session, principal: Principal, task_id: int, decision: str,
            note: str | None, now: datetime | None = None) -> Task:
     """Approve or reject an approval step (a reason is required to reject)."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     task = _task(session, principal, task_id)
     if task.step.type != "approval":
         raise HandoffError("هذه الخطوة ليست اعتمادًا")

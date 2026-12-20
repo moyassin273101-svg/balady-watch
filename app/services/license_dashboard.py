@@ -15,7 +15,7 @@ from app.portals.registry import kind_labels
 from app.services import bands
 from app.services.assets import NO_REGION  # the key of "no region" (also GET /assets?region=-)
 from app.services.cases import case_counts
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 NO_REGION_LABEL = "بدون منطقة"
 
@@ -91,7 +91,7 @@ def dashboard(session: Session, tid: str, asset_branches: Collection[int] | None
               day: date | None = None, now: datetime | None = None) -> dict[str, Any]:
     """The whole dashboard: as_of, bands, scope, counts and the cases summary. A caller
     without cases:read passes case_branches=frozenset() (zeros)."""
-    day, at = day or riyadh_today(), now or datetime.utcnow()
+    day, at = day or riyadh_today(), now or utc_now()
     in_scope = session.execute(scoped_branches(tid, asset_branches, region)).all()
     regions = sorted({(r.region_code, r.region_name) for r in in_scope if r.region_code})
     cases = case_counts(session, _case_branches(in_scope, case_branches), at, tid)

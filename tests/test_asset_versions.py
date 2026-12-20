@@ -2,7 +2,7 @@
 history kept, the rule for a running case, suspended / cancelled alerts, and a license's
 documents with download links. Fake data only."""
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -24,11 +24,12 @@ from app.services.case_opening import open_due_cases
 from app.services.checks import run_checks
 from app.services.robot_registry import ensure_robot_setup
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 from tests.conftest import auth
 
 MANAGER, OFFICER, VIEWER, FAR = ("manager@versions.test", "officer@versions.test",
                                  "viewer@versions.test", "far@versions.test")
-DAY = date.today()
+DAY = riyadh_today()
 NOW = datetime(2026, 12, 13, 9, 0)
 ACTOR = audit.Actor("tester@versions.test")
 

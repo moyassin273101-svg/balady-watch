@@ -17,7 +17,7 @@ from app.services.status_plan import STATUS_TRIGGERS, plan_for_status
 from app.services.templates import ensure_template
 from app.templates import EXPIRING, RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 
 def has_running_case(session: Session, tenant_id: str, asset_id: int,
@@ -40,7 +40,7 @@ def open_case(session: Session, tenant_id: str, template: WorkflowTemplate,
     its situation and the linked robot. Other integrity errors re-raise."""
     first = min(template.steps, key=lambda s: s.seq)
     new = Case(tenant_id=tenant_id, asset_id=asset.id, template_id=template.id, state="open",
-               opened_at=now or datetime.utcnow(), trigger=trigger,
+               opened_at=now or utc_now(), trigger=trigger,
                robot_definition_id=robot_definition_id)
     try:
         with session.begin_nested():

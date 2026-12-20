@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Notification, Task, User
 from app.services.assignment import default_assignee
+from app.timeutil import utc_now
 
 MANAGER_ROLES: tuple[str, ...] = ("regional_manager", "licensing_manager")
 ESCALATION_ROLES: tuple[str, ...] = ("licensing_manager",)
@@ -22,7 +23,7 @@ ESCALATION_ROLES: tuple[str, ...] = ("licensing_manager",)
 def queue(session: Session, task: Task, kind: str, users: Iterable[User | None],
           now: datetime | None = None) -> list[Notification]:
     """One email per distinct active recipient with an address. Flushes."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     rows: list[Notification] = []
     seen: set[int] = set()
     for user in users:

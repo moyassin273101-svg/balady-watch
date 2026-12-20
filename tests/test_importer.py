@@ -9,6 +9,7 @@ import cli
 from app.models import Branch, Company, License
 from app.services.import_cli import import_excel
 from app.services.importer import HEADERS, ImportFileError, write_template
+from app.timeutil import riyadh_today
 
 SAMPLE = "samples/licenses_sample.xlsx"
 
@@ -52,7 +53,7 @@ def test_the_cli_import_applies_the_same_rules_as_the_api(session, branch, tmp_p
 
     from app.models import Asset, Case
     from app.services.case_opening import open_due_cases
-    day = date.today()
+    day = riyadh_today()
     session.add(Asset(tenant_id=branch.tenant_id, branch_id=branch.id, kind="balady",
                       number="B-1", expiry_date=day + timedelta(days=30)))
     session.flush()

@@ -25,6 +25,7 @@ from temporalio.service import RPCError, RPCStatusCode
 
 from app.db import SessionLocal
 from app.services import case_feed
+from app.timeutil import utc_now
 from workflows import settings
 from workflows.case import CaseWorkflow
 from workflows.context import outgoing_request_id
@@ -98,7 +99,7 @@ class Relay:
 
     @staticmethod
     def _since(now: datetime | None) -> datetime:
-        return (now or datetime.utcnow()) - timedelta(seconds=LOOK_BACK_SECONDS)
+        return (now or utc_now()) - timedelta(seconds=LOOK_BACK_SECONDS)
 
     async def poll_once(self, now: datetime | None = None) -> int:
         """Signal the cases changed since the cursor (and in the look-back window); the

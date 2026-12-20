@@ -22,6 +22,7 @@ from app.services import audit, import_file, intake_cleanup
 from app.services.importer import ImportFileError
 from app.services.users import create_user
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import utc_now
 
 NOW = datetime(2026, 12, 14, 9, 0)
 
@@ -118,7 +119,7 @@ def test_the_cli_command_runs_the_cleanup(monkeypatch, session_factory, session,
     monkeypatch.setattr(cli_intake, "SessionLocal", session_factory)
     row = LicenseDraft(tenant_id=T, created_by=user.id, branch_id=branch.id, s3_key="t/x.pdf",
                        filename="cert.pdf", content_type="application/pdf", size=1,
-                       extracted={}, expires_at=datetime.utcnow() - timedelta(days=30))
+                       extracted={}, expires_at=utc_now() - timedelta(days=30))
     session.add(row)
     session.commit()
     memory_storage.put("t/x.pdf", b"x", "application/pdf")

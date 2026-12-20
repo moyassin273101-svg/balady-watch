@@ -14,7 +14,7 @@ from app.services.asset_status import asset_in_scope
 from app.services.cases import case_counts
 from app.templates import RENEWAL_WINDOW_DAYS
 from app.tenancy import current_tenant
-from app.timeutil import riyadh_today
+from app.timeutil import riyadh_today, utc_now
 
 NO_REGION = "-"                         # branches without a region (the dashboard's key)
 
@@ -119,7 +119,7 @@ def summary(session: Session, asset_branches: Collection[int] | None,
     cases scope (None = every branch). Archived (superseded) licenses are not counted."""
     tid = current_tenant(tenant_id)
     day = today or riyadh_today()
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     q = (select(func.count()).select_from(Asset).join(Branch, Asset.branch_id == Branch.id)
          .where(Asset.tenant_id == tid, Branch.tenant_id == tid,
                 Asset.superseded_at.is_(None)))

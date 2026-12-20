@@ -11,6 +11,7 @@ from app.models import ACTIVE_CASE_STATES, Asset, Case, Document
 from app.services import audit
 from app.services.access import Principal
 from app.services.storage import get_storage
+from app.timeutil import utc_now
 
 MAX_BYTES = 10 * 1024 * 1024
 # What a person may upload; robot files (license_pdf, ...) are written by the RPA Bridge only.
@@ -40,7 +41,7 @@ def sniff(data: bytes) -> tuple[str, str] | None:
 def upload(session: Session, principal: Principal, case_id: int, filename: str,
            data: bytes, kind: str | None = None, now: datetime | None = None) -> Document:
     """Store a person's file on a running case in their scope. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     tid = principal.tenant_id
     case = session.scalars(select(Case).join(Asset, Case.asset_id == Asset.id).where(
         Case.tenant_id == tid, Asset.tenant_id == tid, Case.id == case_id)).first()

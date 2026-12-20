@@ -2,7 +2,7 @@
 Fake data only (codes TST-..., invented numbers): the repository is public and the owner
 imports the real file through the UI."""
 import io
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -13,11 +13,12 @@ from app import hijri
 from app.models import Alert, Asset, AuditLog, Branch, Company, LicenseImport, Region
 from app.services.master_sheet import COLUMNS
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today, utc_now
 
 from .conftest import auth
 from .test_branches import CENTRAL, GLOBAL, OFFICER, VIEWER, org  # noqa: F401
 
-FUTURE = date.today() + timedelta(days=400)
+FUTURE = riyadh_today() + timedelta(days=400)
 
 
 def sheet(*rows: dict[str, object], headers: list[str] | None = None) -> bytes:
@@ -166,7 +167,7 @@ def test_the_commit_refuses_a_changed_plan_and_other_imports(
     assert changed.status_code == 409 and changed.json()["code"] == "import_changed"
     expired = upload(api_client, sheet({"code": "TST-032", "name": "فرع"})).json()["import_id"]
     session.query(LicenseImport).filter_by(id=expired).update(
-        {"expires_at": datetime.utcnow() - timedelta(minutes=1)})
+        {"expires_at": utc_now() - timedelta(minutes=1)})
     session.commit()
     assert commit(api_client, expired).json()["code"] == "import_expired"
 

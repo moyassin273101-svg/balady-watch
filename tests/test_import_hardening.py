@@ -2,7 +2,7 @@
 (CodeRabbit on #99): a stale preview is refused with 409 import_changed, a region grant is
 checked on the branch's region as it is now, a duplicate code is 409 and a name of spaces
 is 422. Fake data only: the repository is public."""
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +13,7 @@ from app.services import branches, master_import
 from app.services.access import Principal, load_principal, rescoped
 from app.services.import_plan import LicenseImportError
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import utc_now
 
 from .conftest import auth
 from .test_branches import CENTRAL, GLOBAL, ONE, org, patch, post  # noqa: F401
@@ -80,7 +81,7 @@ def test_a_license_replaced_since_the_preview_refuses_the_commit(
         s.add(b)
         s.flush()
         old = s.get(Asset, a.id)
-        old.superseded_by_id, old.superseded_at = b.id, datetime.utcnow()
+        old.superseded_by_id, old.superseded_at = b.id, utc_now()
         s.commit()
         b_id = b.id
     refused = commit(api_client, preview["import_id"])

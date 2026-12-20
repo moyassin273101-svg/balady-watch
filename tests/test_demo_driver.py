@@ -2,7 +2,7 @@
 real agent with the scripted model, the mock robot through the callback checks, and the
 people's actions through their services (app/services/demo_driver.py)."""
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -16,8 +16,9 @@ from app.services.demo_driver import act, drive, run_live
 from app.services.seed import seed_base
 from app.services.storage import MemoryStorage, set_storage
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 
-TODAY = date.today()
+TODAY = riyadh_today()
 
 
 @pytest.fixture(autouse=True)

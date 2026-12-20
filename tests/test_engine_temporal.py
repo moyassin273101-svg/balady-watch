@@ -10,7 +10,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import Engine, create_engine
@@ -27,6 +27,7 @@ from app.services import agent_checks
 from app.services.cases import open_due_cases
 from app.services.events import emit
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 from workflows import activities
 from workflows.case import CaseWorkflow
 from workflows.relay import Relay
@@ -174,10 +175,10 @@ def _world(factory: sessionmaker) -> int:
         s.add(b)
         s.flush()
         s.add(Asset(tenant_id=T, branch_id=b.id, kind="balady", number="LIC-1",
-                    expiry_date=date.today() + timedelta(days=30), status="active"))
+                    expiry_date=riyadh_today() + timedelta(days=30), status="active"))
         # a valid civil-defense certificate: the dependency guard lets the robot run
         s.add(Asset(tenant_id=T, branch_id=b.id, kind="civil_defense", number="CD-1",
-                    expiry_date=date.today() + timedelta(days=365), status="active"))
+                    expiry_date=riyadh_today() + timedelta(days=365), status="active"))
         s.commit()
         [case] = open_due_cases(s)
         return case.id

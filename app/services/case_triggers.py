@@ -18,6 +18,7 @@ from app.portals.registry import adapter_for_kind, template_def, templates, temp
 from app.services import audit
 from app.services.audit import Actor
 from app.templates import EXPIRING, TRIGGERS, TemplateDef
+from app.timeutil import utc_now
 
 UNSET: Any = object()        # "the field was not sent" (None is a value: no robot)
 
@@ -149,7 +150,7 @@ def update(session: Session, tid: str, actor: Actor, trigger_id: int, *,
     if enabled is not UNSET:
         row.enabled = bool(enabled)
     if _snapshot(row) != before:
-        row.updated_by, row.updated_at = actor.user_id, now or datetime.utcnow()
+        row.updated_by, row.updated_at = actor.user_id, now or utc_now()
         audit.record(session, tid, actor, "case_trigger.update", "case_trigger", row.id,
                      before=before, after=_snapshot(row))
     session.commit()

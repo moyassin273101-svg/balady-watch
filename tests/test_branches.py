@@ -1,6 +1,6 @@
 """Branch management (docs/features/branches.md). Fake data only: the repository is public.
 The master sheet import: tests/test_master_import.py."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import Asset, AuditLog, Branch, Case, Company, Region, Tenant
 from app.services.case_opening import open_due_cases
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today
 
 from .conftest import auth
 
@@ -130,9 +131,9 @@ def test_edit_and_deactivate_are_scoped(api_client: TestClient, session: Session
 def test_a_branch_with_a_running_case_is_not_deactivated(
         api_client: TestClient, session: Session, org: dict) -> None:
     session.add(Asset(tenant_id=T, branch_id=org["ryd"], kind="balady", number="B-1",
-                      expiry_date=date.today() + timedelta(days=20), status="active"))
+                      expiry_date=riyadh_today() + timedelta(days=20), status="active"))
     session.commit()
-    [case] = open_due_cases(session, date.today())
+    [case] = open_due_cases(session, riyadh_today())
     refused = patch(api_client, org["ryd"], ADMIN, is_active=False)
     assert refused.status_code == 409 and refused.json()["code"] == "branch_has_running_cases"
     case.state = "closed"
@@ -143,10 +144,10 @@ def test_a_branch_with_a_running_case_is_not_deactivated(
 def test_a_deactivated_branch_gets_no_new_case_or_license(
         api_client: TestClient, session: Session, org: dict) -> None:
     session.add(Asset(tenant_id=T, branch_id=org["ryd"], kind="balady", number="B-1",
-                      expiry_date=date.today() + timedelta(days=20), status="active"))
+                      expiry_date=riyadh_today() + timedelta(days=20), status="active"))
     session.get(Branch, org["ryd"]).is_active = False
     session.commit()
-    assert open_due_cases(session, date.today()) == []
+    assert open_due_cases(session, riyadh_today()) == []
     assert session.query(Case).count() == 0
     r = api_client.post("/api/v1/licenses/extract", data={"branch_code": "TST-001"},
                         headers=auth(OFFICER),

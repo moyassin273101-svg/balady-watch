@@ -1,7 +1,7 @@
 """License intake on a real Postgres (integration): the branch lock that keeps one current
 license per branch and kind when two people confirm at the same moment."""
 import threading
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy.engine import Engine
@@ -13,13 +13,14 @@ from app.services import audit, intake
 from app.services.access import load_principal
 from app.services.users import create_user, grant_role
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import riyadh_today, utc_now
 
 pytestmark = pytest.mark.integration
 
 
 def test_two_confirms_at_once_leave_one_current_license(pg_engine: Engine) -> None:
     upgrade_to_head(pg_engine)
-    now = datetime.utcnow()
+    now = utc_now()
     with Session(pg_engine) as s:
         company = Company(tenant_id=T, name="Test Retail")
         s.add(company)
@@ -47,7 +48,7 @@ def test_two_confirms_at_once_leave_one_current_license(pg_engine: Engine) -> No
                 principal = load_principal(s, s.get(User, user_id))
                 start.wait(timeout=10)
                 intake.confirm_draft(s, principal, draft_ids[n], intake.Fields(
-                    "balady", f"B-{n}", None, date.today() + timedelta(days=400 + n)))
+                    "balady", f"B-{n}", None, riyadh_today() + timedelta(days=400 + n)))
         except BaseException as e:      # noqa: BLE001 - reported by the assertion below
             errors.append(e)
 
@@ -78,7 +79,7 @@ def test_a_full_excel_import_on_postgres(pg_engine: Engine) -> None:
     from app.services.importer import HEADERS
 
     upgrade_to_head(pg_engine)
-    later = date.today() + timedelta(days=400)
+    later = riyadh_today() + timedelta(days=400)
     book = Workbook()
     book.active.append(HEADERS)
     for n in range(1, 41):                       # 40 branches, two licenses each
@@ -96,7 +97,7 @@ def test_a_full_excel_import_on_postgres(pg_engine: Engine) -> None:
         s.add(first)
         s.flush()
         old = Asset(tenant_id=T, branch_id=first.id, kind="balady", number="B-OLD",
-                    expiry_date=date.today() + timedelta(days=200))
+                    expiry_date=riyadh_today() + timedelta(days=200))
         s.add(old)
         user = create_user(s, T, "manager@import.test", None, audit.CLI)
         grant_role(s, T, user.id, "licensing_manager", "global", None, audit.CLI)

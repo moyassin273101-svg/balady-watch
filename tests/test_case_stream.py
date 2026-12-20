@@ -17,6 +17,7 @@ from app.services import events
 from app.services.access import load_principal
 from app.services.stream import read_events
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import utc_now
 
 from .conftest import auth
 from .test_agent_read_api import case_of, decide
@@ -306,7 +307,7 @@ def test_stream_closes_when_the_token_expires(api_client: TestClient, session: S
                                               monkeypatch: pytest.MonkeyPatch) -> None:
     import api.main as api_main
     monkeypatch.setenv("SSE_MAX_SECONDS", "30")
-    soon = datetime.utcnow() + timedelta(seconds=0.2)
+    soon = utc_now() + timedelta(seconds=0.2)
     api_main.app.dependency_overrides[token_expiry] = lambda: soon
     started = time.monotonic()
     got = read(api_client, case_of(session, "RYD-001").id)

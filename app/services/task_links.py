@@ -13,6 +13,7 @@ from app.models import Notification
 from app.services import audit
 from app.services.access import Principal
 from app.services.mailer import token_hash
+from app.timeutil import utc_now
 
 
 class TaskLinkError(Exception):
@@ -32,7 +33,7 @@ class Resolved:
 def resolve(session: Session, principal: Principal, token: str,
             now: datetime | None = None) -> Resolved:
     """The task of a link, for its recipient only; the link is used up. Commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     row = session.scalars(select(Notification).where(
         Notification.tenant_id == principal.tenant_id,
         Notification.token_hash == token_hash(token or ""))).first() if token else None

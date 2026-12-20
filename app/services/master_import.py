@@ -46,6 +46,7 @@ from app.services.import_plan import (
 from app.services.importer import ImportFileError
 from app.services.intake import INACTIVE_BRANCH
 from app.services.licenses import asset_fields
+from app.timeutil import utc_now
 
 KIND = "master"
 IMPORTED_STATUS = "الحالة كما وردت في الملف الرئيسي"
@@ -161,7 +162,7 @@ def preview(session: Session, principal: Principal, filename: str, data: bytes,
     """Parse and plan; keep the parsed rows for the commit. Nothing else is written.
     Returns the import and the optional columns the sheet does not have. Audited
     (`master_sheet.preview`, counts only); commits."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     if not data:
         raise LicenseImportError("الملف فارغ", 400)
     if len(data) > import_file.MAX_BYTES:
@@ -233,7 +234,7 @@ def commit(session: Session, principal: Principal, import_id: int,
     """Write the valid rows, all or nothing. Audited: branch.create / branch.update,
     asset.create, asset.supersede per change and one `master_sheet.import` with the
     counts. Idempotent: a committed import returns the counts of its one commit."""
-    at = now or datetime.utcnow()
+    at = now or utc_now()
     tid = principal.tenant_id
     batch = get_import(session, principal, import_id, at, lock=True, committed_ok=True,
                        kind=KIND)

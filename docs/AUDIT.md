@@ -48,6 +48,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | Users and roles | `user.create`, `user.link`, `user.first_login`, `user_role.grant`, `user_role.revoke` | admin, `cli`, `system` | `users` | `test_users_access.py`, `test_auth_api.py` |
 | Branches, master sheet | `branch.create`, `branch.update` (before/after), `master_sheet.preview`, `master_sheet.import` (counts), with `asset.create` / `asset.supersede` per license | user | `branches`, `branch_import`, `master_import` | `test_branches.py`, `test_master_import.py` |
 | Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
+| Robot clients (batch robot tokens) | `robot_client.create`, `robot_client.rotate`, `robot_client.revoke`; `robot_client.refused` (outcome `denied`: revoked, expired or action not held) | admin, CLI; the robot client | `robot_clients` | `test_robot_clients.py` |
 | Case triggers | `case_trigger.update` (before/after); a robot step nobody serves: `task.skip` | admin; system | `case_triggers.update`, `engine` | `test_case_triggers.py` |
 | Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |
 | Demo data | `seed.demo`, `demo.seed`, `demo.keycloak_users` | `cli` | `seed`, `demo`, `demo_keycloak` | `test_audit_coverage.py` |

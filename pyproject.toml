@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff==0.17.6", "pre-commit>=4"]
+dev = ["pytest>=8", "ruff==0.17.6", "pre-commit>=4", "mypy==2.5.0"]
 # Optional agent traces (agents/renewal/tracing.py); the agent runs without it.
 observability = ["langfuse>=5,<6"]
 
@@ -57,6 +57,21 @@ addopts = "-m 'not integration'"
 markers = [
     "integration: needs Postgres and/or Temporal (runs in CI; locally after docker compose up)",
 ]
+
+[tool.mypy]
+# Type check of app/ and api/ (ci/backend-typecheck). CI fails on new errors only:
+# scripts/typecheck.py compares with scripts/mypy_baseline.json (errors already there).
+python_version = "3.11"
+files = ["app", "api"]
+plugins = ["pydantic.mypy"]
+# libraries without type information are not errors of ours
+disable_error_code = ["import-untyped"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# imported, not checked here: the check covers app/ and api/ only
+module = ["agents.*", "workflows.*", "orchestrator.*"]
+follow_imports = "silent"
 
 [tool.ruff]
 line-length = 100

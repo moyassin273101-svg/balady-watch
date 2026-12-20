@@ -1,0 +1,2222 @@
+[
+ {
+  "file": "api/admin.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"permissions\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_robots.py",
+  "code": "arg-type",
+  "message": "Argument \"responses\" to \"patch\" of \"APIRouter\" has incompatible type \"dict[int, dict[str, str]]\"; expected \"dict[int | str, dict[str, Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_robots.py",
+  "code": "arg-type",
+  "message": "Argument \"responses\" to \"post\" of \"APIRouter\" has incompatible type \"dict[int, dict[str, str]]\"; expected \"dict[int | str, dict[str, Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "arg-type",
+  "message": "Argument \"responses\" to \"patch\" of \"APIRouter\" has incompatible type \"dict[int, dict[str, str]]\"; expected \"dict[int | str, dict[str, Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"templates_for\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"templates_for\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument types \"Column[str]\", \"Column[str]\"",
+  "count": 1
+ },
+ {
+  "file": "api/admin_triggers.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[str]\" for \"dict[str, str]\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"counts\" has incompatible type \"Column[Any]\"; expected \"list[dict[str, Any]]\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"notices\" has incompatible type \"Column[Any]\"; expected \"list[dict[str, Any]]\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "attr-defined",
+  "message": "\"Exception\" has no attribute \"message\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "attr-defined",
+  "message": "\"Exception\" has no attribute \"status\"",
+  "count": 1
+ },
+ {
+  "file": "api/branches.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument types \"str\", \"list[Never]\"",
+  "count": 1
+ },
+ {
+  "file": "api/deps.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"limit_signed_in\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "api/errors.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"set[str] | None\" has no attribute \"__iter__\" (not iterable)",
+  "count": 1
+ },
+ {
+  "file": "api/imports.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"counts\" has incompatible type \"Column[Any]\"; expected \"list[dict[str, Any]]\"",
+  "count": 1
+ },
+ {
+  "file": "api/imports.py",
+  "code": "attr-defined",
+  "message": "\"Exception\" has no attribute \"message\"",
+  "count": 1
+ },
+ {
+  "file": "api/imports.py",
+  "code": "attr-defined",
+  "message": "\"Exception\" has no attribute \"status\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"dependency_warnings\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"plan\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"plan\" has incompatible type \"ColumnElement[Any]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "attr-defined",
+  "message": "\"Exception\" has no attribute \"message\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "attr-defined",
+  "message": "\"Exception\" has no attribute \"status\"",
+  "count": 1
+ },
+ {
+  "file": "api/intake.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"Branch | None\" has no attribute \"code\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"APIRouter | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"Callable[[APIRoute], str]\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"Sequence[Callable[[], Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"Sequence[Depends] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"Sequence[Middleware] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"TelemetryConfig | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"_FormLimits | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"bool | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"bool\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"dict[int | str, dict[str, Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"dict[int | type[Exception], Callable[[Request[State], Any], Coroutine[Any, Any, Response]]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"dict[str, Any] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"dict[str, str | Any] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"list[BaseRoute] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"list[dict[str, Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"list[dict[str, str | Any]] | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/main.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"FastAPI\" has incompatible type \"**dict[str, str | None]\"; expected \"type[Response]\"",
+  "count": 1
+ },
+ {
+  "file": "api/ratelimit.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"RateLimiter\" has incompatible type \"limits.storage.base.Storage | limits.aio.storage.base.Storage\"; expected \"limits.storage.base.Storage\"",
+  "count": 1
+ },
+ {
+  "file": "api/robots.py",
+  "code": "arg-type",
+  "message": "Argument \"responses\" to \"get\" of \"APIRouter\" has incompatible type \"dict[int, dict[str, str]]\"; expected \"dict[int | str, dict[str, Any]] | None\"",
+  "count": 2
+ },
+ {
+  "file": "api/robots.py",
+  "code": "dict-item",
+  "message": "Unpacked dict entry 0 has incompatible type \"dict[int, dict[str, str]]\"; expected \"SupportsKeysAndGetItem[int | str, dict[str, Any]]\"",
+  "count": 4
+ },
+ {
+  "file": "api/routes_core.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "api/routes_core.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 2
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"compile_path\" has incompatible type \"str | None\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"sorted\" has incompatible type \"set[str] | None\"; expected \"Iterable[str]\"",
+  "count": 1
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "type-var",
+  "message": "Value of type variable \"SupportsRichComparisonT\" of \"sorted\" cannot be \"str | None\"",
+  "count": 1
+ },
+ {
+  "file": "api/versioning.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"str | None\" has no attribute \"startswith\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "arg-type",
+  "message": "Argument \"contents\" to \"generate_content\" of \"Models\" has incompatible type \"list[object]\"; expected \"Content | ContentDict | str | Image | File | FileDict | Part | PartDict | list[str | Image | File | FileDict | Part | PartDict] | list[Content | ContentDict | str | Image | File | FileDict | Part | PartDict | list[str | Image | File | FileDict | Part | PartDict]] | list[Content] | list[ContentDict]\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"dict[str, Sequence[object]]\"; expected \"UserMessageParam | AssistantMessageParam | SystemMessageParam\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "misc",
+  "message": "Type of TypedDict is ambiguous, none of (\"UserMessageParam\", \"AssistantMessageParam\", \"SystemMessageParam\") matches cleanly",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"BashCodeExecutionToolResultBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"CodeExecutionToolResultBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"ContainerUploadBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"RedactedThinkingBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"ServerToolUseBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"TextEditorCodeExecutionToolResultBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"ThinkingBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"ToolSearchToolResultBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"ToolUseBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"WebFetchToolResultBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/extractor.py",
+  "code": "union-attr",
+  "message": "Item \"WebSearchToolResultBlock\" of \"TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ServerToolUseBlock | <7 more items>\" has no attribute \"text\"",
+  "count": 1
+ },
+ {
+  "file": "app/models/cases.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"case_ref\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/rules.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[str]\" for \"dict[str, str]\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument \"display_name\" to \"Principal\" has incompatible type \"Column[str]\"; expected \"str | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument \"email\" to \"Principal\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument \"user_id\" to \"Principal\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"Grant\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "arg-type",
+  "message": "Argument 1 to <set> has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[int]\" for \"dict[int, set[int]]\"; expected type \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"b\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"branch_id\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"r\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"region_id\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/access.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"rows\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/action_list.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument types \"Column[str]\", \"Column[str]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/action_list.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"q\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"or_\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"account_by_key\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"mark_submitted\" has incompatible type \"Column[datetime]\"; expected \"datetime\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"ColumnElement[int] | int\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"dict[str, object]\", variable has type \"Column[Any]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/agent_checks.py",
+  "code": "attr-defined",
+  "message": "\"Result[*tuple[Any, ...]]\" has no attribute \"rowcount\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/agent_steps.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument types \"Column[str]\", \"Column[str]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"ColumnElement[bool]\", variable has type \"Never\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"cases\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_documents.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"owner\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str | None\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/asset_status.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/assignment.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"ColumnElement[bool]\", expected \"bool\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/audit.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"Actor\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/audit.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"where\" of \"Select\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/audit.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"Actor\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/bands.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"or_\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/bands.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"case\" has incompatible type \"*list[tuple[bool, str]]\"; expected \"tuple[ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement, Any] | Mapping[Any, Any]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branch_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branch_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can_in_region\" of \"Principal\" has incompatible type \"Column[int] | None\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branch_import.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"bool\", variable has type \"Column[bool]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/branches.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"dict[Any, ColumnElement[Any] | Any] | None\", variable has type \"Column[Any]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"where\" of \"Select\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"where\" of \"Select\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"new_workflow_id\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "misc",
+  "message": "Key expression in dictionary comprehension has incompatible type \"tuple[str, Column[int]]\"; expected type \"tuple[str, int]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "misc",
+  "message": "Value expression in dictionary comprehension has incompatible type \"Column[str] | str\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"keys\" (hint: \"keys: dict[<type>, <type>] = ...\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"r\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_feed.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"rows\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_situation\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"active_link\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"emit\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"has_running_case\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"plan_for_status\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"active_link\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"blocked\" (hint: \"blocked: list[<type>] = ...\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_opening.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"q\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"template_def\" has incompatible type \"Column[str] | Any\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"template_def\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"templates_for\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"templates_for\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_check_robot\" has incompatible type \"Column[int] | Any\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"bool\", variable has type \"Column[bool]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int | None\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "index",
+  "message": "Invalid index type \"tuple[str, str]\" for \"dict[tuple[Column[str], Column[str]], CaseTrigger]\"; expected type \"tuple[Column[str], Column[str]]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/case_triggers.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"tuple[TemplateDef, Column[int]]\", expected \"tuple[TemplateDef, int | None] | None\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"case_ref\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"case_documents\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"where\" of \"Exists\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[int]\" for \"dict[int, Task]\"; expected type \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[int]\" for \"dict[int, list[Task]]\"; expected type \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"Literal[False] | ColumnElement[bool]\", expected \"bool\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/cases.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"by_state\" (hint: \"by_state: dict[<type>, <type>] = ...\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/checks.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"filter\" of \"Query\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/checks.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"filter\" of \"Query\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "arg-type",
+  "message": "Argument \"expiry_date\" to \"LicenseRow\" has incompatible type \"Column[date]\"; expected \"date\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "arg-type",
+  "message": "Argument \"license_id\" to \"ActionItem\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "arg-type",
+  "message": "Argument \"license_id\" to \"LicenseRow\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "arg-type",
+  "message": "Argument \"number\" to \"LicenseRow\" has incompatible type \"Column[str] | str\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "arg-type",
+  "message": "Argument \"status\" to \"LicenseRow\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/dashboard.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"q\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"reset_schema\" has incompatible type \"Engine | Connection\"; expected \"Engine\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"drive\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"grant_role\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"step_case\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"update\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"Column[int]\", target has type \"int\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "index",
+  "message": "Invalid index type \"str\" for \"dict[Column[str], User]\"; expected type \"Column[str]\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "index",
+  "message": "Invalid index type \"tuple[str, str]\" for \"dict[tuple[Column[str], Column[str]], CaseTrigger]\"; expected type \"tuple[Column[str], Column[str]]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "union-attr",
+  "message": "Item \"Connection\" of \"Engine | Connection\" has no attribute \"url\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"e\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"n\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"t\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 2 has incompatible type \"int | None\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"complete_task\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"decide\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"request_run\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"run_mock\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"upload\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"complete_task\" has incompatible type \"Column[int] | None\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"Column[str]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/demo_driver.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"Literal[False] | ColumnElement[bool]\", expected \"bool\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/documents.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"put\" of \"Storage\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/documents.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/email_render.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[str]\" for \"dict[str, str]\"; expected type \"str\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument \"minutes\" to \"timedelta\" has incompatible type \"Column[int]\"; expected \"float\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument \"task_id\" to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"Next\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 6
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"checkable_task\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"emit\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"Column[int] | None\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/engine.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/expiry_missing.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"as_utc\" has incompatible type \"Column[datetime]\"; expected \"datetime\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/expiry_missing.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"None\", variable has type \"Column[datetime]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "arg-type",
+  "message": "Argument \"task_id\" to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"emit\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"Column[int] | None\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"dict[str, object]\", variable has type \"Column[Any]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int | None\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int\", variable has type \"Column[int]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 4
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/handoff.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"int | Column[int]\", expected \"int | None\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "arg-type",
+  "message": "Argument \"task_id\" to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"dict[str, object]\", variable has type \"Column[Any]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int | None\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int\", variable has type \"Column[int]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str | None\", variable has type \"Column[str]\")",
+  "count": 3
+ },
+ {
+  "file": "app/services/human_tasks.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"apply_plan\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"record\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_get_company\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "arg-type",
+  "message": "Argument 9 to \"apply_plan\" has incompatible type \"Column[int] | None\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_cli.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"branch_id\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 1 has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/import_plan.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"plan\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int] | Any\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"current_versions\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"lock_branch\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"plan\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"LicenseDraft | None\", expected \"LicenseDraft\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"Branch | None\" has no attribute \"is_active\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"LicenseDraft | None\" has no attribute \"branch_id\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"LicenseDraft | None\" has no attribute \"confirmed_at\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"LicenseDraft | None\" has no attribute \"expires_at\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/intake_cleanup.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"where\" of \"Select\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/intake_cleanup.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"tid\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/license_dashboard.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"_case_branches\" has incompatible type \"Sequence[Row[*tuple[Any, ...]]]\"; expected \"list[Any]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/license_dashboard.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"q\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/license_dashboard.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"rows\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"float\" has incompatible type \"Any | None\"; expected \"str | Buffer | SupportsFloat | SupportsIndex\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"current_versions\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"lock_branch\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/licenses.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"current_versions\" has incompatible type \"Any | str | None\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_send_one\" has incompatible type \"Notification | None\"; expected \"Notification\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"and_\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"ColumnElement[int] | int\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 4
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "attr-defined",
+  "message": "\"Result[*tuple[Any, ...]]\" has no attribute \"rowcount\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/mailer.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"ids\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"plan_branch\" has incompatible type \"dict[Column[str], Branch]\"; expected \"dict[str, Branch]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"can\" of \"Principal\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 4
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"plan\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"Any | str\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[str]\" for \"dict[str, str]\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "misc",
+  "message": "Generator has incompatible item type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/master_import.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"seen\" (hint: \"seen: set[<type>] = ...\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/nafath.py",
+  "code": "arg-type",
+  "message": "Argument \"minutes\" to \"timedelta\" has incompatible type \"Column[int]\"; expected \"float\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/nafath.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/nafath.py",
+  "code": "list-item",
+  "message": "List item 0 has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/notify.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"add\" of \"set\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/renewal.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/renewal_status.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"None\", variable has type \"Column[str]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/renewal_status.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"Column[str] | str\", expected \"str\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"active_robot\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"planned_definitions\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"planned_definitions\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_definitions.py",
+  "code": "dict-item",
+  "message": "Dict entry 0 has incompatible type \"Column[str]\": \"RobotDefinition\"; expected \"str\": \"RobotDefinition\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "arg-type",
+  "message": "Argument \"task_id\" to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"mark_submitted\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_guards.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"ColumnElement[bool] | bool\", expected \"bool\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_mock.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"run\" of \"MockRobot\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_mock.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"Column[int]\", expected \"int\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument \"nafath_owner_user_id\" to \"set_account_people\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument \"robot_operator_user_id\" to \"set_account_people\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"adapter_for_account\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"accounts_by_key\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"create_user\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"ensure_robot_setup\" has incompatible type \"Column[str]\"; expected \"str | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"ensure_roles\" has incompatible type \"Column[str]\"; expected \"str | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"grant_role\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"set_account_people\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"grant_role\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"bool\", variable has type \"Column[bool]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_registry.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"PortalAdapter | None\" has no attribute \"robots\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"RobotError\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"None\", variable has type \"Column[Any]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"dict[Any, Any]\", variable has type \"Column[Any]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str | None\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[str]\" for \"dict[str, tuple[str, ...]]\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_results.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"ColumnElement[bool] | Literal[False]\", expected \"bool\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"case_ref\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"get\" of \"dict\" has incompatible type \"Column[str] | Any\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"url\" of \"Storage\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument types \"Column[str]\", \"Column[str]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"RobotDefinition | None\" has no attribute \"account_key\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"RobotDefinition | None\" has no attribute \"display_name_ar\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robot_views.py",
+  "code": "union-attr",
+  "message": "Item \"None\" of \"RobotDefinition | None\" has no attribute \"key\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"actor_of\" has incompatible type \"Principal\"; expected \"_SignedIn\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"steps_for\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"_matches\" has incompatible type \"Column[str]\"; expected \"str | None\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"RobotError\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 5
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_promote_next\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"emit\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"Any | None\", variable has type \"Column[Any]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 6
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int | None\", variable has type \"Column[int]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str | None\", variable has type \"Column[str]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 5
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"Column[str]\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "misc",
+  "message": "Key expression in dictionary comprehension has incompatible type \"Column[str]\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/robots.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"ColumnElement[bool] | bool\", expected \"bool\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"reset_schema\" has incompatible type \"Engine | Connection\"; expected \"Engine\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"emit\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"grant_role\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"dict[str, object]\", variable has type \"Column[Any]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/seed.py",
+  "code": "index",
+  "message": "Invalid index type \"str\" for \"dict[Column[str], Column[int]]\"; expected type \"Column[str]\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "arg-type",
+  "message": "Argument \"task_id\" to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"record_agent_step\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"int\", variable has type \"Column[int]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/sla.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"Literal[False] | ColumnElement[bool]\", expected \"bool\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument \"id\" to \"RunningCase\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument \"robot_name\" to \"PlannedStep\" has incompatible type \"Column[str] | None\"; expected \"str | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"active_link\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_steps\" has incompatible type \"str | None\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/status_plan.py",
+  "code": "call-overload",
+  "message": "No overload variant of \"get\" of \"dict\" matches argument type \"Column[str]\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/stream.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"and_\" has incompatible type \"bool\"; expected \"Literal[True] | ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/stream.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"and_\" has incompatible type \"bool\"; expected \"ColumnElement[bool] | _HasClauseElement[bool] | SQLCoreOperations[bool] | ExpressionElementRole[bool] | TypedColumnsClauseRole[bool] | Callable[[], ColumnElement[bool]] | LambdaElement\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/stream.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"ref\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"emit\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 3
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"plan\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"plan\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 5 to \"plan\" has incompatible type \"Column[date]\"; expected \"date | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "arg-type",
+  "message": "Argument 6 to \"plan\" has incompatible type \"Column[int]\"; expected \"int | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 2
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"Column[str]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "misc",
+  "message": "List comprehension has incompatible type List[Column[int]]; expected List[int]",
+  "count": 1
+ },
+ {
+  "file": "app/services/supersede.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"running\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/task_links.py",
+  "code": "attr-defined",
+  "message": "\"Result[*tuple[Any, ...]]\" has no attribute \"rowcount\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/tasks.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"case_ref\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/templates.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"bool\", variable has type \"Column[bool]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 1 to \"setdefault\" of \"MutableMapping\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"create_user\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"ensure_roles\" has incompatible type \"Column[str]\"; expected \"str | None\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 2 to \"grant_role\" has incompatible type \"Column[str]\"; expected \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_find_grant\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_has_grant\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"_other_active_global_admin_grants\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 3 to \"grant_role\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "arg-type",
+  "message": "Argument 4 to \"_has_grant\" has incompatible type \"Column[int]\"; expected \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "assignment",
+  "message": "Incompatible types in assignment (expression has type \"datetime\", variable has type \"Column[datetime]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "attr-defined",
+  "message": "\"TenantScoped\" has no attribute \"id\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[int]\" for \"dict[int, list[dict[Any, Any]]]\"; expected type \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "index",
+  "message": "Invalid index type \"Column[str]\" for \"dict[str, dict[Any, Any]]\"; expected type \"str\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "index",
+  "message": "Invalid index type \"str\" for \"dict[Column[str], Role]\"; expected type \"Column[str]\"",
+  "count": 2
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "misc",
+  "message": "Key expression in dictionary comprehension has incompatible type \"Column[int]\"; expected type \"int\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"Column[str] | None\", expected \"str | None\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"TenantScoped | None\", expected \"Region | Branch | None\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "return-value",
+  "message": "Incompatible return value type (got \"dict[Column[str], Role]\", expected \"dict[str, Role]\")",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"codes\"",
+  "count": 1
+ },
+ {
+  "file": "app/services/users.py",
+  "code": "var-annotated",
+  "message": "Need type annotation for \"grants\"",
+  "count": 1
+ }
+]

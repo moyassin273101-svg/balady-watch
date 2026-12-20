@@ -46,7 +46,7 @@ services:
       retries: 20
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     restart: unless-stopped
     command: ["start-dev", "--import-realm"]
     environment:
@@ -80,7 +80,7 @@ services:
       start_period: 30s
 
   temporal-schema:
-    image: temporalio/admin-tools:1.32.2
+    image: temporalio/admin-tools:1.32.3
     environment: *temporal-db-env
     entrypoint: ["sh", "/setup-schema.sh"]
     volumes:
@@ -90,7 +90,7 @@ services:
     restart: "no"
 
   temporal:
-    image: temporalio/server:1.32.2
+    image: temporalio/server:1.32.3
     restart: unless-stopped
     environment:
       <<: *temporal-db-env
@@ -116,7 +116,7 @@ services:
       start_period: 10s
 
   temporal-namespace:
-    image: temporalio/admin-tools:1.32.2
+    image: temporalio/admin-tools:1.32.3
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-balady}
@@ -136,7 +136,7 @@ services:
     restart: "no"
 
   temporal-ui:
-    image: temporalio/ui:2.59.0
+    image: temporalio/ui:2.60.1
     restart: unless-stopped
     environment:
       TEMPORAL_ADDRESS: temporal:7233
@@ -146,7 +146,7 @@ services:
       temporal-namespace: { condition: service_completed_successfully }
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.57
     restart: unless-stopped
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
     entrypoint: ["sh", "/render-s3-config.sh"]
@@ -165,7 +165,7 @@ services:
       start_period: 10s
 
   seaweedfs-init:
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.57
     environment:
       S3_BUCKET: ${S3_BUCKET:-documents}
     entrypoint:
@@ -179,7 +179,7 @@ services:
     restart: "no"
 
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.0
     restart: unless-stopped
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     environment:
@@ -212,7 +212,7 @@ services:
 
   langfuse-bucket:
     profiles: ["observability"]
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.57
     entrypoint:
       - sh
       - -c

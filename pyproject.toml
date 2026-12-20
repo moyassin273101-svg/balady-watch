@@ -68,7 +68,9 @@ extend-exclude = ["web", "dashboard", "docs/archive"]
 known-third-party = ["alembic"]   # the root alembic/ folder is not the alembic package
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
+select = ["E", "F", "W", "I", "B", "UP",
+          # time: "today" is riyadh_today(), now is app.timeutil.utc_now() (fix/backend-today)
+          "DTZ003", "DTZ005", "DTZ011"]   # datetime.utcnow(), datetime.now() without tz, date.today()
 ignore = [
     "B008",   # FastAPI/Typer: Depends(...) / Option(...) in defaults is the framework's API
     "E501",   # long Arabic strings and seed tables; line length is a review rule, not a gate

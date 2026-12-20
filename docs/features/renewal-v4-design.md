@@ -50,23 +50,40 @@
   `steps-by-key` tests of #118) keeps working without edits.
 - **v2 and v3 cases keep their version.** `ensure_template` already deactivates the old
   active version and never rewrites a stored one; a case points at its `template_id`. Only
-  cases opened after the v4 deploy use v4. No data migration of running cases.
+  cases opened after **the tenant is switched to v4** use v4. No data migration of running
+  cases.
 - One template kind (`balady_renewal`), no separate "Masar" template, so a license has one
   renewal case from 90 days to the new expiry, and the dashboards count it once. The kind
-  has two live **versions**, chosen per tenant (next bullet).
+  has two versions in code, **one active per tenant** (next bullet).
 - **Rollout switch, per tenant.** Today the registry has one definition per kind
   (`app/portals/registry.py` `template_def(kind)`), the trigger link resolves to it
   (`app/services/case_triggers.py`), and `ensure_template` deactivates the older version
   of a tenant whenever a newer one is written, so simply bumping the adapter to v4 would
   move **every** tenant. PR 4 therefore:
-  - keeps both definitions in the Balady adapter (`BALADY_RENEWAL_V3`, `BALADY_RENEWAL_V4`);
-  - adds one resolver, `renewal_template_for(session, tenant_id)`: v4 when the tenant has
-    the portal account `masar_main`, else v3. `ensure_templates`, case opening and the
-    trigger link all go through it, so a tenant only ever writes (and activates) the
-    version it is on;
-  - tests: a tenant without `masar_main` opens v3 and never stores v4; adding the account
-    makes the next case v4 and deactivates v3 for that tenant only; running v3 cases go on.
-  The demo tenant and the tests stay on v3 until the owner adds the Masar account.
+  - **adapter shape** (PR 3, before v4 exists): `PortalAdapter` gains
+    `template_versions: tuple[TemplateDef, ...]` beside `template` (the default version),
+    `extra_accounts: tuple[AccountSpec, ...]`, and `RobotSpec.account_key` (default: the
+    adapter's account). The registry is keyed by **(kind, version)**: `_check` and
+    `PortalAdapter.problems()` accept the same kind at different versions, refuse a repeated
+    (kind, version), and check each robot's `step_key` against the steps of **all** the
+    adapter's versions and its `account_key` against its accounts; `templates()`,
+    `template_def(kind, version=None)`, `templates_for`, `robot_steps()`,
+    `definitions_by_step` and `case_triggers.compatible_robots` become version- and
+    account-aware. `app/portals/base.py` keeps its own `ROBOT_ACTIONS` copy: both lists
+    (there and `app/models/robots.py`) are widened together, with a test that they match;
+  - **explicit opt-in, never implied:** a per-tenant setting `case_settings.
+    balady_renewal_version` (3 by default) that only an admin action changes
+    (`python cli.py renewal-version --tenant … 4` or an admin route, `robots:manage`,
+    audited). It refuses 4 unless the tenant has the `masar_main` account and an active
+    robot client for both Masar actions. `ensure_robot_setup` and `seed_base` **never**
+    create `masar_main` or the Masar robots; the same admin action does;
+  - one resolver, `renewal_template_for(session, tenant_id)`, reads that setting;
+    `ensure_templates`, case opening and the trigger link all go through it, so a tenant
+    only ever writes (and activates) the version it is on;
+  - tests: a tenant on 3 opens v3 and never stores v4; `seed`/`ensure_robot_setup` alone
+    never switch a tenant; switching makes the next case v4 and deactivates v3 for that
+    tenant only; running v3 cases go on.
+  The demo tenant and the tests stay on v3 until the owner switches them.
 
 ## b) Branching: an outcome chooses the next step
 
@@ -74,8 +91,10 @@
 
 1. `template_steps.next_by_outcome` (JSON, nullable; `StepDef.next_by_outcome:
    tuple[tuple[str, str], ...] | None`, frozen). A map `outcome → step key | "end"`.
-   NULL = linear, exactly as today. v2/v3 rows stay NULL, so `ensure_template`'s field
-   comparison (extended with this field) still matches them.
+   NULL = linear, exactly as today. v2/v3 rows stay NULL. `ensure_template`'s field
+   comparison (`_step_fields` and `expected`) is extended with **every** new step field
+   (`next_by_outcome`, `outcomes`, and later `wait_stages`), so a stored v2/v3 row (all
+   NULL) still matches and a changed v4 field is caught.
 2. `tasks.outcome` (String 32, nullable): the outcome a finished task reports, from a
    closed list per step (`StepDef.outcomes`, stored with the step). **Write paths:**
    - step 2 (`masar_clearance_reply`): the reply robot's result (§c) or the manual reply
@@ -87,7 +106,11 @@
    - A step with `outcomes` cannot be completed without one: missing or not in the list →
      **422** in Arabic, nothing changes. A step without `outcomes` refuses the field (422).
      So a `done` task of such a step always has an outcome.
-3. In `step_case`, when the current task is `done` and its step has `next_by_outcome`:
+3. Where: `current_task()` sees open tasks only, so the branch is evaluated in `_step`
+   **when there is no open task, before `next_step()`**: take the `done` task of the
+   highest-`seq` step that has a task; if that step has `next_by_outcome` and no step after
+   it has a task yet, branch. Existing `skipped` rows after it mean "already branched", so a
+   second `step_case` does nothing (idempotent). Then:
    - the target is `next_by_outcome[task.outcome]`. Defensive only (the write path above
      makes it impossible): a `done` task with no usable outcome is never re-opened and
      never guessed; the engine moves nothing, logs an error with the request id, raises a
@@ -109,8 +132,9 @@
 «إفادة الإخلاء: لا إغلاق ← تقديم طلب التجديد» / «إفادة الإخلاء: إغلاق ← قرار مدير التراخيص»,
 with the Masar request number. The skipped steps show greyed with «تُخطّيت (المسار: …)».
 The closed case shows «أُغلقت بقرار: نقل الرخصة» or «… إلغاء الرخصة» with the person and the
-note. The API adds `outcome` to the task and case views (additive, `openapi.json`
-regenerated in that PR); the web shows them in its own PR.
+note. The API adds `outcome` to the task and case views (additive; that PR regenerates
+`openapi.json`, `web/src/types/api.d.ts` and `web/src/schemas/generated/*.gen.ts`); the web
+screens come in their own PR.
 
 ## c) Batch (pull) robot contract
 
@@ -121,7 +145,7 @@ many licenses, so they **pull** their work and **report per item**.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/rpa/batch/{action}/work?limit=N` | The items waiting for this action, claimed for this caller |
+| `POST` | `/rpa/batch/{action}/work` | Claim the items waiting for this action (`{"limit": N, "request_key": "…"}`) |
 | `POST` | `/rpa/batch/{action}/results` | One result per item, up to 100 items per call |
 
 `action` ∈ `masar_open_request`, `masar_read_reply` (closed list; another → 404).
@@ -130,7 +154,10 @@ many licenses, so they **pull** their work and **report per item**.
 the tenant and the actions it may use; the path's action must be one of them (else 403,
 audited). No tenant in the path or the body.
 
-**Work (`GET`).** `limit` default 50, max **200** (above → 422). Returns:
+**Work (`POST`, it changes state: it claims).** `limit` default 50, max **200** (above →
+422). `request_key` (≤ 64, the robot's run id) makes the call idempotent: the same key
+within the lease returns the **same** `claim_id` and items, and counts no new attempt, so a
+timeout and retry or a restart does not burn attempts. Returns:
 ```json
 {"claim_id": "c_...", "claimed_until": "2026-12-21T06:00:00Z", "contract_version": "1",
  "items": [{"work_id": 812, "case_ref": "BW-RYD-003-…", "license_number": "…",
@@ -142,9 +169,10 @@ audited). No tenant in the path or the body.
 - **Claim (lease):** the returned tasks get `batch_claim_id` + `batch_claimed_until`
   (default 4 h, `RPA_BATCH_CLAIM_HOURS`). A claimed item is not returned to another call
   until the lease ends. The robot must not act on an item after `claimed_until`.
-- **Failures, `masar_open_request` only:** `attempt` counts claims of step 1; the 3rd
-  claim that ended without a result, or the 3rd `failed` result, hands the task to the
-  licensing manager (same rule as three failed attended runs).
+- **Failures, `masar_open_request` only:** `attempt` counts **leases that expired without
+  any result** plus `failed` results (a repeated work call with the same `request_key` is
+  not a new lease); at 3 the task goes to the licensing manager (same rule as three failed
+  attended runs).
 - **`masar_read_reply` is different:** no answer yet is the normal state for days. The
   robot reports such an item as `no_reply`; it is acknowledged, the claim is released, and
   nothing counts as a failure. An item claimed and never reported is simply offered again
@@ -162,13 +190,17 @@ audited). No tenant in the path or the body.
    {"work_id": 813, "status": "failed", "error_code": "LICENSE_NOT_FOUND",
     "error_message": "…"}]}
 ```
-For `masar_read_reply` an item is `{"masar_request_no": "…", "status": "done",
+For `masar_read_reply` an item is `{"work_id": 905, "masar_request_no": "…", "status": "done",
 "closure": "yes" | "no", "reply_text": "…" (≤ 2000 characters),
 "replied_at": "2026-12-22T09:15:00+03:00"}`, or `{"masar_request_no": "…",
 "status": "no_reply"}` (keyed by the request number, not `work_id`, since the robot finds
 it in the inbox). `replied_at` is required with `done`: Gregorian ISO 8601 with an offset.
 The robot converts what Masar shows; a Hijri, partial or unreadable date → verdict
 `invalid` with an Arabic `detail`, nothing stored (the item comes back the next day).
+Reply items carry the `work_id` they were claimed with, like step-1 items: the platform
+checks `work_id` belongs to this tenant, to step 2, to this `claim_id`, **and** that its
+`masar_request_no` is the number reported; otherwise `invalid`. A reply robot cannot report
+without having called `/work` first.
 
 Answer: HTTP 200 with **one verdict per item**, never all-or-nothing:
 `recorded`, `acknowledged` (`no_reply`), `already_recorded` (same item, same values:
@@ -187,10 +219,22 @@ the others. A `contract_version` other than the platform's → 409 for the whole
   the robot **must first search Masar for an open request of this license** and report
   that number instead of opening a new one (as `check_existing_request` in Balady). The
   robot also reports **each item right after it is opened**, not at the end of the batch.
-- Every result writes a `robot_runs` row (`mode = batch`, `provider = uipath`, status
-  `done`/`failed`, `result_json`, `robot_version`, `contract_version`, no callback token,
-  never in `ready`/`running`, so the account lock index is not involved). The case page,
-  the diagnostics and the "3 failures" rule then work as for attended runs.
+- **What one result item writes, in its own transaction** (batch results never go
+  through `robots.finish_run`, `after_finish` or `awaits_check`, so no agent check starts
+  and the task is completed by the result itself):
+  - a `robot_runs` row written directly as finished: `mode = batch`, `provider = uipath`,
+    `robot_definition_id` = the Masar robot of the action, `portal_account_id` =
+    `masar_main`, `requested_by` = NULL (the robot client's key goes in `result_json` and
+    the audit actor), status `done`/`failed`, `robot_version`, `contract_version`, no
+    tokens, never `ready`/`running` (the account lock index is not involved);
+  - step 1 `done`: a `masar_requests` row, the task `done` (`completed_at`), a timeline
+    entry «فُتح طلب مسار رقم …», audit `masar.request_opened`, `events.emit` (ids only);
+  - step 2 `done`: `masar_requests` replied, the task `done` with its `outcome`, timeline,
+    audit `masar.reply`, emit; the engine then branches (§b);
+  - `failed`: the run row, timeline with the Arabic reason, audit; the task stays open.
+- `request_run` (the "تشغيل الروبوت" button, `POST /tasks/{id}/robot-run`) refuses a task
+  whose robot definition is `mode = batch` (409 in Arabic), and the case page shows no
+  button for it: batch steps show «ينفذها روبوت الدفعة اليومية».
 
 ## d) The Masar request number
 
@@ -205,7 +249,9 @@ New table `masar_requests` (`TenantScoped`):
 | `closure` Boolean NULL | NULL until the reply |
 | `reply_text` Text NULL, `replied_at`, `opened_at`, `opened_run_id`, `reply_run_id` | |
 
-- `UNIQUE (tenant_id, request_no)` and `UNIQUE (tenant_id, case_id)`.
+- `UNIQUE (tenant_id, request_no)` and `UNIQUE (tenant_id, case_id)`. One request per case
+  in v4's first version: if Masar rejects or closes the request without an answer, the
+  licensing manager handles the case by hand (Known limits).
 - A number is unique per tenant, not globally (two tenants may use the same Masar).
 - Reply robot verdicts: unknown number for this tenant → `unknown` (nothing stored, audit
   `masar.reply_refused`, warning log, no case touched; never a 404 that leaks whether
@@ -289,10 +335,10 @@ calendar time; v4 adds:
 
 | # | Branch | What | Size | Risks |
 |---|---|---|---|---|
-| 1 | `feat/backend-step-outcomes` | `template_steps.next_by_outcome` + `outcomes`, `tasks.outcome`, `cases.outcome`, the `outcome` field on task completion (422 rules), branch skipping in `step_case`, `close_case` without renewal for an outcome close, forward-only test; migration 0023. No template uses it yet. This file becomes the 8-section feature handoff (`TEMPLATE.md`) | M (~250 lines + tests) | Engine regression: covered by keeping v2/v3 NULL and the existing engine tests unchanged |
+| 1 | `feat/backend-step-outcomes` | `template_steps.next_by_outcome` + `outcomes`, `tasks.outcome`, `cases.outcome`, the `outcome` field on task completion (422 rules; `openapi.json` and the two generated web outputs), branch skipping in `step_case`, `close_case` without renewal for an outcome close, forward-only test; migration 0023. No template uses it yet. This file becomes the 8-section feature handoff (`TEMPLATE.md`) | M (~250 lines + tests) | Engine regression: covered by keeping v2/v3 NULL and the existing engine tests unchanged |
 | 2 | `feat/backend-robot-clients` | `robot_clients` table, hash, create/rotate/revoke (CLI + admin route), principal type that only batch routes accept, audit, rate limit, unauthorized tests; migration 0024 | M | Security control: a non-Claude round, Codex owed. A mistake here opens the API to a machine caller |
-| 3 | `feat/backend-masar-batch` | `masar_requests`, batch `work`/`results` for both actions, claims, idempotency verdicts, per-item `robot_runs`, `MASAR_ROBOT_CONTRACT.md` v1, mock batch robot; `openapi.json`. **Migration 0025** also widens the CHECK constraints of `robot_definitions`/`robot_runs` (`ROBOT_MODES` + `batch`, `ROBOT_ACTIONS` + `masar_open_request`, `masar_read_reply`); its downgrade refuses with a clear message while batch rows exist. **Adapter:** `PortalAdapter` holds one `AccountSpec` today; it gains `extra_accounts` so the Balady adapter declares `masar_main` and the two Masar robots (their `account_key` = `masar_main`, their `step_key` = v4 steps 1–2), and `robot_registry`'s step check accepts them | L (split if > 400 lines) | Duplicate Masar requests if a report is lost (§c defences); per-item transactions |
-| 4 | `feat/backend-renewal-v4` | Template v4 in the adapter beside v3, the per-tenant resolver (§a), wait stages + business days, manual reply, derived display state, demo seed (opt-in). **Migration 0026:** `case_settings` table and `template_steps.wait_stages` (JSON, nullable) | L | Wrong tenants switched to v4 (resolver tests); holiday list empty at first |
+| 3 | `feat/backend-masar-batch` | `masar_requests`, batch `work`/`results` for both actions, claims, idempotency verdicts, per-item `robot_runs`, `MASAR_ROBOT_CONTRACT.md` v1, mock batch robot; `openapi.json` + `web/src/types/api.d.ts` + `web/src/schemas/generated/*.gen.ts`. **Migration 0025** also widens the CHECK constraints of `robot_definitions`/`robot_runs` (`ROBOT_MODES` + `batch`, `ROBOT_ACTIONS` + `masar_open_request`, `masar_read_reply`); its downgrade refuses with a clear message while batch rows exist. **Adapter and registry:** the multi-version, multi-account shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`, registry keyed by (kind, version), both `ROBOT_ACTIONS` lists); `ensure_robot_setup` writes each robot on its own `account_key` and `mode`, and skips Masar robots for a tenant without `masar_main` | L (split if > 400 lines) | Duplicate Masar requests if a report is lost (§c defences); per-item transactions |
+| 4 | `feat/backend-renewal-v4` | Template v4 in the adapter beside v3, the per-tenant resolver (§a), wait stages + business days, manual reply, derived display state, the admin switch to v4, demo seed (opt-in); API changes regenerate `openapi.json` and the two generated web outputs. **Migration 0026:** `case_settings` table and `template_steps.wait_stages` (JSON, nullable) | L | Wrong tenants switched to v4 (resolver tests); holiday list empty at first |
 | 5 | `feat/web-renewal-v4` (frontend session) | Timeline outcome and skipped steps, closure-decision task, manual reply form, «بانتظار إفادة الإخلاء», settings screen | M | Depends on 1, 3, 4 contracts |
 | 6 | owner | Masar robot changes (§i), then the reply robot against the same contract | — | UiPath work outside the repo |
 
@@ -305,7 +351,8 @@ Today the robot reads a daily Excel sheet and writes results back to it. To work
 platform:
 
 1. **Input:** instead of the Excel sheet, at the start of the daily run call
-   `GET {base_url}/api/v1/rpa/batch/masar_open_request/work?limit=50` with header
+   `POST {base_url}/api/v1/rpa/batch/masar_open_request/work` with
+   `{"limit": 50, "request_key": "<this run's id>"}` (send the same key on a retry) and header
    `Authorization: Bearer <token>`. The token is an Orchestrator **Credential asset**
    (`BW_Masar_Robot_Token`), never in the project or the Excel. Keep `claim_id`.
 2. **Per item** (`items[]`), in order:
@@ -352,6 +399,10 @@ platform:
   requests already created). Rule 8 of §i (stop at `claimed_until`) narrows it; a
   duplicate that still happens is closed by hand in Masar, and the second number reported
   gets `conflict` and an alert.
+- **One Masar request per case.** A request that Masar rejects or closes without an answer
+  is not re-opened by the platform; the licensing manager records the reply by hand (§e)
+  or cancels the case. Allowing a second request (a `superseded` state and a partial
+  unique index) is a follow-up if it happens in practice.
 - After the owner approves this design, a `docs/DECISIONS.md` row records the decision and
   the open questions of §i.
 

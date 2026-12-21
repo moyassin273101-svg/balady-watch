@@ -1,6 +1,6 @@
 # Review: feat/web-polish-small
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -40,3 +40,18 @@ approve with nits
 - The sticker-relevant sections of the PR (MCP verification, "Security review (Claude, extra layer)") are not in the diff, so I could not check §9.1 or §10.3; please confirm they are present and ticked with evidence before the round.
 - File sizes are fine: `case-detail.tsx` (exempt list) shrank 169 → 127; the new files and components are well under the 300/60 limits, and the new behaviour (titles, `completedBy`, `stepAccountMismatch`) has tests (§8.1).
 - No API contract, permission, route or dependency changed; the warning is guidance only and the server still decides on save.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...6f23e1542846 on 2026-12-21 11:10._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Client component routes (`/assets`, `/robots`, `/admin/robots`) handle metadata cleanly via co-located `layout.tsx` wrappers, preserving the title template for downstream dynamic pages like `/assets/[id]`.
+- Extracting `timelineState` and `buildSteps` into `web/src/lib/case-timeline.ts` successfully reduced the oversized `case-detail.tsx` while isolating timeline state logic into dedicated unit tests.
+- Arabic strings introduced in `ar.json` adhere to Modern Standard Arabic (فصحى) without colloquial expressions.

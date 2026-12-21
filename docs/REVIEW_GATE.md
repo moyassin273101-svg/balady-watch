@@ -37,7 +37,7 @@ always apply). How to run a round: skill `review-round`. Owner approval: skill
   `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
-  opencode deepseek → another OpenCode Zen free model → Gemini; never the author's model
+  opencode deepseek → another OpenCode Zen free model → Gemini → Groq; never the author's model
   and never a Claude model for Claude-written code), fix, re-run — **at most 3 AI rounds** (the review + two fix rounds; a fix
   after the third needs the owner's approval round). Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
@@ -78,9 +78,18 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 
 | Branch | Order |
 |---|---|
-| backend branches (written by the backend Claude Code session) | `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) |
-| `feat/web-*`, `fix/web-*` (written by the frontend Claude Code session since 2026-12-06) | the same: `REVIEW_MODEL_WEB` (deepseek) → `REVIEW_MODEL_WEB_FALLBACK` (mimo) → Gemini |
+| backend branches (written by the backend Claude Code session) | `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) → Groq (`scripts/review_groq.py`, `GROQ_REVIEW_MODEL`) |
+| `feat/web-*`, `fix/web-*` (written by the frontend Claude Code session since 2026-12-06) | the same: `REVIEW_MODEL_WEB` (deepseek) → `REVIEW_MODEL_WEB_FALLBACK` (mimo) → Gemini → Groq |
 
+- **Groq** (2026-12-21) runs only when opencode and Gemini failed (limit, 503, no key):
+  `scripts/review_groq.py` calls Groq's OpenAI-compatible chat API with `httpx` (already a
+  dependency), key `GROQ_API_KEY` (env, `.env` or the Windows User environment; never
+  printed, redacted from errors). Model `GROQ_REVIEW_MODEL`, default `openai/gpt-oss-120b`:
+  a production model on Groq's models page (not preview), 131K-token context, reasoning, and
+  not a Claude model. 429/413/408/5xx/network = "limit", so the chain moves on. A diff over
+  `GROQ_REVIEW_MAX_CHARS` (200000) is cut, and the prompt asks the reviewer to say so. A
+  Groq round is an independent round for the gate (`review_gate.py` `INDEPENDENT`);
+  `-Reviewer groq` runs it alone. Tests: `tests/test_review_groq.py`.
 - **No Claude reviewer for Claude-written code** (2026-12-13). `claude -p`
   (`REVIEW_MODEL_CLAUDE`, read-only tools) is the last link of the chain only when the side's
   author model (`REVIEW_AUTHOR_MODEL_BACKEND` / `REVIEW_AUTHOR_MODEL_WEB`, both a Claude model
@@ -142,8 +151,9 @@ One AI review per push to a PR, in this order (`.github/workflows/pr-agent.yml`)
 3. **PR-Agent** (`/describe`, `/review`, `/improve`, `.pr_agent.toml`) runs only when the
    fallback job says CodeRabbit failed. Model: the variable `PR_AGENT_MODEL` (Gemini, key
    `GEMINI_API_KEY`); fallback model `deepseek/deepseek-v4-flash` through PR-Agent's
-   `config.fallback_models` when the secret `DEEPSEEK_API_KEY` is set (without it, a warning
-   and Gemini only). Comment commands (`/review`, `/ask ...`) by the owner or a collaborator
+   `config.fallback_models` when the secret `DEEPSEEK_API_KEY` is set, then
+   `groq/openai/gpt-oss-120b` when `GROQ_API_KEY` is set (a missing one: a warning, and it
+   is left out). Comment commands (`/review`, `/ask ...`) by the owner or a collaborator
    always run PR-Agent; a fork's PR gets no automatic run (`docs/SECURITY.md` "Public
    repository").
 

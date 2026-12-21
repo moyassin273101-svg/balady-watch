@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | backend only (no web screen yet; admins use the API or the CLI) |
-| Last updated | 2026-12-20, `feat/backend-robot-clients` (renewal v4 PR 2) |
-| Owners | backend: Claude Code backend session · web: — |
+| Status | built (backend and web: `/admin/robot-clients`) |
+| Last updated | 2026-12-20, `feat/backend-robot-clients` (renewal v4 PR 2); web screen 2026-12-21, `feat/web-robot-clients` |
+| Owners | backend: Claude Code backend session · web: Claude Code frontend session |
 | Design | `docs/features/renewal-v4-design.md` §c, §g |
 
 ## 1. Purpose and user story
@@ -44,7 +44,49 @@ Orchestrator credential asset); only its SHA-256 is kept. Admins rotate or revok
 | `robot_clients` (migration 0024) | write | `tenant_id` from the admin, or from the token's row | `robot_client.create/rotate/revoke`; `robot_client.refused` (denied) |
 
 ## 5. UI states
-None yet (web follows when the owner asks). CLI: `robot-client-create KEY --name --action ... [--days]`,
+Route `/admin/robot-clients` «توكنات الروبوتات», in the «المزيد» menu for users who hold
+`robots:manage` (wildcards included; `lib/page-permissions.ts`, `components/layout/nav.ts`).
+Files: `web/src/app/admin/robot-clients/` (page, client component, hook),
+`web/src/components/robot-clients/` (table, form, fields, confirm and token dialogs),
+`web/src/lib/robot-clients.ts` (validation, status, token state, API calls). Types and Zod
+schemas are the generated ones (`types/index.ts`, `schemas/generated/zod.gen.ts`); the four
+routes are in `lib/api-contract.ts`, so both directions are checked against the contract.
+
+- **Table:** المفتاح, الاسم العربي, الأفعال (Arabic labels), الحالة (نشط / ملغي / منتهي: revoked
+  first, then past `expires_at`), ينتهي في, آخر استخدام («لم يُستخدم بعد» when null), and
+  «تدوير الرمز» / «إلغاء الرمز» on rows that are not revoked. «تحديث» reloads the list.
+- **«إضافة توكن روبوت»:** key (snake_case, 2–64, starts with a letter), Arabic name (≤ 200),
+  actions as checkboxes from the contract's enum, days (90 by default, 1–365). Every rule
+  has an Arabic message under its field; the API's own `detail` (409 key taken, 422) shows
+  above the buttons.
+- **Rotate:** a confirmation that the current token stops at once, with the new token's days
+  (90 by default). **Revoke:** a red confirmation that the token stops at once and that it
+  cannot be undone.
+- **Token dialog** (after create and rotate): the token in monospace, «نسخ الرمز», and
+  «الرمز يظهر مرة واحدة فقط؛ احفظه الآن في أصل الاعتماد في Orchestrator». Escape or
+  «حفظته، أغلق النافذة» closes it and forgets the token.
+
+| State | What the user sees |
+|---|---|
+| Loading | «جارٍ التحميل…» |
+| No permission | the app shell's no-permission page (the page also checks `robots:manage` itself) |
+| List failed | the error with a retry button |
+| Empty | «لا توجد توكنات روبوتات بعد.» |
+| Write failed | the API's Arabic message in the form or the dialog; nothing else changes |
+
+Screenshots (local demo data; the token is an invented placeholder put into the answer by
+the browser test, never a real one):
+
+![«المزيد» menu before: no robot tokens entry](robot-clients/01-more-menu-before.png)
+![/admin/robot-clients before: page not found](robot-clients/02-page-before.png)
+![«المزيد» menu after: «توكنات الروبوتات»](robot-clients/03-more-menu-after.png)
+![The add form with its Arabic validation messages](robot-clients/04-form-errors.png)
+![The token dialog with a placeholder token](robot-clients/05-token-dialog.png)
+![The rotate confirmation with the new token's days](robot-clients/06-rotate-confirm.png)
+![The revoke confirmation](robot-clients/07-revoke-confirm.png)
+![The list after the revoke: status «ملغي», no actions](robot-clients/08-revoked.png)
+
+CLI: `robot-client-create KEY --name --action ... [--days]`,
 `robot-client-rotate KEY`, `robot-client-revoke KEY`, `robot-client-list`.
 
 ## 6. Tests
@@ -54,6 +96,15 @@ rotation; user session on a batch route; robot token on user routes; other tenan
 logged; rate limit; CLI. Route guard and audit coverage lists in `tests/authz_routes.py` and
 `tests/test_audit_api.py`.
 
+Web (`web/src/lib/robot-clients.test.ts`): form validation (missing fields, key rules, name
+length, unknown actions dropped, days 0 / 366 / 1.5 / text, the contract's maximum); the
+statuses; closing the token dialog forgets the token; the list row and the list answer never
+carry a token; create and rotate write nothing to the console or to local/session storage
+and put no token in a URL; the screen's sources use no query cache, storage, logging or
+navigation API; who sees the page and the menu entry. `nav.test.ts`: the «المزيد» order.
+Checked in a browser as `admin` on the local stack (2026-12-21): create, rotate, copy,
+Escape, revoke; after closing, the token was in neither the page, storage nor the URL.
+
 ## 7. Security notes
 - Token = `bwr_` + 32 random bytes (`secrets`); only SHA-256 stored; never in logs, audit rows
   or list responses. The `bwr_` prefix lets `verified_claims` refuse it before Keycloak.
@@ -61,7 +112,13 @@ logged; rate limit; CLI. Route guard and audit coverage lists in `tests/authz_ro
 - Refusals of a known client are audited; unknown tokens are only logged (no token text) and
   counted against the client address.
 - Codex round owed after 2026-12-22 (`docs/REVIEW_GATE.md`).
+- Web: the token lives only in the token dialog's reducer state and is dropped when it
+  closes. It is never in React Query or Refine's cache (the screen calls `apiFetch` itself),
+  never in storage, the URL, a log or an error message, and never fetched again. The issued
+  answer's row is parsed through `RobotClientOut`, which drops the token. Contract-mismatch
+  logs (`lib/contract-log.ts`) hold field paths only, never values.
 
 ## 8. Limits
-- No web screen; no un-revoke (create a new client).
+- No un-revoke (create a new client). The web offers rotate on an expired client (the API
+  allows it) and hides both actions on a revoked one.
 - `last_used_at` is written on every call (one row update per call, ≤ 30/min).

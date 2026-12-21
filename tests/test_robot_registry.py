@@ -67,10 +67,13 @@ def test_robot_steps_list_the_steps_a_robot_can_serve(api_client: TestClient,
         ("verify_payment", "agent_check", "verify_payment"),
         ("track_request", "robot", "check_status"),
         ("download_license", "robot", "download_license"),
+        ("masar_clearance_request", "robot", "masar_open_request"),     # v4's own steps
+        ("masar_clearance_reply", "robot", "masar_read_reply"),
         ("lift_suspension", "robot", "lift_suspension"),      # the situation templates
         ("reissue_license", "robot", "reissue_license")]
     assert {(s["template_kind"], s["account_key"]) for s in steps} == {
-        ("balady_renewal", "balady_main"), ("balady_suspension_lift", "balady_main"),
+        ("balady_renewal", "balady_main"), ("balady_renewal", "masar_main"),
+        ("balady_suspension_lift", "balady_main"),
         ("balady_reissue", "balady_main")}
     assert steps[0]["step_name_ar"] == "الدخول وتقديم طلب التجديد"
 

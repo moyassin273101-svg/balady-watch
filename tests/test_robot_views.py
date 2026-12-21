@@ -60,7 +60,8 @@ def test_diagnostics(api_client: TestClient, session: Session, world: dict,  # n
     [account] = d["accounts"]
     assert account["key"] == "balady_main" and account["robot_operator"]["email"] == OPERATOR
     assert account["nafath_owner"]["email"] == MANAGER and account["active"] is None
-    assert {x["key"] for x in d["robots"]} == {x.key for x in BALADY.robots}
+    assert {x["key"] for x in d["robots"]} == {      # no Masar robot without masar_main
+        x.key for x in BALADY.robots if BALADY.account_of(x) == "balady_main"}
     assert d["config"]["https"] is False and d["config"]["heartbeat_timeout_seconds"] == 60
 
 

@@ -3,7 +3,7 @@ import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import ar from "@/i18n/ar.json";
-import { PAGE_TITLE_KEYS, pageMetadata, rootTitle, type TitledRoute } from "./page-titles";
+import { PAGE_TITLE_KEYS, layoutMetadata, pageMetadata, rootTitle, type TitledRoute } from "./page-titles";
 
 const APP = join(process.cwd(), "src", "app");
 /** Pages with no name of their own: the sign-in callbacks show the app's name alone. */
@@ -40,9 +40,23 @@ describe("browser tab titles", () => {
     for (const route of pageRoutes(APP).filter((r) => r !== "/" && !UNTITLED.has(r))) {
       expect(Object.keys(PAGE_TITLE_KEYS), route).toContain(route);
       const dir = join(APP, ...route.split("/").filter(Boolean));
-      const files = ["page.tsx", "layout.tsx"].map((f) => join(dir, f)).filter((f) => existsSync(f));
-      const source = files.map((f) => readFileSync(f, "utf8")).join("\n");
-      expect(source, route).toContain(`pageMetadata("${route as TitledRoute}")`);
+      const read = (file: string): string => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), "utf8") : "");
+      const named = read("page.tsx").includes(`pageMetadata("${route as TitledRoute}")`) ||
+        read("layout.tsx").includes(`layoutMetadata("${route as TitledRoute}")`);
+      expect(named, route).toBe(true);
+    }
+  });
+
+  it("keeps the template under a layout that names its page (/assets/[id] under /assets)", () => {
+    const title = layoutMetadata("/assets").title as { default: string; template: string };
+    expect(title.default).toBe("الأصول");
+    expect(title.template.replace("%s", pageMetadata("/assets/[id]").title as string)).toBe("تفاصيل الأصل | متابعة التراخيص | درعة");
+  });
+
+  it("no layout names a page with a plain title (it would cut the template off)", () => {
+    for (const route of pageRoutes(APP)) {
+      const layout = join(APP, ...route.split("/").filter(Boolean), "layout.tsx");
+      if (route !== "/" && existsSync(layout)) expect(readFileSync(layout, "utf8"), route).not.toContain("pageMetadata(");
     }
   });
 });

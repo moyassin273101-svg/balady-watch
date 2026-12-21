@@ -40,3 +40,12 @@ export function rootTitle(): { default: string; template: string } {
 export function pageMetadata(route: TitledRoute): Metadata {
   return { title: t(PAGE_TITLE_KEYS[route]) };
 }
+
+/**
+ * The `metadata` of a layout that names a client page. A layout's plain title would stop the
+ * root template from reaching the pages under it (/assets/[id] showed its name alone), so the
+ * layout passes the same template down.
+ */
+export function layoutMetadata(route: TitledRoute): Metadata {
+  return { title: { default: t(PAGE_TITLE_KEYS[route]), template: rootTitle().template } };
+}

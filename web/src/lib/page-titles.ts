@@ -25,6 +25,7 @@ export const PAGE_TITLE_KEYS = {
   "/audit": "nav.audit",
   "/admin": "nav.admin",
   "/admin/robots": "nav.manageRobots",
+  "/admin/robot-clients": "nav.robotClients",
   "/admin/case-triggers": "nav.caseTriggers",
 } as const;
 

@@ -52,6 +52,17 @@ export const ROUTES: Record<string, Route> = {
     body: gen.zRobotDefinitionPatch,
   },
   "GET /admin/robot-steps": { response: gen.zListRobotStepsAdminRobotStepsGetResponse },
+  // Robot clients (docs/features/robot-clients.md). Create and rotate answer with the token once.
+  "GET /admin/robot-clients": { response: gen.zListRobotClientsAdminRobotClientsGetResponse },
+  "POST /admin/robot-clients": {
+    response: gen.zCreateRobotClientAdminRobotClientsPostResponse,
+    body: gen.zCreateRobotClientAdminRobotClientsPostBody,
+  },
+  "POST /admin/robot-clients/{key}/rotate": {
+    response: gen.zRotateRobotClientAdminRobotClientsKeyRotatePostResponse,
+    body: gen.zRotateRobotClientAdminRobotClientsKeyRotatePostBody,
+  },
+  "POST /admin/robot-clients/{key}/revoke": { response: gen.zRevokeRobotClientAdminRobotClientsKeyRevokePostResponse },
   // Case triggers (docs/features/case-triggers.md).
   "GET /admin/case-triggers": { response: gen.zListCaseTriggersAdminCaseTriggersGetResponse },
   "PATCH /admin/case-triggers/{trigger_id}": {

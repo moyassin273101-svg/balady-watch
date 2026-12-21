@@ -12,6 +12,7 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 CONTRACT_VERSION = "1"
@@ -65,7 +66,7 @@ class MockBatchRobot:
         closure = "yes" if self.scenario == "closure" else "no"
         return {"work_id": wid, "masar_request_no": number, "status": "done",
                 "closure": closure, "reply_text": "إفادة تجريبية",
-                "replied_at": "2026-12-22T09:15:00+03:00"}
+                "replied_at": datetime.now(UTC).isoformat(timespec="seconds")}
 
 
 def main(argv: list[str]) -> int:

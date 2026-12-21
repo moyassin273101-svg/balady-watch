@@ -31,7 +31,6 @@ def test_the_mock_robot_reports_an_uncertain_branch(api_client: TestClient, sess
     assert robot.reported[0]["error_code"] == "BRANCH_MATCH_UNCERTAIN"
 
 
-
 def test_the_mock_robot_reports_no_reply_then_closure(api_client: TestClient,
                                                       session: Session, case: Case,
                                                       token: str) -> None:

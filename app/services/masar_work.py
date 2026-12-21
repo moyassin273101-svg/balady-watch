@@ -119,16 +119,27 @@ def claim(session: Session, client: RobotClient, action: str, limit: int,
     tasks: list[Task] = []
     claim_id = "c_" + secrets.token_urlsafe(18)
     until = at + timedelta(hours=claim_hours())
-    for task in _candidates(session, tid, action, list(defs), at, limit) if defs else []:
-        if len(tasks) >= limit:
+    while defs and len(tasks) < limit:
+        batch = _candidates(session, tid, action, list(defs), at, limit - len(tasks))
+        if not batch:
             break
+        tasks += _take(session, batch, action, claim_id, until, request_key, client, at)
+    session.commit()
+    return _answer(session, tasks, action)
+
+
+def _take(session: Session, batch: list[Task], action: str, claim_id: str, until: datetime,
+          request_key: str | None, client: RobotClient, at: datetime) -> list[Task]:
+    """Lease the batch; a task that gave up (escalated, so never fetched again) is left."""
+    taken = []
+    for task in batch:
         if action == OPEN and _lapsed(session, task, at):
             continue
         set_fields(task, batch_claim_id=claim_id, batch_claimed_until=until,
                    batch_request_key=request_key, batch_client_id=client.id)
-        tasks.append(task)
-    session.commit()
-    return _answer(session, tasks, action)
+        taken.append(task)
+    session.flush()
+    return taken
 
 
 def _answer(session: Session, tasks: list[Task], action: str) -> dict[str, Any]:

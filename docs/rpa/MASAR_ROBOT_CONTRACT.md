@@ -67,6 +67,9 @@ Report **each item right after it is handled**, not at the end of the run. Up to
 - `{"work_id": 905, "masar_request_no": "…", "status": "done", "closure": "yes" | "no",
   "reply_text": "…" (≤ 2000), "replied_at": "2026-12-22T09:15:00+03:00"}` — `replied_at`
   Gregorian ISO 8601 **with an offset**; a Hijri, partial or offset-less date is `invalid`.
+  It may not be in the future or before the request was opened (5 minutes of clock skew
+  allowed). A repeat with the same `closure` is `already_recorded`; another `closure` is a
+  `conflict`.
 - `{"work_id": 905, "masar_request_no": "…", "status": "no_reply"}` — no answer yet: the
   normal state for days, never a failure.
 

@@ -6,7 +6,7 @@ Every item names its `work_id` (a claimed reply task of the robot client's tenan
 with nothing touched and nothing said about another case or tenant. `no_reply` is the normal
 state of a request still waiting: `acknowledged`, the lease released, no attempt counted.
 """
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -35,6 +35,8 @@ from app.timeutil import utc_now
 LATE_AR = "وصلت الإفادة بعد إغلاق الحالة"
 DATE_AR = "replied_at: تاريخ ميلادي كامل بصيغة ISO 8601 مع فرق التوقيت"
 MAX_REPLY = 2000
+SKEW = timedelta(minutes=5)              # the robot's clock may run a little ahead
+WHEN_AR = "replied_at لا يكون في المستقبل ولا قبل فتح طلب مسار"
 OUTCOME = {True: "closure", False: "no_closure"}
 Answer = tuple[bool, str | None, datetime]
 
@@ -65,7 +67,7 @@ def _answer(item: dict[str, Any]) -> Answer:
         raise Invalid("closure: yes أو no")
     text = item.get("reply_text")
     if text is not None and (not isinstance(text, str) or len(text) > MAX_REPLY):
-        raise Invalid("نص الإفادة حتى 2000 حرف")
+        raise Invalid(f"نص الإفادة حتى {MAX_REPLY} حرف")
     return closure, text, replied_at(item.get("replied_at"))
 
 
@@ -94,11 +96,13 @@ def _item(session: Session, client: RobotClient, body: dict[str, Any], item: dic
     if request is None or request.request_no != number:
         return _unknown(session, client, item, "request_not_of_work")
     answer = _answer(item) if status == "done" else None
+    if answer is not None and not request.opened_at - SKEW <= answer[2] <= at + SKEW:
+        raise Invalid(WHEN_AR)
     if request.state == "replied":
         return _repeat(session, client, request, item, answer)
     check_claim(task, body["claim_id"], at)     # a late reply needs a live claim too
     if request.case.state not in ACTIVE_CASE_STATES:
-        return _late(session, client, request, item, answer)
+        return _late(session, client, body, request, task, item, answer, at)
     if task.state != "pending":
         raise Invalid("مهمة قراءة الإفادة ليست بانتظار الروبوت")
     if answer is None:
@@ -133,7 +137,7 @@ def _record(session: Session, client: RobotClient, body: dict[str, Any],
 
 def _repeat(session: Session, client: RobotClient, request: MasarRequest,
             item: dict[str, Any], answer: Answer | None) -> dict[str, Any]:
-    if answer is None or (answer[0], answer[1]) == (request.closure, request.reply_text):
+    if answer is None or answer[0] == request.closure:      # the same answer (closure)
         return verdict(item, "already_recorded")
     alert(session, request.case, f"وصلت لطلب مسار {request.request_no} إفادة مختلفة عن "
                                  "المسجّلة؛ راجع الطلب في مسار")
@@ -143,13 +147,17 @@ def _repeat(session: Session, client: RobotClient, request: MasarRequest,
     return verdict(item, "conflict", "سُجّلت لهذا الطلب إفادة مختلفة")
 
 
-def _late(session: Session, client: RobotClient, request: MasarRequest, item: dict[str, Any],
-          answer: Answer | None) -> dict[str, Any]:
+def _late(session: Session, client: RobotClient, body: dict[str, Any], request: MasarRequest,
+          task: Task, item: dict[str, Any], answer: Answer | None,
+          at: datetime) -> dict[str, Any]:
     """A reply after the case closed is kept for the record; nothing reopens."""
     if answer is None:
         return verdict(item, "case_closed")
+    run = run_row(session, client, task, READ, "done", body, item, at)
     _store(request, answer)
-    set_fields(request, note=LATE_AR)
+    set_fields(request, note=LATE_AR, reply_run_id=run.id)
+    timeline(session, task, f"{LATE_AR}: " + ("إغلاق الفرع" if answer[0] else "لا إغلاق"),
+             "info", {"run_id": run.id}, at)
     audit.record(session, client.tenant_id, actor(client), "masar.reply_late",
                  "masar_request", request.id,
                  after={"request_no": request.request_no, "closure": answer[0]})

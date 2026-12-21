@@ -1,6 +1,6 @@
 """Masar reply robot (`masar_read_reply`, contract §2-§5): every verdict, the reply stored on
 the Masar request, and the step outcome the engine branches on."""
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,12 +25,15 @@ from tests.test_masar_batch import (
 
 case, token = batch.case, batch.token      # the fixtures, shared with test_masar_batch
 
-WHEN = "2026-12-22T09:15:00+03:00"
+
+
+def _now_iso(shift: timedelta = timedelta()) -> str:
+    return (datetime.now(UTC) + shift).isoformat(timespec="seconds")
 
 
 def _reply(work_id: int, number: str = "MS-100", closure: str = "no", **extra: object) -> dict:
     return {"work_id": work_id, "masar_request_no": number, "status": "done",
-            "closure": closure, "reply_text": "لا مانع", "replied_at": WHEN, **extra}
+            "closure": closure, "reply_text": "لا مانع", "replied_at": _now_iso(), **extra}
 
 
 def _read(client: TestClient, token: str, items: list[dict]) -> object:
@@ -59,7 +62,7 @@ def test_a_reply_is_recorded_on_the_request(api_client: TestClient, session: Ses
     session.expire_all()
     request = session.query(MasarRequest).one()
     assert request.state == "replied" and request.closure is flag
-    assert request.replied_at == datetime(2026, 12, 22, 6, 15)          # naive UTC
+    assert request.replied_at.tzinfo is None                            # naive UTC
     assert request.reply_run_id is not None and opened.state == "done"
     assert session.query(AuditLog).filter_by(action="masar.reply").count() == 1
 
@@ -101,6 +104,7 @@ def test_a_late_reply_is_stored_and_reopens_nothing(api_client: TestClient, sess
     request = session.query(MasarRequest).one()
     assert request.state == "replied" and request.note == "وصلت الإفادة بعد إغلاق الحالة"
     assert case.state == "closed" and opened.state == "pending"
+    assert request.reply_run_id is not None                             # a finished run row
 
 
 def test_another_tenants_work_or_another_cases_number_is_unknown(
@@ -128,6 +132,8 @@ def test_another_tenants_work_or_another_cases_number_is_unknown(
     ({"replied_at": "2026-12-22T09:15:00"}, "فرق التوقيت"),               # no offset
     ({"replied_at": "2026-12-22"}, "ميلادي"),                             # date only
     ({"replied_at": "22/12/2026 09:15"}, "ميلادي"),
+    ({"replied_at": _now_iso(timedelta(hours=1))}, "المستقبل"),          # future
+    ({"replied_at": _now_iso(-timedelta(days=30))}, "قبل فتح"),           # before the request
     ({"reply_text": "ن" * 2001}, "2000"),
     ({"closure": "maybe"}, "closure"),
     ({"work_id": None}, "work_id"),

@@ -24,10 +24,12 @@ def upgrade() -> None:
         batch.add_column(sa.Column("batch_client_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(op.f("fk_tasks_batch_client_id_robot_clients"),
                                  "robot_clients", ["batch_client_id"], ["id"])
+        batch.create_index(op.f("ix_tasks_batch_client_id"), ["batch_client_id"])
 
 
 def downgrade() -> None:
     with op.batch_alter_table("tasks") as batch:
+        batch.drop_index(op.f("ix_tasks_batch_client_id"))
         batch.drop_constraint(op.f("fk_tasks_batch_client_id_robot_clients"),
                               type_="foreignkey")
         batch.drop_column("batch_client_id")

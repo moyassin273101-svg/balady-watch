@@ -170,6 +170,20 @@ def test_an_expired_lease_counts_an_attempt_and_three_go_to_a_person(
     assert task.state == "escalated" and task.batch_attempts == 3
 
 
+def test_a_task_that_gives_up_does_not_eat_the_limit(api_client: TestClient,
+                                                     session: Session, branch, case: Case,  # noqa: ANN001
+                                                     token: str) -> None:
+    task = _task(session, case, OPEN)
+    task.batch_attempts, task.batch_claim_id = 2, "c_old"
+    task.batch_claimed_until = utc_now() - timedelta(seconds=1)
+    session.commit()
+    other = _case(session, branch.id, number="LIC-2")
+    w = _work(api_client, token, limit=1)
+    assert [i["work_id"] for i in w["items"]] == [_task(session, other, OPEN).id]
+    session.refresh(task)
+    assert task.state == "escalated"
+
+
 # --- Results: masar_open_request ----------------------------------------------------------
 
 

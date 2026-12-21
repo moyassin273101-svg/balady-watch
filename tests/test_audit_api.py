@@ -235,6 +235,8 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
                                           "the escalation is in the case timeline",
     ("POST", "/rpa/batch/{action}/results"): "masar.request_opened, masar.request_failed, "
                                              "masar.request_conflict, masar.result_refused, "
+                                             "masar.reply, masar.reply_conflict, "
+                                             "masar.reply_late, masar.reply_refused, "
                                              "branch.masar_name",
     ("POST", "/rpa/runs/{run_id}/result"): "robot_run.result",
     ("POST", "/licenses/upload"): "asset.create",

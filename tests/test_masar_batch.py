@@ -298,11 +298,6 @@ def test_another_tenants_work_id_is_unknown_and_reveals_nothing(
     assert session.query(AuditLog).filter_by(action="masar.result_refused").count() == 2
 
 
-def test_the_reply_routes_come_with_the_next_pr(api_client: TestClient, token: str) -> None:
-    r = api_client.post(f"/api/v1/rpa/batch/{READ}/work", headers=_h(token), json={})
-    assert r.status_code == 404
-
-
 def test_the_robot_button_refuses_a_batch_step(api_client: TestClient, session: Session,
                                                grant, case: Case) -> None:  # noqa: ANN001
     from .conftest import auth

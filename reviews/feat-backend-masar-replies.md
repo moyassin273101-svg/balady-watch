@@ -1,8 +1,8 @@
 # Review: feat/backend-masar-replies
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 3:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -66,6 +66,22 @@ Round 2 approved with nits; its 3 nits fixed in 965aa3d (lease release on late r
 
 ### Approved commits
 - 965aa3d fix: review round 2 - a late reply releases its lease; one source of time; repeat rule documented
+
+### Findings
+None.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...8259bcce7c91 on 2026-12-21 11:46._
+
+### Verdict
+owner approval
+
+### Reason
+Merge of origin/main (#129, #113): only conflict was the features README index row; Masar tests pass; AI reviewers down
+
+### Approved commits
+- 8259bcc Merge remote-tracking branch 'origin/main' into feat/backend-masar-replies
 
 ### Findings
 None.

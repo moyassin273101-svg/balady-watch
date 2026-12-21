@@ -161,6 +161,7 @@ class Task(TenantScoped, Base):
     batch_claim_id = Column(String(40), index=True)
     batch_claimed_until = Column(DateTime)
     batch_request_key = Column(String(64))
+    batch_client_id = Column(Integer, ForeignKey("robot_clients.id"))   # who holds the lease
     batch_attempts = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, nullable=False, default=utc_now)
     case = relationship("Case", back_populates="tasks")

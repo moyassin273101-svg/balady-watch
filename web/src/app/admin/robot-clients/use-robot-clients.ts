@@ -98,7 +98,8 @@ export function useRobotClients(fallback: string) {
   const loaded = useLoad(() => (allowed ? listRobotClients() : Promise.resolve([])), allowed ? "clients" : "none");
   const [changes, setChanges] = useState<RobotClientOut[]>([]);
   // The token lives only here, in memory, until its dialog closes (lib/robot-clients.ts).
-  const [token, dispatch] = useReducer(tokenReducer, null);
+  const [tokens, dispatch] = useReducer(tokenReducer, []);
+  const token = tokens[0] ?? null;
 
   const onSaved = useCallback<Saved>((client) => setChanges((old) => [...old, client]), []);
   const showToken = useCallback<ShowToken>(

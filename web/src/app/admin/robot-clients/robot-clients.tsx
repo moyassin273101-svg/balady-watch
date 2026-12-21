@@ -59,7 +59,8 @@ export function RobotClients() {
       )}
       {page.loaded.loading && <LoadingState />}
       {page.loaded.error && <ErrorState error={page.loaded.error} onRetry={page.reload} />}
-      {page.loaded.data && (
+      {/* Rows saved here stay visible even when the list itself failed to load. */}
+      {(page.loaded.data || page.rows.length > 0) && (
         <RobotClientsTable
           rows={page.rows}
           onRefresh={page.reload}

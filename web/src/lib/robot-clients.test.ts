@@ -142,9 +142,26 @@ describe("the token is shown once and kept nowhere else", () => {
   const shown: IssuedToken = { key: "masar_batch", token: FAKE_TOKEN, kind: "created" };
 
   it("closing the dialog forgets the token", () => {
-    const open = tokenReducer(null, { type: "show", issued: shown });
-    expect(open?.token).toBe(FAKE_TOKEN);
-    expect(tokenReducer(open, { type: "close" })).toBeNull();
+    const open = tokenReducer([], { type: "show", issued: shown });
+    expect(open[0]?.token).toBe(FAKE_TOKEN);
+    expect(tokenReducer(open, { type: "close" })).toEqual([]);
+  });
+
+  it("a second token waits for the first dialog instead of replacing it", () => {
+    const rotated: IssuedToken = { key: "masar_reader", token: `${FAKE_TOKEN}_2`, kind: "rotated" };
+    const both = tokenReducer(tokenReducer([], { type: "show", issued: shown }), { type: "show", issued: rotated });
+    expect(both.map((t) => t.key)).toEqual(["masar_batch", "masar_reader"]);
+    const next = tokenReducer(both, { type: "close" });
+    expect(next).toEqual([rotated]);
+    expect(tokenReducer(next, { type: "close" })).toEqual([]);
+  });
+
+  it("an action value newer than this build does not lose the issued token", () => {
+    const newer = { ...issued, actions: ["masar_future_action"] } as unknown as RobotClientIssued;
+    const { client: row, token } = splitIssued(newer, "rotated");
+    expect(token.token).toBe(FAKE_TOKEN);
+    expect(row.actions).toEqual(["masar_future_action"]);
+    expect(JSON.stringify(row)).not.toContain(FAKE_TOKEN);
   });
 
   it("the list row of an issued answer carries no token", () => {

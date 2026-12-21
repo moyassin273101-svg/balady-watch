@@ -112,11 +112,14 @@ Escape, revoke; after closing, the token was in neither the page, storage nor th
 - Refusals of a known client are audited; unknown tokens are only logged (no token text) and
   counted against the client address.
 - Codex round owed after 2026-12-22 (`docs/REVIEW_GATE.md`).
-- Web: the token lives only in the token dialog's reducer state and is dropped when it
-  closes. It is never in React Query or Refine's cache (the screen calls `apiFetch` itself),
-  never in storage, the URL, a log or an error message, and never fetched again. The issued
-  answer's row is parsed through `RobotClientOut`, which drops the token. Contract-mismatch
-  logs (`lib/contract-log.ts`) hold field paths only, never values.
+- Web: the token lives only in the page's reducer state, a queue shown one dialog at a time,
+  and each is dropped when its dialog closes (a create and a rotate finishing together never
+  replace an unsaved token). It is never in React Query or Refine's cache (the screen calls
+  `apiFetch` itself), never in storage, the URL, a log or an error message, and never fetched
+  again. The issued answer's row is the answer without its `token` field (no strict parse, so
+  an action value newer than the build cannot lose an issued token). Contract-mismatch logs
+  (`lib/contract-log.ts`) hold field paths only, never values. Rows saved on the page stay
+  visible when the list itself failed to load.
 
 ## 8. Limits
 - No un-revoke (create a new client). The web offers rotate on an expired client (the API

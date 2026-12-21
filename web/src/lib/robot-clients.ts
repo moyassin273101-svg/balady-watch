@@ -2,7 +2,7 @@
 
 import { apiFetch } from "./api";
 import { apiTime } from "./datetime";
-import { zRobotClientCreate, zRobotClientOut } from "@/schemas/generated/zod.gen";
+import { zRobotClientCreate } from "@/schemas/generated/zod.gen";
 import type { RobotClientCreate, RobotClientIssued, RobotClientOut } from "@/types";
 
 /**
@@ -113,16 +113,21 @@ export interface IssuedToken {
 
 export type TokenAction = { type: "show"; issued: IssuedToken } | { type: "close" };
 
-/** The token dialog's state: closing it forgets the token. */
-export function tokenReducer(_state: IssuedToken | null, action: TokenAction): IssuedToken | null {
-  return action.type === "show" ? action.issued : null;
+/**
+ * The tokens waiting to be shown, in order; the dialog shows the first. Closing it forgets
+ * that token. A second issue (a create and a rotate finishing together) waits its turn
+ * instead of replacing a token the administrator has not saved yet.
+ */
+export function tokenReducer(state: readonly IssuedToken[], action: TokenAction): readonly IssuedToken[] {
+  return action.type === "show" ? [...state, action.issued] : state.slice(1);
 }
 
 /** An issued answer split into the list row (no token) and the token for the dialog. */
 export function splitIssued(issued: RobotClientIssued, kind: IssuedToken["kind"]): { client: RobotClientOut; token: IssuedToken } {
-  // The generated schema drops unknown fields, so the row never carries the token.
-  const client = zRobotClientOut.parse(issued) as RobotClientOut;
-  return { client, token: { key: issued.key, token: issued.token, kind } };
+  // Only the token is taken out: no strict parse, so an action value newer than this build
+  // (the contract allows new enum values) cannot lose a token the API has already issued.
+  const { token, ...client } = issued;
+  return { client, token: { key: issued.key, token, kind } };
 }
 
 /** Replace a row in place, or put a new one first. */

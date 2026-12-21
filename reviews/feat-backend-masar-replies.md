@@ -1,7 +1,8 @@
 # Review: feat/backend-masar-replies
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 3:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -52,3 +53,19 @@ approve with nits
 - File and function sizes are within limits (`masar_replies.py` 166 lines, `masar_results.py` 283, `masar_work.py` 172, `api/batch.py` 84; new tests within 500).
 - `docs/features/masar-batch.md` test list matches the actual test names and behavior; the mock robot reads its token from the environment only and never prints it.
 - No secrets, real license numbers or customer data appear in the diff.
+
+## Round 3
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...965aa3d24798 on 2026-12-21 11:28._
+
+### Verdict
+owner approval
+
+### Reason
+Round 2 approved with nits; its 3 nits fixed in 965aa3d (lease release on late reply + test, utc_now); reviewed by architect; all AI reviewers down (rate limit / 503)
+
+### Approved commits
+- 965aa3d fix: review round 2 - a late reply releases its lease; one source of time; repeat rule documented
+
+### Findings
+None.

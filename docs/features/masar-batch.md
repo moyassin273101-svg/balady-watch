@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend only; no registered template uses the Masar steps until PR 4 (renewal v4) |
-| Last updated | 2026-12-20, `feat/backend-masar-batch` (renewal v4 PR 3a: `masar_open_request`) |
+| Last updated | 2026-12-21, `feat/backend-masar-replies` (renewal v4 PR 3b: `masar_read_reply`, mock robot, claim fixes) |
 | Owners | backend: Claude Code backend session · web: — |
 | Design | `docs/features/renewal-v4-design.md` §c, §d, §j.1–4; contract `docs/rpa/MASAR_ROBOT_CONTRACT.md` v1 |
 
@@ -39,7 +39,7 @@ gets its own verdict, so one bad item never spoils the batch.
 | Table | Read / write | Scope applied | Audit action |
 |---|---|---|---|
 | `masar_requests` (0025) | write | `tenant_id` of the robot client | `masar.request_opened`, `masar.reply`, `masar.reply_late`, conflicts |
-| `tasks` (`batch_claim_*`, `batch_attempts`, state, outcome) | write | same | in the above |
+| `tasks` (`batch_claim_*`, `batch_client_id` (0026), `batch_attempts`, state, outcome) | write | same | in the above |
 | `robot_runs` (`mode = batch`, finished rows) | write | same | in the above |
 | `branches.masar_branch_name` | write | same | `branch.masar_name` |
 | `alerts`, `agent_steps` (timeline), `case_events` | write | same | — |
@@ -53,8 +53,18 @@ None yet (PR 5, web). The robot button answers 409 «ينفذ هذه الخطو�
 manager; done → request + task done + run + branch name; repeat → already_recorded; other
 number → conflict + alert; expired claim → invalid; one bad item among good ones;
 BRANCH_MATCH_UNCERTAIN → escalated with candidates; contract mismatch 409; another tenant's
-work id → unknown, the same answer as a missing one, nothing touched; reply routes 404 until
-3b; the robot button's 409; user session 401.
+work id → unknown, the same answer as a missing one, nothing touched; a request_key reused
+by another client or action returns nothing of theirs; `done` with no saved branch name and
+a missing or < 0.9 score → invalid; the robot button's 409; user session 401.
+`tests/test_masar_replies.py`: recorded (closure yes / no, reply on the request, naive UTC);
+no_reply → acknowledged, lease released, no attempt; already_recorded and conflict (first
+stays, alert, audit denied); late reply on a closed case → stored, case_closed, nothing
+reopened; unknown for another tenant's work id, another case's number or a missing work id
+(audited denied, no detail); invalid for a Hijri, offset-less or date-only `replied_at`,
+reply_text > 2000, bad closure, no work_id, expired lease; the engine branches on
+`closure` / `no_closure`. `tests/test_masar_mock.py`: the mock robot end to end (ok,
+uncertain, no_reply, closure). `tests/test_masar_claim_pg.py` (integration): two claims at
+the same moment never share a work_id.
 
 ## 7. Security notes
 - The tenant is always the robot client's; every lookup filters by it. An unknown work id or
@@ -62,12 +72,13 @@ work id → unknown, the same answer as a missing one, nothing touched; reply ro
 - Item fields are the agreed ones only (data minimisation); request numbers are validated.
 - Each item is its own transaction; an unexpected error is logged with its trace and the item
   answers `invalid` with a generic Arabic detail.
+- Work calls lock their candidate rows on Postgres (`FOR UPDATE SKIP LOCKED`); a held claim
+  is returned only to the client and action that made it (`tasks.batch_client_id`).
+- A reply names its work_id and that task's request number; any other pair is `unknown`.
 - Codex round owed after 2026-12-22 (`docs/REVIEW_GATE.md`).
 
 ## 8. Limits
-- Split (over 400 lines): **PR 3b** (`feat/backend-masar-replies`): `masar_read_reply`
-  results (recorded / acknowledged / already_recorded / conflict / case_closed / unknown, the
-  late reply), its tests and the mock batch robot. **PR 3c** (`feat/backend-masar-setup`):
+- Split (over 400 lines): PR 3a opening, PR 3b replies and the mock robot (done). **PR 3c** (`feat/backend-masar-setup`):
   the adapter and registry shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`,
   registry by (kind, version)), `ensure_robot_setup` for Masar robots, the admin registry's
   new actions, and the licensing manager's confirm-branch action. Until then batch robots

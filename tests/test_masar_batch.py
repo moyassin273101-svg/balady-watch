@@ -170,6 +170,20 @@ def test_an_expired_lease_counts_an_attempt_and_three_go_to_a_person(
     assert task.state == "escalated" and task.batch_attempts == 3
 
 
+def test_a_task_that_gives_up_does_not_eat_the_limit(api_client: TestClient,
+                                                     session: Session, branch, case: Case,  # noqa: ANN001
+                                                     token: str) -> None:
+    task = _task(session, case, OPEN)
+    task.batch_attempts, task.batch_claim_id = 2, "c_old"
+    task.batch_claimed_until = utc_now() - timedelta(seconds=1)
+    session.commit()
+    other = _case(session, branch.id, number="LIC-2")
+    w = _work(api_client, token, limit=1)
+    assert [i["work_id"] for i in w["items"]] == [_task(session, other, OPEN).id]
+    session.refresh(task)
+    assert task.state == "escalated"
+
+
 # --- Results: masar_open_request ----------------------------------------------------------
 
 
@@ -247,7 +261,7 @@ def test_one_bad_item_does_not_spoil_the_others(api_client: TestClient, session:
          "masar_request_no": "not a number!"},
         {"work_id": 2147483647, "status": "done", "masar_request_no": "MS-3"},
         {"work_id": _task(session, other, OPEN).id, "status": "done",
-         "masar_request_no": "MS-2"}])
+         "masar_request_no": "MS-2", "match_score": 0.95}])
     assert _verdicts(r) == ["invalid", "unknown", "recorded"]
     assert [m.request_no for m in session.query(MasarRequest)] == ["MS-2"]
 
@@ -298,9 +312,44 @@ def test_another_tenants_work_id_is_unknown_and_reveals_nothing(
     assert session.query(AuditLog).filter_by(action="masar.result_refused").count() == 2
 
 
-def test_the_reply_routes_come_with_the_next_pr(api_client: TestClient, token: str) -> None:
-    r = api_client.post(f"/api/v1/rpa/batch/{READ}/work", headers=_h(token), json={})
-    assert r.status_code == 404
+def test_a_request_key_reused_by_another_client_or_action_returns_nothing_of_theirs(
+        api_client: TestClient, session: Session, case: Case, token: str) -> None:
+    first = _work(api_client, token, request_key="run-1")
+    assert len(first["items"]) == 1
+    other = clients.create(session, T, audit.CLI, key="second", display_name_ar="ثان",
+                           actions=[OPEN, READ]).token
+    session.commit()
+    assert _work(api_client, other, request_key="run-1")["items"] == []
+    assert _work(api_client, token, READ, request_key="run-1")["items"] == []
+    task = _task(session, case, OPEN)
+    session.refresh(task)
+    assert task.batch_claim_id == first["claim_id"]           # the first claim is untouched
+
+
+@pytest.mark.parametrize("score", [None, 0.89])
+def test_done_without_a_saved_branch_name_needs_a_sure_match(
+        api_client: TestClient, session: Session, case: Case, token: str,
+        score: float | None) -> None:
+    w = _work(api_client, token)
+    item = {"work_id": _task(session, case, OPEN).id, "status": "done",
+            "masar_request_no": "MS-1", "masar_branch_name": "العليا"}
+    r = _results(api_client, token, w["claim_id"], [item | {"match_score": score}])
+    assert _verdicts(r) == ["invalid"] and "0.9" in r.json()["items"][0]["detail"]
+    session.expire_all()
+    assert session.query(MasarRequest).count() == 0 and session.query(RobotRun).count() == 0
+    assert case.asset.branch.masar_branch_name is None
+
+
+def test_done_with_a_saved_branch_name_needs_no_score(api_client: TestClient,
+                                                      session: Session, case: Case,
+                                                      token: str) -> None:
+    case.asset.branch.masar_branch_name = "العليا - الرياض"
+    session.commit()
+    w = _work(api_client, token)
+    r = _results(api_client, token, w["claim_id"], [
+        {"work_id": _task(session, case, OPEN).id, "status": "done",
+         "masar_request_no": "MS-1"}])
+    assert _verdicts(r) == ["recorded"]
 
 
 def test_the_robot_button_refuses_a_batch_step(api_client: TestClient, session: Session,

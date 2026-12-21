@@ -35,6 +35,8 @@ EXPIRED_AR = "انتهت مدة حجز هذا العنصر أو لا يخص هذ
 BAD_NO_AR = "رقم طلب مسار غير صالح (حروف إنجليزية وأرقام و- حتى 64)"
 TAKEN_AR = ("أبلغ روبوت مسار عن رقم الطلب {no} لهذه الحالة وهو مسجّل لحالة أخرى؛ "
             "راجع الطلب في مسار")
+UNSURE_AR = ("لا يوجد اسم محفوظ للفرع في مسار ودرجة المطابقة ناقصة أو أقل من 0.9؛ "
+             "أبلغ BRANCH_MATCH_UNCERTAIN بدلًا من done")
 CONFLICT_AR = ("أبلغ روبوت مسار عن رقم طلب مختلف ({new}) لحالة سُجّل لها الطلب {old}؛ "
                "راجع الطلبين في مسار")
 
@@ -86,7 +88,8 @@ def check_claim(task: Task, claim_id: str, at: datetime) -> None:
 
 
 def release(task: Task) -> None:
-    set_fields(task, batch_claim_id=None, batch_claimed_until=None, batch_request_key=None)
+    set_fields(task, batch_claim_id=None, batch_claimed_until=None, batch_request_key=None,
+               batch_client_id=None)
 
 
 def run_row(session: Session, client: RobotClient, task: Task, action: str, status: str,
@@ -182,14 +185,15 @@ def _opened(session: Session, client: RobotClient, body: dict[str, Any], task: T
                          "سُجّل لهذه الحالة رقم طلب آخر")(item)
     if task.case.state not in ACTIVE_CASE_STATES:
         return verdict(item, "case_closed")
+    check_claim(task, body["claim_id"], at)     # an expired lease learns nothing more
     taken = session.scalars(select(MasarRequest).where(
         MasarRequest.tenant_id == task.tenant_id, MasarRequest.request_no == number)).first()
     if taken is not None:
         return _conflict(session, client, task, TAKEN_AR.format(no=number),
                          {"reported": number, "recorded_case_id": taken.case_id},
                          "رقم طلب مسار هذا مسجّل بالفعل لحالة أخرى")(item)
-    check_claim(task, body["claim_id"], at)
     name = _branch_name(item)
+    _check_match(task, item)
     run = run_row(session, client, task, OPEN, "done", body, item, at)
     session.add(MasarRequest(tenant_id=task.tenant_id, case_id=task.case_id, task_id=task.id,
                              request_no=number, state="opened", opened_at=at,
@@ -219,6 +223,14 @@ def _branch_name(item: dict[str, Any]) -> str | None:
     if not isinstance(name, str) or not 0 < len(name.strip()) <= 200:
         raise Invalid("اسم الفرع في مسار حتى 200 حرف")
     return name.strip()
+
+
+def _check_match(task: Task, item: dict[str, Any]) -> None:
+    """A branch with no saved Masar name is chosen by the robot: it must be sure (§j.1)."""
+    score = item.get("match_score")
+    if not task.case.asset.branch.masar_branch_name and (
+            not isinstance(score, int | float) or score < MIN_SCORE):
+        raise Invalid(UNSURE_AR)
 
 
 def _store_branch_name(session: Session, client: RobotClient, task: Task,

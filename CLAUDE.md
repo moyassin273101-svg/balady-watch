@@ -24,7 +24,7 @@ api/          FastAPI: thin routes under /api/v1, deps.py (guards), schemas*.py,
 workflows/    the case engine on Temporal (activities over app.services); worker.py
 agents/       renewal agent (Pydantic AI): exactly five tools, no pay / accept / delete
 orchestrator/ robot contract in code + the mock robot
-alembic/      migrations (0001 → 0025); scripts/  review, gates, security, infra, hooks
+alembic/      migrations (0001 → 0026); scripts/  review, gates, security, infra, hooks
 tests/        pytest (unit: in-memory SQLite, no network; `integration` marker for CI)
 web/          Next.js + Refine (pnpm): the frontend session's; backend: generated API outputs only
 dashboard/    Streamlit, FROZEN (bug fixes only)

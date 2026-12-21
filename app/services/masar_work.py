@@ -5,7 +5,9 @@ only. The tenant is always the robot client's.
 - `masar_open_request`: pending tasks of the step its robot serves, with no Masar request.
 - `masar_read_reply`: pending tasks of the reply step whose case has an `opened` request.
 - A lease (`RPA_BATCH_CLAIM_HOURS`, default 4) hides an item from other calls. The same
-  `request_key` within the lease returns the same claim and counts no attempt.
+  `request_key` from the same client and action, within the lease, returns the same claim
+  and counts no attempt. On Postgres the candidate rows are locked (FOR UPDATE SKIP
+  LOCKED), so two work calls at the same moment never claim the same task.
 - `masar_open_request` only: a lease that ended without a result counts one attempt; at
   MAX_ATTEMPTS the task goes to the licensing manager.
 """
@@ -62,7 +64,7 @@ def definitions(session: Session, tenant_id: str, action: str) -> dict[str, Robo
 
 
 def _candidates(session: Session, tid: str, action: str, step_keys: list[str],
-                at: datetime) -> list[Task]:
+                at: datetime, limit: int) -> list[Task]:
     q = (select(Task).join(TemplateStep, Task.step_id == TemplateStep.id)
          .join(Case, Task.case_id == Case.id)
          .where(Task.tenant_id == tid, Task.state.in_(WAITING),
@@ -75,7 +77,9 @@ def _candidates(session: Session, tid: str, action: str, step_keys: list[str],
             MasarRequest.tenant_id == tid)))
     else:
         q = q.where(Task.case_id.in_(opened))
-    return list(session.scalars(q.order_by(Task.id)))
+    # SQLite ignores FOR UPDATE; Postgres skips the rows another work call has locked.
+    q = q.order_by(Task.id).limit(limit).with_for_update(skip_locked=True, of=Task)
+    return list(session.scalars(q))
 
 
 def _lapsed(session: Session, task: Task, at: datetime) -> bool:
@@ -84,41 +88,58 @@ def _lapsed(session: Session, task: Task, at: datetime) -> bool:
         return False
     attempts = cast(int, task.batch_attempts or 0) + 1
     set_fields(task, batch_attempts=attempts, batch_claim_id=None, batch_claimed_until=None,
-               batch_request_key=None)
+               batch_request_key=None, batch_client_id=None)
     if attempts < MAX_ATTEMPTS:
         return False
     hand_to_human(session, task, GAVE_UP_AR.format(n=attempts), 1.0, at)
     return True
 
 
-def _held(session: Session, tid: str, key: str, at: datetime) -> list[Task]:
-    return list(session.scalars(select(Task).where(
-        Task.tenant_id == tid, Task.batch_request_key == key,
-        cast(Any, Task.batch_claimed_until) > at).order_by(Task.id)))
+def _held(session: Session, client: RobotClient, key: str, step_keys: list[str],
+          at: datetime) -> list[Task]:
+    """This client's live claim for this key on this action's steps (never another's)."""
+    return list(session.scalars(select(Task).join(TemplateStep, Task.step_id == TemplateStep.id)
+                                .where(Task.tenant_id == client.tenant_id,
+                                       Task.batch_client_id == client.id,
+                                       Task.batch_request_key == key,
+                                       TemplateStep.key.in_(step_keys),
+                                       cast(Any, Task.batch_claimed_until) > at)
+                                .order_by(Task.id)))
 
 
 def claim(session: Session, client: RobotClient, action: str, limit: int,
           request_key: str | None, now: datetime | None = None) -> dict[str, Any]:
     """Claim up to `limit` items for the lease. Commits."""
     at, tid = now or utc_now(), str(client.tenant_id)
-    if request_key:
-        held = _held(session, tid, request_key, at)
+    defs = definitions(session, tid, action)
+    if request_key and defs:
+        held = _held(session, client, request_key, list(defs), at)
         if held:
             return _answer(session, held, action)
-    defs = definitions(session, tid, action)
     tasks: list[Task] = []
     claim_id = "c_" + secrets.token_urlsafe(18)
     until = at + timedelta(hours=claim_hours())
-    for task in _candidates(session, tid, action, list(defs), at) if defs else []:
-        if len(tasks) >= limit:
+    while defs and len(tasks) < limit:
+        batch = _candidates(session, tid, action, list(defs), at, limit - len(tasks))
+        if not batch:
             break
+        tasks += _take(session, batch, action, claim_id, until, request_key, client, at)
+    session.commit()
+    return _answer(session, tasks, action)
+
+
+def _take(session: Session, batch: list[Task], action: str, claim_id: str, until: datetime,
+          request_key: str | None, client: RobotClient, at: datetime) -> list[Task]:
+    """Lease the batch; a task that gave up (escalated, so never fetched again) is left."""
+    taken = []
+    for task in batch:
         if action == OPEN and _lapsed(session, task, at):
             continue
         set_fields(task, batch_claim_id=claim_id, batch_claimed_until=until,
-                   batch_request_key=request_key)
-        tasks.append(task)
-    session.commit()
-    return _answer(session, tasks, action)
+                   batch_request_key=request_key, batch_client_id=client.id)
+        taken.append(task)
+    session.flush()
+    return taken
 
 
 def _answer(session: Session, tasks: list[Task], action: str) -> dict[str, Any]:

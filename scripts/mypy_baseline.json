@@ -1070,12 +1070,6 @@
  {
   "file": "app/services/robot_registry.py",
   "code": "arg-type",
-  "message": "Argument 1 to \"_\" has incompatible type \"_\"; expected \"_\"",
-  "count": 1
- },
- {
-  "file": "app/services/robot_registry.py",
-  "code": "arg-type",
   "message": "Argument 2 to \"_\" has incompatible type \"_\"; expected \"_\"",
   "count": 7
  },

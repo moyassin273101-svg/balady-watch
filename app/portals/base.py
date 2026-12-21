@@ -12,15 +12,18 @@ ROBOT_ACTIONS: tuple[str, ...] = (       # same list as app.models.robots (DB co
     "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
     "masar_open_request", "masar_read_reply",   # batch robots (MASAR_ROBOT_CONTRACT.md)
 )
+ROBOT_MODES: tuple[str, ...] = ("attended", "batch")   # within app.models.robots' list
 _KEY = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 
 
 @dataclass(frozen=True)
 class AccountSpec:
-    """The portal login the robots use (one per adapter; credentials stay in Orchestrator)."""
+    """A portal login the robots use (credentials stay in Orchestrator). The adapter's
+    `account` is created for every tenant; an extra account (e.g. Masar) only by an admin."""
     key: str                         # portal_accounts.key, e.g. "balady_main"
     name_ar: str
     credential_asset: str            # Orchestrator credential asset name
+    portal: str | None = None        # portal_accounts.portal; None = the adapter's key
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,8 @@ class RobotSpec:
     action: str                      # one of ROBOT_ACTIONS (the robot contract's actions)
     step_key: str                    # the template step it serves (robot or agent_check)
     process_name: str                # UiPath process (attended: started by Robot JS)
+    account_key: str | None = None   # one of the adapter's accounts; None = its `account`
+    mode: str = "attended"           # one of ROBOT_MODES (batch: pulls its work, §c)
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,10 @@ class PortalAdapter:
     asset_label_ar: str              # label of that kind in the UI
     template: TemplateDef            # the renewal workflow (template.asset_kind == asset_kind)
     account: AccountSpec
+    # Other versions of the renewal template (same kind): a tenant runs one of them (PR 4's
+    # per-tenant switch); `template` is the default. Robots may serve a step of any version.
+    template_versions: tuple[TemplateDef, ...] = field(default=())
+    extra_accounts: tuple[AccountSpec, ...] = field(default=())
     robots: tuple[RobotSpec, ...] = field(default=())
     extraction: ExtractionSpec = field(default_factory=lambda: ExtractionSpec(""))
     # The human step "approve Nafath" (optional): opened for the account's Nafath owner as
@@ -62,7 +71,72 @@ class PortalAdapter:
 
     @property
     def templates(self) -> tuple[TemplateDef, ...]:
+        """The default renewal version and the situation templates."""
         return (self.template, *self.situation_templates)
+
+    @property
+    def renewal_versions(self) -> tuple[TemplateDef, ...]:
+        return (self.template, *self.template_versions)
+
+    @property
+    def all_templates(self) -> tuple[TemplateDef, ...]:
+        """Every template of every version."""
+        return (*self.renewal_versions, *self.situation_templates)
+
+    @property
+    def accounts(self) -> tuple[AccountSpec, ...]:
+        return (self.account, *self.extra_accounts)
+
+    def account_of(self, robot: RobotSpec) -> str:
+        """The portal account key a robot runs on."""
+        return robot.account_key or self.account.key
+
+    def account_portal(self, account: AccountSpec) -> str:
+        return account.portal or self.key
+
+    def _version_problems(self) -> list[str]:
+        out: list[str] = []
+        versions = [t.version for t in self.renewal_versions]
+        if len(set(versions)) != len(versions):
+            out.append(f"template {self.template.kind} repeats a version")
+        for t in self.template_versions:
+            if (t.kind, t.asset_kind, t.trigger) != (self.template.kind, self.asset_kind,
+                                                     EXPIRING):
+                out.append(f"template version {t.kind} v{t.version} must be another version "
+                           f"of {self.template.kind}")
+            keys, seqs = [s.key for s in t.steps], [s.seq for s in t.steps]
+            if len(set(keys)) != len(keys) or len(set(seqs)) != len(seqs):
+                out.append(f"template {t.kind} v{t.version} repeats a step key or seq")
+            out += [f"template {t.kind} v{t.version}: {p}" for p in outcome_problems(t.steps)]
+        keys = [a.key for a in self.accounts]
+        if len(set(keys)) != len(keys):
+            out.append("account keys repeat")
+        return out
+
+    def _robot_problems(self) -> list[str]:
+        out: list[str] = []
+        steps = {s.key: s for t in self.renewal_versions for s in t.steps}
+        accounts = {a.key for a in self.accounts}
+        for r in self.robots:
+            step = steps.get(r.step_key)
+            if r.action not in ROBOT_ACTIONS:
+                out.append(f"robot {r.key}: unknown action {r.action!r} "
+                           f"(one of {', '.join(ROBOT_ACTIONS)})")
+            if r.mode not in ROBOT_MODES:
+                out.append(f"robot {r.key}: unknown mode {r.mode!r}")
+            if self.account_of(r) not in accounts:
+                out.append(f"robot {r.key}: account {self.account_of(r)!r} is not the "
+                           "adapter's")
+            if step is None:
+                out.append(f"robot {r.key}: no step {r.step_key!r} in the template")
+            elif step.type not in ("robot", "agent_check"):
+                out.append(f"robot {r.key}: step {r.step_key!r} is a {step.type} step")
+        for step in steps.values():
+            if step.type == "robot" and not any(r.step_key == step.key for r in self.robots):
+                out.append(f"robot step {step.key!r} has no robot definition")
+        if len({r.key for r in self.robots}) != len(self.robots):
+            out.append("robot keys repeat")
+        return out
 
     def _situation_problems(self) -> list[str]:
         out: list[str] = []
@@ -89,7 +163,8 @@ class PortalAdapter:
 
     def problems(self) -> list[str]:
         """What is wrong with this adapter on its own (empty = valid)."""
-        out: list[str] = self._situation_problems()
+        out: list[str] = (self._situation_problems() + self._version_problems()
+                          + self._robot_problems())
         for name in ("key", "asset_kind"):
             if not _KEY.match(getattr(self, name)):
                 out.append(f"{name} {getattr(self, name)!r} must be snake_case")
@@ -102,20 +177,6 @@ class PortalAdapter:
             out.append(f"template {self.template.kind} repeats a step key or seq")
         for t in self.templates:
             out += [f"template {t.kind}: {p}" for p in outcome_problems(t.steps)]
-        for r in self.robots:
-            step = steps.get(r.step_key)
-            if r.action not in ROBOT_ACTIONS:
-                out.append(f"robot {r.key}: unknown action {r.action!r} "
-                           f"(one of {', '.join(ROBOT_ACTIONS)})")
-            if step is None:
-                out.append(f"robot {r.key}: no step {r.step_key!r} in the template")
-            elif step.type not in ("robot", "agent_check"):
-                out.append(f"robot {r.key}: step {r.step_key!r} is a {step.type} step")
-        for step in self.template.steps:
-            if step.type == "robot" and not any(r.step_key == step.key for r in self.robots):
-                out.append(f"robot step {step.key!r} has no robot definition")
-        if len({r.key for r in self.robots}) != len(self.robots):
-            out.append("robot keys repeat")
         nafath = steps.get(self.nafath_step) if self.nafath_step else None
         if self.nafath_step and (nafath is None or nafath.type != "human"):
             out.append(f"nafath_step {self.nafath_step!r} is not a human step of the template")

@@ -92,14 +92,15 @@ def active_link(session: Session, tid: str, asset_kind: str, trigger: str, *,
 def compatible_robots(session: Session, tid: str, definition: TemplateDef
                       ) -> list[RobotDefinition]:
     """The tenant's active robots that can serve the template's robot step: same step and
-    action, on the kind's portal account."""
+    action, on one of the kind's portal accounts."""
     key, adapter = robot_step_key(definition), adapter_for_kind(definition.asset_kind)
     if key is None or adapter is None:
         return []
     return list(session.scalars(select(RobotDefinition).where(
         RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
         RobotDefinition.step_key == key, RobotDefinition.action == key,
-        RobotDefinition.account_key == adapter.account.key).order_by(RobotDefinition.id)))
+        RobotDefinition.account_key.in_([x.key for x in adapter.accounts])
+    ).order_by(RobotDefinition.id)))
 
 
 def _snapshot(row: CaseTrigger) -> dict[str, Any]:

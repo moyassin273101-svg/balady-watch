@@ -59,8 +59,8 @@ def _check(adapters: Iterable[PortalAdapter]) -> None:
     for a in adapters:
         problems = a.problems()
         values = {"key": [a.key], "asset_kind": [a.asset_kind],
-                  "template": [t.kind for t in a.templates],
-                  "account": [a.account.key], "robot": [r.key for r in a.robots]}
+                  "template": [f"{t.kind} v{t.version}" for t in a.all_templates],
+                  "account": [x.key for x in a.accounts], "robot": [r.key for r in a.robots]}
         for what, keys in values.items():
             for k in keys:
                 if k in seen[what]:
@@ -91,12 +91,25 @@ def adapter_for_kind(kind: str) -> PortalAdapter | None:
 
 
 def templates() -> list[TemplateDef]:
-    """Every template: each adapter's renewal first, then its situation templates."""
+    """The default version of every template: each adapter's renewal first, then its
+    situation templates."""
     return [t for a in adapters() for t in a.templates]
 
 
-def template_def(kind: str) -> TemplateDef | None:
-    return next((t for t in templates() if t.kind == kind), None)
+def all_templates() -> list[TemplateDef]:
+    """Every template at every version."""
+    return [t for a in adapters() for t in a.all_templates]
+
+
+def template_def(kind: str, version: int | None = None) -> TemplateDef | None:
+    """A template by kind: the default version, or the given one."""
+    if version is None:
+        return next((t for t in templates() if t.kind == kind), None)
+    return next((t for t in all_templates() if (t.kind, t.version) == (kind, version)), None)
+
+
+def adapter_for_template(kind: str) -> PortalAdapter | None:
+    return next((a for a in adapters() if any(t.kind == kind for t in a.all_templates)), None)
 
 
 def templates_for(asset_kind: str, trigger: str) -> list[TemplateDef]:

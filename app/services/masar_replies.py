@@ -96,9 +96,9 @@ def _item(session: Session, client: RobotClient, body: dict[str, Any], item: dic
     answer = _answer(item) if status == "done" else None
     if request.state == "replied":
         return _repeat(session, client, request, item, answer)
+    check_claim(task, body["claim_id"], at)     # a late reply needs a live claim too
     if request.case.state not in ACTIVE_CASE_STATES:
         return _late(session, client, request, item, answer)
-    check_claim(task, body["claim_id"], at)
     if task.state != "pending":
         raise Invalid("مهمة قراءة الإفادة ليست بانتظار الروبوت")
     if answer is None:

@@ -152,6 +152,19 @@ def test_an_expired_lease_is_invalid(api_client: TestClient, session: Session, o
     assert _verdicts(r) == ["invalid"] and "انتهت" in r.json()["items"][0]["detail"]  # type: ignore[attr-defined]
 
 
+def test_a_late_reply_without_a_live_claim_is_invalid(api_client: TestClient,
+                                                      session: Session, case: Case,
+                                                      opened: Task, token: str) -> None:
+    w = _work(api_client, token, READ)
+    case.state = "closed"
+    opened.batch_claimed_until = utc_now() - timedelta(seconds=1)
+    session.commit()
+    r = _results(api_client, token, w["claim_id"], [_reply(opened.id, closure="yes")], READ)
+    assert _verdicts(r) == ["invalid"]
+    session.expire_all()
+    assert session.query(MasarRequest).one().state == "opened"
+
+
 # --- The engine branches on the reply --------------------------------------------------
 
 

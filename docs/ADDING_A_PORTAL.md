@@ -22,7 +22,9 @@ runs a whole case on it. That test is the proof that the steps below are enough.
 | `template` | the renewal workflow (`TemplateDef` with `StepDef`s), `template.asset_kind == asset_kind` | cases open at ≤ 90 days on this template |
 | `situation_templates` | optional: the templates of the other situations (`trigger="suspended"` / `"cancelled"`): exactly one robot step named after its contract action, then a person's step | the allow-list of `/admin/case-triggers`; the admin links and enables them (`docs/features/case-triggers.md`) |
 | `account` | `AccountSpec(key, name_ar, credential_asset)`: the portal login the robots use | `portal_accounts` row (one lock and one queue per account) |
-| `robots` | `RobotSpec(key, name_ar, action, step_key, process_name)` per robot: the **defaults**, seeded only when missing | `robot_definitions` (then admin-managed), the "تشغيل الروبوت" button |
+| `robots` | `RobotSpec(key, name_ar, action, step_key, process_name, account_key=None, mode="attended")` per robot: the **defaults**, seeded only when missing, on `account_key` (default: `account`) | `robot_definitions` (then admin-managed), the "تشغيل الروبوت" button |
+| `template_versions` | optional other versions of the renewal template (same kind); `template` is the default, a robot may serve a step of any version | `template_def(kind, version)`; the per-tenant choice is PR 4's resolver |
+| `extra_accounts` | optional more `AccountSpec`s (e.g. Masar, `portal="masar"`); never created by `ensure_robot_setup`, an admin adds them; their robots are seeded once the tenant has the account | `portal_accounts` |
 | `extraction` | `ExtractionSpec(document_name_ar, hints_ar, import_aliases)` | the certificate extraction prompt and the Excel import's type column |
 | `nafath_step` | optional key of a `human` step | the "approve Nafath" task: opened for the account's Nafath owner as soon as a robot reports `login_nafath_requested`, closed by that step's `success` (P2.5) |
 
@@ -30,7 +32,8 @@ The registry validates every adapter when it loads (`PortalAdapter.problems()`):
 - every `robot` step has a robot;
 - a robot serves a `robot` or `agent_check` step of the template;
 - each `action` is one of the robot contract's actions (see the limits below);
-- kinds, template kinds, account keys and robot keys are unique across adapters.
+- kinds, (template kind, version) pairs, account keys (also extra ones) and robot keys are
+  unique across adapters.
 
 An invalid adapter stops the platform at the first use with a clear `AdapterError`.
 

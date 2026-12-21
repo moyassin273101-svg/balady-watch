@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { DEFAULT_LOCALE, LOCALES, translate as t } from "@/i18n/provider";
+import { rootTitle } from "@/lib/page-titles";
 import { AuthProvider } from "@/providers/auth-provider";
 import { RefineProvider } from "@/providers/refine-provider";
 import "./globals.css";
@@ -16,7 +17,7 @@ const readexPro = Readex_Pro({
 });
 
 export const metadata: Metadata = {
-  title: t("app.name"),
+  title: rootTitle(),
   description: t("app.tagline"),
   icons: { icon: "/brand/deraah-mark.svg", apple: "/brand/deraah-mark.svg" },
 };

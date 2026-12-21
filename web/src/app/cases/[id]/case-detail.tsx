@@ -11,53 +11,11 @@ import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
 import { CaseAssetStatus, CaseTitle } from "@/components/cases/case-asset-status";
+import { buildSteps } from "@/lib/case-timeline";
 import { formatDateTime } from "@/lib/datetime";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import type { CaseDetail as CaseDetailData, TaskOut, TimelineStepView, TimelineUiState } from "@/types";
-
-/** Map a contract task state to the timeline presentation state. */
-function timelineState(state: TaskOut["state"]): TimelineUiState {
-  switch (state) {
-    case "done":
-      return "done";
-    case "skipped":
-    case "cancelled":
-      return "skipped";
-    case "upcoming":
-      return "upcoming";
-    case "pending":
-      return "not_started";
-    case "assigned":
-    case "submitted":
-    case "checking":
-    case "rejected":
-    case "escalated":
-      return "active";
-    default:
-      // A state the web does not know yet: a neutral row labelled with the API's own value.
-      return "unknown";
-  }
-}
-
-function buildSteps(c: CaseDetailData): TimelineStepView[] {
-  return c.timeline.map((task) => {
-    const isCurrent =
-      c.current_step?.name === task.step_name &&
-      task.state !== "done" &&
-      task.state !== "skipped" &&
-      task.state !== "upcoming";
-    return {
-      seq: task.seq,
-      name: task.step_name,
-      type: task.step_type,
-      state: isCurrent ? "active" : timelineState(task.state),
-      rawState: task.state,
-      assignee: task.assignee?.name ?? null,
-      at: task.completed_at,
-    };
-  });
-}
+import type { CaseDetail as CaseDetailData, TimelineStepView } from "@/types";
 
 /** `onChanged` refetches the case when the live stream reports a task or case change. */
 export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () => void }) {
@@ -151,10 +109,10 @@ function Timeline({ steps }: { steps: TimelineStepView[] }) {
                   <span>{t(`stepTypes.${step.type}`, step.type)}</span>
                   <span aria-hidden>•</span>
                   <span>{step.state === "unknown" ? step.rawState : t(`stepStatus.${step.state}`)}</span>
-                  {step.assignee && (
+                  {(step.completedBy || step.assignee) && (
                     <>
                       <span aria-hidden>•</span>
-                      <span>{step.assignee}</span>
+                      <span>{step.completedBy ? t("caseDetail.completedBy", { name: step.completedBy }) : step.assignee}</span>
                     </>
                   )}
                 </p>

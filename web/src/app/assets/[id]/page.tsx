@@ -1,8 +1,11 @@
 import { notFound } from "next/navigation";
 
+import { pageMetadata } from "@/lib/page-titles";
 import { parseRouteId } from "@/lib/route-id";
 
 import { AssetPage } from "./asset-page";
+
+export const metadata = pageMetadata("/assets/[id]");
 
 // AppShell (a client component) calls usePathname() outside <Suspense>, so this route
 // must be allowed to block during prerender (same as /cases/[id]).

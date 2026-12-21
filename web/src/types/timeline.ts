@@ -17,6 +17,8 @@ export interface TimelineStepView {
   /** The task state as the API sent it: the label of a state the web does not know. */
   rawState: string;
   assignee: string | null;
+  /** Who finished a done step (`TaskOut.completed_by`); null for a robot or the system. */
+  completedBy: string | null;
   /** ISO date-time for finished steps. */
   at: string | null;
 }

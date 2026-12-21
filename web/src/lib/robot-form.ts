@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api";
 import { fieldIssues } from "@/lib/validation";
 import { robotCreateForm, robotPatchForm } from "@/schemas/forms";
-import type { RobotDefinitionOut, RobotDefinitionPatch } from "@/types";
+import type { RobotDefinitionOut, RobotDefinitionPatch, RobotStepOut } from "@/types";
 
 export interface FormErrors {
   key?: string;
@@ -68,6 +68,24 @@ export function validateForm(form: RobotFormState, t: Translate, definition?: Ro
     errors[(label ? field : "_form") as keyof FormErrors] = text;
   }
   return errors;
+}
+
+/**
+ * A robot serves a step only through that step's portal account (the backend's
+ * `definitions_by_step` matches the template's account and the step key). Returns the
+ * accounts whose templates have the chosen step when the account entered is not one of them;
+ * null when it is, or while the step or the account is empty. Two portals may share a step
+ * key, hence a list.
+ */
+export function stepAccountMismatch(
+  form: Pick<RobotFormState, "step_key" | "account_key">,
+  steps: Pick<RobotStepOut, "step_key" | "account_key">[],
+): string[] | null {
+  const step = form.step_key.trim();
+  const account = form.account_key.trim();
+  if (!step || !account) return null;
+  const expected = [...new Set(steps.filter((s) => s.step_key === step).map((s) => s.account_key))];
+  return expected.length === 0 || expected.includes(account) ? null : expected;
 }
 
 /** POST /admin/robot-definitions body; `action` is sent only when chosen. */

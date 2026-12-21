@@ -7,6 +7,8 @@ import { useRobotForm } from "@/app/admin/robots/use-robot-form";
 
 import { RobotDefinitionFormFields } from "@/components/robot/robot-definition-form-fields";
 import { RobotDefinitionFormActions } from "@/components/robot/robot-definition-form-actions";
+import { Notice } from "@/components/ui/form-bits";
+import { stepAccountMismatch } from "@/lib/robot-form";
 import type { RobotDefinitionOut, RobotStepOut } from "@/types";
 
 interface RobotDefinitionFormProps {
@@ -30,6 +32,7 @@ export function RobotDefinitionForm({
   const isEdit = !!definition;
   const { form, errors, submitting, handleChange, handleSubmit, toggleIsActive } =
     useRobotForm(definition, onSave, t);
+  const mismatch = stepAccountMismatch(form, steps);
 
   return (
     <div className="rounded-xl border border-line bg-surface p-6">
@@ -57,6 +60,9 @@ export function RobotDefinitionForm({
           onChange={handleChange}
           onToggleIsActive={toggleIsActive}
         />
+        {!isEdit && mismatch && (
+          <Notice tone="warning">{t("robot.manage.form.accountMismatch", { accounts: mismatch.join("، ") })}</Notice>
+        )}
         {errors._form && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">
             {errors._form}

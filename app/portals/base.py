@@ -10,6 +10,7 @@ from app.templates import EXPIRING, TRIGGERS, TemplateDef, outcome_problems
 ROBOT_ACTIONS: tuple[str, ...] = (       # same list as app.models.robots (DB constraint)
     "submit_renewal", "check_status", "verify_payment", "download_license",
     "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
+    "masar_open_request", "masar_read_reply",   # batch robots (MASAR_ROBOT_CONTRACT.md)
 )
 _KEY = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
 

@@ -6,7 +6,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 RobotAction = Literal["submit_renewal", "check_status", "verify_payment", "download_license",
-                      "lift_suspension", "reissue_license"]
+                      "lift_suspension", "reissue_license", "masar_open_request",
+                      "masar_read_reply"]
 
 
 class RobotDefinitionOut(BaseModel):
@@ -17,7 +18,7 @@ class RobotDefinitionOut(BaseModel):
     action: RobotAction
     step_key: str
     account_key: str
-    mode: Literal["attended", "unattended"]
+    mode: Literal["attended", "unattended", "batch"]
     provider: Literal["uipath", "mock"]
     is_active: bool
     last_robot_version: str | None = Field(description="out_RobotVersion of the last run "

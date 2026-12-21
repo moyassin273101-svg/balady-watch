@@ -1,112 +1,175 @@
-"""scripts/review_groq.py: the Groq reviewer of review.ps1. The HTTP call is mocked (httpx
-MockTransport): no network."""
+"""scripts/review_groq.py and review_chunks.py: the Groq reviewer splits the diff under the
+token limit, waits as Groq's headers say, and fails the round when any part fails. The HTTP
+call is mocked (httpx.MockTransport) and the clock is fake: no network, no real waiting."""
 from __future__ import annotations
 
+import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import review_chunks  # noqa: E402
 import review_groq  # noqa: E402
 
 KEY = "gsk_TESTKEY_never_printed"
+OK = "### Verdict\napprove\n\n### Findings\nNone.\n\n### Notes\n- fine"
+NIT = ("### Verdict\napprove with nits\n\n### Findings\n1. **[nit]** a.py:1 — rule 7.1: x. "
+       "Fix: y.\n\n### Notes\n- part note")
+MAJOR = ("### Verdict\nchanges requested\n\n### Findings\n1. **[major]** b.py:2 — rule 3.1: "
+         "no tenant filter. Fix: filter.")
+HEADERS = {"x-ratelimit-remaining-tokens": "100", "x-ratelimit-reset-tokens": "7.5s"}
 
 
-def _client(status: int, body: object = None, text: str | None = None) -> httpx.Client:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url == httpx.URL(review_groq.URL)
+def _file(name: str, lines: int) -> str:
+    body = "".join(f"+line {i} of {name}\n" for i in range(lines))
+    return f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n@@ -0,0 +1 @@\n{body}"
+
+
+class Fake:
+    """Answers from a list (text → 200; int → that status), records prompts and sleeps."""
+
+    def __init__(self, answers: list[str | int], headers: dict[str, str] | None = None) -> None:
+        self.answers, self.headers = list(answers), headers
+        self.prompts: list[str] = []
+        self.sleeps: list[float] = []
+        self.now = 0.0
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
         assert request.headers["Authorization"] == f"Bearer {KEY}"
-        if text is not None:
-            return httpx.Response(status, text=text)
-        return httpx.Response(status, json=body)
-    return httpx.Client(transport=httpx.MockTransport(handler))
+        self.prompts.append(json.loads(request.content)["messages"][0]["content"])
+        a = self.answers.pop(0)
+        h = self.headers or {}
+        if isinstance(a, int):
+            return httpx.Response(a, text="busy", headers=h)
+        return httpx.Response(200, json={"choices": [{"message": {"content": a}}]}, headers=h)
+
+    def sleep(self, s: float) -> None:
+        self.sleeps.append(s)
+        self.now += s
+
+    def run(self, diff: str, tpm: int = 8000) -> tuple[int, str]:
+        client = httpx.Client(transport=httpx.MockTransport(self.handler))
+        old = review_groq.tpm
+        review_groq.tpm = lambda: tpm                        # type: ignore[assignment]
+        try:
+            return review_groq.review(KEY, "openai/gpt-oss-120b", "Review.", diff, client,
+                                      sleep=self.sleep, clock=lambda: self.now)
+        finally:
+            review_groq.tpm = old                            # type: ignore[assignment]
 
 
-def _answer(content: object) -> dict:
-    return {"choices": [{"message": {"content": content}}]}
+BIG = "abc123 commit\n" + "".join(_file(f"f{i}.py", 400) for i in range(6))   # ~50K chars
 
 
-def test_ok() -> None:
-    assert review_groq.review(KEY, "m", "p", _client(200, _answer(" ### Verdict\napprove "))) == (
-        0, "### Verdict\napprove")
+def test_a_small_diff_is_sent_once_with_the_short_rules() -> None:
+    fake = Fake([OK])
+    assert fake.run(_file("a.py", 5)) == (0, review_chunks.merge([review_chunks.parse(OK)]))  # type: ignore[list-item]
+    assert len(fake.prompts) == 1 and fake.sleeps == []
+    assert "Project rules (short form)" in fake.prompts[0] and "part 1 of" not in fake.prompts[0]
 
 
-@pytest.mark.parametrize("status", [429, 413, 500, 503])
-def test_limit_or_unavailable_moves_the_chain_on(status: int) -> None:
-    code, text = review_groq.review(KEY, "m", "p", _client(status, text="busy"))
-    assert code == 3 and str(status) in text
+def test_split_keeps_every_line_in_order_under_the_limit() -> None:
+    parts = review_chunks.split(BIG, 5000)
+    assert len(parts) > 1 and all(len(p) <= 5000 for p in parts)
+    lines = [ln for p in parts for ln in p.splitlines() if ln.startswith("+line")]
+    assert lines == [ln for ln in BIG.splitlines() if ln.startswith("+line")]
+    one_file = review_chunks.split(_file("huge.py", 400), 3000)      # one file over the limit
+    assert len(one_file) > 1 and all(p.startswith("diff --git a/huge.py") for p in one_file)
+    assert review_chunks.split("x" * 7000, 3000) == ["x" * 3000, "x" * 3000, "x" * 1000]
 
 
-def test_a_network_error_is_unavailable() -> None:
+def test_a_big_diff_goes_in_parts_under_the_tpm_and_merges_into_one_round() -> None:
+    fake = Fake([NIT, OK, MAJOR] + [OK] * 20, HEADERS)
+    code, text = fake.run(BIG)
+    n = len(fake.prompts)
+    assert code == 0 and n > 1
+    assert all(review_chunks.tokens(p) + review_groq.MAX_OUT <= 8000 for p in fake.prompts)
+    assert all(f"part {i} of {n}" in p for i, p in enumerate(fake.prompts, 1))
+    assert all("Project rules (short form)" in p for p in fake.prompts)
+    assert text.startswith("### Verdict\nchanges requested")          # the strictest verdict
+    assert text.index("[major]") < text.index("[nit]")                # most severe first
+    assert f"Reviewed in {n} part(s)" in text
+    assert review_chunks.parse(text) is not None                      # the gate can read it
+
+
+def test_waits_follow_the_rate_limit_headers_or_60_seconds() -> None:
+    fake = Fake([OK] * 20, HEADERS)                    # few tokens left: wait for the reset
+    fake.run(BIG)
+    assert fake.sleeps == [8.5] * (len(fake.prompts) - 1)
+    plenty = Fake([OK] * 20, {"x-ratelimit-remaining-tokens": "99999",
+                              "x-ratelimit-reset-tokens": "1m2s"})
+    plenty.run(BIG)
+    assert plenty.sleeps == []
+    bare = Fake([OK] * 20)                              # no headers at all
+    bare.run(BIG)
+    assert bare.sleeps == [60.0] * (len(bare.prompts) - 1)
+    assert review_groq.seconds("2m59.56s") == pytest.approx(179.56)
+    assert review_groq.seconds("120ms") == pytest.approx(0.12)
+
+
+def test_a_failed_part_is_retried_once_after_retry_after() -> None:
+    fake = Fake([OK, 429, OK] + [OK] * 20, {**HEADERS, "retry-after": "3"})
+    code, _ = fake.run(BIG)
+    assert code == 0 and fake.sleeps[:2] == [3.0, 3.0]
+
+
+@pytest.mark.parametrize(("second", "code"), [(429, 3), (503, 3), (413, 3), ("garbage", 1)])
+def test_a_part_that_fails_twice_fails_the_whole_round(second: str | int, code: int) -> None:
+    fake = Fake([OK, second, second, OK, OK, OK, OK])
+    result = fake.run(BIG)
+    assert result[0] == code and "part 2 of" in result[1]
+    assert len(fake.prompts) == 3                       # nothing sent after the failed part
+
+
+def test_the_round_stops_at_15_minutes() -> None:
+    fake = Fake([OK] * 40)
+    code, text = fake.run(BIG * 3)                      # ~23 parts, 60 s apart
+    assert code == 3 and "15-minute limit" in text
+    assert fake.now <= review_groq.DEADLINE
+
+
+def test_a_network_error_counts_as_unavailable() -> None:
     def boom(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("down")
     client = httpx.Client(transport=httpx.MockTransport(boom))
-    assert review_groq.review(KEY, "m", "p", client)[0] == 3
+    code, _ = review_groq.review(KEY, "m", "Review.", "diff", client, sleep=lambda s: None)
+    assert code == 3
 
 
-@pytest.mark.parametrize("body", [{"choices": []}, {"x": 1}, _answer(""), _answer(None), [1]])
-def test_a_malformed_or_empty_answer_is_an_error(body: object) -> None:
-    assert review_groq.review(KEY, "m", "p", _client(200, body))[0] == 1
-    assert review_groq.review(KEY, "m", "p", _client(200, text="not json"))[0] == 1
+def test_parse_refuses_an_answer_the_gate_could_not_read() -> None:
+    assert review_chunks.parse("hello") is None
+    assert review_chunks.parse("### Verdict\napprove\n\n### Findings\n1. no tag") is None
+    assert review_chunks.parse(OK) == ("approve", [], ["fine"])
 
 
-def test_a_400_is_an_error_not_a_limit() -> None:
-    assert review_groq.review(KEY, "m", "p", _client(400, text="bad model"))[0] == 1
-
-
-def test_an_oversized_diff_is_cut_with_a_note(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert review_groq.cut("abc", 10) == "abc"
-    cut = review_groq.cut("x" * 5000, 1000)
-    assert cut.startswith("x" * 1000) and "x" * 1001 not in cut
-    assert "cut at 1000 of 5000 characters" in cut
-    monkeypatch.setenv("GROQ_REVIEW_MAX_CHARS", "2000")
-    assert review_groq.max_chars() == 2000
-    monkeypatch.setenv("GROQ_REVIEW_MAX_CHARS", "nope")
-    assert review_groq.max_chars() == review_groq.MAX_CHARS
-
-
-def _files(tmp_path: Path) -> list[str]:
-    (tmp_path / "prompt.md").write_text("review", encoding="utf-8")
+def _argv(tmp_path: Path) -> list[str]:
+    (tmp_path / "p.md").write_text("Review.", encoding="utf-8")
     (tmp_path / "d.diff").write_text("diff", encoding="utf-8")
-    return ["review_groq.py", "--prompt", str(tmp_path / "prompt.md"), "--diff",
+    return ["review_groq.py", "--prompt", str(tmp_path / "p.md"), "--diff",
             str(tmp_path / "d.diff"), "--out", str(tmp_path / "out.md")]
 
 
-def test_main_without_a_key_exits_4(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                     capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(review_groq, "api_key", lambda: None)
-    monkeypatch.setattr(sys, "argv", _files(tmp_path))
-    assert review_groq.main() == 4 and "GROQ_API_KEY is not set" in capsys.readouterr().err
+def _main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str | None,
+          result: Callable[..., tuple[int, str]]) -> int:
+    monkeypatch.setattr(review_groq, "api_key", lambda: key)
+    monkeypatch.setattr(review_groq, "review", result)
+    monkeypatch.setattr(sys, "argv", _argv(tmp_path))
+    return review_groq.main()
 
 
-def test_main_never_prints_the_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                   capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(review_groq, "api_key", lambda: KEY)
-    monkeypatch.setattr(review_groq, "build_prompt", lambda i, d: i + d)
-    monkeypatch.setattr(review_groq, "review",
-                        lambda key, model, prompt: (3, f"HTTP 429: invalid key {key}"))
-    monkeypatch.setattr(sys, "argv", _files(tmp_path))
-    assert review_groq.main() == 3
+def test_main_exit_codes_and_the_key_is_never_printed(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert _main(tmp_path, monkeypatch, None, lambda *a: (0, "")) == 4
+    assert "GROQ_API_KEY is not set" in capsys.readouterr().err
+    assert _main(tmp_path, monkeypatch, KEY, lambda k, *a: (3, f"429 bad key {k}")) == 3
     err = capsys.readouterr().err
     assert KEY not in err and "***" in err
-
-
-def test_main_writes_the_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: dict[str, str] = {}
-    monkeypatch.setattr(review_groq, "api_key", lambda: KEY)
-    monkeypatch.setattr(review_groq, "build_prompt", lambda i, d: i + d)
-
-    def fake(key: str, model: str, prompt: str) -> tuple[int, str]:
-        seen.update(model=model, prompt=prompt)
-        return 0, "### Verdict\napprove"
-    monkeypatch.setattr(review_groq, "review", fake)
-    monkeypatch.delenv("GROQ_REVIEW_MODEL", raising=False)
-    monkeypatch.setattr(sys, "argv", _files(tmp_path))
-    assert review_groq.main() == 0
-    assert (tmp_path / "out.md").read_bytes() == b"### Verdict\napprove\n"
-    assert seen == {"model": review_groq.DEFAULT_MODEL, "prompt": "reviewdiff"}
+    assert _main(tmp_path, monkeypatch, KEY, lambda *a: (0, OK + "\n")) == 0
+    assert (tmp_path / "out.md").read_bytes() == (OK + "\n").encode()
 
 
 def test_the_key_comes_from_env_then_dotenv(tmp_path: Path,

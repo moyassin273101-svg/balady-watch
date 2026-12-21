@@ -37,6 +37,10 @@ export const ROUTES: Record<string, Route> = {
   "POST /tasks/{task_id}/complete": { response: gen.zCompleteTaskTasksTaskIdCompletePostResponse, body: gen.zTaskComplete },
   "POST /tasks/{task_id}/decide": { response: gen.zDecideTaskTasksTaskIdDecidePostResponse, body: gen.zTaskDecide },
   "POST /tasks/{task_id}/robot-run": { response: gen.zStartRobotRunTasksTaskIdRobotRunPostResponse },
+  "POST /tasks/{task_id}/masar-branch": {
+    response: gen.zConfirmMasarBranchTasksTaskIdMasarBranchPostResponse,
+    body: gen.zMasarBranchConfirm,
+  },
   "POST /task-links/resolve": { response: gen.zResolveTaskLinkTaskLinksResolvePostResponse, body: gen.zTaskLinkResolve },
   "POST /robot-runs/{run_id}/launch": { response: gen.zLaunchRobotRunRobotRunsRunIdLaunchPostResponse },
   "POST /robot-runs/{run_id}/cancel": { response: null },
@@ -52,6 +56,7 @@ export const ROUTES: Record<string, Route> = {
     body: gen.zRobotDefinitionPatch,
   },
   "GET /admin/robot-steps": { response: gen.zListRobotStepsAdminRobotStepsGetResponse },
+  "GET /admin/portal-accounts": { response: gen.zListPortalAccountsAdminPortalAccountsGetResponse },
   // Case triggers (docs/features/case-triggers.md).
   "GET /admin/case-triggers": { response: gen.zListCaseTriggersAdminCaseTriggersGetResponse },
   "PATCH /admin/case-triggers/{trigger_id}": {

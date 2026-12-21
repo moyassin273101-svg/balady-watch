@@ -8,8 +8,15 @@ import { useRobotForm } from "@/app/admin/robots/use-robot-form";
 import { RobotDefinitionFormFields } from "@/components/robot/robot-definition-form-fields";
 import { RobotDefinitionFormActions } from "@/components/robot/robot-definition-form-actions";
 import { Notice } from "@/components/ui/form-bits";
+import { usePortalAccounts } from "@/components/robot/robot-account-field";
+import { canSaveWithAccounts } from "@/lib/portal-accounts";
 import { stepAccountMismatch } from "@/lib/robot-form";
-import type { RobotDefinitionOut, RobotStepOut } from "@/types";
+import type { PortalAccountItem, RobotDefinitionOut, RobotStepOut } from "@/types";
+
+/** The mismatch warning names the step's accounts by their Arabic names when the list has them. */
+function accountNames(keys: string[], items: PortalAccountItem[]): string {
+  return keys.map((key) => items.find((a) => a.key === key)?.display_name_ar ?? key).join("، ");
+}
 
 interface RobotDefinitionFormProps {
   definition?: RobotDefinitionOut;
@@ -32,7 +39,9 @@ export function RobotDefinitionForm({
   const isEdit = !!definition;
   const { form, errors, submitting, handleChange, handleSubmit, toggleIsActive } =
     useRobotForm(definition, onSave, t);
-  const mismatch = stepAccountMismatch(form, steps);
+  const accounts = usePortalAccounts();
+  const items = accounts.items;
+  const mismatch = stepAccountMismatch(form, steps, items);
 
   return (
     <div className="rounded-xl border border-line bg-surface p-6">
@@ -56,19 +65,24 @@ export function RobotDefinitionForm({
           processNames={processNames}
           robotJsAvailable={robotJsAvailable}
           steps={steps}
+          accounts={accounts}
           errors={errors}
           onChange={handleChange}
           onToggleIsActive={toggleIsActive}
         />
         {!isEdit && mismatch && (
-          <Notice tone="warning">{t("robot.manage.form.accountMismatch", { accounts: mismatch.join("، ") })}</Notice>
+          <Notice tone="warning">{t("robot.manage.form.accountMismatch", { accounts: accountNames(mismatch, items) })}</Notice>
         )}
         {errors._form && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">
             {errors._form}
           </p>
         )}
-        <RobotDefinitionFormActions submitting={submitting} onCancel={onCancel} />
+        <RobotDefinitionFormActions
+          submitting={submitting}
+          blocked={!canSaveWithAccounts(accounts.view, isEdit)}
+          onCancel={onCancel}
+        />
       </form>
     </div>
   );

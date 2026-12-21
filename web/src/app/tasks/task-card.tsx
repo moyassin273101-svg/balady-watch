@@ -7,6 +7,7 @@ import Link from "next/link";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
+import { MasarBranchAction } from "@/components/tasks/masar-branch-action";
 import { TaskActionForm } from "@/components/tasks/task-action-form";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import { slaStageBadge, taskTone, type StatusTone } from "@/lib/status";
@@ -91,11 +92,17 @@ function TaskDates({ task, now }: { task: MyTaskOut; now: Date }) {
 function TaskActions({ task }: { task: MyTaskOut }) {
   const t = useTranslate();
   const invalidate = useInvalidate();
-  const refresh = (): void => void invalidate({ resource: "tasks", invalidates: ["list"] });
+  // The inbox is a useInfiniteList (key action "infinite"), which "list" does not reach.
+  const refresh = (): void => void invalidate({ resource: "tasks", invalidates: ["resourceAll"] });
   if (task.state === "submitted" || task.state === "checking") {
     return <p className="mt-3 text-end text-sm text-muted">{t("tasks.submittedNote")}</p>;
   }
-  return <TaskActionForm task={task} caseId={task.case_id} onDone={refresh} />;
+  return (
+    <>
+      <MasarBranchAction task={task} onDone={refresh} />
+      <TaskActionForm task={task} caseId={task.case_id} onDone={refresh} />
+    </>
+  );
 }
 
 /** DESIGN §5: 50% reminder (yellow), 100% overdue (orange), 150% escalated (red). */

@@ -104,8 +104,15 @@ describe("errorsFromSave", () => {
     expect(errorsFromSave(new ApiError(409, "مكرر"), true, t)).toEqual({ _form: "مكرر" });
   });
 
+  it("shows a 422 (robot on a step of another portal, unknown account) next to the account field", () => {
+    const detail = "هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب";
+    expect(errorsFromSave(new ApiError(422, detail), false, t)).toEqual({ account_key: detail });
+    // On edit too: activating a robot whose step is on another portal.
+    expect(errorsFromSave(new ApiError(422, detail), true, t)).toEqual({ account_key: detail });
+  });
+
   it("shows the server detail for other API errors", () => {
-    expect(errorsFromSave(new ApiError(422, "غير صحيح"), false, t)).toEqual({ _form: "غير صحيح" });
+    expect(errorsFromSave(new ApiError(400, "غير صحيح"), false, t)).toEqual({ _form: "غير صحيح" });
   });
 
   it("falls back to the generic Arabic message for anything else", () => {
@@ -148,6 +155,20 @@ describe("stepAccountMismatch", () => {
   it("lists the step's accounts when the account entered is another portal's", () => {
     expect(stepAccountMismatch({ step_key: "verify_payment", account_key: "cd_main" }, steps)).toEqual(["balady_main"]);
     expect(stepAccountMismatch({ step_key: "submit_renewal", account_key: "masar_main" }, steps)).toEqual(["balady_main", "cd_main"]);
+  });
+
+  it("compares by the chosen account's portal when the accounts list has the portals", () => {
+    const accounts = [
+      { key: "balady_main", portal: "balady" },
+      { key: "balady_east", portal: "balady" },
+      { key: "masar_main", portal: "masar" },
+    ];
+    // Another account on the step's portal: no warning.
+    expect(stepAccountMismatch({ step_key: "verify_payment", account_key: "balady_east" }, steps, accounts)).toBeNull();
+    // An account on another portal: the step's accounts.
+    expect(stepAccountMismatch({ step_key: "verify_payment", account_key: "masar_main" }, steps, accounts)).toEqual(["balady_main"]);
+    // The chosen account missing from the list: compared by its key.
+    expect(stepAccountMismatch({ step_key: "verify_payment", account_key: "gone" }, steps, accounts)).toEqual(["balady_main"]);
   });
 
   it("says nothing while the step or the account is empty, or for a step it does not know", () => {

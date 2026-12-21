@@ -108,6 +108,17 @@ def test_secrets_stay_out_of_fork_runs() -> None:
     assert "github.event.pull_request.head.repo.full_name == github.repository" in condition
     assert ('contains(fromJSON(\'["OWNER", "MEMBER", "COLLABORATOR"]\'), '
             "github.event.comment.author_association)") in condition
+    assert "needs.fallback.outputs.reviewer == 'pr-agent'" in condition
+
+
+def test_the_ai_review_fallback_job_is_read_only_and_advisory() -> None:
+    """It waits for CodeRabbit with a read-only token and no secret; PR-Agent runs after it."""
+    agent = WORKFLOWS["pr-agent.yml"]
+    job = _jobs(agent)["AI review fallback"]
+    assert not SECRET.search(job) and "write" not in job
+    assert "scripts/ai_review_fallback.py" in job and "persist-credentials: false" in job
+    assert "needs: fallback" in _jobs(agent)["PR-Agent (Gemini)"]
+    assert all("AI review fallback" not in checks for checks in REQUIRED.values())
 
 
 def test_the_write_token_of_the_dependabot_gate_is_out_of_a_forks_reach() -> None:

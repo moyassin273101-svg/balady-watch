@@ -124,9 +124,31 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   review**. A code commit after it needs a new round. The script refuses non-interactive
   sessions and coding-agent sessions. **Agents never run `-OwnerApprove`** and never
   write or edit an `owner` round. They tell the owner the exact command instead.
-- **PR-Agent** (GitHub Action, Gemini, `.pr_agent.toml`) adds `/describe`, `/review`,
-  `/improve` on every push to a PR from a branch of this repository (a fork's PR: only by a
-  comment command from the owner or a collaborator; `docs/SECURITY.md` "Public repository"). It is a second opinion; it does not replace the local review.
+- **AI review on GitHub** is a second opinion; it does not replace the local review, and
+  none of it is a required check. See "AI review on GitHub" below.
+
+### AI review on GitHub
+
+One AI review per push to a PR, in this order (`.github/workflows/pr-agent.yml`):
+
+1. **CodeRabbit** (GitHub App) reviews first.
+2. **AI review fallback** (job, read-only token, no secret) runs
+   `scripts/ai_review_fallback.py`: every 60 s, for at most 20 min, it reads the PR's reviews,
+   comments, check runs and commit statuses. CodeRabbit is **done** when it reviewed the head
+   commit or its check/status succeeded; it **failed** when it posted a rate-limit, review-limit
+   or skip notice, its check failed, or nothing came in 20 min. The detection strings and the
+   timeout are in one block at the top of the script (`LIMIT_PATTERNS`, `TIMEOUT_MINUTES`,
+   `POLL_SECONDS`); tests: `tests/test_ai_review_fallback.py`.
+3. **PR-Agent** (`/describe`, `/review`, `/improve`, `.pr_agent.toml`) runs only when the
+   fallback job says CodeRabbit failed. Model: the variable `PR_AGENT_MODEL` (Gemini, key
+   `GEMINI_API_KEY`); fallback model `deepseek/deepseek-v4-flash` through PR-Agent's
+   `config.fallback_models` when the secret `DEEPSEEK_API_KEY` is set (without it, a warning
+   and Gemini only). Comment commands (`/review`, `/ask ...`) by the owner or a collaborator
+   always run PR-Agent; a fork's PR gets no automatic run (`docs/SECURITY.md` "Public
+   repository").
+
+Both jobs are advisory: neither is among the 7 required checks, and a red or skipped one
+never blocks a merge.
 
 ### Security checks (part of the gate)
 

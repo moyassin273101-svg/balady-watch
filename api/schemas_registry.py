@@ -6,7 +6,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 RobotAction = Literal["submit_renewal", "check_status", "verify_payment", "download_license",
-                      "lift_suspension", "reissue_license"]
+                      "lift_suspension", "reissue_license", "masar_open_request",
+                      "masar_read_reply"]
 
 
 class RobotDefinitionOut(BaseModel):
@@ -17,7 +18,7 @@ class RobotDefinitionOut(BaseModel):
     action: RobotAction
     step_key: str
     account_key: str
-    mode: Literal["attended", "unattended"]
+    mode: Literal["attended", "unattended", "batch"]
     provider: Literal["uipath", "mock"]
     is_active: bool
     last_robot_version: str | None = Field(description="out_RobotVersion of the last run "
@@ -48,6 +49,13 @@ class RobotDefinitionPatch(BaseModel):
     display_name_ar: str | None = Field(None, min_length=1, max_length=200)
     process_name: str | None = Field(None, min_length=1, max_length=128)
     is_active: bool | None = None
+
+
+class PortalAccountItem(BaseModel):
+    """A portal account for the robot form's dropdown: no credential, no people."""
+    key: str
+    portal: str = Field(description="The Portal Adapter's key (balady, masar, ...)")
+    display_name_ar: str
 
 
 class RobotStepOut(BaseModel):

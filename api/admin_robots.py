@@ -5,9 +5,10 @@ the Portal Adapters' templates for the step dropdown.
 Tenant-wide admins only (robots:manage). Every add or edit is in audit_log. No delete.
 """
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import RobotDefinition
+from app.models import PortalAccount, RobotDefinition
 from app.services import robot_registry as registry
 from app.services.access import Principal
 from app.services.audit import Actor
@@ -16,6 +17,7 @@ from app.services.robot_errors import RobotError
 
 from .deps import get_db, require_global
 from .schemas_registry import (
+    PortalAccountItem,
     RobotDefinitionCreate,
     RobotDefinitionOut,
     RobotDefinitionPatch,
@@ -33,7 +35,8 @@ UPDATE_REFUSALS = {
     404: {"description": "Unknown robot"},
     409: {"description": "Process already serves the action, or another active robot on "
                          "the step"},
-    422: {"description": "A field that cannot change, or an empty value"}}
+    422: {"description": "A field that cannot change, an empty value, or (activating) a "
+                         "step outside the account's portal"}}
 
 
 def _actor(principal: Principal) -> Actor:
@@ -93,3 +96,14 @@ def update_robot_definition(key: str, body: RobotDefinitionPatch,
 def list_robot_steps(principal: Principal = Depends(manage)) -> list[dict]:
     """The steps a robot can serve, from the Portal Adapters' templates (the dropdown)."""
     return robot_steps()
+
+
+@router.get("/portal-accounts", response_model=list[PortalAccountItem])
+def list_portal_accounts(principal: Principal = Depends(manage),
+                         db: Session = Depends(get_db)) -> list[dict]:
+    """The tenant's portal accounts for the robot form (key, portal, name; never the
+    credential asset or the people)."""
+    rows = db.scalars(select(PortalAccount).where(PortalAccount.tenant_id == principal.tenant_id)
+                      .order_by(PortalAccount.key))
+    return [{"key": a.key, "portal": a.portal, "display_name_ar": a.display_name_ar}
+            for a in rows]

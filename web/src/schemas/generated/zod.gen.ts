@@ -768,6 +768,13 @@ export const zLicenseOut = z.object({
 });
 
 /**
+ * MasarBranchConfirm
+ */
+export const zMasarBranchConfirm = z.object({
+    masar_branch_name: z.string().max(400)
+});
+
+/**
  * MasterImportCounts
  */
 export const zMasterImportCounts = z.object({
@@ -981,6 +988,17 @@ export const zPlannedStepOut = z.object({
 });
 
 /**
+ * PortalAccountItem
+ *
+ * A portal account for the robot form's dropdown: no credential, no people.
+ */
+export const zPortalAccountItem = z.object({
+    display_name_ar: z.string(),
+    key: z.string(),
+    portal: z.string()
+});
+
+/**
  * PortalAccountOut
  */
 export const zPortalAccountOut = z.object({
@@ -1078,7 +1096,9 @@ export const zRobotDefinitionCreate = z.object({
         'verify_payment',
         'download_license',
         'lift_suspension',
-        'reissue_license'
+        'reissue_license',
+        'masar_open_request',
+        'masar_read_reply'
     ]).nullish(),
     display_name_ar: z.string().min(1).max(200),
     is_active: z.boolean().optional().default(true),
@@ -1100,7 +1120,9 @@ export const zRobotDefinitionOut = z.object({
         'verify_payment',
         'download_license',
         'lift_suspension',
-        'reissue_license'
+        'reissue_license',
+        'masar_open_request',
+        'masar_read_reply'
     ]),
     contract_warning: z.string().nullable(),
     display_name_ar: z.string(),
@@ -1108,7 +1130,11 @@ export const zRobotDefinitionOut = z.object({
     key: z.string(),
     last_contract_version: z.string().nullable(),
     last_robot_version: z.string().nullable(),
-    mode: z.enum(['attended', 'unattended']),
+    mode: z.enum([
+        'attended',
+        'unattended',
+        'batch'
+    ]),
     process_name: z.string(),
     provider: z.enum(['uipath', 'mock']),
     step_key: z.string()
@@ -1210,7 +1236,11 @@ export const zRobotRunItem = z.object({
     error_code: z.string().nullable(),
     finished_at: z.iso.datetime({ offset: true, local: true }).nullable(),
     id: z.int(),
-    mode: z.enum(['attended', 'unattended']),
+    mode: z.enum([
+        'attended',
+        'unattended',
+        'batch'
+    ]),
     portal_account: z.string(),
     provider: z.enum(['uipath', 'mock']),
     queue_position: z.int().nullable(),
@@ -1304,7 +1334,11 @@ export const zRobotRunDetail = z.object({
     error_code: z.string().nullable(),
     finished_at: z.iso.datetime({ offset: true, local: true }).nullable(),
     id: z.int(),
-    mode: z.enum(['attended', 'unattended']),
+    mode: z.enum([
+        'attended',
+        'unattended',
+        'batch'
+    ]),
     portal_account: z.string(),
     provider: z.enum(['uipath', 'mock']),
     queue_position: z.int().nullable(),
@@ -1355,7 +1389,9 @@ export const zRobotStepOut = z.object({
         'verify_payment',
         'download_license',
         'lift_suspension',
-        'reissue_license'
+        'reissue_license',
+        'masar_open_request',
+        'masar_read_reply'
     ]).nullable(),
     step_key: z.string(),
     step_name_ar: z.string(),
@@ -1708,6 +1744,13 @@ export const zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchPath = z.object({
  * Successful Response
  */
 export const zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchResponse = zCaseTriggerOut;
+
+/**
+ * Response List Portal Accounts Admin Portal Accounts Get
+ *
+ * Successful Response
+ */
+export const zListPortalAccountsAdminPortalAccountsGetResponse = z.array(zPortalAccountItem);
 
 export const zSetPortalAccountPeopleAdminPortalAccountsKeyPutBody = zPortalAccountPeople;
 
@@ -2405,6 +2448,17 @@ export const zDecideTaskTasksTaskIdDecidePostPath = z.object({
  * Successful Response
  */
 export const zDecideTaskTasksTaskIdDecidePostResponse = zTaskOut;
+
+export const zConfirmMasarBranchTasksTaskIdMasarBranchPostBody = zMasarBranchConfirm;
+
+export const zConfirmMasarBranchTasksTaskIdMasarBranchPostPath = z.object({
+    task_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zConfirmMasarBranchTasksTaskIdMasarBranchPostResponse = zTaskOut;
 
 export const zStartRobotRunTasksTaskIdRobotRunPostPath = z.object({
     task_id: z.int().gte(1).lte(2147483647)

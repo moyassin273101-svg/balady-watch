@@ -50,7 +50,7 @@ class RobotRunItem(BaseModel):
     branch_code: str | None
     robot: RobotRef
     action: str
-    mode: Literal["attended", "unattended"]
+    mode: Literal["attended", "unattended", "batch"]
     provider: Literal["uipath", "mock"]
     portal_account: str
     requested_by: Person | None

@@ -244,6 +244,7 @@ function AccountField({
         placeholder={t("robot.manage.form.accountHint")}
         className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
       />
+      {!isEdit && <p className="mt-1 text-xs text-muted">{t("robot.manage.form.accountRegistered")}</p>}
       {errors.account_key && <p className="mt-1 text-xs text-danger-ink">{errors.account_key}</p>}
     </div>
   );

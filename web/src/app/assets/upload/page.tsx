@@ -1,6 +1,9 @@
 import { parseRouteId } from "@/lib/route-id";
 
 import { LicenseUpload } from "./license-upload";
+import { pageMetadata } from "@/lib/page-titles";
+
+export const metadata = pageMetadata("/assets/upload");
 
 // AppShell (a client component) calls usePathname() outside <Suspense>, so this route
 // must be allowed to block during prerender (same as /cases/[id]).

@@ -12,6 +12,7 @@ import {
   buildPatch,
   errorsFromSave,
   initialFormState,
+  stepAccountMismatch,
   validateForm,
 } from "./robot-form";
 import type { RobotDefinitionOut } from "@/types";
@@ -129,5 +130,29 @@ describe("validateForm (Zod schema of the body)", () => {
     const edit = validateForm({ ...initialFormState(DEFINITION), process_name: "p".repeat(129) }, t, DEFINITION);
     expect(edit.process_name).toContain('"max":128');
     expect(validateForm({ ...initialFormState(DEFINITION), display_name_ar: " " }, t, DEFINITION).display_name_ar).toContain("required");
+  });
+});
+
+describe("stepAccountMismatch", () => {
+  const steps = [
+    { step_key: "submit_renewal", account_key: "balady_main" },
+    { step_key: "submit_renewal", account_key: "cd_main" },
+    { step_key: "verify_payment", account_key: "balady_main" },
+  ];
+
+  it("is null when the account is the step's portal account (either portal sharing the key)", () => {
+    expect(stepAccountMismatch({ step_key: "submit_renewal", account_key: "balady_main" }, steps)).toBeNull();
+    expect(stepAccountMismatch({ step_key: "submit_renewal", account_key: " cd_main " }, steps)).toBeNull();
+  });
+
+  it("lists the step's accounts when the account entered is another portal's", () => {
+    expect(stepAccountMismatch({ step_key: "verify_payment", account_key: "cd_main" }, steps)).toEqual(["balady_main"]);
+    expect(stepAccountMismatch({ step_key: "submit_renewal", account_key: "masar_main" }, steps)).toEqual(["balady_main", "cd_main"]);
+  });
+
+  it("says nothing while the step or the account is empty, or for a step it does not know", () => {
+    expect(stepAccountMismatch({ step_key: "", account_key: "cd_main" }, steps)).toBeNull();
+    expect(stepAccountMismatch({ step_key: "verify_payment", account_key: "  " }, steps)).toBeNull();
+    expect(stepAccountMismatch({ step_key: "unknown", account_key: "cd_main" }, steps)).toBeNull();
   });
 });

@@ -1,4 +1,7 @@
 import { MasterImport } from "./master-import";
+import { pageMetadata } from "@/lib/page-titles";
+
+export const metadata = pageMetadata("/branches/import");
 
 // AppShell (a client component) calls usePathname() outside <Suspense>, so this route
 // must be allowed to block during prerender (same as /cases/[id]).

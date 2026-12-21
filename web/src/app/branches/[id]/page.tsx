@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { parseRouteId } from "@/lib/route-id";
 
 import { BranchPage } from "./branch-page";
+import { pageMetadata } from "@/lib/page-titles";
+
+export const metadata = pageMetadata("/branches/[id]");
 
 // AppShell (a client component) calls usePathname() outside <Suspense> (same as /cases/[id]).
 export const instant = false;

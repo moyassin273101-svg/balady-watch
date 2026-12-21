@@ -11,6 +11,7 @@ from app.models.assets import (
     License,
 )
 from app.models.auth import SCOPE_TYPES, AuditLog, Role, User, UserRole
+from app.models.case_settings import CaseSetting
 from app.models.cases import (
     ACTIONABLE_TASK_STATES,
     ACTIVE_CASE_STATES,
@@ -57,5 +58,5 @@ __all__ = [
     "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
     "NOTIFY_KINDS", "NOTIFY_STATUSES", "Notification",
     "DRAFT_TTL", "LicenseDraft", "LicenseImport", "MANUAL_STATUSES", "VERSIONED_EXCEPT",
-    "CaseTrigger", "BATCH_ACTIONS", "RobotClient", "MASAR_STATES", "MasarRequest",
+    "CaseTrigger", "CaseSetting", "BATCH_ACTIONS", "RobotClient", "MASAR_STATES", "MasarRequest",
 ]

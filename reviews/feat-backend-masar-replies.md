@@ -1,6 +1,6 @@
 # Review: feat/backend-masar-replies
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -31,3 +31,24 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...7f899998
 - `docs/features/masar-batch.md`, `docs/AUDIT.md`, `docs/REVIEW_GATE.md`, `docs/LAYOUT.md`, `CLAUDE.md` (migration 0001→0026) and the contract agree with the code: every audit action in the diff (`masar.reply`, `masar.reply_late`, `masar.reply_conflict`, `masar.reply_refused`) is listed and written; the verdict/status lists match `docs/rpa/MASAR_ROBOT_CONTRACT.md`.
 - I could not check the PR body's "MCP verification" and "Security review (Claude, extra layer)" sections (checklist §9.1, §10.3) from the diff; the `feat/backend-masar-replies` row is present in `docs/REVIEW_GATE.md` with the Codex-round debt noted.
 - The Postgres claim test (`tests/test_masar_claim_pg.py`) asserts the invariant correctly (sum == `CASES`, disjoint) and exercises the 0026 migration on a real Postgres; no flake path found from SKIP LOCKED ordering.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...5e557bb251c6 on 2026-12-21 10:36._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `app/services/masar_replies.py:150-166` — rule 1.1 (edge cases) / design §c: `_late` stores the late answer but never releases the task's batch lease (`release(task)`), unlike the active path at line 109 and `finish_task`. If the case was closed via `supersede._end_case`, the task is `cancelled` while still carrying `batch_claim_id`/`batch_claimed_until`; the `no_reply` branch (lines 154-155) also returns `case_closed` without the claim release design §c promises. Stale lease fields remain indefinitely and `_held` can return the closed task on a retry with the same `request_key`. Fix: call `release(task)` in `_late` before returning in both branches (after `check_claim` has passed), and assert `opened.batch_claim_id is None` in `test_a_late_reply_is_stored_and_reopens_nothing`.
+
+2. **[nit]** `app/services/masar_replies.py:101-103` — rule 1.1 / contract §3: `request.state == "replied"` routes to `_repeat` before `check_claim`, so a `done` repeat or `conflict` needs no live claim; a client that never claimed the work (or whose lease expired after the first result) can still raise a conflict alert and write a denied audit, contrary to design §c ("A reply robot cannot report without having called `/work` first"). Because the first result's `finish_task` releases the claim, genuine repeats can never pass `check_claim`; the exemption is inherent and mirrors `_opened` at `masar_results.py:179-188`. Fix: document this post-answer repeat exemption in `MASAR_ROBOT_CONTRACT.md`/the docstring, or if `conflict` is meant to require a claim, separate it from `already_recorded`.
+
+3. **[nit]** `orchestrator/mock_batch.py:69` and `tests/test_masar_replies.py:31` — rule 7 (Code rules; `docs/CODE_RULES.md` "one source of time"): these use `datetime.now(UTC)` instead of `app.timeutil.utc_now()`, which the rule names as the source of "now" in code and tests; `test_time_sources.py` does not scan `orchestrator/` or aware `datetime.now(UTC)` calls, so it passes unnoticed. Fix: use `utc_now().replace(tzinfo=UTC).isoformat(timespec="seconds")` in both places.
+
+### Notes
+- Verified tenant scoping, unknown-verdict non-disclosure, 401/403/404/409 handling, per-item transactions, the verdict set, Arabic messages, and audit actions against `docs/AUDIT.md` and `tests/test_audit_api.py`.
+- Verified the `masar_request_no`/`replied_at`/`closure`/`reply_text` bounds and the 5-minute skew window against design §c, §g and contract §3.
+- File and function sizes are within limits (`masar_replies.py` 166 lines, `masar_results.py` 283, `masar_work.py` 172, `api/batch.py` 84; new tests within 500).
+- `docs/features/masar-batch.md` test list matches the actual test names and behavior; the mock robot reads its token from the environment only and never prints it.
+- No secrets, real license numbers or customer data appear in the diff.

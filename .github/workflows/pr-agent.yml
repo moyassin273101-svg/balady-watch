@@ -3,7 +3,7 @@
 # every 60 s, at most 20 min); PR-Agent (The-PR-Agent/pr-agent) runs /describe, /review and
 # /improve only when CodeRabbit did not review it (limit, skip, failed check, timeout). PR-Agent's
 # model: the repository variable PR_AGENT_MODEL (Gemini), key GEMINI_API_KEY; fallback model
-# DeepSeek when the DEEPSEEK_API_KEY secret is set. Settings: .pr_agent.toml. Advisory: neither
+# DeepSeek when the DEEPSEEK_API_KEY secret is set, then Groq when GROQ_API_KEY is set. Settings: .pr_agent.toml. Advisory: neither
 # job is a required check and neither blocks a merge. Comment commands ("/review") always run.
 name: PR Agent
 
@@ -79,13 +79,20 @@ jobs:
         id: fallback_model
         env:
           HAS_DEEPSEEK: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+          HAS_GROQ: ${{ secrets.GROQ_API_KEY != '' }}
         run: |
+          models=""
           if [ "$HAS_DEEPSEEK" = "true" ]; then
-            echo 'models=["deepseek/deepseek-v4-flash"]' >> "$GITHUB_OUTPUT"
+            models='"deepseek/deepseek-v4-flash"'
           else
-            echo "::warning::DEEPSEEK_API_KEY is not set: PR-Agent runs on Gemini only, no fallback."
-            echo 'models=[]' >> "$GITHUB_OUTPUT"
+            echo "::warning::DEEPSEEK_API_KEY is not set: no DeepSeek fallback."
           fi
+          if [ "$HAS_GROQ" = "true" ]; then
+            models="${models:+$models, }\"groq/openai/gpt-oss-120b\""
+          else
+            echo "::warning::GROQ_API_KEY is not set: no Groq fallback."
+          fi
+          echo "models=[$models]" >> "$GITHUB_OUTPUT"
       - name: PR-Agent
         # v0.51.0, pinned by commit
         uses: the-pr-agent/pr-agent@e34269a5faca6de7c5ef29b0a8eee417ee3019d0
@@ -94,6 +101,7 @@ jobs:
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           config.model: ${{ vars.PR_AGENT_MODEL }}
           DEEPSEEK.KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GROQ.KEY: ${{ secrets.GROQ_API_KEY }}
           config.fallback_models: ${{ steps.fallback_model.outputs.models }}
           github_action_config.auto_describe: "true"
           github_action_config.auto_review: "true"

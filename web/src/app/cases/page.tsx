@@ -1,5 +1,6 @@
-import { CaseBoard } from "./case-board";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { CaseBoard } from "./case-board";
 
 export const metadata = pageMetadata("/cases");
 

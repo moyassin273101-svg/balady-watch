@@ -1,5 +1,6 @@
-import { CaseTriggers } from "./case-triggers";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { CaseTriggers } from "./case-triggers";
 
 export const metadata = pageMetadata("/admin/case-triggers");
 

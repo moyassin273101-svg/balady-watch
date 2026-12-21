@@ -11,10 +11,10 @@ import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { useCaseLive } from "@/hooks/use-case-live";
 import { CaseAssetStatus, CaseTitle } from "@/components/cases/case-asset-status";
+import { buildSteps } from "@/lib/case-timeline";
 import { formatDateTime } from "@/lib/datetime";
 import { toneFromDaysLeft } from "@/lib/status";
 import { daysLeftText } from "@/lib/time-text";
-import { buildSteps } from "@/lib/case-timeline";
 import type { CaseDetail as CaseDetailData, TimelineStepView } from "@/types";
 
 /** `onChanged` refetches the case when the live stream reports a task or case change. */

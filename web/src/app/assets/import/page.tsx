@@ -1,5 +1,6 @@
-import { LicenseImport } from "./license-import";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { LicenseImport } from "./license-import";
 
 export const metadata = pageMetadata("/assets/import");
 

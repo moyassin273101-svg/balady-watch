@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 
+import { pageMetadata } from "@/lib/page-titles";
 import { parseRouteId } from "@/lib/route-id";
 
 import { AssetPage } from "./asset-page";
-import { pageMetadata } from "@/lib/page-titles";
 
 export const metadata = pageMetadata("/assets/[id]");
 

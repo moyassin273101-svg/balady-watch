@@ -83,7 +83,10 @@ states table), `case-detail-client.tsx` (loading and errors), `case-detail.tsx` 
 Sections, in this order:
 - **Header:** asset kind, case state, reference, branch name and code, days-left badge.
 - **Timeline «مسار الخطوات»:** every step with its type, its state (مكتملة، الحالية، لم
-  تبدأ، متجاوزة، الخطوة التالية), the assignee's name and the completion time.
+  تبدأ، متجاوزة، الخطوة التالية), a person and the completion time. The person is «أنجزها
+  &lt;name&gt;» for a done step a person completed (`TaskOut.completed_by`), else the assignee's
+  name (also when a robot or the system closed the step: `completed_by` null).
+  `lib/case-timeline.ts`; feature file `web-polish.md`.
 - **Task panel «مهمتك في هذه الحالة»:** only when the signed-in user has a task to act on
   in this case (rules below); otherwise it is not rendered. An email link
   `/cases/{id}#task-{taskId}` scrolls to it.

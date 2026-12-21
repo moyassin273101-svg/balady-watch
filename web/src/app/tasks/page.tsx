@@ -1,5 +1,6 @@
-import { TaskInbox } from "./task-inbox";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { TaskInbox } from "./task-inbox";
 
 export const metadata = pageMetadata("/tasks");
 

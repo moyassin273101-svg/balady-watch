@@ -1,7 +1,7 @@
+import { pageMetadata } from "@/lib/page-titles";
 import { parseRouteId } from "@/lib/route-id";
 
 import { LicenseUpload } from "./license-upload";
-import { pageMetadata } from "@/lib/page-titles";
 
 export const metadata = pageMetadata("/assets/upload");
 

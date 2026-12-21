@@ -1,5 +1,6 @@
-import { TaskLinkOpener } from "./task-link-opener";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { TaskLinkOpener } from "./task-link-opener";
 
 export const metadata = pageMetadata("/tasks/open");
 

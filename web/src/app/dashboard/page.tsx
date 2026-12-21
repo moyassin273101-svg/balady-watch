@@ -1,5 +1,6 @@
-import { LicenseDashboardPage } from "./license-dashboard";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { LicenseDashboardPage } from "./license-dashboard";
 
 export const metadata = pageMetadata("/dashboard");
 

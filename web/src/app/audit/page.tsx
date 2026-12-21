@@ -1,5 +1,6 @@
-import { AuditLogPage } from "./audit-log-page";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { AuditLogPage } from "./audit-log-page";
 
 export const metadata = pageMetadata("/audit");
 

@@ -1,5 +1,6 @@
-import { MasterImport } from "./master-import";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { MasterImport } from "./master-import";
 
 export const metadata = pageMetadata("/branches/import");
 

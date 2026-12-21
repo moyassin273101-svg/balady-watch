@@ -145,6 +145,9 @@ def update_definition(session: Session, tid: str, key: str, actor: Actor,
     after = _view(d)
     if after == before:
         return d
+    if d.is_active:      # an active robot serves a step of its own account's portal
+        with session.no_autoflush:          # d holds unflushed edits
+            _check_step(session, tid, str(d.account_key), str(d.step_key), str(d.action))
     _check_unique(session, d)
     _flush(session)
     changed = [k for k in after if after[k] != before[k]]

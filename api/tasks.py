@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from sqlalchemy.orm import Session
 
 from app.models import Task
-from app.services import documents, human_tasks, task_links
+from app.services import documents, human_tasks, masar_branch, task_links
 from app.services.access import Principal
 from app.services.cases import task_view
 from app.services.handoff import HandoffError
@@ -20,7 +20,14 @@ from .deps import get_db, get_principal, require
 from .schemas import TaskOut
 from .schemas_common import DbId
 from .schemas_live import MyTaskOut
-from .schemas_tasks import DocumentOut, TaskComplete, TaskDecide, TaskLinkOut, TaskLinkResolve
+from .schemas_tasks import (
+    DocumentOut,
+    MasarBranchConfirm,
+    TaskComplete,
+    TaskDecide,
+    TaskLinkOut,
+    TaskLinkResolve,
+)
 
 router = APIRouter(tags=["tasks"])
 ENVELOPE = 64 * 1024              # multipart boundaries and form fields around the file
@@ -58,6 +65,23 @@ def complete_task(task_id: DbId, body: TaskComplete,
     try:
         task = human_tasks.complete_task(db, principal, task_id, body.note,
                                          body.evidence_file_id, outcome=body.outcome)
+    except HandoffError as e:
+        raise _fail(db, e.status, e.message) from None
+    return _out(db, principal, task)
+
+
+@router.post("/tasks/{task_id}/masar-branch", response_model=TaskOut,
+             responses={403: {"description": "Not the caller's task"},
+                        404: {"description": "Unknown task or out of branch scope"},
+                        409: {"description": "Not waiting for a Masar branch name"},
+                        422: {"description": "Empty name or longer than 200 characters"}})
+def confirm_masar_branch(task_id: DbId, body: MasarBranchConfirm,
+                         principal: Principal = Depends(require("tasks", "complete")),
+                         db: Session = Depends(get_db)) -> dict:
+    """The licensing manager confirms the branch's name in Masar after the robot reported
+    BRANCH_MATCH_UNCERTAIN; the task goes back to the Masar robot (audited)."""
+    try:
+        task = masar_branch.confirm_branch(db, principal, task_id, body.masar_branch_name)
     except HandoffError as e:
         raise _fail(db, e.status, e.message) from None
     return _out(db, principal, task)

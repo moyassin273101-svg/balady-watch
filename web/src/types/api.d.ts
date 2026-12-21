@@ -67,6 +67,27 @@ export interface paths {
         patch: operations["update_case_trigger_admin_case_triggers__trigger_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/portal-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Portal Accounts
+         * @description The tenant's portal accounts for the robot form (key, portal, name; never the
+         *     credential asset or the people).
+         */
+        get: operations["list_portal_accounts_admin_portal_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/portal-accounts/{key}": {
         parameters: {
             query?: never;
@@ -1342,6 +1363,27 @@ export interface paths {
          * @description Approve, or reject with a reason (the task then goes to the licensing manager).
          */
         post: operations["decide_task_tasks__task_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/masar-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Masar Branch
+         * @description The licensing manager confirms the branch's name in Masar after the robot reported
+         *     BRANCH_MATCH_UNCERTAIN; the task goes back to the Masar robot (audited).
+         */
+        post: operations["confirm_masar_branch_tasks__task_id__masar_branch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2856,6 +2898,14 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** MasarBranchConfirm */
+        MasarBranchConfirm: {
+            /**
+             * Masar Branch Name
+             * @description The branch's name in Masar's list (one of the robot's candidates or typed); at most 200 characters after trimming, else 422
+             */
+            masar_branch_name: string;
+        };
         /** MasterImportCounts */
         MasterImportCounts: {
             /** Branches Create */
@@ -3152,6 +3202,21 @@ export interface components {
              */
             type: "robot" | "human" | "approval" | "agent_check";
         };
+        /**
+         * PortalAccountItem
+         * @description A portal account for the robot form's dropdown: no credential, no people.
+         */
+        PortalAccountItem: {
+            /** Display Name Ar */
+            display_name_ar: string;
+            /** Key */
+            key: string;
+            /**
+             * Portal
+             * @description The Portal Adapter's key (balady, masar, ...)
+             */
+            portal: string;
+        };
         /** PortalAccountOut */
         PortalAccountOut: {
             /** Display Name Ar */
@@ -3291,7 +3356,7 @@ export interface components {
              * Action
              * @description Default: the step's action (/admin/robot-steps)
              */
-            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license") | null;
+            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply") | null;
             /** Display Name Ar */
             display_name_ar: string;
             /**
@@ -3332,7 +3397,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license";
+            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply";
             /**
              * Contract Warning
              * @description Arabic warning: the last result had no or another contract version
@@ -3358,7 +3423,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "attended" | "unattended";
+            mode: "attended" | "unattended" | "batch";
             /**
              * Process Name
              * @description UiPath process name as shown in Assistant and Robot JS
@@ -3466,7 +3531,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "attended" | "unattended";
+            mode: "attended" | "unattended" | "batch";
             /** Portal Account */
             portal_account: string;
             /**
@@ -3525,7 +3590,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "attended" | "unattended";
+            mode: "attended" | "unattended" | "batch";
             /** Portal Account */
             portal_account: string;
             /**
@@ -3631,7 +3696,7 @@ export interface components {
              * Action
              * @description Default action for a robot on this step
              */
-            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license") | null;
+            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply") | null;
             /** Step Key */
             step_key: string;
             /** Step Name Ar */
@@ -4137,6 +4202,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    list_portal_accounts_admin_portal_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAccountItem"][];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
@@ -9693,6 +9816,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    confirm_masar_branch_tasks__task_id__masar_branch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasarBranchConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not the caller's task */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unknown task or out of branch scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for a Masar branch name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
             422: {

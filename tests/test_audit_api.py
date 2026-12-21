@@ -224,6 +224,7 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
                                                 "its absence is robot_run.timeout",
     ("POST", "/tasks/{task_id}/complete"): "task.complete, task.human_decision",
     ("POST", "/tasks/{task_id}/decide"): "task.approve, task.reject",
+    ("POST", "/tasks/{task_id}/masar-branch"): "branch.masar_name",
     ("POST", "/task-links/resolve"): "task_link.use",
     ("POST", "/documents"): "document.upload",
     ("POST", "/rpa/runs/{run_id}/steps"): "exempt: progress of a run, kept in robot_run_steps "

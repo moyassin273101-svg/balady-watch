@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend only; no registered template uses the Masar steps until PR 4 (renewal v4) |
-| Last updated | 2026-12-21, `feat/backend-masar-replies` (renewal v4 PR 3b: `masar_read_reply`, mock robot, claim fixes) |
+| Last updated | 2026-12-21, `feat/backend-masar-setup` (renewal v4 PR 3c: confirm-branch action, portal accounts list, robot/portal check) |
 | Owners | backend: Claude Code backend session · web: — |
 | Design | `docs/features/renewal-v4-design.md` §c, §d, §j.1–4; contract `docs/rpa/MASAR_ROBOT_CONTRACT.md` v1 |
 
@@ -17,7 +17,8 @@ gets its own verdict, so one bad item never spoils the batch.
 | Role | Permissions used | Sees | May do |
 |---|---|---|---|
 | robot client (token, `robot-clients.md`) | its `actions` | the items of its tenant and action | claim, report |
-| licensing manager | — (gets escalated tasks and alerts) | timeline, alerts | handles BRANCH_MATCH_UNCERTAIN, 3 failures, conflicts |
+| licensing manager | `tasks:complete` (+ `complete_escalated`), branch scope | timeline, alerts | confirms the branch name in Masar after BRANCH_MATCH_UNCERTAIN; handles 3 failures, conflicts |
+| admin | `robots:manage` | portal accounts (key, portal, name) | picks the account of a robot from a list |
 | users | — | — | 401 on the batch routes; the robot button refuses batch steps (409) |
 
 ## 3. API endpoints
@@ -25,6 +26,8 @@ gets its own verdict, so one bad item never spoils the batch.
 |---|---|---|---|---|
 | `POST /api/v1/rpa/batch/{action}/work` | robot client token | `BatchWorkIn` (limit 1–200, request_key ≤ 64) | `BatchWorkOut` | lease; same key = same claim |
 | `POST /api/v1/rpa/batch/{action}/results` | robot client token | `BatchResultsIn` (claim_id, contract_version, ≤ 100 items) | `BatchResultsOut` (one verdict per item) | 409 on a contract mismatch |
+| `POST /api/v1/tasks/{task_id}/masar-branch` | `tasks:complete`, branch scope, own or escalated task | `MasarBranchConfirm` (name ≤ 200 after trimming) | `TaskOut` | 404 out of scope / other tenant, 403 not the caller's, 409 not an escalated Masar open task (or a request already opened), 422 bad name; the task returns to the robot (`pending`, attempts reset) |
+| `GET /api/v1/admin/portal-accounts` | `robots:manage` (tenant-wide) | — | `PortalAccountItem[]` (key, portal, display_name_ar) | never the credential asset or the people |
 
 | Status | When | `detail` |
 |---|---|---|
@@ -41,13 +44,20 @@ gets its own verdict, so one bad item never spoils the batch.
 | `masar_requests` (0025) | write | `tenant_id` of the robot client | `masar.request_opened`, `masar.reply`, `masar.reply_late`, conflicts |
 | `tasks` (`batch_claim_*`, `batch_client_id` (0026), `batch_attempts`, state, outcome) | write | same | in the above |
 | `robot_runs` (`mode = batch`, finished rows) | write | same | in the above |
-| `branches.masar_branch_name` | write | same | `branch.masar_name` |
+| `branches.masar_branch_name` | write | same; the confirm action: the user's branch scope | `branch.masar_name` (robot client or the confirming user) |
 | `alerts`, `agent_steps` (timeline), `case_events` | write | same | — |
 
 ## 5. UI states
 None yet (PR 5, web). The robot button answers 409 «ينفذ هذه الخطوة روبوت الدفعة اليومية».
 
 ## 6. Tests
+`tests/test_masar_setup.py` (PR 3c): the manager confirms the name → branch name stored and
+audited, task back to the robot, next work item carries it; empty / long name 422; not
+waiting (pending, or request opened) 409; someone else 403; another tenant 404; portal
+accounts list without credentials, this tenant only, 403 for a non-admin; a robot on a step
+of another portal 422 on create and on activation (the right portal: 201 / 200); batch
+robots and failed batch runs in the robot list and diagnostics (were a 500); both
+`ROBOT_ACTIONS` lists match.
 `tests/test_masar_batch.py`: agreed item fields only; same request_key → same claim; limit
 422; action not held → 403 (work and results); lapsed leases → attempt, 3 → licensing
 manager; done → request + task done + run + branch name; repeat → already_recorded; other
@@ -78,10 +88,11 @@ the same moment never share a work_id.
 - Codex round owed after 2026-12-22 (`docs/REVIEW_GATE.md`).
 
 ## 8. Limits
-- Split (over 400 lines): PR 3a opening, PR 3b replies and the mock robot (done). **PR 3c** (`feat/backend-masar-setup`):
-  the adapter and registry shape of §a (`template_versions`, `extra_accounts`, `RobotSpec.account_key`,
-  registry by (kind, version)), `ensure_robot_setup` for Masar robots, the admin registry's
-  new actions, and the licensing manager's confirm-branch action. Until then batch robots
-  are seeded by hand (tests do).
+- Split (over 400 lines): PR 3a opening, PR 3b replies and the mock robot, PR 3c the
+  confirm-branch action, the portal accounts list and the robot/portal check (done).
+  **PR 3d** (`feat/backend-masar-adapter`): the adapter and registry shape of §a
+  (`template_versions`, `extra_accounts`, `RobotSpec.account_key`, registry by (kind,
+  version)) and `ensure_robot_setup` for Masar robots; it only has a use once template v4
+  exists, so it goes right before PR 4. Until then batch robots are seeded by hand (tests do).
 - One Masar request per case; a duplicate in Masar after a lost report is handled by hand
   (design "Known limits").

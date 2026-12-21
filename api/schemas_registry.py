@@ -51,6 +51,13 @@ class RobotDefinitionPatch(BaseModel):
     is_active: bool | None = None
 
 
+class PortalAccountItem(BaseModel):
+    """A portal account for the robot form's dropdown: no credential, no people."""
+    key: str
+    portal: str = Field(description="The Portal Adapter's key (balady, masar, ...)")
+    display_name_ar: str
+
+
 class RobotStepOut(BaseModel):
     template_kind: str
     template_name_ar: str

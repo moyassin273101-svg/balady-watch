@@ -1,7 +1,7 @@
 """Request/response shapes of the human-task endpoints (P2.5, docs/API_CONTRACT_P2.md)."""
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_common import DbId, UtcDateTime
 
@@ -16,6 +16,13 @@ class TaskComplete(BaseModel):
                                 description=(
         "One of the step's `outcomes` (TaskOut); required, with a note, when the step "
         "has outcomes, refused otherwise (422)"))
+
+
+class MasarBranchConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    masar_branch_name: str = Field(max_length=400, description=(
+        "The branch's name in Masar's list (one of the robot's candidates or typed); "
+        "at most 200 characters after trimming, else 422"))
 
 
 class TaskDecide(BaseModel):

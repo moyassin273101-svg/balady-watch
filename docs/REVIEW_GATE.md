@@ -86,10 +86,21 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   dependency), key `GROQ_API_KEY` (env, `.env` or the Windows User environment; never
   printed, redacted from errors). Model `GROQ_REVIEW_MODEL`, default `openai/gpt-oss-120b`:
   a production model on Groq's models page (not preview), 131K-token context, reasoning, and
-  not a Claude model. 429/413/408/5xx/network = "limit", so the chain moves on. A diff over
-  `GROQ_REVIEW_MAX_CHARS` (200000) is cut, and the prompt asks the reviewer to say so. A
-  Groq round is an independent round for the gate (`review_gate.py` `INDEPENDENT`);
+  not a Claude model. 429/413/408/5xx/network = "limit", so the chain moves on. A Groq
+  round is an independent round for the gate (`review_gate.py` `INDEPENDENT`);
   `-Reviewer groq` runs it alone. Tests: `tests/test_review_groq.py`.
+- **Groq on the free tier: the diff in parts, never cut** (owner decision 2026-12-21: no
+  paid tier and no smaller limit). The free tier allows about 8000 tokens per minute
+  (`GROQ_REVIEW_TPM`), less than one prompt with the full rules and a normal diff. So
+  `scripts/review_chunks.py` splits the diff (whole files where they fit, else between lines
+  with the file header repeated) into parts that fit the limit, each sent with the review
+  instructions and the short rules (`scripts/review_rules_short.md`), in order. Between parts
+  it waits as Groq's `x-ratelimit-remaining-tokens` / `x-ratelimit-reset-tokens` (or
+  `retry-after`) say, 60 s when they are missing. A failed part is retried once; if it fails
+  again the **whole round fails** ("limit") and the chain moves on: a round never passes
+  without having seen the whole diff. The round also fails at 15 minutes. The parts'
+  answers become one round: the strictest verdict, every finding (most severe first), and a
+  note with the number of parts.
 - **No Claude reviewer for Claude-written code** (2026-12-13). `claude -p`
   (`REVIEW_MODEL_CLAUDE`, read-only tools) is the last link of the chain only when the side's
   author model (`REVIEW_AUTHOR_MODEL_BACKEND` / `REVIEW_AUTHOR_MODEL_WEB`, both a Claude model

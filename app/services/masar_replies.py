@@ -5,6 +5,8 @@ Every item names its `work_id` (a claimed reply task of the robot client's tenan
 `masar_request_no` of that task's case. Any other pair is `unknown`, audited as denied,
 with nothing touched and nothing said about another case or tenant. `no_reply` is the normal
 state of a request still waiting: `acknowledged`, the lease released, no attempt counted.
+A request already answered needs no live claim: the first answer released it, so a repeat
+is `already_recorded` and another `closure` is a `conflict` (as for opened requests).
 """
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -150,7 +152,9 @@ def _repeat(session: Session, client: RobotClient, request: MasarRequest,
 def _late(session: Session, client: RobotClient, body: dict[str, Any], request: MasarRequest,
           task: Task, item: dict[str, Any], answer: Answer | None,
           at: datetime) -> dict[str, Any]:
-    """A reply after the case closed is kept for the record; nothing reopens."""
+    """A reply after the case closed is kept for the record; nothing reopens. The lease is
+    released either way."""
+    release(task)
     if answer is None:
         return verdict(item, "case_closed")
     run = run_row(session, client, task, READ, "done", body, item, at)

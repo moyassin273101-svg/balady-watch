@@ -1,6 +1,6 @@
 """Masar reply robot (`masar_read_reply`, contract §2-§5): every verdict, the reply stored on
 the Masar request, and the step outcome the engine branches on."""
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +28,7 @@ case, token = batch.case, batch.token      # the fixtures, shared with test_masa
 
 
 def _now_iso(shift: timedelta = timedelta()) -> str:
-    return (datetime.now(UTC) + shift).isoformat(timespec="seconds")
+    return (utc_now().replace(tzinfo=UTC) + shift).isoformat(timespec="seconds")
 
 
 def _reply(work_id: int, number: str = "MS-100", closure: str = "no", **extra: object) -> dict:
@@ -105,6 +105,7 @@ def test_a_late_reply_is_stored_and_reopens_nothing(api_client: TestClient, sess
     assert request.state == "replied" and request.note == "وصلت الإفادة بعد إغلاق الحالة"
     assert case.state == "closed" and opened.state == "pending"
     assert request.reply_run_id is not None                             # a finished run row
+    assert opened.batch_claim_id is None                                # lease released
 
 
 def test_another_tenants_work_or_another_cases_number_is_unknown(

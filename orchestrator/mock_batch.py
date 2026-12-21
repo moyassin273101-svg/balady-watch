@@ -12,8 +12,10 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC
 from typing import Any, Protocol
+
+from app.timeutil import utc_now
 
 CONTRACT_VERSION = "1"
 ROBOT_VERSION = "mock-batch-1"
@@ -66,7 +68,7 @@ class MockBatchRobot:
         closure = "yes" if self.scenario == "closure" else "no"
         return {"work_id": wid, "masar_request_no": number, "status": "done",
                 "closure": closure, "reply_text": "إفادة تجريبية",
-                "replied_at": datetime.now(UTC).isoformat(timespec="seconds")}
+                "replied_at": utc_now().replace(tzinfo=UTC).isoformat(timespec="seconds")}
 
 
 def main(argv: list[str]) -> int:

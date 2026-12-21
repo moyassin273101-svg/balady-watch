@@ -118,17 +118,33 @@ export function buildPatch(form: RobotFormState, definition: RobotDefinitionOut)
 }
 
 /**
+ * The chosen step has no default action on any portal that has it, and none is chosen: the
+ * API refuses the robot with 422 («يجب تحديد الإجراء (action) لهذه الخطوة»).
+ */
+export function needsAction(
+  form: Pick<RobotFormState, "step_key" | "action">,
+  steps: Pick<RobotStepOut, "step_key" | "action">[],
+): boolean {
+  const matching = steps.filter((s) => s.step_key === form.step_key.trim());
+  return !form.action && matching.length > 0 && matching.every((s) => !s.action);
+}
+
+/**
  * Map a failed save to form errors. A 409 on create is most likely a taken key, so the hint
  * goes under the key field; on edit the key is read-only, so the server detail stays form-level.
- * A 422 (an unknown account, or a robot on a step of another portal, on create or when
- * activating) is the API's Arabic detail next to the account field.
+ * A 422 on create is the API's Arabic detail next to the field it is about: the action when
+ * the step needs one and none is chosen, else the account (unknown account, or a step of
+ * another portal; the key's pattern is checked before sending). On edit the account and step
+ * are read-only, so a 422 (activating a robot on another portal's step) stays form-level.
  */
-export function errorsFromSave(cause: unknown, isEdit: boolean, t: Translate): FormErrors {
+export function errorsFromSave(cause: unknown, isEdit: boolean, t: Translate, missingAction = false): FormErrors {
   if (cause instanceof ApiError) {
     if (cause.status === 409 && !isEdit) {
       return { key: t("robot.manage.error.duplicate"), _form: cause.message };
     }
-    if (cause.status === 422) return { account_key: cause.message };
+    if (cause.status === 422 && !isEdit) {
+      return missingAction ? { action: cause.message } : { account_key: cause.message };
+    }
     return { _form: cause.message };
   }
   return { _form: t("robot.manage.error.generic") };

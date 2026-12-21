@@ -12,6 +12,7 @@ import {
   buildPatch,
   errorsFromSave,
   initialFormState,
+  needsAction,
   stepAccountMismatch,
   validateForm,
 } from "./robot-form";
@@ -104,11 +105,19 @@ describe("errorsFromSave", () => {
     expect(errorsFromSave(new ApiError(409, "مكرر"), true, t)).toEqual({ _form: "مكرر" });
   });
 
-  it("shows a 422 (robot on a step of another portal, unknown account) next to the account field", () => {
+  it("shows a create 422 (robot on a step of another portal, unknown account) next to the account field", () => {
     const detail = "هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب";
     expect(errorsFromSave(new ApiError(422, detail), false, t)).toEqual({ account_key: detail });
-    // On edit too: activating a robot whose step is on another portal.
-    expect(errorsFromSave(new ApiError(422, detail), true, t)).toEqual({ account_key: detail });
+  });
+
+  it("shows a create 422 next to the action when the step needs one and none is chosen", () => {
+    const detail = "يجب تحديد الإجراء (action) لهذه الخطوة";
+    expect(errorsFromSave(new ApiError(422, detail), false, t, true)).toEqual({ action: detail });
+  });
+
+  it("keeps an edit 422 form-level: the account and the step are read-only there", () => {
+    const detail = "هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب";
+    expect(errorsFromSave(new ApiError(422, detail), true, t)).toEqual({ _form: detail });
   });
 
   it("shows the server detail for other API errors", () => {
@@ -137,6 +146,20 @@ describe("validateForm (Zod schema of the body)", () => {
     const edit = validateForm({ ...initialFormState(DEFINITION), process_name: "p".repeat(129) }, t, DEFINITION);
     expect(edit.process_name).toContain('"max":128');
     expect(validateForm({ ...initialFormState(DEFINITION), display_name_ar: " " }, t, DEFINITION).display_name_ar).toContain("required");
+  });
+});
+
+describe("needsAction", () => {
+  const steps = [
+    { step_key: "submit_renewal", action: "submit_renewal" as const },
+    { step_key: "open_request", action: null },
+  ];
+
+  it("is true only for a step without a default action and no action chosen", () => {
+    expect(needsAction({ step_key: "open_request", action: "" }, steps)).toBe(true);
+    expect(needsAction({ step_key: "open_request", action: "masar_open_request" }, steps)).toBe(false);
+    expect(needsAction({ step_key: "submit_renewal", action: "" }, steps)).toBe(false);
+    expect(needsAction({ step_key: "unknown", action: "" }, steps)).toBe(false);
   });
 });
 

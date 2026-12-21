@@ -91,6 +91,7 @@ function MasarBranchDialog({ taskId, onClose, onDone }: { taskId: number; onClos
           value={name}
           onChange={(e) => edit(e.target.value)}
           onBlur={touch}
+          // A loose cap (UTF-16 units, room for spaces trimmed later); checkBranchName is the rule.
           maxLength={MAX_MASAR_BRANCH_NAME * 2}
           autoComplete="off"
           disabled={pending}

@@ -65,7 +65,7 @@ It is read-only on edit (the API does not change a robot's account).
 | empty | «لا يوجد حساب بوابة مسجّل بعد. سجّل حساب البوابة أولًا، ثم أضف الروبوت.»; Save disabled ![No portal account yet: the note and a disabled Save](masar-setup/05-robot-accounts-empty.png) |
 | failed | «تعذّر تحميل حسابات البوابات.» with «إعادة المحاولة»; Save disabled ![The account list failed to load, with a retry link](masar-setup/06-robot-accounts-failed.png) |
 | another portal | the #129 warning, now by the chosen account's portal, naming the step's account ![A Masar account on a Balady step: the warning](masar-setup/07-robot-portal-warning.png) |
-| API 422 | the API's Arabic detail under the field (unknown account, a step of another portal, on create or activation) ![The API's 422 detail under the account field](masar-setup/04-robot-account-422.png) |
+| API 422 | on create, the API's Arabic detail next to its field: the action when the step needs one and none is chosen, else the account (unknown account, a step of another portal); on edit (activating a robot on another portal's step) at the form's foot, since the account and step are read-only ![The API's 422 detail under the account field](masar-setup/04-robot-account-422.png) |
 
 **Confirm the Masar branch (`/tasks` card and the case page's task panel).** Shown only when
 the API marks the task as waiting for it: `state = escalated` and `check_result.code =

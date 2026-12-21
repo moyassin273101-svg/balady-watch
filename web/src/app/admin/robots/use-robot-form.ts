@@ -6,12 +6,13 @@ import {
   buildPatch,
   errorsFromSave,
   initialFormState,
+  needsAction,
   validateForm,
   type FormErrors,
   type RobotFormState,
   type RobotTextField,
 } from "@/lib/robot-form";
-import type { RobotDefinitionOut } from "@/types";
+import type { RobotDefinitionOut, RobotStepOut } from "@/types";
 
 export type { FormErrors } from "@/lib/robot-form";
 
@@ -44,6 +45,7 @@ export function useRobotForm(
   definition: RobotDefinitionOut | undefined,
   onSave: (definition: RobotDefinitionOut) => void,
   t: (key: string, options?: object) => string,
+  steps: RobotStepOut[] = [],
 ) {
   const [form, setForm] = useState<RobotFormState>(() => initialFormState(definition));
   const [errors, setErrors] = useState<FormErrors>({});
@@ -70,14 +72,14 @@ export function useRobotForm(
       try {
         saved = await saveDefinition(form, definition);
       } catch (cause) {
-        setErrors(errorsFromSave(cause, isEdit, t));
+        setErrors(errorsFromSave(cause, isEdit, t, needsAction(form, steps)));
         setSubmitting(false);
         return;
       }
       // onSave closes (unmounts) the form, so no state update after it.
       onSave(saved);
     },
-    [definition, isEdit, form, onSave, t],
+    [definition, isEdit, form, onSave, t, steps],
   );
 
   return { form, errors, submitting, isEdit, handleChange, handleSubmit, toggleIsActive };

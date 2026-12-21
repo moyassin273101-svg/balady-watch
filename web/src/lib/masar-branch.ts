@@ -21,11 +21,14 @@ export function awaitsMasarBranch(task: WaitingTask): boolean {
 
 export type BranchNameError = "masarBranch.errors.required" | "masarBranch.errors.tooLong";
 
-/** The name as the API stores it (trimmed, inner spaces collapsed), or why it cannot be sent. */
+/**
+ * The name as the API stores it (trimmed, inner spaces collapsed), or why it cannot be sent.
+ * The length is counted in characters (code points), as the API's Python `len` counts them.
+ */
 export function checkBranchName(raw: string): { name: string } | { error: BranchNameError } {
   const name = raw.split(/\s+/).filter(Boolean).join(" ");
   if (name === "") return { error: "masarBranch.errors.required" };
-  if (name.length > MAX_MASAR_BRANCH_NAME) return { error: "masarBranch.errors.tooLong" };
+  if ([...name].length > MAX_MASAR_BRANCH_NAME) return { error: "masarBranch.errors.tooLong" };
   return { name };
 }
 

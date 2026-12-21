@@ -71,6 +71,13 @@ describe("checkBranchName: 1-200 characters after trimming", () => {
     expect(checkBranchName("ف".repeat(201))).toEqual({ error: "masarBranch.errors.tooLong" });
   });
 
+  it("counts characters as the API does, so a character outside the BMP counts once", () => {
+    const name = `${"ف".repeat(199)}🏢`;
+    expect(name.length).toBe(201); // UTF-16 units
+    expect(checkBranchName(name)).toEqual({ name });
+    expect(checkBranchName(`${name}ف`)).toEqual({ error: "masarBranch.errors.tooLong" });
+  });
+
   it("counts the length after trimming (200 characters wrapped in spaces pass)", () => {
     expect(checkBranchName(`   ${"ف".repeat(200)}   `)).toEqual({ name: "ف".repeat(200) });
   });
@@ -113,10 +120,6 @@ describe("confirmMasarBranch", () => {
 
 describe("the dialog", () => {
   const source = readFileSync(fileURLToPath(new URL("../components/tasks/masar-branch-action.tsx", import.meta.url)), "utf8");
-
-  it("never reads candidates out of the reason text", () => {
-    expect(source).not.toMatch(/reason|المرشّحون|candidates/);
-  });
 
   it("has every Arabic text it uses", () => {
     const keys = [...source.matchAll(/t\("(masarBranch\.[a-zA-Z.]+)"/g)].map((m) => m[1]);

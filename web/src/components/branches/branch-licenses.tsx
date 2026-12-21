@@ -19,7 +19,7 @@ export function BranchLicenses({ licenses, kinds, partial }: { licenses: AssetIt
   const { user } = useAuth();
   const canSeeCases = can(user?.permissions, "cases", "read");
   return (
-    <section className="rounded-[14px] border border-line bg-surface p-4" aria-labelledby="branch-licenses">
+    <section className="rounded-xl border border-line bg-surface p-4" aria-labelledby="branch-licenses">
       <h2 id="branch-licenses" className="mb-3 text-base font-bold">{t("branches.licenses")}</h2>
       {partial && <p className="mb-2 text-sm text-escalated-ink">{t("branches.licensesPartial")}</p>}
       {licenses.length === 0 ? (

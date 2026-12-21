@@ -3,6 +3,8 @@
  * `status` is plain text in the contract (app/models/assets.py ASSET_STATUSES); a value the
  * web does not know is shown as the API sent it, in the neutral style.
  */
+import { PILL_TONE } from "@/components/ui/status-pill";
+
 export const ASSET_STATUSES = ["active", "renewing", "in_renewal", "expired", "suspended", "cancelled"] as const;
 /**
  * The status filter's options. `renewing` is left out: the system now writes `in_renewal`
@@ -13,15 +15,15 @@ export const FILTER_STATUSES = ASSET_STATUSES.filter((status) => status !== "ren
 export const MANUAL_STATUSES = ["active", "suspended", "cancelled"] as const;
 export type ManualStatus = (typeof MANUAL_STATUSES)[number];
 
-const NEUTRAL = "bg-canvas text-muted";
-/** Literal class names so Tailwind can see them. Suspended is orange, cancelled is red. */
+const NEUTRAL = PILL_TONE.neutral;
+/** The status pill's colours (status-pill.ts). Suspended is orange, cancelled is red. */
 const STATUS_CLASSES: Record<string, string> = {
-  active: "bg-ok-soft text-ok-ink",
-  renewing: "bg-brand-soft text-brand",
-  in_renewal: "bg-brand-soft text-brand",
-  expired: "bg-warning-soft text-warning-ink",
-  suspended: "bg-escalated-soft text-escalated-ink",
-  cancelled: "bg-danger-soft text-danger-ink",
+  active: PILL_TONE.ok,
+  renewing: PILL_TONE.brand,
+  in_renewal: PILL_TONE.brand,
+  expired: PILL_TONE.warning,
+  suspended: PILL_TONE.escalated,
+  cancelled: PILL_TONE.danger,
 };
 
 export function assetStatusClass(status: string): string {

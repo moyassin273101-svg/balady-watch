@@ -48,7 +48,7 @@ function CaseCard({ c }: { c: CaseItem }) {
   const t = useTranslate();
   const tone = caseTone(c);
   return (
-    <li className={`rounded-lg border border-line border-s-4 bg-surface shadow-sm ${TONE_CLASSES[tone].border}`}>
+    <li className={`rounded-xl border border-line border-s-4 bg-surface shadow-sm ${TONE_CLASSES[tone].border}`}>
       <Link href={`/cases/${c.id}`} className="block p-3 transition-colors hover:bg-canvas/60">
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
           <span className="font-mono" dir="ltr">{c.ref}</span>

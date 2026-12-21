@@ -6,7 +6,7 @@ const BUTTON = "inline-flex items-center justify-center gap-2 rounded-[10px] px-
 /** Primary: brand with white SemiBold text, brand-dark on hover. Secondary: white with a line border. */
 export const BTN_PRIMARY = `${BUTTON} bg-brand text-white hover:bg-brand-dark`;
 export const BTN_SECONDARY = `${BUTTON} border border-line bg-surface text-ink hover:bg-canvas`;
-export const BTN_DANGER = `${BUTTON} bg-danger text-white hover:opacity-90`;
+export const BTN_DANGER = `${BUTTON} bg-danger text-white hover:bg-danger-ink`;
 
 /** A labelled field with its validation message under it. */
 export function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: ReactNode; children: ReactNode }) {

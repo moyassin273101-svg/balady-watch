@@ -112,7 +112,7 @@ function EvidencePicker({ file, onPick }: { file: File | null; onPick: (file: Fi
   );
 }
 
-const BUTTON = "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
+const BUTTON = "inline-flex items-center gap-2 rounded-[10px] px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
 
 interface SubmitButtonProps {
   pending: boolean;
@@ -127,7 +127,7 @@ function SubmitButton({ pending, blocked, hint, label, onClick }: SubmitButtonPr
   const t = useTranslate();
   return (
     <>
-      <button type="button" onClick={onClick} disabled={pending || blocked !== null} title={blocked ? t(blocked) : undefined} className={`${BUTTON} bg-brand text-white hover:opacity-90`}>
+      <button type="button" onClick={onClick} disabled={pending || blocked !== null} title={blocked ? t(blocked) : undefined} className={`${BUTTON} bg-brand text-white hover:bg-brand-dark`}>
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
         {label}
       </button>
@@ -152,7 +152,7 @@ function DecideButtons({ pending, input, onDecide }: DecideButtonsProps) {
         <X className="size-4" aria-hidden />
         {t("tasks.reject")}
       </button>
-      <button type="button" onClick={() => onDecide("approve")} disabled={pending || approveBlocked} className={`${BUTTON} bg-ok text-white hover:opacity-90`}>
+      <button type="button" onClick={() => onDecide("approve")} disabled={pending || approveBlocked} className={`${BUTTON} bg-ok text-white hover:bg-ok-ink`}>
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
         {t("tasks.approve")}
       </button>

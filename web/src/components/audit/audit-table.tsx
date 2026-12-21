@@ -5,14 +5,15 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { actionLabel, entityLabel } from "./audit-labels";
+import { PILL, PILL_TONE } from "@/components/ui/status-pill";
 import { fieldChanges } from "@/lib/audit-log";
 import { formatDateTime } from "@/lib/datetime";
 import type { AuditEntryOut } from "@/types";
 
 const OUTCOME_STYLE: Record<string, string> = {
-  success: "bg-ok-soft text-ok-ink",
-  denied: "bg-escalated-soft text-escalated-ink",
-  failed: "bg-danger-soft text-danger-ink",
+  success: PILL_TONE.ok,
+  denied: PILL_TONE.escalated,
+  failed: PILL_TONE.danger,
 };
 
 function Details({ entry }: { entry: AuditEntryOut }) {
@@ -74,7 +75,7 @@ function Row({ entry }: { entry: AuditEntryOut }) {
           )}
         </td>
         <td className="px-3 py-2">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${OUTCOME_STYLE[entry.outcome] ?? "bg-canvas text-muted"}`}>
+          <span className={`${PILL} ${Object.hasOwn(OUTCOME_STYLE, entry.outcome) ? OUTCOME_STYLE[entry.outcome] : PILL_TONE.neutral}`}>
             {t(`audit.outcomes.${entry.outcome}`, entry.outcome)}
           </span>
         </td>
@@ -104,7 +105,7 @@ function Row({ entry }: { entry: AuditEntryOut }) {
 export function AuditTable({ entries }: { entries: AuditEntryOut[] }) {
   const t = useTranslate();
   return (
-    <div className="overflow-x-auto rounded-[14px] border border-line bg-surface">
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
       <table className="w-full text-sm">
         <thead className="bg-canvas text-muted">
           <tr>

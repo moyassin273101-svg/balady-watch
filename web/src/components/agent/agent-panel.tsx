@@ -5,6 +5,7 @@ import { Cpu } from "lucide-react";
 
 import { PanelError } from "@/components/ui/screen-state";
 import { TONE_CLASSES } from "@/components/ui/status-badge";
+import { PILL, PILL_TONE } from "@/components/ui/status-pill";
 import type { CaseLive } from "@/hooks/use-case-live";
 import { agentToolLabel } from "@/lib/agent-steps";
 import { formatDateTime } from "@/lib/datetime";
@@ -13,11 +14,11 @@ import { panelState } from "@/lib/panel-state";
 import type { AgentDecision, AgentStepOut } from "@/types";
 
 const DECISION_CLASSES: Record<AgentDecision, string> = {
-  approved: "bg-ok-soft text-ok-ink",
-  rejected: "bg-danger-soft text-danger-ink",
-  retry: "bg-warning-soft text-warning-ink",
-  info: "bg-brand-soft text-brand",
-  handoff_human: "bg-escalated-soft text-escalated-ink",
+  approved: PILL_TONE.ok,
+  rejected: PILL_TONE.danger,
+  retry: PILL_TONE.warning,
+  info: PILL_TONE.brand,
+  handoff_human: PILL_TONE.escalated,
 };
 
 /** "Agent activity": the Renewal Agent's decisions on the case, live while the case is open. */
@@ -84,7 +85,7 @@ function AgentStepRow({ step }: { step: AgentStepOut }) {
         <span className="font-mono text-xs text-muted" dir="ltr">
           {formatDateTime(step.at)}
         </span>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${Object.hasOwn(DECISION_CLASSES, step.decision) ? DECISION_CLASSES[step.decision] : "bg-canvas text-muted"}`}>
+        <span className={`${PILL} ${Object.hasOwn(DECISION_CLASSES, step.decision) ? DECISION_CLASSES[step.decision] : PILL_TONE.neutral}`}>
           {t(`decisions.${step.decision}`, step.decision)}
         </span>
       </div>

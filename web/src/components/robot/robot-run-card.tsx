@@ -103,7 +103,7 @@ function RobotRunActions({ run, launchedHere, onChange }: Omit<RobotRunCardProps
           type="button"
           disabled={pending}
           onClick={() => void act(() => relaunchRobotRun(run.id))}
-          className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+          className="rounded-[10px] bg-brand px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
         >
           {t("robot.launchHere")}
         </button>

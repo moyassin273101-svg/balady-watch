@@ -36,31 +36,56 @@ def default_action(adapter: PortalAdapter, step: StepDef) -> str | None:
     return step.key if step.key in ROBOT_ACTIONS else None
 
 
+def step_account(adapter: PortalAdapter, step_key: str) -> str:
+    """The account a step's robot runs on: the adapter's robot for it, else its account."""
+    spec = next((r for r in adapter.robots if r.step_key == step_key), None)
+    return adapter.account_of(spec) if spec is not None else adapter.account.key
+
+
 def robot_steps() -> list[dict[str, Any]]:
-    """Every step a robot can serve, per adapter template (the admin screen's dropdown)."""
-    return [{"template_kind": t.kind, "template_name_ar": t.name,
-             "step_key": s.key, "step_name_ar": s.name, "step_type": s.type,
-             "account_key": a.account.key, "action": default_action(a, s)}
-            for a in portal_adapters() for t in a.templates for s in t.steps
-            if is_robot_step(s)]
+    """Every step a robot can serve, per adapter template and version, once per step (the
+    admin screen's dropdown)."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for a in portal_adapters():
+        for t in a.all_templates:
+            for s in t.steps:
+                if is_robot_step(s):
+                    out.setdefault((t.kind, s.key), {
+                        "template_kind": t.kind, "template_name_ar": t.name,
+                        "step_key": s.key, "step_name_ar": s.name, "step_type": s.type,
+                        "account_key": step_account(a, s.key),
+                        "action": default_action(a, s)})
+    return list(out.values())
 
 
-def adapter_for_account(portal: str) -> PortalAdapter | None:
-    return next((a for a in portal_adapters() if a.key == portal), None)
+def adapter_for_account(portal: str, account_key: str | None = None) -> PortalAdapter | None:
+    """The adapter an account belongs to: the one that declares its key, else by portal."""
+    found = next((a for a in portal_adapters()
+                  if any(x.key == account_key for x in a.accounts)), None)
+    return found or next((a for a in portal_adapters() if a.key == portal), None)
 
 
-def definitions_by_step(session: Session, tid: str,
-                        template_kind: str) -> dict[str, RobotDefinition]:
-    """{step key: active robot definition} for one template: the definitions on its
-    adapter's account (two portals may both have a "submit_renewal" step)."""
+def definitions_by_step(session: Session, tid: str, template_kind: str,
+                        version: int | None = None) -> dict[str, RobotDefinition]:
+    """{step key: active robot definition} for one renewal template (the given version when
+    the adapter has it, else the default): the definitions on its adapter's accounts (two portals may both have
+    a "submit_renewal" step). The first by id wins a step."""
     adapter = next((a for a in portal_adapters() if a.template.kind == template_kind), None)
     if adapter is None:
         return {}
-    steps = {s.key for s in adapter.template.steps if is_robot_step(s)}
+    # an older stored version (v2 cases) has no code of its own: the default's steps
+    template = next((t for t in adapter.renewal_versions if t.version == version),
+                    adapter.template)
+    steps = {s.key for s in template.steps if is_robot_step(s)}
     rows = session.scalars(select(RobotDefinition).where(
         RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
-        RobotDefinition.account_key == adapter.account.key).order_by(RobotDefinition.id))
-    return {d.step_key: d for d in rows if d.step_key in steps}
+        RobotDefinition.account_key.in_([x.key for x in adapter.accounts])
+    ).order_by(RobotDefinition.id))
+    out: dict[str, RobotDefinition] = {}
+    for d in rows:
+        if d.step_key in steps:
+            out.setdefault(str(d.step_key), d)
+    return out
 
 
 def active_robot(session: Session, tid: str, robot_id: int | None) -> RobotDefinition | None:
@@ -78,12 +103,13 @@ def linked_robot(session: Session, case: Case) -> RobotDefinition | None:
 
 
 def planned_definitions(session: Session, tid: str, template_kind: str, trigger: str,
-                        robot_id: int | None) -> dict[str, RobotDefinition]:
+                        robot_id: int | None, version: int | None = None
+                        ) -> dict[str, RobotDefinition]:
     """{step key: robot} for a case of this template and situation. A renewal uses each
     step's robot from the registry; a case of another situation uses only the robot its
     link gave it (case_triggers). The status preview and the running case both read this."""
     if trigger == EXPIRING:
-        return definitions_by_step(session, tid, template_kind)
+        return definitions_by_step(session, tid, template_kind, version)
     robot = active_robot(session, tid, robot_id)
     return {robot.step_key: robot} if robot is not None else {}
 
@@ -91,7 +117,7 @@ def planned_definitions(session: Session, tid: str, template_kind: str, trigger:
 def case_definitions(session: Session, case: Case) -> dict[str, RobotDefinition]:
     """{step key: robot} for one case (planned_definitions)."""
     return planned_definitions(session, case.tenant_id, case.template.kind, case.trigger,
-                               case.robot_definition_id)
+                               case.robot_definition_id, case.template.version)
 
 
 def version_warning(contract: str | None) -> str | None:

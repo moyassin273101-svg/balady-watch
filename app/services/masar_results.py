@@ -276,6 +276,8 @@ def _failed(session: Session, client: RobotClient, body: dict[str, Any], task: T
         names = "، ".join(c["name"] for c in candidates) or "لا يوجد"
         hand_to_human(session, task, "لم يتأكد روبوت مسار من اسم الفرع؛ أكّد اسم الفرع في "
                       f"مسار (المرشّحون: {names})", 1.0, at)
+        # the escalation's reason, read by the confirm-branch action (masar_branch)
+        set_fields(task, check_result={**(task.check_result or {}), "code": UNCERTAIN})
     elif attempts >= MAX_ATTEMPTS:
         hand_to_human(session, task, f"فشل روبوت مسار {attempts} مرات (آخر سبب: "
                       f"{code})؛ المهمة تحتاج إلى متابعة يدوية", 1.0, at)

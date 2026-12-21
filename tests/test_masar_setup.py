@@ -1,6 +1,8 @@
 """Renewal v4 PR 3c: the licensing manager confirms a branch's Masar name (design §j.1), the
 portal accounts list for the robot form, a robot only on a step of its account's portal,
 and batch robots / runs in the admin and diagnostics answers."""
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import AuditLog, Case, MasarRequest, PortalAccount, RobotDefinition, Task, Tenant
 from app.services.robot_registry import ensure_robot_setup
 from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import utc_now
 from tests import test_masar_batch as batch
 from tests.conftest import auth
 from tests.test_masar_batch import OPEN, _results, _task, _verdicts, _work
@@ -73,6 +76,45 @@ def test_a_task_not_waiting_for_a_name_is_409(api_client: TestClient, session: S
                              request_no="MS-1", state="opened"))     # already opened
     session.commit()
     assert _confirm(api_client, uncertain, "العليا").status_code == 409  # type: ignore[attr-defined]
+
+
+def _fail_three_times(client: TestClient, session: Session, task: Task, token: str,
+                      code: str | None) -> None:
+    """Three failed attempts (a reported code, or a lease that lapsed): escalated."""
+    for _ in range(3):
+        w = _work(client, token)
+        if code is None:
+            session.refresh(task)
+            task.batch_claimed_until = utc_now() - timedelta(seconds=1)
+            session.commit()
+        else:
+            r = _results(client, token, w["claim_id"], [
+                {"work_id": task.id, "status": "failed", "error_code": code}])
+            assert _verdicts(r) == ["recorded"]
+    _work(client, token)
+    session.expire_all()
+    assert task.state == "escalated"
+
+
+@pytest.mark.parametrize("code", ["REQUEST_NO_NOT_READ", "RETRY_NEEDS_CHECK", None])
+def test_only_an_uncertain_branch_escalation_can_be_confirmed(
+        api_client: TestClient, session: Session, grant, case: Case, token: str,  # noqa: ANN001
+        code: str | None) -> None:
+    """Escalated after three failures (or three lapsed leases): 409, nothing stored."""
+    grant(MANAGER, "licensing_manager")
+    task = _task(session, case, OPEN)
+    _fail_three_times(api_client, session, task, token, code)
+    r = _confirm(api_client, task, "العليا")
+    assert r.status_code == 409 and "ليست بانتظار تأكيد" in r.json()["detail"]  # type: ignore[attr-defined]
+    session.expire_all()
+    assert task.state == "escalated" and task.case.asset.branch.masar_branch_name is None
+
+
+def test_a_later_escalation_replaces_the_uncertain_reason(
+        api_client: TestClient, session: Session, uncertain: Task, token: str) -> None:
+    assert _confirm(api_client, uncertain, "العليا").status_code == 200  # type: ignore[attr-defined]
+    _fail_three_times(api_client, session, uncertain, token, "RETRY_NEEDS_CHECK")
+    assert _confirm(api_client, uncertain, "العليا 2").status_code == 409  # type: ignore[attr-defined]
 
 
 def test_someone_else_cannot_confirm(api_client: TestClient, session: Session, grant,  # noqa: ANN001

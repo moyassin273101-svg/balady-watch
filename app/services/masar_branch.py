@@ -1,7 +1,8 @@
 """The licensing manager confirms a branch's name in Masar (renewal v4 design §j.1).
 
 When the Masar robot is unsure which branch of Masar's list is ours it opens nothing and
-reports BRANCH_MATCH_UNCERTAIN; the task goes to the licensing manager as `escalated`. They
+reports BRANCH_MATCH_UNCERTAIN; the task goes to the licensing manager as `escalated`, with
+that code in `check_result` (any other escalation, e.g. three failures, has none). They
 confirm the name (one of the robot's candidates or typed, at most 200 characters). The name
 is stored on the branch (audited `branch.masar_name`) and the task waits for the robot
 again: the next daily run offers it with `masar_branch_name` set. Commits.
@@ -18,6 +19,7 @@ from app.services.agent_steps import record_agent_step
 from app.services.events import emit
 from app.services.handoff import HandoffError, set_case_state, touch
 from app.services.human_tasks import _allowed, _task
+from app.services.masar_results import UNCERTAIN
 from app.services.masar_work import OPEN, definitions, set_fields
 from app.timeutil import utc_now
 
@@ -41,7 +43,8 @@ def confirm_branch(session: Session, principal: Principal, task_id: int, name: s
     tid = principal.tenant_id
     opened = session.scalars(select(MasarRequest.id).where(
         MasarRequest.tenant_id == tid, MasarRequest.case_id == task.case_id)).first()
-    if (task.state != "escalated" or opened is not None
+    reason = task.check_result.get("code") if isinstance(task.check_result, dict) else None
+    if (task.state != "escalated" or opened is not None or reason != UNCERTAIN
             or task.step.key not in definitions(session, tid, OPEN)):
         raise HandoffError(NOT_WAITING_AR, 409)
     text = _clean(name)

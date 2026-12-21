@@ -76,7 +76,8 @@ def _running(session: Session, asset: Asset, trigger: str | None) -> Case | None
 
 def _steps(session: Session, asset: Asset, definition: TemplateDef, trigger: str,
            robot_id: int | None) -> tuple[PlannedStep, ...]:
-    robots = planned_definitions(session, asset.tenant_id, definition.kind, trigger, robot_id)
+    robots = planned_definitions(session, asset.tenant_id, definition.kind, trigger, robot_id,
+                                 definition.version)
     out = []
     for step in sorted(definition.steps, key=lambda s: s.seq):
         robot = robots.get(step.key)

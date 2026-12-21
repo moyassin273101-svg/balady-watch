@@ -58,8 +58,8 @@ def _check_step(session: Session, tid: str, account_key: str, step_key: str,
     account = accounts_by_key(session, tid).get(account_key)
     if account is None:
         raise RobotError("حساب البوابة هذا غير موجود", 422)
-    adapter = adapter_for_account(account.portal)
-    step = next((s for t in adapter.templates for s in t.steps if s.key == step_key),
+    adapter = adapter_for_account(str(account.portal), str(account.key))
+    step = next((s for t in adapter.all_templates for s in t.steps if s.key == step_key),
                 None) if adapter else None
     if step is None or not is_robot_step(step):
         raise RobotError("هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب", 422)
@@ -158,7 +158,9 @@ def update_definition(session: Session, tid: str, key: str, actor: Actor,
 
 def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[PortalAccount]:
     """Each Portal Adapter's account (its names follow the adapter) and its default robots,
-    added only when missing: an admin's edits and additions are kept. Flushes."""
+    added only when missing: an admin's edits and additions are kept. An extra account
+    (e.g. Masar) is never created here, and its robots only once the tenant has it. Each
+    robot goes on its own account and mode. Flushes."""
     tid = current_tenant(tenant_id)
     accounts = accounts_by_key(session, tid)
     existing = list_definitions(session, tid)
@@ -173,15 +175,18 @@ def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[P
         account.display_name_ar, account.credential_asset = spec.name_ar, spec.credential_asset
         out.append(account)
         for r in adapter.robots:
+            key = adapter.account_of(r)
+            if key != spec.key and key not in accounts:
+                continue                    # an extra account the tenant does not have
             if any(d.key == r.key or (d.uipath_process_name, d.action) == (r.process_name,
                                                                           r.action)
                    for d in existing):
                 continue
-            busy = any(d.is_active and (d.account_key, d.step_key) == (spec.key, r.step_key)
+            busy = any(d.is_active and (d.account_key, d.step_key) == (key, r.step_key)
                        for d in existing)
             d = RobotDefinition(tenant_id=tid, key=r.key, display_name_ar=r.name_ar,
                                 uipath_process_name=r.process_name, action=r.action,
-                                step_key=r.step_key, account_key=spec.key, mode="attended",
+                                step_key=r.step_key, account_key=key, mode=r.mode,
                                 provider=provider if provider in ("mock", "uipath") else "mock",
                                 is_active=not busy)
             session.add(d)

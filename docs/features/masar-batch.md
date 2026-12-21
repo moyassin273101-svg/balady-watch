@@ -26,7 +26,7 @@ gets its own verdict, so one bad item never spoils the batch.
 |---|---|---|---|---|
 | `POST /api/v1/rpa/batch/{action}/work` | robot client token | `BatchWorkIn` (limit 1–200, request_key ≤ 64) | `BatchWorkOut` | lease; same key = same claim |
 | `POST /api/v1/rpa/batch/{action}/results` | robot client token | `BatchResultsIn` (claim_id, contract_version, ≤ 100 items) | `BatchResultsOut` (one verdict per item) | 409 on a contract mismatch |
-| `POST /api/v1/tasks/{task_id}/masar-branch` | `tasks:complete`, branch scope, own or escalated task | `MasarBranchConfirm` (name ≤ 200 after trimming) | `TaskOut` | 404 out of scope / other tenant, 403 not the caller's, 409 not an escalated Masar open task (or a request already opened), 422 bad name; the task returns to the robot (`pending`, attempts reset) |
+| `POST /api/v1/tasks/{task_id}/masar-branch` | `tasks:complete`, branch scope, own or escalated task | `MasarBranchConfirm` (name ≤ 200 after trimming) | `TaskOut` | 404 out of scope / other tenant, 403 not the caller's, 409 not an escalated Masar open task whose last escalation was `BRANCH_MATCH_UNCERTAIN` (or a request already opened), 422 bad name; the task returns to the robot (`pending`, attempts reset) |
 | `GET /api/v1/admin/portal-accounts` | `robots:manage` (tenant-wide) | — | `PortalAccountItem[]` (key, portal, display_name_ar) | never the credential asset or the people |
 
 | Status | When | `detail` |
@@ -90,9 +90,13 @@ the same moment never share a work_id.
 ## 8. Limits
 - Split (over 400 lines): PR 3a opening, PR 3b replies and the mock robot, PR 3c the
   confirm-branch action, the portal accounts list and the robot/portal check (done).
-  **PR 3d** (`feat/backend-masar-adapter`): the adapter and registry shape of §a
-  (`template_versions`, `extra_accounts`, `RobotSpec.account_key`, registry by (kind,
-  version)) and `ensure_robot_setup` for Masar robots; it only has a use once template v4
-  exists, so it goes right before PR 4. Until then batch robots are seeded by hand (tests do).
+  **PR 3d** (`feat/backend-masar-adapter`, done): the adapter and registry shape of §a
+  (`template_versions`, `extra_accounts`, `RobotSpec.account_key` and `mode`, registry by
+  (kind, version)) and `ensure_robot_setup` for robots on an extra account (seeded only once
+  the tenant has it); tests `tests/test_portal_versions.py`. The Balady adapter declares no
+  Masar account or robot until template v4 (PR 4), so batch robots are still added by hand.
+  Also in 3d: confirm-branch answers 409 unless the task's last escalation was
+  `BRANCH_MATCH_UNCERTAIN` (not three failures such as `REQUEST_NO_NOT_READ`,
+  `RETRY_NEEDS_CHECK` or lapsed leases): the code is kept in the task's `check_result`.
 - One Masar request per case; a duplicate in Masar after a lost report is handled by hand
   (design "Known limits").

@@ -5,7 +5,7 @@ in `reviews/<branch>.md` (written by scripts/review.ps1) inside the pushed commi
 
 - pushing to `main` is refused;
 - the review file must exist and its last round must come from an independent reviewer
-  (opencode, gemini, groq, claude or codex; never an author "self-check") or be an **owner
+  (coderabbit-cli, opencode, gemini, groq, claude or codex; never an author "self-check") or be an **owner
   approval** (`scripts/review.ps1 -OwnerApprove -Reason ...`, run by the owner in an
   interactive terminal: a person's sign-off, not an AI review, and labelled as such in CI);
 - the reviewed commit must be in the pushed history, and every later commit may only touch
@@ -31,7 +31,7 @@ from pathlib import Path
 
 ZERO = "0" * 40
 PROTECTED = "refs/heads/main"
-INDEPENDENT = ("opencode", "gemini", "groq", "claude", "codex")
+INDEPENDENT = ("coderabbit-cli", "opencode", "gemini", "groq", "claude", "codex")
 OWNER = "owner"                  # owner approval round (review.ps1 -OwnerApprove)
 ACCEPTED = (*INDEPENDENT, OWNER)
 BLOCKING = ("blocker", "major")

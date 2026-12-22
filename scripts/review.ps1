@@ -11,6 +11,8 @@
   Reviewers are tried in order; a usage/rate limit, timeout, missing CLI or malformed answer
   moves on to the next one. The chain comes from env (or .env, REVIEW_* keys and GROQ_REVIEW_MODEL only):
 
+    first, for both     coderabbit-cli                 the CodeRabbit CLI the owner installed and
+                                                       signed in to (scripts/review_coderabbit.py)
     backend branches    REVIEW_MODEL_BACKEND           opencode/deepseek-v4.1-flash-free
                         REVIEW_MODEL_BACKEND_FALLBACK  opencode/mimo-v2.6-flash-free
     feat|fix/web-*      REVIEW_MODEL_WEB               opencode/deepseek-v4.1-flash-free
@@ -33,7 +35,7 @@
   reason for each one. If opencode or codex asks for an interactive login, it stops at once
   (log in yourself, then re-run). The file header records who reviewed and why it moved on.
 
-  -Reviewer codex|opencode|claude|gemini runs only that reviewer (no fallback), e.g. the owed
+  -Reviewer coderabbit|codex|opencode|claude|gemini|groq runs only that reviewer (no fallback), e.g. the owed
   Codex review: powershell -File scripts/review.ps1 -Reviewer codex
 
   -OwnerApprove -Reason "<why>" records an OWNER APPROVAL round instead of a review: the
@@ -63,7 +65,7 @@
   .\scripts\review.ps1 -OwnerApprove -Reason "tests only: it.each rewrite, no production code"
 #>
 param(
-    [ValidateSet("auto", "opencode", "gemini", "groq", "claude", "codex")]
+    [ValidateSet("auto", "coderabbit", "opencode", "gemini", "groq", "claude", "codex")]
     [string]$Reviewer = "auto",
     [string]$Base = "",    # default: origin/main (what the pre-push gate compares with), else main
     [switch]$Gate,         # called by the pre-push gate
@@ -193,18 +195,21 @@ $timeoutSec = [int](Setting "REVIEW_TIMEOUT_SEC" "900")
 $claudeModel = Setting "REVIEW_MODEL_CLAUDE" "claude-sonnet-5-5"
 $geminiModel = Setting "REVIEW_MODEL_GEMINI" "gemini-3.8-flash"
 $groqModel = Setting "GROQ_REVIEW_MODEL" "openai/gpt-oss-120b"
+$coderabbitMin = [int](Setting "REVIEW_CODERABBIT_TIMEOUT_MIN" "30")
 $isWeb = $branch -match '^(feat|fix)/web-'
 
 function Normalize-Spec([string]$spec) {
     if ($spec -eq "claude") { return "claude/$claudeModel" }
     if ($spec -eq "gemini") { return "gemini/$geminiModel" }
     if ($spec -eq "groq") { return "groq/$groqModel" }
+    if ($spec -eq "coderabbit") { return "coderabbit-cli" }
     return $spec
 }
-# The same chain for both sides: free opencode models, then Gemini, then Groq, then claude -p.
+# The same chain for both sides: the CodeRabbit CLI, free opencode models, then Gemini, then
+# Groq, then claude -p.
 $side = if ($isWeb) { "WEB" } else { "BACKEND" }
 $author = Setting "REVIEW_AUTHOR_MODEL_$side" "claude-opus-5-5"
-$chain = @((Setting "REVIEW_MODEL_$side" "opencode/deepseek-v4.1-flash-free"),
+$chain = @("coderabbit-cli", (Setting "REVIEW_MODEL_$side" "opencode/deepseek-v4.1-flash-free"),
            (Setting "REVIEW_MODEL_${side}_FALLBACK" "opencode/mimo-v2.6-flash-free"),
            "gemini", "groq", "claude")
 function Model-Of([string]$spec) { return ($spec -split "/")[-1] }
@@ -306,7 +311,7 @@ function One-Line([string]$text) {
     return $flat.Substring(0, [Math]::Min(300, $flat.Length))
 }
 
-function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern = $noLogin) {
+function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern = $noLogin, [int]$limitSec = 0) {
     # Runs cmd /c <cmdLine> with a timeout. Some CLIs (opencode) only log a usage limit and then
     # keep retrying, so the log is watched and the process killed as soon as a limit or login
     # prompt shows up. Returns @{ status = ok|limit|login|timeout|error; code = exit code }.
@@ -318,7 +323,7 @@ function Run-Watched([string]$cmdLine, [string]$watchFile, [string]$loginPattern
     # not move a .NET child process).
     $psi.WorkingDirectory = $root
     $p = [Diagnostics.Process]::Start($psi)
-    $deadline = (Get-Date).AddSeconds($timeoutSec)
+    $deadline = (Get-Date).AddSeconds($(if ($limitSec -gt 0) { $limitSec } else { $timeoutSec }))
     $status = $null
     while (-not $p.WaitForExit(2000)) {
         $log = Read-Shared $watchFile
@@ -365,6 +370,18 @@ function Invoke-Reviewer([string]$spec) {
         $deny = "Read(./.env) Read(./.env.*) Read(**/.env) Read(**/.env.*) Read(//**/.env) Read(//**/.env.*) Read(./.playwright-mcp/**) Read(**/.playwright-mcp/**) Read(//**/.playwright-mcp/**) Read(**/*.pem) Read(**/*.key) Read(**/*.p12) Read(**/*.pfx) Read(//**/*.pem) Read(//**/*.key) Read(//**/*.p12) Read(//**/*.pfx) Read(**/*id_rsa*) Read(**/*id_ed25519*) Read(//**/*id_rsa*) Read(//**/*id_ed25519*) Read(**/*id_ecdsa*) Read(**/*id_dsa*) Read(//**/*id_ecdsa*) Read(//**/*id_dsa*)"
         $denyArgs = ($deny -split " " | ForEach-Object { "`"$_`"" }) -join " "
         $r = Run-Watched "claude -p --model $model --no-session-persistence --tools Read,Grep,Glob --allowedTools Read,Grep,Glob --disallowedTools $denyArgs < `"$inlineFile`" > `"$outFile`" 2> `"$logFile`"" $logFile
+    } elseif ($spec -eq "coderabbit-cli") {
+        # The CLI's own sign-in (the owner's); 3 limit, 4 not installed, 5 not signed in,
+        # 6 its timeout, 7 incomplete (skipped files or review). Never a pass.
+        $r = Run-Watched "`"$python`" `"$root/scripts/review_coderabbit.py`" --base $Base --timeout-min $coderabbitMin --out `"$outFile`" 2> `"$logFile`"" $logFile $noLogin (($coderabbitMin * 60) + 120)
+        $why = ((Read-Shared $logFile) -split "\r?\n" | Where-Object { $_ -match "\S" } | Select-Object -Last 1)
+        switch ($r.code) {
+            3 { $r.status = "limit" }
+            4 { return @{ status = "error"; detail = "CodeRabbit CLI not installed" } }
+            5 { return @{ status = "error"; detail = "unavailable: CodeRabbit CLI not signed in (the owner signs in)" } }
+            6 { return @{ status = "timeout"; detail = (One-Line "unavailable: $why") } }
+            7 { return @{ status = "error"; detail = (One-Line "unavailable: $why") } }
+        }
     } elseif ($spec -like "gemini/*") {
         $model = $spec.Substring(7)
         $r = Run-Watched "`"$python`" `"$root/scripts/review_gemini.py`" --prompt `"$promptFile`" --diff `"$diffFile`" --model $model --out `"$outFile`" 2> `"$logFile`"" $logFile
@@ -384,7 +401,7 @@ function Invoke-Reviewer([string]$spec) {
         $detail = switch ($r.status) {
             "limit"   { "usage/rate limit reached" }
             "login"   { "asks for an interactive login" }
-            "timeout" { "no answer within $timeoutSec s" }
+            "timeout" { if ($spec -eq "coderabbit-cli") { "no answer within $coderabbitMin min" } else { "no answer within $timeoutSec s" } }
             default   { "exited with code $($r.code)" }
         }
         $tail = ((Read-Shared $logFile) -split "\r?\n|\r" | Where-Object { $_ -match "\S" } | Select-Object -Last 3) -join " | "

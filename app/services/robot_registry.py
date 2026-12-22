@@ -63,7 +63,7 @@ def _check_step(session: Session, tid: str, account_key: str, step_key: str,
                 None) if adapter else None
     # A step runs on one account of its adapter (a Masar step on masar_main, a Balady step
     # on balady_main): another account of the same adapter is refused too.
-    if (step is None or not is_robot_step(step)
+    if (adapter is None or step is None or not is_robot_step(step)
             or step_account(adapter, step_key) != account.key):
         raise RobotError("هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب", 422)
     spec = next((r for r in adapter.robots if r.step_key == step_key), None)

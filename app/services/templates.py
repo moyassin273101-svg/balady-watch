@@ -27,7 +27,7 @@ def _branching(s: StepDef) -> tuple[list[str] | None, dict[str, str] | None]:
 def _deactivate_others(session: Session, tid: str, kind: str) -> None:
     for old in (session.query(WorkflowTemplate)
                 .filter_by(tenant_id=tid, kind=kind, is_active=True)):
-        old.is_active = False          # running cases keep their version
+        old.is_active = False  # type: ignore[assignment]  # running cases keep theirs
 
 
 def ensure_template(session: Session, definition: TemplateDef,
@@ -50,7 +50,7 @@ def ensure_template(session: Session, definition: TemplateDef,
                 "bump its version in app/templates.py")
         if not tpl.is_active:          # the tenant went back to this version (case_settings)
             _deactivate_others(session, tid, definition.kind)
-            tpl.is_active = True
+            tpl.is_active = True  # type: ignore[assignment]
             session.flush()
         return tpl
     _deactivate_others(session, tid, definition.kind)

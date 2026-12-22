@@ -14,6 +14,7 @@ scheduler. The task never moves: the robot or the manual reply finishes it.
 """
 import os
 from datetime import datetime, timedelta
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
@@ -22,7 +23,7 @@ from app.models import Alert, MasarRequest, Task
 from app.services import notify
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import set_case_state, touch
-from app.services.masar_work import READ, definitions
+from app.services.masar_work import READ, definitions, set_fields
 from app.timeutil import utc_now
 
 ALERT_DAYS, ESCALATE_DAYS = 3, 7
@@ -76,7 +77,7 @@ def apply_wait(session: Session, task: Task, now: datetime) -> int | None:
     reached = 2 if days >= escalate else 1 if days >= alert else 0
     if reached > (task.sla_stage or 0):
         _act(session, task, request, reached, days, now)
-        task.sla_stage = reached
+        set_fields(task, sla_stage=reached)
         touch(session, task)
     stage = task.sla_stage or 0
     if stage >= 2:
@@ -97,6 +98,7 @@ def _act(session: Session, task: Task, request: MasarRequest, stage: int, days: 
         set_case_state(session, task.case, "escalated")
         notify.queue(session, task, "escalated", [manager, notify.manager_of(session, task)],
                      now)
-    record_agent_step(session, task.tenant_id, task.case_id, tool=WAIT_TOOL, summary_ar=text,
+    record_agent_step(session, str(task.tenant_id), cast(int, task.case_id), tool=WAIT_TOOL,
+                      summary_ar=text,
                       decision="info" if stage == 1 else "handoff_human", confidence=1.0,
-                      task_id=task.id, at=now, commit=False)
+                      task_id=cast(int, task.id), at=now, commit=False)

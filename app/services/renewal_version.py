@@ -19,6 +19,7 @@ from app.models import CaseSetting, PortalAccount, RobotDefinition
 from app.portals.base import PortalAdapter
 from app.portals.registry import adapters, template_def
 from app.services import audit
+from app.services.masar_work import set_fields
 from app.templates import EXPIRING, TemplateDef
 from app.timeutil import utc_now
 
@@ -78,7 +79,7 @@ def missing(session: Session, tid: str, adapter: PortalAdapter, version: int) ->
     """What the tenant lacks to run this version: an extra account, an active robot."""
     template = template_def(adapter.template.kind, version)
     default_steps = {s.key for s in adapter.template.steps}
-    accounts = set(session.scalars(select(PortalAccount.key).where(
+    accounts: set[str] = set(session.scalars(select(PortalAccount.key).where(
         PortalAccount.tenant_id == tid)))
     names = {a.key: a.name_ar for a in adapter.accounts}
     out: list[str] = []
@@ -123,7 +124,7 @@ def set_version(session: Session, tid: str, kind: str, version: int,
     if row is None:
         row = CaseSetting(tenant_id=tid, template_kind=kind, version=version)
         session.add(row)
-    row.version, row.updated_by, row.updated_at = version, actor.user_id, utc_now()
+    set_fields(row, version=version, updated_by=actor.user_id, updated_at=utc_now())
     session.flush()
     audit.record(session, tid, actor, "case_settings.renewal_version", "case_setting", row.id,
                  before={"template_kind": kind, "version": before},

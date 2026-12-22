@@ -179,6 +179,18 @@ def test_transfer_to_a_branch_with_a_current_license_is_refused(
     assert _tasks(session, deciding)["closure_decision"].state == "assigned"
 
 
+def test_a_cancelled_license_on_the_target_does_not_block(
+        api_client: TestClient, session: Session, deciding: Case, second: Branch) -> None:
+    session.add(Asset(tenant_id=T, branch_id=second.id, kind="balady", number="LIC-GONE",
+                      expiry_date=date(2028, 1, 1), status="cancelled"))
+    session.commit()
+    r = _decide(api_client, session, deciding, {"decision": "transfer",
+                                                "target_branch_id": second.id})
+    assert r.status_code == 200, r.text
+    session.expire_all()
+    assert deciding.asset.branch_id == second.id and deciding.state == "closed"
+
+
 def test_transfer_targets(api_client: TestClient, session: Session, deciding: Case,
                           second: Branch, branch: Branch) -> None:
     session.add(Tenant(id="other", name="Other"))

@@ -80,7 +80,8 @@ def _transfer(session: Session, principal: Principal, asset: Asset,
         raise HandoffError(INACTIVE_AR, 409)
     taken = session.scalars(select(Asset.id).where(
         Asset.tenant_id == tid, Asset.branch_id == target.id, Asset.kind == asset.kind,
-        Asset.superseded_at.is_(None), Asset.id != asset.id)).first()
+        Asset.superseded_at.is_(None), Asset.id != asset.id,
+        Asset.status != "cancelled")).first()          # a cancelled license holds no place
     if taken is not None:
         raise HandoffError(TAKEN_AR, 409)
     before = {"branch_id": asset.branch_id}

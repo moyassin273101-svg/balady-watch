@@ -119,10 +119,12 @@ class Finding:
 
 
 def finding(item: dict[str, Any]) -> Finding | None:
-    raw = str(item.get("severity") or "").lower()
-    if raw not in SEVERITY:
+    """A finding event as a gate finding; None for other events. A severity outside the
+    table is never dropped: it counts as major (fail closed)."""
+    if item.get("type") != "finding" and "severity" not in item:
         return None
-    severity = SEVERITY[raw]
+    raw = str(item.get("severity") or "").lower()
+    severity = SEVERITY.get(raw, "major")
     blob = " ".join(str(item.get(k) or "") for k in ("category", "type", "title", "comment"))
     if SECURITY.search(blob) and ORDER.index(severity) > 1:
         severity = "major"
@@ -152,6 +154,8 @@ def diff_files(base: str) -> list[str]:
     # -z: the paths as they are (no quoting of unusual names), NUL-separated.
     res = run(["git", "diff", "--name-only", "-z", f"{base}...HEAD", "--", ".",
                ":(exclude)reviews"], 120)
+    if res.returncode != 0:
+        raise RuntimeError("git diff failed: the reviewed files cannot be checked")
     return [f for f in res.stdout.split("\0") if f.strip()]
 
 
@@ -197,7 +201,7 @@ def body(found: list[Finding], version: str, skipped: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def review(cli: str, base: str, timeout: float) -> tuple[int, str]:
+def review(cli: str, base: str, timeout: float, version: str = "?") -> tuple[int, str]:
     """(exit code, review body or the reason)."""
     cmd = [cli, "review", "--agent", "--fresh", "--base", base, "-c", *RULES]
     try:
@@ -229,12 +233,14 @@ def review(cli: str, base: str, timeout: float) -> tuple[int, str]:
     left = last.get("unreviewedFileCount")
     if isinstance(left, int) and left > 0 and file_list(last.get("reviewedFiles")) is None:
         return INCOMPLETE, f"{left} file(s) not reviewed, and the CLI did not say which"
-    skipped = unreviewed(base, complete[-1], items)
+    try:
+        skipped = unreviewed(base, complete[-1], items)
+    except RuntimeError as e:
+        return INCOMPLETE, str(e)
     missing = [f for f in skipped if not GENERATED.search(f.replace("\\", "/"))]
     if missing:
         return INCOMPLETE, "files not reviewed: " + ", ".join(missing[:20])
     found = [f for f in (finding(i) for i in items) if f is not None]
-    version = run([cli, "--version"], 60).stdout.strip() or "?"
     return OK, body(found, version, skipped)
 
 
@@ -262,7 +268,7 @@ def main() -> int:
         say("coderabbit CLI is not signed in (the owner signs in; agents never do)"
             if state is False else "coderabbit auth status was not readable")
         return SIGNED_OUT
-    code, text = review(cli, a.base, a.timeout_min * 60)
+    code, text = review(cli, a.base, a.timeout_min * 60, version.stdout.strip() or "?")
     if code != OK:
         say(text)
         return code

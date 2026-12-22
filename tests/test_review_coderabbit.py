@@ -296,3 +296,24 @@ def test_completed_with_warnings_and_every_file_reviewed_passes(
                           "outcome": "completed_with_warnings", "unreviewedFileCount": 0,
                           "reviewedFiles": str(["app/x.py"])}))
     assert main(tmp_path, monkeypatch)[0] == 0
+
+
+def test_an_unknown_severity_counts_as_major(tmp_path: Path,
+                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    fake(monkeypatch, done(item("warning"), {"type": "finding", "comment": "no severity"}))
+    main(tmp_path, monkeypatch)
+    text = (tmp_path / "out.md").read_text(encoding="utf-8")
+    assert text.count("**[major]**") == 2 and text.startswith("### Verdict\nchanges requested")
+
+
+def test_a_failed_git_diff_is_never_a_pass(tmp_path: Path,
+                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    fake(monkeypatch, _reviewed(["app/x.py"]))
+    real_run = cr.run
+
+    def run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
+        if cmd[0] == "git":
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: bad revision")
+        return real_run(cmd, timeout)
+    monkeypatch.setattr(cr, "run", run)
+    assert main(tmp_path, monkeypatch)[0] == 7

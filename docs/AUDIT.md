@@ -50,6 +50,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | Robot registry | `robot_definition.create`, `robot_definition.update` | admin | `robot_registry` | `test_robot_registry.py` |
 | Masar branch name confirmed | `branch.masar_name` (`after.task_id`) | the licensing manager | `masar_branch` | `test_masar_setup.py` |
 | Masar batch (robot client results) | `masar.request_opened`, `masar.request_failed` (failed), `masar.request_conflict` (denied), `masar.result_refused` (denied), `branch.masar_name`, `masar.reply`, `masar.reply_conflict` (denied), `masar.reply_late`, `masar.reply_refused` (denied) | the robot client (`robot_client:<key>`) | `masar_results`, `masar_replies` | `test_masar_batch.py`, `test_masar_replies.py` |
+| Renewal version switched (v3 ↔ v4) | `case_settings.renewal_version` (refused: `failed`) | the admin, or `cli` | `renewal_version` | `test_renewal_switch.py` |
 | Robot clients (batch robot tokens) | `robot_client.create`, `robot_client.rotate`, `robot_client.revoke`; `robot_client.refused` (outcome `denied`: revoked, expired or action not held) | admin, CLI; the robot client | `robot_clients` | `test_robot_clients.py` |
 | Case triggers | `case_trigger.update` (before/after); a robot step nobody serves: `task.skip` | admin; system | `case_triggers.update`, `engine` | `test_case_triggers.py` |
 | Portal account people | `portal_account.update` | admin, `cli` | `robots.set_account_people` | `test_robots.py` |

@@ -12,6 +12,8 @@ the mock robot of §7 (PR 3b). This file is the agreed v1. A `done` open result 
 with no saved Masar name needs `match_score` ≥ 0.9 (else `invalid`: report
 `BRANCH_MATCH_UNCERTAIN`). The attended Balady robot has its own contract
 (`BALADY_ROBOT_CONTRACT.md`).
+Template v4 uses both actions on the `masar_main` account (PR 4a, per-tenant switch:
+`docs/features/renewal-v4.md`).
 
 ## 1. Authentication
 - `Authorization: Bearer <robot client token>` (`bwr_...`), issued by an admin

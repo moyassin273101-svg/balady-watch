@@ -1,6 +1,6 @@
 # Review: feat/web-renewal-v4-closure
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -29,6 +29,21 @@ approve
 
 ### Findings
 None.
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+- Generated files not reviewed: docs/features/renewal-v4/01-more-menu-after.png, docs/features/renewal-v4/01-more-menu-before.png, docs/features/renewal-v4/02-versions-after.png, docs/features/renewal-v4/03-versions-confirm.png, docs/features/renewal-v4/04-versions-409.png, docs/features/renewal-v4/05-case-waiting-before.png, docs/features/renewal-v4/05-case-waiting.png, docs/features/renewal-v4/06-reply-future.png, docs/features/renewal-v4/07-reply-refused.png, docs/features/renewal-v4/08-reply-already.png, docs/features/renewal-v4/09-waiting-escalated.png, docs/features/renewal-v4/10-decision-task-before.png, docs/features/renewal-v4/10-decision-task.png, docs/features/renewal-v4/12-transfer-confirm.png, docs/features/renewal-v4/13-cancel-reason.png, docs/features/renewal-v4/14-transfer-409.png, docs/features/renewal-v4/15-branch-before.png, docs/features/renewal-v4/15-branch-candidates.png, docs/features/renewal-v4/16-branch-other.png, docs/features/renewal-v4/17-case-closed-transfer.png
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...6b93d2ae674a on 2026-12-22 17:34._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** web/src/components/tasks/closure-decision-action.tsx:70 — rule coderabbit: **A removed transfer target can still be submitted.** The branch list can refresh while the transfer dialog is open. If the selected branch leaves the list, the select shows "pick a target" and the confirmation notice disappears. The submit path still uses the stored `targetId`, so the request sends the branch the user can no longer see. Build the submitted target from the current `target` instead. A removed selection then fails validation locally. The backend contract described in the hook's doc comment rejects out-of-scope or inactive targets. In that case the user usually sees an API error rather than a completed transfer. The mismatch still makes the confirmation step misleading.
+2. **[minor]** web/src/components/tasks/use-task-dialog.ts:12 — rule coderabbit: **A stored dialog reappears when its task is shown again.** The hook keeps the last opened dialog after the task changes. If the task changes from A to B and then back to A, `value` returns A's old dialog without an `open` call. The hook's documentation says `value` is null once the task changes, so this return to A breaks that contract. The case page refreshes in place, so the owner stays mounted across these changes. Clear the stored dialog when `taskId` changes, so a dialog opened for one task never reappears when that task is shown again. <details> <summary>Step by step</summary> 1. The case page refreshes in place, so the owner stays mounted while the task changes. (web/src/lib/task-dialog.ts:3-4) 2. The user opens a dialog for task A. The state becomes `{ taskId: 1, value }`. (web/src/components/tasks/use-task-dialog.ts:13) 3. The task changes to B. `dialogFor` returns null, but the stored state is kept. (web/src/lib/task-dialog.ts:9-11; web/src/components/tasks/use-task-dialog.ts:10) 4. The task changes back to A. `dialogFor(state, 1)` returns the stored value. **Nothing clears the state when the task changes.** (web/src/components/tasks/use-task-dialog.ts:10-12) **Expected*
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

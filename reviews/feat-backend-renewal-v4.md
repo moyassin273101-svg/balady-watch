@@ -1,8 +1,7 @@
 # Review: feat/backend-renewal-v4
 
-**Reviewed by:** round 1: groq (groq/openai/gpt-oss-120b); round 2: gemini (gemini/gemini-3.8-flash)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
+**Reviewed by:** round 1: groq (groq/openai/gpt-oss-120b); round 2: gemini (gemini/gemini-3.8-flash); round 3: coderabbit-cli (coderabbit-cli)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -97,3 +96,17 @@ changes requested
 - The audit coverage for the renewal version switch (recording both successful switches and 409 refusals) is thorough and correctly verified in `test_audit_api.py` and `test_renewal_switch.py`.
 - TheDeterministic timer handling in `app/services/masar_wait.py` using `max(int((due - now).total_seconds()) + 1, 1)` integrates cleanly with Temporal step engine waits without risking 0 or negative timer loops.
 - Multi-tenancy isolation and database migrations for `case_settings` are well-structured and validated against both SQLite and PostgreSQL.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...5c707e12a744 on 2026-12-22 13:40._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/services/renewal_version.py:123 — rule coderabbit: **Concurrent first switches can fail with an unhandled uniqueness error.** When two admins set the first version of the same tenant and kind at the same time, both requests can read no row and insert one. The second insert violates `uq_case_settings_tenant_id_template_kind`. Nothing in `set_version` or its callers catches that error, so the request fails with a raw database error instead of a controlled result. The data stays consistent, because the failed transaction is not committed. Handle the collision like the other parallel first-insert paths in this repository. Either re-read the row that won the race and apply the update, or return a controlled 409. <details> <summary>Step by step</summary> 1. Request A reads the tenant's `CaseSetting` row for the kind and finds none. (app/services/renewal_version.py:121) 2. Request B reads the same row and also finds none, before A commits. (app/services/renewal_version.py:121) 3. Request A adds a row and flushes it. The insert succeeds. (app/services/renewal_version.py:123-129) 4. **Request B adds a second row with the same tenant and kind and flushes it. The unique constraint rejects it, and `IntegrityError` propagates out of `set_versio
+2. **[minor]** app/templates.py:66 — rule coderabbit: **Unknown branch targets crash validation when a step has a negative `seq`.** `outcome_problems` only reports an unknown target when its step has `seq >= 0`. With `seq=-1`, the fallback `0` is not `<= -1`, so the check passes. The next line then indexes `seq_of[target]` and raises `KeyError` instead of returning a problem. Check target membership before the sequence comparison, and keep the `END` exemption. <details> <summary>Step by step</summary> 1. A template defines a branching step with `seq=-1`. Its outcome targets a step key that does not exist. (app/templates.py:39-42; app/templates.py:59) 2. `seq_of.get(target, 0)` returns `0`. The test `0 <= -1` is false, so the first forward-target branch is skipped. (app/templates.py:59) 3. The `elif` runs for the non-`END` target. The approval scan evaluates `seq_of[target]`, and **the missing key raises `KeyError`** instead of appending a problem. (app/templates.py:65-66) 4. Portal validation calls `outcome_problems` directly after its duplicate-seq check. Neither the `StepDef` dataclass nor that check rejects negative `seq` or unknown targets, so the call reaches step 3. (app/portals/base.py:107-110; app/portals/base.py:178-179; app/
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

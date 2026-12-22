@@ -20,7 +20,7 @@ from app.models import Alert, Asset, Branch, Case, Task
 from app.services import audit, outcomes, renewal_status
 from app.services.access import Principal
 from app.services.handoff import MAX_NOTE, HandoffError, touch
-from app.services.human_tasks import _allowed, _task
+from app.services.human_tasks import _allowed, locked_task
 from app.services.masar_results import timeline
 from app.services.masar_work import set_fields
 from app.timeutil import utc_now
@@ -42,7 +42,7 @@ def decide(session: Session, principal: Principal, task_id: int, decision: str,
     """Transfer or cancel, then close the case. 404 out of scope, 403 not the caller's,
     409 not waiting for the decision / target taken or inactive, 422 missing input."""
     at = now or utc_now()
-    task = _task(session, principal, task_id)                    # 404 scope, 409 closed
+    task = locked_task(session, principal, task_id)     # 404 scope, 409 closed; one at a time
     if task.step.key != STEP or task.state not in DECIDE_STATES:
         raise HandoffError(NOT_WAITING_AR, 409)
     _allowed(principal, task, "closure_decisions", "decide")

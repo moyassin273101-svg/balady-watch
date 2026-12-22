@@ -19,7 +19,7 @@ from app.models import MasarRequest, Task
 from app.services import audit
 from app.services.access import Principal
 from app.services.handoff import HandoffError
-from app.services.human_tasks import _task
+from app.services.human_tasks import locked_task
 from app.services.masar_replies import MAX_REPLY, OUTCOME, SKEW, WHEN_AR
 from app.services.masar_results import alert, finish_task, release, timeline
 from app.services.masar_work import READ, set_fields, step_keys
@@ -39,7 +39,7 @@ def record_reply(session: Session, principal: Principal, task_id: int, closure: 
     masar_replies:record on the branch, 409 not a waiting reply step / no request / another
     answer / closed case, 422 bad text or time."""
     at = now or utc_now()
-    task = _task(session, principal, task_id)                    # 404 scope, 409 closed
+    task = locked_task(session, principal, task_id)     # 404 scope, 409 closed; one at a time
     if not principal.can("masar_replies", "record", task.case.asset.branch_id):
         raise HandoffError("غير مسموح لك بتسجيل إفادة مسار", 403)
     tid = principal.tenant_id

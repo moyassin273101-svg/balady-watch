@@ -112,7 +112,7 @@ def test_reply_refusals(api_client: TestClient, session: Session, v4: dict) -> N
 
 @pytest.mark.parametrize("body", [
     {"closure": False, "replied_at": "2026-12-21T11:00:00"},             # no offset
-    {"closure": False, "replied_at": "2027-06-01T09:00:00+03:00"},       # the future
+    {"closure": False, "replied_at": "2999-06-01T09:00:00+03:00"},       # the future
     {"closure": False, "replied_at": "2026-12-01T09:00:00+03:00"},       # before the request
     {"closure": False, "replied_at": WHEN, "reply_text": "x" * 2001},
     {"closure": False, "replied_at": WHEN, "tenant_id": "other"},        # extra field
@@ -331,3 +331,38 @@ def test_the_masar_task_routes_document_their_error_bodies() -> None:
         responses = paths[path]["post"]["responses"]
         for status in ("403", "404", "409"):
             assert "content" in responses[status], (path, status)
+
+
+def _changed_elsewhere(session: Session, table: str, row_id: int, **values: str) -> None:
+    """Another transaction's commit: written past the ORM, so the loaded objects are stale."""
+    from sqlalchemy import text
+    sets = ", ".join(f"{k} = :{k}" for k in values)
+    session.execute(text(f"UPDATE {table} SET {sets} WHERE id = :id"),  # noqa: S608 - test
+                    {"id": row_id, **values})
+
+
+def test_a_reply_after_the_case_closed_meanwhile_is_refused(session: Session,
+                                                             opened: Case) -> None:
+    from app.services import masar_manual
+    from app.services.handoff import HandoffError
+    from tests.test_robots import principal
+    task = _tasks(session, opened)["masar_clearance_reply"]
+    assert opened.state != "closed"                      # loaded: the stale copy says open
+    _changed_elsewhere(session, "cases", opened.id, state="closed")
+    with pytest.raises(HandoffError) as e:
+        masar_manual.record_reply(session, principal(session, MANAGER), task.id, False, None,
+                                  (T0 + timedelta(hours=2)).replace(tzinfo=UTC))
+    assert e.value.status == 409
+
+
+def test_a_second_decision_on_a_finished_task_is_refused(session: Session, deciding: Case,
+                                                         second: Branch) -> None:
+    from app.services.handoff import HandoffError
+    from tests.test_robots import principal
+    task = _tasks(session, deciding)["closure_decision"]
+    assert task.state in closure_decision.DECIDE_STATES
+    _changed_elsewhere(session, "tasks", task.id, state="done")  # the first one committed
+    with pytest.raises(HandoffError) as e:
+        closure_decision.decide(session, principal(session, MANAGER), task.id, "transfer",
+                                second.id)
+    assert e.value.status == 409

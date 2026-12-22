@@ -1,7 +1,8 @@
 # Review: feat/backend-renewal-v4
 
-**Reviewed by:** round 1: groq (groq/openai/gpt-oss-120b)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: groq (groq/openai/gpt-oss-120b); round 2: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 2 moved to gemini/gemini-3.8-flash:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached
 
 ## Round 1
 
@@ -79,3 +80,20 @@ changes requested
 - The migration adds proper foreign keys and a unique constraint; ensure the downgrade restores the index before dropping the table (already done).
 - The added environment variables are documented; consider adding validation elsewhere if they are used in code.
 - Verify that the new schemas are referenced in the corresponding router handlers; otherwise the endpoint may return incomplete data.
+
+## Round 2
+
+_Reviewer: gemini (gemini/gemini-3.8-flash; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached) - origin/main...54fd4580f773 on 2026-12-22 12:57._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** api/schemas.py:209 — rule 2.5: `api/schemas.py` is on the list of files already over the limit that must not grow (`docs/CODE_RULES.md` and `AGENTS.md` "File size"). Adding `waiting_ar` to `TaskOut` increased the line count of `api/schemas.py` by 2 lines without moving or removing any existing code. Fix: Move `TaskOut` (or other schema groups) to a separate file (e.g. `api/schemas_tasks.py`), or reduce `api/schemas.py` by at least 2 lines elsewhere to keep it from growing.
+2. **[nit]** api/admin_case_settings.py:30 — rule 2.2: Redundant DB queries. `svc.choices()` queries `CaseSetting` for each template kind, but `_out()` queries `CaseSetting.updated_at` a second time for each item. Fix: Include `updated_at: datetime | None` on `svc.Choice` so `choices()` fetches it in the initial query, eliminating the extra lookup in `_out()`.
+3. **[nit]** api/admin_case_settings.py:23 — rule 6.2: `REFUSALS` provides descriptions for HTTP 404 and 409 without `"model": ErrorOut`, causing these error responses to lack schema definitions in `openapi.json`. Fix: Add `"model": ErrorOut` to the dictionary for 404 and 409 in `REFUSALS`, then regenerate the API contract.
+
+### Notes
+- The audit coverage for the renewal version switch (recording both successful switches and 409 refusals) is thorough and correctly verified in `test_audit_api.py` and `test_renewal_switch.py`.
+- TheDeterministic timer handling in `app/services/masar_wait.py` using `max(int((due - now).total_seconds()) + 1, 1)` integrates cleanly with Temporal step engine waits without risking 0 or negative timer loops.
+- Multi-tenancy isolation and database migrations for `case_settings` are well-structured and validated against both SQLite and PostgreSQL.

@@ -100,7 +100,8 @@ Reviewer order (models in `.env`, documented in `.env.example`):
     review** (the diff compared with its `reviewedFiles`; an `outcome` other than `completed`
     or `completed_with_warnings`, a non-zero exit, or unreviewed files it does not name),
     other than generated ones (`openapi.json`, `*.gen.ts`, `api.d.ts`, lockfiles,
-    `reviews/`), which are only listed in the round's notes. Nothing printed carries a token,
+    `reviews/`) and images under `docs/` (png, jpg, jpeg, gif, webp, svg; an image elsewhere
+    still counts), which are only listed in the round's notes. Nothing printed carries a token,
     a key or the account's details.
   - **Severities** (the round is written in the same format as the other reviewers,
     reviewer `coderabbit-cli`, with the CLI version in its notes):

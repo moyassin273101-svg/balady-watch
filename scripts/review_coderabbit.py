@@ -46,9 +46,11 @@ SECURITY = re.compile(
     r"(?:token|key|password)|plain.?text password|hard.?coded (?:key|password|token)|"
     r"(?:token|key|password|secret)s? (?:is |are )?(?:logged|printed|exposed|leaked)|"
     r"deserializ|open redirect|\bcve-\d")
-# Files whose review may be skipped: generated outputs and the review records.
+# Files whose review may be skipped: generated outputs, the review records, docs images.
 GENERATED = re.compile(r"(^|/)(openapi\.json|api\.d\.ts|[^/]+\.gen\.ts|pnpm-lock\.yaml|"
-                       r"package-lock\.json|uv\.lock|poetry\.lock)$|^reviews/")
+                       r"package-lock\.json|uv\.lock|poetry\.lock)$|^reviews/|"
+                       # Images under docs/ (screenshots): CodeRabbit does not review images.
+                       r"^docs/.+\.(?i:png|jpe?g|gif|webp|svg)$")
 LIMIT_TEXT = re.compile(r"(?i)rate.?limit|usage limit|quota|too many requests|\b429\b|"
                         r"plan limit|upgrade your plan|exceed\w* .{0,40}limit|credits?")
 SECRET = re.compile(r"(?i)(\b(?:token|api[_-]?key|key|secret|password|authorization)\b"

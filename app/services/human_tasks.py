@@ -77,6 +77,16 @@ def _name(principal: Principal) -> str:
     return (principal.display_name or "").strip() or f"مستخدم رقم {principal.user_id}"
 
 
+# Steps whose result carries more than an outcome (renewal v4): the Masar reply is stored
+# on the Masar request, the closure decision moves or cancels the license. "تم" (also on an
+# escalated task) would skip that, so it is refused (409).
+OWN_ACTION_AR: dict[str, str] = {
+    "masar_clearance_reply": "تُسجَّل إفادة الإخلاء من إجراء «تسجيل إفادة مسار» لا من «تم»",
+    "closure_decision": "يُسجَّل قرار الإغلاق من إجراء «قرار الإغلاق» (نقل الرخصة أو "
+                        "إلغاؤها) لا من «تم»",
+}
+
+
 def complete_task(session: Session, principal: Principal, task_id: int, note: str | None,
                   evidence_file_id: int | None, now: datetime | None = None,
                   outcome: str | None = None) -> Task:
@@ -84,6 +94,8 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
     (outcomes.validate_outcome), and then a note saying why."""
     at = now or utc_now()
     task = _task(session, principal, task_id)
+    if task.step.key in OWN_ACTION_AR:       # recorded by its own action, never by "تم"
+        raise HandoffError(OWN_ACTION_AR[str(task.step.key)])
     if is_handoff(task):
         return close_handoff(session, principal, task_id, note or "", evidence_file_id, at,
                              outcome=outcome)

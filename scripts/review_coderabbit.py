@@ -139,9 +139,10 @@ def file_list(value: object) -> list[str] | None:
 
 
 def diff_files(base: str) -> list[str]:
-    res = run(["git", "diff", "--name-only", f"{base}...HEAD", "--", ".", ":(exclude)reviews"],
-              120)
-    return [f for f in res.stdout.splitlines() if f.strip()]
+    # -z: the paths as they are (no quoting of unusual names), NUL-separated.
+    res = run(["git", "diff", "--name-only", "-z", f"{base}...HEAD", "--", ".",
+               ":(exclude)reviews"], 120)
+    return [f for f in res.stdout.split("\0") if f.strip()]
 
 
 def unreviewed(base: str, complete: dict[str, Any], items: list[dict[str, Any]]) -> list[str]:
@@ -207,8 +208,15 @@ def review(cli: str, base: str, timeout: float) -> tuple[int, str]:
         if LIMIT_TEXT.search(text):
             return LIMIT, "rate or plan limit"
         return INCOMPLETE, f"the review did not complete (exit {res.returncode})"
-    if str(complete[-1].get("status") or "") == "review_skipped":
+    last = complete[-1]
+    if str(last.get("status") or "") == "review_skipped":
         return INCOMPLETE, "coderabbit skipped the review"
+    if str(last.get("outcome") or "completed") != "completed" or res.returncode != 0:
+        return INCOMPLETE, (f"the review did not succeed (outcome {last.get('outcome')}, "
+                            f"exit {res.returncode})")
+    left = last.get("unreviewedFileCount")
+    if isinstance(left, int) and left > 0 and file_list(last.get("reviewedFiles")) is None:
+        return INCOMPLETE, f"{left} file(s) not reviewed, and the CLI did not say which"
     skipped = unreviewed(base, complete[-1], items)
     missing = [f for f in skipped if not GENERATED.search(f.replace("\\", "/"))]
     if missing:

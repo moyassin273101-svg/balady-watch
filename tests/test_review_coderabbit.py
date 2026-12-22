@@ -38,7 +38,7 @@ def fake(monkeypatch: pytest.MonkeyPatch, review: str | Exception = "", auth: st
         if calls is not None:
             calls.append(cmd)
         if cmd[0] == "git":
-            return subprocess.CompletedProcess(cmd, 0, "\n".join(changed) + "\n", "")
+            return subprocess.CompletedProcess(cmd, 0, "\0".join(changed) + "\0", "")
         if cmd[1:] == ["--version"]:
             return subprocess.CompletedProcess(cmd, 0, "1.20261221.1\n", "")
         if cmd[1:3] == ["auth", "status"]:
@@ -241,3 +241,30 @@ def test_a_real_cli_finding_is_parsed(tmp_path: Path, monkeypatch: pytest.Monkey
     text = (tmp_path / "out.md").read_text(encoding="utf-8")
     assert "1. **[major]** app/s.py:95 — rule coderabbit: **T.** The check misses `action`." in text
     assert "untrusted review data" not in text
+
+
+@pytest.mark.parametrize(("complete", "exit_code"), [
+    ({"outcome": "failed"}, 0),
+    ({"outcome": "completed"}, 1),
+    ({"unreviewedFileCount": 2}, 0),                 # and no reviewedFiles to say which
+])
+def test_a_failed_completion_is_never_a_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                             complete: dict, exit_code: int) -> None:
+    fake(monkeypatch, nd({"type": "complete", "status": "review_completed", **complete}))
+    real_run = cr.run
+
+    def run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
+        res = real_run(cmd, timeout)
+        if cmd[1:2] == ["review"]:
+            res.returncode = exit_code
+        return res
+    monkeypatch.setattr(cr, "run", run)
+    code, out = main(tmp_path, monkeypatch)
+    assert code == 7 and not out.exists()
+
+
+def test_unusual_file_names_compare_as_they_are(tmp_path: Path,
+                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """git diff -z keeps app/é.py as it is (no quoting), so it matches reviewedFiles."""
+    fake(monkeypatch, _reviewed(["app/é.py"]), changed=("app/é.py",))
+    assert main(tmp_path, monkeypatch)[0] == 0

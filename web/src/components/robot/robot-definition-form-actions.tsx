@@ -4,11 +4,14 @@ import { useTranslate } from "@refinedev/core";
 
 interface RobotDefinitionFormActionsProps {
   submitting: boolean;
+  /** No portal account can be chosen yet (a new robot): saving would only fail. */
+  blocked?: boolean;
   onCancel: () => void;
 }
 
 export function RobotDefinitionFormActions({
   submitting,
+  blocked = false,
   onCancel,
 }: RobotDefinitionFormActionsProps) {
   const t = useTranslate();
@@ -24,7 +27,7 @@ export function RobotDefinitionFormActions({
       </button>
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || blocked}
         className="rounded-[10px] bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
       >
         {submitting ? t("app.saving") : t("robot.manage.form.save")}

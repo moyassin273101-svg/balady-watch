@@ -1,0 +1,116 @@
+"use client";
+
+import { useTranslate } from "@refinedev/core";
+import { Loader2, MapPin } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { BTN_PRIMARY, BTN_SECONDARY, INPUT, Notice } from "@/components/ui/form-bits";
+import { awaitsMasarBranch, checkBranchName, confirmErrorMessage, confirmMasarBranch, MAX_MASAR_BRANCH_NAME } from "@/lib/masar-branch";
+import type { TaskOut } from "@/types";
+
+type BranchTask = Pick<TaskOut, "state" | "check_result"> & { id: number };
+
+/**
+ * «تأكيد اسم الفرع في مسار» on a task the Masar robot escalated with BRANCH_MATCH_UNCERTAIN
+ * (task card and case page). Renders nothing for any other task. On success the task goes
+ * back to the Masar robot and `onDone` refreshes the list or the case.
+ */
+export function MasarBranchAction({ task, onDone }: { task: BranchTask; onDone: () => void }) {
+  const t = useTranslate();
+  const [open, setOpen] = useState(false);
+  if (!awaitsMasarBranch(task)) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-escalated-soft px-3 py-2">
+      <p className="text-sm text-escalated-ink">{t("masarBranch.waiting")}</p>
+      <button type="button" onClick={() => setOpen(true)} className={BTN_PRIMARY}>
+        <MapPin className="size-4" aria-hidden />
+        {t("masarBranch.action")}
+      </button>
+      {open && (
+        <MasarBranchDialog
+          taskId={task.id}
+          onClose={() => setOpen(false)}
+          onDone={() => (setOpen(false), onDone())}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The dialog's state: the typed name, its check, and the request with its refusal. */
+function useBranchConfirm(taskId: number, onDone: () => void) {
+  const t = useTranslate();
+  const [name, setName] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const checked = checkBranchName(name);
+  const fieldError = touched && "error" in checked ? t(checked.error, { max: MAX_MASAR_BRANCH_NAME }) : null;
+  const edit = (value: string): void => (setName(value), setError(null));
+  const submit = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault();
+    setTouched(true);
+    if ("error" in checked) return;
+    setPending(true);
+    setError(null);
+    try {
+      await confirmMasarBranch(taskId, checked.name);
+    } catch (cause) {
+      setError(confirmErrorMessage(cause, t("masarBranch.errors.generic")));
+      setPending(false);
+      return;
+    }
+    onDone();
+  };
+  return { name, edit, touch: () => setTouched(true), pending, error, fieldError, submit };
+}
+
+function MasarBranchDialog({ taskId, onClose, onDone }: { taskId: number; onClose: () => void; onDone: () => void }) {
+  const t = useTranslate();
+  const ref = useRef<HTMLDialogElement>(null);
+  const { name, edit, touch, pending, error, fieldError, submit } = useBranchConfirm(taskId, onDone);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      onCancel={(event) => (event.preventDefault(), pending || onClose())}
+      aria-labelledby="masar-branch-title"
+      className="m-auto w-full max-w-lg rounded-xl border border-line bg-surface p-5 text-ink backdrop:bg-ink/40"
+    >
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        <h2 id="masar-branch-title" className="text-lg font-bold">{t("masarBranch.title")}</h2>
+        <p className="mt-1 text-sm text-muted">{t("masarBranch.body")}</p>
+        <label htmlFor="masar-branch-name" className="mt-4 block text-sm font-medium">{t("masarBranch.nameLabel")}</label>
+        <input
+          id="masar-branch-name"
+          type="text"
+          value={name}
+          onChange={(e) => edit(e.target.value)}
+          onBlur={touch}
+          // A loose cap (UTF-16 units, room for spaces trimmed later); checkBranchName is the rule.
+          maxLength={MAX_MASAR_BRANCH_NAME * 2}
+          autoComplete="off"
+          disabled={pending}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby="masar-branch-hint"
+          className={`mt-1 ${INPUT}`}
+        />
+        <p id="masar-branch-hint" className={`mt-1 text-xs ${fieldError ? "text-danger-ink" : "text-muted"}`}>
+          {fieldError ?? t("masarBranch.nameHint", { max: MAX_MASAR_BRANCH_NAME })}
+        </p>
+        {error && <div className="mt-3"><Notice tone="danger">{error}</Notice></div>}
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          <button type="button" onClick={onClose} disabled={pending} className={BTN_SECONDARY}>{t("masarBranch.cancel")}</button>
+          <button type="submit" disabled={pending || fieldError !== null} className={BTN_PRIMARY}>
+            {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {t("masarBranch.confirm")}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

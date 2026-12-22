@@ -29,7 +29,8 @@ function MasarReplyDialog({ taskId, onClose, onDone }: { taskId: number; onClose
   const t = useTranslate();
   const { form, edit, issues, pending, error, repeated, submit } = useMasarReply(taskId, onDone);
   return (
-    <Modal labelledBy="masar-reply-title" pending={pending} onClose={onClose}>
+    // After already_recorded every way out refreshes the case, Escape included.
+    <Modal labelledBy="masar-reply-title" pending={pending} onClose={repeated ? onDone : onClose}>
       <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
         <div>
           <h2 id="masar-reply-title" className="text-lg font-bold">{t("masarReply.title")}</h2>
@@ -63,12 +64,12 @@ function ReplyFields({ form, edit, issues, pending }: {
   const t = useTranslate();
   return (
     <fieldset disabled={pending} className="space-y-4">
-      <fieldset aria-describedby={issues.closure ? "masar-reply-closure-error" : undefined}>
+      <fieldset aria-required aria-describedby={issues.closure ? "masar-reply-closure-error" : undefined}>
         <legend className="text-sm font-medium">{t("masarReply.closure")}</legend>
         <div className="mt-2 flex flex-wrap gap-4 text-sm">
           {(["yes", "no"] as const).map((value) => (
             <label key={value} className="flex items-center gap-2">
-              <input type="radio" name="masar-closure" checked={form.closure === value} onChange={() => edit({ closure: value })} />
+              <input type="radio" name="masar-closure" required checked={form.closure === value} onChange={() => edit({ closure: value })} />
               {t(`masarReply.closureOptions.${value}`)}
             </label>
           ))}
@@ -80,10 +81,10 @@ function ReplyFields({ form, edit, issues, pending }: {
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("masarReply.day")} error={issues.when ? t(issues.when) : null}>
-          <input type="date" value={form.day} onChange={(e) => edit({ day: e.target.value })} dir="ltr" className={INPUT} />
+          <input type="date" required value={form.day} onChange={(e) => edit({ day: e.target.value })} dir="ltr" className={INPUT} />
         </Field>
         <Field label={t("masarReply.time")} hint={t("masarReply.timeHint")}>
-          <input type="time" value={form.time} onChange={(e) => edit({ time: e.target.value })} dir="ltr" className={INPUT} />
+          <input type="time" required value={form.time} onChange={(e) => edit({ time: e.target.value })} dir="ltr" className={INPUT} />
         </Field>
       </div>
     </fieldset>

@@ -17,6 +17,7 @@ const PAGE_PERMISSIONS: readonly (readonly [string, string | null])[] = [
   ["/admin/robots", "robots:manage"],
   ["/admin/robot-clients", "robots:manage"],
   ["/admin/case-triggers", "case_triggers:manage"],
+  ["/admin/renewal-versions", "case_settings:manage"],
   ["/cases", "cases:read"],
   ["/assets", "assets:read"],
   ["/assets/upload", "assets:create"],

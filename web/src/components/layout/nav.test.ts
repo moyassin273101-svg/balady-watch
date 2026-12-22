@@ -76,7 +76,7 @@ describe("visibleNavItems", () => {
     const bar = NAV_ITEMS.filter((item) => !item.more).map((item) => item.href);
     const more = NAV_ITEMS.filter((item) => item.more).map((item) => item.href);
     expect(bar).toEqual(["/dashboard", "/cases", "/tasks", "/assets", "/branches", "/robots", "/audit"]);
-    expect(more).toEqual(["/calendar", "/reports", "/admin/robots", "/admin/robot-clients", "/admin/case-triggers", "/admin"]);
+    expect(more).toEqual(["/calendar", "/reports", "/admin/robots", "/admin/robot-clients", "/admin/case-triggers", "/admin/renewal-versions", "/admin"]);
   });
 });
 

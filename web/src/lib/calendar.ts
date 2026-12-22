@@ -221,5 +221,5 @@ export function regionOptions(branches: readonly BranchOut[]): { code: string; n
   }
   return [...regions.entries()]
     .map(([code, name]) => ({ code, name }))
-    .sort((a, b) => (a.name ?? "￿").localeCompare(b.name ?? "￿", "ar"));
+    .sort((a, b) => (a.name ?? "\uFFFF").localeCompare(b.name ?? "\uFFFF", "ar"));
 }

@@ -126,3 +126,26 @@ export function formatDayLong(value: string): string {
   const date = parseApiDate(value);
   return date ? dayLongFmt.format(date) : NO_VALUE;
 }
+
+const riyadhClockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: RIYADH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** The time in Riyadh as "HH:MM" (24 hours), for a time field's default. */
+export function riyadhClock(now: Date): string {
+  const parts = Object.fromEntries(riyadhClockFmt.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.hour}:${parts.minute}`;
+}
+
+/** Riyadh has no daylight saving: always UTC+03:00. */
+export const RIYADH_OFFSET = "+03:00";
+
+/**
+ * A day ("YYYY-MM-DD") and a time ("HH:MM") read on a Riyadh clock, as an ISO 8601 instant
+ * with its offset ("2026-12-21T09:30:00+03:00"); null when either is not a real day or time.
+ */
+export function riyadhInstant(day: string, time: string): string | null {
+  const d = DATE_ONLY.exec(day);
+  const clock = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !clock || Number(clock[1]) > 23 || Number(clock[2]) > 59) return null;
+  if (calendarDay(Number(d[1]), Number(d[2]), Number(d[3])) === null) return null;
+  return `${day}T${time}:00${RIYADH_OFFSET}`;
+}

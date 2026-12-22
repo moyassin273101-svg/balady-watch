@@ -8,15 +8,30 @@ import type { CaseState, MasarReplyIn, MasarReplyOut, TaskOut } from "@/types";
 /** The API's limit on the reply's text (MasarReplyIn.reply_text maxLength). */
 export const MAX_REPLY_TEXT = 2000;
 
-type ReplyTask = Pick<TaskOut, "id" | "waiting_ar">;
+type ReplyTask = Pick<TaskOut, "id" | "state" | "step_type" | "outcomes" | "waiting_ar">;
+
+/** The reply step's outcomes in the v4 template (app/portals/adapters/balady.py). */
+const REPLY_OUTCOMES = ["closure", "no_closure"];
+
+/** Masar's reply step: the robot step whose outcomes are exactly closure / no_closure (TaskOut has no step key). */
+export function isMasarReplyStep(task: Pick<TaskOut, "step_type" | "outcomes">): boolean {
+  const outcomes = task.outcomes ?? [];
+  return task.step_type === "robot" && outcomes.length === 2 && REPLY_OUTCOMES.every((o) => outcomes.includes(o));
+}
 
 /**
- * May the user record Masar's reply by hand on this task? Only on the step the API marks as
- * waiting for the reply (`waiting_ar` is set exactly then: a pending reply step with an open
- * request), and only with `masar_replies:record`. The API checks both again (409 / 403).
+ * Does the reply step wait for Masar's reply now? Pending with `waiting_ar` (the API sets it
+ * exactly then: a request is open), or escalated: the API takes a manual reply in both states
+ * (app/services/masar_manual.py), and `waiting_ar` is null once the step is escalated.
  */
+export function awaitsMasarReply(task: ReplyTask): boolean {
+  if (task.id === null || !isMasarReplyStep(task)) return false;
+  return task.state === "escalated" || (task.state === "pending" && task.waiting_ar != null);
+}
+
+/** May the user record Masar's reply by hand on this task? With `masar_replies:record`; the API checks both again (409 / 403). */
 export function canRecordReply(task: ReplyTask, permissions: readonly string[] | null | undefined): boolean {
-  return task.id !== null && task.waiting_ar != null && can(permissions, "masar_replies", "record");
+  return awaitsMasarReply(task) && can(permissions, "masar_replies", "record");
 }
 
 /** How the waiting note looks. The status is also written next to the text. */

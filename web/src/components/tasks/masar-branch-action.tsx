@@ -78,28 +78,32 @@ function useBranchConfirm(taskId: number, onDone: () => void) {
   return { name, edit, touch: () => setTouched(true), pending, error, fieldError, submit };
 }
 
+const PICK_ERROR = "masar-branch-pick-error";
+
 /** The robot's candidates as radio options, plus «اسم آخر» that opens the free-text field. */
-function CandidateOptions({ candidates, name, other, onPick, disabled }: {
+function CandidateOptions({ candidates, name, other, onPick, disabled, errorId }: {
   candidates: MasarCandidate[];
   name: string;
   other: boolean;
+  /** The pick error's id while it shows: the group points at it, and every option is required. */
+  errorId?: string;
   onPick: (name: string | null) => void;
   disabled: boolean;
 }) {
   const t = useTranslate();
   return (
-    <fieldset className="mt-4" disabled={disabled}>
+    <fieldset className="mt-4" disabled={disabled} aria-describedby={errorId}>
       <legend className="text-sm font-medium">{t("masarBranch.candidates")}</legend>
       <div className="mt-2 space-y-2">
         {candidates.map((c) => (
           <label key={c.name} className="flex items-center gap-2 text-sm">
-            <input type="radio" name="masar-candidate" checked={!other && name === c.name} onChange={() => onPick(c.name)} />
+            <input type="radio" name="masar-candidate" required checked={!other && name === c.name} onChange={() => onPick(c.name)} />
             <span>{c.name}</span>
             <span className="text-xs text-muted">{t("masarBranch.score", { value: scorePercent(c.score) })}</span>
           </label>
         ))}
         <label className="flex items-center gap-2 text-sm">
-          <input type="radio" name="masar-candidate" checked={other} onChange={() => onPick(null)} />
+          <input type="radio" name="masar-candidate" required checked={other} onChange={() => onPick(null)} />
           <span>{t("masarBranch.otherName")}</span>
         </label>
       </div>
@@ -139,11 +143,12 @@ function MasarBranchDialog({ taskId, candidates, onClose, onDone }: {
             name={name}
             other={other}
             disabled={pending}
+            errorId={!other && fieldError ? PICK_ERROR : undefined}
             onPick={(picked) => (setOther(picked === null), edit(picked ?? ""))}
           />
         )}
         {other && <BranchNameField name={name} edit={edit} touch={touch} pending={pending} fieldError={fieldError} />}
-        {!other && fieldError && <p className="mt-1 text-xs text-danger-ink">{t("masarBranch.errors.pick")}</p>}
+        {!other && fieldError && <p id={PICK_ERROR} role="alert" className="mt-1 text-xs text-danger-ink">{t("masarBranch.errors.pick")}</p>}
         {error && <div className="mt-3"><Notice tone="danger">{error}</Notice></div>}
         <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
           <button type="button" onClick={onClose} disabled={pending} className={BTN_SECONDARY}>{t("masarBranch.cancel")}</button>

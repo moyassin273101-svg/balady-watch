@@ -92,6 +92,8 @@ function TransferFields({ state }: { state: DecisionState }) {
           value={state.target?.id ?? ""}
           onChange={(e) => state.edit({ targetId: e.target.value === "" ? null : Number(e.target.value) })}
           disabled={state.pending}
+          aria-required
+          aria-invalid={Boolean(state.issue)}
           className={INPUT}
         >
           <option value="">{t("closureDecision.pickTarget")}</option>
@@ -118,6 +120,7 @@ function CancelFields({ state }: { state: DecisionState }) {
           maxLength={MAX_CANCEL_REASON * 2}
           disabled={state.pending}
           aria-required
+          aria-invalid={Boolean(state.issue)}
           className={INPUT}
         />
       </Field>

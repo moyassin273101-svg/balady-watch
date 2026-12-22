@@ -8,15 +8,24 @@ export const BTN_PRIMARY = `${BUTTON} bg-brand text-white hover:bg-brand-dark`;
 export const BTN_SECONDARY = `${BUTTON} border border-line bg-surface text-ink hover:bg-canvas`;
 export const BTN_DANGER = `${BUTTON} bg-danger text-white hover:bg-danger-ink`;
 
-/** A labelled field with its validation message under it. */
-export function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: ReactNode; children: ReactNode }) {
+/**
+ * A labelled field with its validation message under it. `errorId` names the message, so a
+ * control outside this field can point at it with aria-describedby.
+ */
+export function Field({ label, error, errorId, hint, children }: {
+  label: string;
+  error?: string | null;
+  errorId?: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <label className="block text-sm">
       <span className="mb-1 block font-medium">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
       {error && (
-        <span role="alert" className="mt-1 block text-xs text-danger-ink">
+        <span id={errorId} role="alert" className="mt-1 block text-xs text-danger-ink">
           {error}
         </span>
       )}

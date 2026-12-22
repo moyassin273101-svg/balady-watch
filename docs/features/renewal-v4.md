@@ -92,9 +92,10 @@ and on a task card when `/me/tasks` lists such a task. Tone: «مصعّدة» (r
 | waiting | ![The waiting panel and the timeline text, 4 days](renewal-v4/05-case-waiting.png) |
 | escalated | ![«مصعّدة: في انتظار إفادة مسار منذ 8 أيام»](renewal-v4/09-waiting-escalated.png) |
 
-**Manual Masar reply, PR (a).** «تسجيل الإفادة يدويًا» in that panel, only when the step has
-`waiting_ar` (a pending reply step with an open request) and the user holds
-`masar_replies:record`. The form: closure yes / no (radio, required), the text (optional, up
+**Manual Masar reply, PR (a).** «تسجيل الإفادة يدويًا» in that panel, on the reply step (the robot
+step whose outcomes are `closure` / `no_closure`) while it is pending with `waiting_ar` (a
+request is open) or escalated (from PR (b); the panel then says no reply is recorded yet),
+and only with `masar_replies:record`. The form: closure yes / no (radio, required), the text (optional, up
 to 2000 characters), the date and the time on a Riyadh clock (default: now), sent as
 `2026-12-22T09:30:00+03:00`; a time in the future is refused before sending.
 `POST /tasks/{task_id}/masar-reply`; `recorded` refreshes the case.
@@ -151,9 +152,10 @@ an unknown value is shown as the API sent it.
    is a robot's, so the licensing manager reaches the manual reply from the case page only.
 3. **A structured 409 on the switch.** The missing account and robots come inside the text
    only, so the web shows the detail as sent rather than a list. Ask: `missing: [...]`.
-4. **The manual reply on an escalated reply step.** The API accepts it (`pending` or
-   `escalated`), but `waiting_ar` is null there, so the web does not offer it. Ask: a field
-   that says the step takes a manual reply (for example `waiting_for: "masar_reply"`).
+4. **A step key or `waiting_for: "masar_reply"`.** PR (b) offers the manual reply on an
+   escalated reply step too (the API takes it while `pending` or `escalated`, and `waiting_ar`
+   is null once escalated), finding the step by its outcomes `closure` / `no_closure`. An
+   explicit field would replace that inference.
 5. **The decision's target branches.** `GET /branches` is scoped by `branches:read`, the
    decision by `closure_decisions:decide`; where the two differ the picker can offer a branch
    the API refuses (404, shown as sent). A list of allowed targets would close the gap.

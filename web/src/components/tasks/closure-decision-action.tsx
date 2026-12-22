@@ -2,7 +2,6 @@
 
 import { useTranslate } from "@refinedev/core";
 import { ArrowLeftRight, Ban, Loader2 } from "lucide-react";
-import { useState } from "react";
 
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, Field, INPUT, Notice } from "@/components/ui/form-bits";
 import { Modal } from "@/components/ui/modal";
@@ -10,6 +9,7 @@ import { awaitsClosureDecision, MAX_CANCEL_REASON } from "@/lib/closure-decision
 import type { TaskOut } from "@/types";
 
 import { useClosureDecision, type Decision } from "./use-closure-decision";
+import { useTaskDialog } from "./use-task-dialog";
 
 type DecisionTask = Pick<TaskOut, "step_type" | "outcomes" | "state"> & { id: number };
 
@@ -19,29 +19,30 @@ type DecisionTask = Pick<TaskOut, "step_type" | "outcomes" | "state"> & { id: nu
  */
 export function ClosureDecisionAction({ task, branchCode, onDone }: { task: DecisionTask; branchCode: string; onDone: () => void }) {
   const t = useTranslate();
-  const [open, setOpen] = useState<Decision | null>(null);
+  const dialog = useTaskDialog<Decision>(task.id);
+  const open = dialog.value;
   if (!awaitsClosureDecision(task)) return null;
   return (
     <div className="mt-3 rounded-lg bg-escalated-soft px-3 py-2">
       <p className="text-sm text-escalated-ink">{t("closureDecision.waiting")}</p>
       <div className="mt-2 flex flex-wrap gap-3">
-        <button type="button" onClick={() => setOpen("transfer")} className={BTN_PRIMARY}>
+        <button type="button" onClick={() => dialog.open("transfer")} className={BTN_PRIMARY}>
           <ArrowLeftRight className="size-4" aria-hidden />
           {t("closureDecision.transfer")}
         </button>
-        <button type="button" onClick={() => setOpen("cancel")} className={BTN_DANGER}>
+        <button type="button" onClick={() => dialog.open("cancel")} className={BTN_DANGER}>
           <Ban className="size-4" aria-hidden />
           {t("closureDecision.cancel")}
         </button>
       </div>
       {open && (
         <DecisionDialog
-          key={open}
+          key={`${task.id}:${open}`}
           taskId={task.id}
           decision={open}
           branchCode={branchCode}
-          onClose={() => setOpen(null)}
-          onDone={() => (setOpen(null), onDone())}
+          onClose={dialog.close}
+          onDone={() => (dialog.close(), onDone())}
         />
       )}
     </div>

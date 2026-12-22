@@ -18,6 +18,8 @@ function VersionList({ rows }: { rows: RenewalVersionOut[] }) {
   const t = useTranslate();
   // A saved kind replaces the loaded row without asking for the whole list again.
   const [saved, setSaved] = useState<Record<string, RenewalVersionOut>>({});
+  // The saved row replaces the old one (and the «حفظ» that opened the dialog): it takes the focus.
+  const [focusKind, setFocusKind] = useState<string | null>(null);
   if (rows.length === 0) return <EmptyState message={t("renewalVersions.empty")} />;
   return (
     <ul className="space-y-4">
@@ -27,7 +29,11 @@ function VersionList({ rows }: { rows: RenewalVersionOut[] }) {
           <VersionRow
             key={`${row.template_kind}:${row.version}`}
             row={row}
-            onSaved={(next) => setSaved((old) => ({ ...old, [next.template_kind]: next }))}
+            focusOnMount={focusKind === row.template_kind}
+            onSaved={(next) => {
+              setSaved((old) => ({ ...old, [next.template_kind]: next }));
+              setFocusKind(next.template_kind);
+            }}
           />
         );
       })}

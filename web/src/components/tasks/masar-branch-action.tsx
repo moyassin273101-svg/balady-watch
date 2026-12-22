@@ -16,6 +16,8 @@ import {
 } from "@/lib/masar-branch";
 import type { MasarCandidate, TaskOut } from "@/types";
 
+import { useTaskDialog } from "./use-task-dialog";
+
 type BranchTask = Pick<TaskOut, "waiting_for" | "masar_request_open" | "masar_branch_candidates"> & { id: number };
 
 /**
@@ -26,21 +28,22 @@ type BranchTask = Pick<TaskOut, "waiting_for" | "masar_request_open" | "masar_br
  */
 export function MasarBranchAction({ task, onDone }: { task: BranchTask; onDone: () => void }) {
   const t = useTranslate();
-  const [open, setOpen] = useState(false);
+  const dialog = useTaskDialog<true>(task.id);
   if (!awaitsMasarBranch(task)) return null;
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-escalated-soft px-3 py-2">
       <p className="text-sm text-escalated-ink">{t("masarBranch.waiting")}</p>
-      <button type="button" onClick={() => setOpen(true)} className={BTN_PRIMARY}>
+      <button type="button" onClick={() => dialog.open(true)} className={BTN_PRIMARY}>
         <MapPin className="size-4" aria-hidden />
         {t("masarBranch.action")}
       </button>
-      {open && (
+      {dialog.value && (
         <MasarBranchDialog
+          key={task.id}
           taskId={task.id}
           candidates={branchCandidates(task)}
-          onClose={() => setOpen(false)}
-          onDone={() => (setOpen(false), onDone())}
+          onClose={dialog.close}
+          onDone={() => (dialog.close(), onDone())}
         />
       )}
     </div>

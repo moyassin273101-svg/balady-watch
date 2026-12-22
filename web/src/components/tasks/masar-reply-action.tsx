@@ -2,13 +2,13 @@
 
 import { useTranslate } from "@refinedev/core";
 import { Loader2, MessageSquareReply } from "lucide-react";
-import { useState } from "react";
 
 import { BTN_PRIMARY, BTN_SECONDARY, Field, INPUT, Notice } from "@/components/ui/form-bits";
 import { Modal } from "@/components/ui/modal";
 import { MAX_REPLY_TEXT, type ReplyForm, type ReplyIssue } from "@/lib/masar-reply";
 
 import { useMasarReply } from "./use-masar-reply";
+import { useTaskDialog } from "./use-task-dialog";
 
 /**
  * «تسجيل الإفادة يدويًا»: the button and its dialog. The caller decides when it is offered
@@ -17,16 +17,15 @@ import { useMasarReply } from "./use-masar-reply";
  */
 export function MasarReplyAction({ taskId, onDone }: { taskId: number; onDone: () => void }) {
   const t = useTranslate();
-  const [openFor, setOpenFor] = useState<number | null>(null);
-  const close = () => setOpenFor(null);
+  const dialog = useTaskDialog<true>(taskId);
   return (
     <>
-      <button type="button" onClick={() => setOpenFor(taskId)} className={`mt-3 ${BTN_PRIMARY}`}>
+      <button type="button" onClick={() => dialog.open(true)} className={`mt-3 ${BTN_PRIMARY}`}>
         <MessageSquareReply className="size-4" aria-hidden />
         {t("masarReply.action")}
       </button>
-      {openFor === taskId && (
-        <MasarReplyDialog key={taskId} taskId={taskId} onClose={close} onDone={() => (close(), onDone())} />
+      {dialog.value && (
+        <MasarReplyDialog key={taskId} taskId={taskId} onClose={dialog.close} onDone={() => (dialog.close(), onDone())} />
       )}
     </>
   );

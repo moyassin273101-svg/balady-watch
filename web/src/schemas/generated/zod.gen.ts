@@ -1973,6 +1973,8 @@ export const zGetAssetsAssetsGetQuery = z.object({
     status: z.string().max(32).nullish(),
     expires_within: z.int().gte(0).lte(3650).nullish(),
     expired: z.boolean().nullish(),
+    expires_from: z.iso.date().nullish(),
+    expires_to: z.iso.date().nullish(),
     include_archived: z.boolean().optional().default(false),
     q: z.string().max(100).nullish(),
     limit: z.int().gte(1).lte(200).optional().default(50),

@@ -370,8 +370,10 @@ export interface paths {
         };
         /**
          * Get Assets
-         * @description Licenses and other assets, soonest expiry first. Header X-Total-Count. Archived
-         *     (superseded) versions are left out unless include_archived=true.
+         * @description Licenses and other assets. **Order (part of the contract): `expiry_date` ascending,
+         *     then `id` ascending**, so pages are stable. Header X-Total-Count. Archived (superseded)
+         *     versions are left out unless include_archived=true. `expires_from` after `expires_to`:
+         *     422.
          */
         get: operations["get_assets_assets_get"];
         put?: never;
@@ -5823,6 +5825,10 @@ export interface operations {
                 /** @description Days */
                 expires_within?: number | null;
                 expired?: boolean | null;
+                /** @description Expiry on or after this date (inclusive) */
+                expires_from?: string | null;
+                /** @description Expiry on or before this date (inclusive) */
+                expires_to?: string | null;
                 /** @description Also the superseded versions (history) */
                 include_archived?: boolean;
                 /** @description Number or branch */

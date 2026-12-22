@@ -9508,7 +9508,7 @@
     },
     "/api/v1/assets": {
       "get": {
-        "description": "Licenses and other assets, soonest expiry first. Header X-Total-Count. Archived\n(superseded) versions are left out unless include_archived=true.",
+        "description": "Licenses and other assets. **Order (part of the contract): `expiry_date` ascending,\nthen `id` ascending**, so pages are stable. Header X-Total-Count. Archived (superseded)\nversions are left out unless include_archived=true. `expires_from` after `expires_to`:\n422.",
         "operationId": "get_assets_assets_get",
         "parameters": [
           {
@@ -9646,6 +9646,44 @@
                 }
               ],
               "title": "Expired"
+            }
+          },
+          {
+            "description": "Expiry on or after this date (inclusive)",
+            "in": "query",
+            "name": "expires_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Expiry on or after this date (inclusive)",
+              "title": "Expires From"
+            }
+          },
+          {
+            "description": "Expiry on or before this date (inclusive)",
+            "in": "query",
+            "name": "expires_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Expiry on or before this date (inclusive)",
+              "title": "Expires To"
             }
           },
           {

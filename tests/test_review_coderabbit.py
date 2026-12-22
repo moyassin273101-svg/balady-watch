@@ -317,3 +317,19 @@ def test_a_failed_git_diff_is_never_a_pass(tmp_path: Path,
         return real_run(cmd, timeout)
     monkeypatch.setattr(cr, "run", run)
     assert main(tmp_path, monkeypatch)[0] == 7
+
+
+@pytest.mark.parametrize("image", ["docs/screens/a.png", "docs/x/b.JPG", "docs/c.jpeg",
+                                   "docs/d.gif", "docs/e.webp", "docs/f.svg"])
+def test_an_image_under_docs_left_out_is_only_listed(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, image: str) -> None:
+    fake(monkeypatch, _reviewed(["app/x.py"]), changed=("app/x.py", image))
+    assert main(tmp_path, monkeypatch)[0] == 0
+    assert image in (tmp_path / "out.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("image", ["web/public/logo.png", "app/x.svg", "docsx/a.png"])
+def test_an_image_outside_docs_left_out_is_unavailable(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, image: str) -> None:
+    fake(monkeypatch, _reviewed(["app/x.py"]), changed=("app/x.py", image))
+    assert main(tmp_path, monkeypatch)[0] == 7

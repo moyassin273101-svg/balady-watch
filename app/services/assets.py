@@ -30,6 +30,8 @@ class AssetFilters:
     q: str | None = None                  # number or branch name/code, contains
     include_archived: bool = False        # also the superseded versions (history)
     band: str | None = None               # app.services.bands: the dashboard's rule
+    expires_from: date | None = None      # expiry on or after (inclusive)
+    expires_to: date | None = None        # expiry on or before (inclusive)
 
 
 def _escape_like(text: str) -> str:
@@ -96,6 +98,10 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
         q = q.where(Asset.status == f.status)
     if f.expires_within is not None:
         q = q.where(Asset.expiry_date <= day + timedelta(days=f.expires_within))
+    if f.expires_from is not None:
+        q = q.where(Asset.expiry_date >= f.expires_from)
+    if f.expires_to is not None:
+        q = q.where(Asset.expiry_date <= f.expires_to)
     if f.expired is True:
         q = q.where(Asset.expiry_date < day)
     elif f.expired is False:

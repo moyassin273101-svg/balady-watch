@@ -112,14 +112,12 @@ with more than three licenses.
 
 ## 8. Known limits and follow-ups
 **Needs backend** (the calendar uses what exists instead):
-1. **An expiry date range on `GET /assets`** (e.g. `expires_from` / `expires_to`, dates).
-   Without a lower bound the calendar reads the list from the end (§3), which costs one extra
-   page and, for a month with more than 2000 licenses in one filter, stops and says so.
-2. **The sort order as part of the contract.** The calendar relies on "soonest expiry first,
-   then id" (`app/services/assets.py`); `openapi.json` only says "soonest expiry first" in the
-   route's description. A declared `sort` (or a range filter) would make that explicit.
-3. **Past months.** `expired=true` is "before today", so a past month reads back from
-   yesterday to the month's first day. A date range (1) removes that cost too.
+1. **Done (backend):** `GET /assets` takes `expires_from` / `expires_to` (dates, inclusive;
+   from after to is 422), and the order `expiry_date` ascending, then `id`, is in the route's
+   description in `openapi.json` (`tests/test_assets_expiry_range.py`). The web can now ask
+   for the month directly; until it does, the calendar reads the list from the end (§3).
+2. **Past months.** With the range, a past month is `expires_from`/`expires_to` too, instead
+   of `expired=true` read back from yesterday.
 
 Other limits: Gregorian only; no week view; suspended and cancelled licenses are shown by
 their days left like the others (their status shows in the day list).

@@ -36,6 +36,16 @@ OK, ERROR, LIMIT, MISSING, SIGNED_OUT, TIMEOUT, INCOMPLETE = 0, 1, 3, 4, 5, 6, 7
 SEVERITY = {"critical": "blocker", "high": "major", "major": "major", "minor": "minor",
             "trivial": "nit", "info": "nit", "none": "nit"}
 ORDER = ("blocker", "major", "minor", "nit")
+# A security finding, by its category or its words (the finding format has no required
+# security field): promoted to at least major.
+SECURITY = re.compile(
+    r"(?i)security|vulnerab|exploit|injection|\bxss\b|cross.site|\bcsrf\b|\bssrf\b|"
+    r"\bidor\b|\bbola\b|\brce\b|remote code|path traversal|directory traversal|"
+    r"auth\w* bypass|bypass\w* (?:auth|authori[sz]ation|the guard|scope)|privilege escalation|"
+    r"unauthori[sz]ed|cross.tenant|tenant leak|secret|credential|token leak|leaks? (?:a |the )?"
+    r"(?:token|key|password)|plain.?text password|hard.?coded (?:key|password|token)|"
+    r"(?:token|key|password|secret)s? (?:is |are )?(?:logged|printed|exposed|leaked)|"
+    r"deserializ|open redirect|\bcve-\d")
 # Files whose review may be skipped: generated outputs and the review records.
 GENERATED = re.compile(r"(^|/)(openapi\.json|api\.d\.ts|[^/]+\.gen\.ts|pnpm-lock\.yaml|"
                        r"package-lock\.json|uv\.lock|poetry\.lock)$|^reviews/")
@@ -114,7 +124,7 @@ def finding(item: dict[str, Any]) -> Finding | None:
         return None
     severity = SEVERITY[raw]
     blob = " ".join(str(item.get(k) or "") for k in ("category", "type", "title", "comment"))
-    if re.search(r"(?i)\bsecurity\b|vulnerab", blob) and ORDER.index(severity) > 1:
+    if SECURITY.search(blob) and ORDER.index(severity) > 1:
         severity = "major"
     where = str(item.get("fileName") or item.get("file") or "?")
     line = item.get("line") or item.get("startLine") or item.get("lineNumber")
@@ -211,7 +221,9 @@ def review(cli: str, base: str, timeout: float) -> tuple[int, str]:
     last = complete[-1]
     if str(last.get("status") or "") == "review_skipped":
         return INCOMPLETE, "coderabbit skipped the review"
-    if str(last.get("outcome") or "completed") != "completed" or res.returncode != 0:
+    # completed_with_warnings is fine when no file is left unreviewed (checked below).
+    outcome = str(last.get("outcome") or "completed")
+    if outcome not in ("completed", "completed_with_warnings") or res.returncode != 0:
         return INCOMPLETE, (f"the review did not succeed (outcome {last.get('outcome')}, "
                             f"exit {res.returncode})")
     left = last.get("unreviewedFileCount")

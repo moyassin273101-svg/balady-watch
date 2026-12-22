@@ -268,3 +268,31 @@ def test_unusual_file_names_compare_as_they_are(tmp_path: Path,
     """git diff -z keeps app/é.py as it is (no quoting), so it matches reviewedFiles."""
     fake(monkeypatch, _reviewed(["app/é.py"]), changed=("app/é.py",))
     assert main(tmp_path, monkeypatch)[0] == 0
+
+
+@pytest.mark.parametrize("comment", [
+    "SQL injection: user input is concatenated into the query",
+    "Stored XSS through the branch name", "The form has no CSRF protection",
+    "Another tenant's case is returned (cross-tenant read)", "IDOR on the task id",
+    "Path traversal in the upload name", "The guard can be bypassed: auth bypass",
+    "The API key is logged", "Unauthorized users can switch the version",
+])
+def test_a_security_finding_without_the_word_is_promoted(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comment: str) -> None:
+    fake(monkeypatch, done(item("minor", comment)))
+    main(tmp_path, monkeypatch)
+    assert "**[major]**" in (tmp_path / "out.md").read_text(encoding="utf-8")
+
+
+def test_an_ordinary_minor_stays_minor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake(monkeypatch, done(item("minor", "Use UtcDateTime for updated_at")))
+    main(tmp_path, monkeypatch)
+    assert "**[minor]**" in (tmp_path / "out.md").read_text(encoding="utf-8")
+
+
+def test_completed_with_warnings_and_every_file_reviewed_passes(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake(monkeypatch, nd({"type": "complete", "status": "review_completed",
+                          "outcome": "completed_with_warnings", "unreviewedFileCount": 0,
+                          "reviewedFiles": str(["app/x.py"])}))
+    assert main(tmp_path, monkeypatch)[0] == 0

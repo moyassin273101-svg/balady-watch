@@ -97,7 +97,9 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   - **Unavailable** (the chain moves on; never a pass): CLI missing, not signed in, its
     status unreadable, a rate / plan limit or paid continuation, a network or other error,
     the timeout, no `complete` event, `status: review_skipped`, or **files it did not
-    review** other than generated ones (`openapi.json`, `*.gen.ts`, `api.d.ts`, lockfiles,
+    review** (the diff compared with its `reviewedFiles`; an `outcome` other than `completed`
+    or `completed_with_warnings`, a non-zero exit, or unreviewed files it does not name),
+    other than generated ones (`openapi.json`, `*.gen.ts`, `api.d.ts`, lockfiles,
     `reviews/`), which are only listed in the round's notes. Nothing printed carries a token,
     a key or the account's details.
   - **Severities** (the round is written in the same format as the other reviewers,
@@ -110,6 +112,10 @@ Reviewer order (models in `.env`, documented in `.env.example`):
     | minor | minor (major when it is a security finding) |
     | trivial, info, none | nit (major when it is a security finding) |
 
+    A security finding is recognised by its category or its words (security, vulnerability,
+    injection, XSS, CSRF, SSRF, IDOR, path traversal, auth bypass, unauthorized,
+    cross-tenant, a secret / token / key logged or leaked, ...: `SECURITY` in the script);
+    a wrong promotion only makes the gate stricter.
     The verdict is `changes requested` with any blocker/major, `approve with nits` with
     others, else `approve`. Tests: `tests/test_review_coderabbit.py`.
 - **Groq** (2026-12-21) runs only when opencode and Gemini failed (limit, 503, no key):

@@ -204,9 +204,15 @@ describe("refusalField", () => {
   });
 
   it("points at the account before the action, as the API checks the account first", () => {
-    // open_request has no default action on Masar; a Balady account with no action chosen.
-    expect(refusalField(form("open_request", "balady_main"), steps, accounts)).toBe("account_key");
-    expect(refusalField(form("open_request", "gone"), steps, accounts)).toBe("account_key");
+    // open_request has no default action on Masar; a Balady account with no action chosen:
+    // both causes hold, and the API (robot_registry.py) refuses the account first.
+    const balady = form("open_request", "balady_main");
+    expect(needsAction(balady, steps, accounts)).toBe(true);
+    expect(stepAccountMismatch(balady, steps, accounts)).not.toBeNull();
+    expect(refusalField(balady, steps, accounts)).toBe("account_key");
+    const unknown = form("open_request", "gone");
+    expect(needsAction(unknown, steps, accounts)).toBe(true);
+    expect(refusalField(unknown, steps, accounts)).toBe("account_key");
   });
 
   it("stays form-level when the form cannot see the cause (or the lists have not loaded)", () => {

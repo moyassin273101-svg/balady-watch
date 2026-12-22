@@ -10,17 +10,24 @@ import { MAX_REPLY_TEXT, type ReplyForm, type ReplyIssue } from "@/lib/masar-rep
 
 import { useMasarReply } from "./use-masar-reply";
 
-/** «تسجيل الإفادة يدويًا»: the button and its dialog. The caller decides when it is offered (canRecordReply). */
+/**
+ * «تسجيل الإفادة يدويًا»: the button and its dialog. The caller decides when it is offered
+ * (canRecordReply). The dialog belongs to the task it was opened for: if a refresh brings
+ * another task, it closes rather than send the fields typed for the first one to the second.
+ */
 export function MasarReplyAction({ taskId, onDone }: { taskId: number; onDone: () => void }) {
   const t = useTranslate();
-  const [open, setOpen] = useState(false);
+  const [openFor, setOpenFor] = useState<number | null>(null);
+  const close = () => setOpenFor(null);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`mt-3 ${BTN_PRIMARY}`}>
+      <button type="button" onClick={() => setOpenFor(taskId)} className={`mt-3 ${BTN_PRIMARY}`}>
         <MessageSquareReply className="size-4" aria-hidden />
         {t("masarReply.action")}
       </button>
-      {open && <MasarReplyDialog taskId={taskId} onClose={() => setOpen(false)} onDone={() => (setOpen(false), onDone())} />}
+      {openFor === taskId && (
+        <MasarReplyDialog key={taskId} taskId={taskId} onClose={close} onDone={() => (close(), onDone())} />
+      )}
     </>
   );
 }

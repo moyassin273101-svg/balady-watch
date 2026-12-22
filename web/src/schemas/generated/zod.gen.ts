@@ -1038,6 +1038,24 @@ export const zRenewalJobOut = z.object({
 });
 
 /**
+ * RenewalVersionOut
+ */
+export const zRenewalVersionOut = z.object({
+    default: z.int(),
+    template_kind: z.string(),
+    updated_at: z.iso.datetime({ offset: true, local: true }).nullish(),
+    version: z.int(),
+    versions: z.array(z.int())
+});
+
+/**
+ * RenewalVersionSet
+ */
+export const zRenewalVersionSet = z.object({
+    version: z.int().gte(1).lte(99)
+});
+
+/**
  * RobotClientCreate
  */
 export const zRobotClientCreate = z.object({
@@ -1220,7 +1238,8 @@ export const zMyTaskOut = z.object({
         'human',
         'approval',
         'agent_check'
-    ])
+    ]),
+    waiting_ar: z.string().nullish()
 });
 
 /**
@@ -1576,7 +1595,8 @@ export const zTaskOut = z.object({
         'human',
         'approval',
         'agent_check'
-    ])
+    ]),
+    waiting_ar: z.string().nullish()
 });
 
 /**
@@ -1762,6 +1782,24 @@ export const zSetPortalAccountPeopleAdminPortalAccountsKeyPutPath = z.object({
  * Successful Response
  */
 export const zSetPortalAccountPeopleAdminPortalAccountsKeyPutResponse = zPortalAccountOut;
+
+/**
+ * Response List Versions Admin Renewal Versions Get
+ *
+ * Successful Response
+ */
+export const zListVersionsAdminRenewalVersionsGetResponse = z.array(zRenewalVersionOut);
+
+export const zSetVersionAdminRenewalVersionsTemplateKindPutBody = zRenewalVersionSet;
+
+export const zSetVersionAdminRenewalVersionsTemplateKindPutPath = z.object({
+    template_kind: z.string().min(2).max(64).regex(/^[a-z][a-z0-9_]+$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zSetVersionAdminRenewalVersionsTemplateKindPutResponse = zRenewalVersionOut;
 
 /**
  * Response List Robot Clients Admin Robot Clients Get

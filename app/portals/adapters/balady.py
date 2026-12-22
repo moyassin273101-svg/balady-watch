@@ -2,8 +2,10 @@
 
 Robot actions and steps follow docs/rpa/BALADY_ROBOT_CONTRACT.md.
 """
+from dataclasses import replace
+
 from app.portals.base import AccountSpec, ExtractionSpec, PortalAdapter, RobotSpec
-from app.templates import CANCELLED, DAY, SUSPENDED, StepDef, TemplateDef
+from app.templates import CANCELLED, DAY, END, SUSPENDED, StepDef, TemplateDef
 
 # DESIGN §3 "تجديد رخصة بلدي". Robot steps match docs/rpa/BALADY_ROBOT_CONTRACT.md actions.
 # v3 (owner, 2026-12-17): the robot submits the renewal first. The old first two steps (the
@@ -34,6 +36,32 @@ BALADY_RENEWAL = TemplateDef(
     ),
 )
 
+# v4 (docs/features/renewal-v4-design.md §a, owner 2026-12-20): the Masar eviction clearance
+# first. Batch robots open the request and read the evictions officer's reply; no closure
+# goes on with v3's steps unchanged (renumbered), a closure goes to the licensing manager,
+# who transfers or cancels the license and the case ends. Only tenants switched to v4
+# (app.services.renewal_version) open v4 cases; v3 stays the default.
+MASAR_REQUEST, MASAR_REPLY, CLOSURE_DECISION = (
+    "masar_clearance_request", "masar_clearance_reply", "closure_decision")
+BALADY_RENEWAL_V4 = TemplateDef(
+    kind="balady_renewal",
+    asset_kind="balady",
+    name="تجديد رخصة بلدي (مع إفادة الإخلاء من مسار)",
+    version=4,
+    steps=(
+        StepDef(1, MASAR_REQUEST, "فتح طلب إفادة الإخلاء في مسار", "robot", sla_minutes=DAY),
+        StepDef(2, MASAR_REPLY, "انتظار إفادة الإخلاء", "robot",
+                outcomes=("no_closure", "closure"),
+                next_by_outcome=(("no_closure", "submit_renewal"),
+                                 ("closure", CLOSURE_DECISION))),
+        StepDef(3, CLOSURE_DECISION, "قرار الإغلاق: نقل الرخصة أو إلغاؤها", "human",
+                default_role="licensing_manager", sla_minutes=2 * DAY,
+                outcomes=("transfer", "cancel"),
+                next_by_outcome=(("transfer", END), ("cancel", END))),
+        *(replace(s, seq=s.seq + 3) for s in BALADY_RENEWAL.steps),
+    ),
+)
+
 # The other situations of a Balady license (owner, 2026-12-14). One robot step named after
 # its contract action, then a person's step: with no robot linked (or a disabled one) the
 # robot step is skipped with a note and the person does the work.
@@ -60,6 +88,7 @@ BALADY_REISSUE = TemplateDef(
     ),
 )
 PROCESS = "Balady_License"
+MASAR_PROCESS = "Masar_Clearance"
 
 ADAPTER = PortalAdapter(
     key="balady",
@@ -67,8 +96,12 @@ ADAPTER = PortalAdapter(
     asset_kind="balady",
     asset_label_ar="بلدي",
     template=BALADY_RENEWAL,
+    template_versions=(BALADY_RENEWAL_V4,),
     account=AccountSpec(key="balady_main", name_ar="حساب بلدي الرئيسي",
                         credential_asset="BW_Portal_balady_main"),
+    # Masar (Microsoft account, §j.3): never created by setup; the admin adds it before v4.
+    extra_accounts=(AccountSpec(key="masar_main", name_ar="حساب مسار",
+                                credential_asset="BW_Portal_masar_main", portal="masar"),),
     # verify_payment serves an agent_check step: the agent starts it (P2.3); the others back
     # the "تشغيل الروبوت" button.
     robots=(
@@ -80,6 +113,10 @@ ADAPTER = PortalAdapter(
                   "track_request", PROCESS),
         RobotSpec("balady_download_license", "روبوت تنزيل الرخصة", "download_license",
                   "download_license", PROCESS),
+        RobotSpec("masar_open_request", "روبوت فتح طلب إفادة الإخلاء", "masar_open_request",
+                  MASAR_REQUEST, MASAR_PROCESS, account_key="masar_main", mode="batch"),
+        RobotSpec("masar_read_reply", "روبوت قراءة إفادة الإخلاء", "masar_read_reply",
+                  MASAR_REPLY, MASAR_PROCESS, account_key="masar_main", mode="batch"),
     ),
     extraction=ExtractionSpec(
         document_name_ar="رخصة بلدية (رخصة نشاط تجاري من الأمانة/البلدية)",

@@ -24,6 +24,14 @@ def _branching(s: StepDef) -> tuple[list[str] | None, dict[str, str] | None]:
             dict(s.next_by_outcome) if s.next_by_outcome is not None else None)
 
 
+def _deactivate_others(session: Session, tid: str, kind: str) -> None:
+    """Every active template of this kind for the tenant becomes inactive (new cases use
+    the one about to be activated); running cases keep the template they started on."""
+    for old in (session.query(WorkflowTemplate)
+                .filter_by(tenant_id=tid, kind=kind, is_active=True)):
+        old.is_active = False  # type: ignore[assignment]  # running cases keep theirs
+
+
 def ensure_template(session: Session, definition: TemplateDef,
                     tenant_id: str | None = None) -> WorkflowTemplate:
     """The stored row for this template version, created from the definition if missing.
@@ -42,10 +50,12 @@ def ensure_template(session: Session, definition: TemplateDef,
             raise TemplateMismatchError(
                 f"template {definition.kind} v{definition.version} differs from the database; "
                 "bump its version in app/templates.py")
+        if not tpl.is_active:          # the tenant went back to this version (case_settings)
+            _deactivate_others(session, tid, definition.kind)
+            tpl.is_active = True  # type: ignore[assignment]
+            session.flush()
         return tpl
-    for old in (session.query(WorkflowTemplate)
-                .filter_by(tenant_id=tid, kind=definition.kind, is_active=True)):
-        old.is_active = False          # running cases keep their version
+    _deactivate_others(session, tid, definition.kind)
     tpl = WorkflowTemplate(tenant_id=tid, kind=definition.kind,
                            asset_kind=definition.asset_kind, name=definition.name,
                            version=definition.version, is_active=True)

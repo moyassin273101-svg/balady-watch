@@ -38,7 +38,8 @@ MAX_OUTCOME = 32
 
 def outcome_problems(steps: tuple["StepDef", ...]) -> list[str]:
     """What is wrong with a template's branching: every outcome has a target, every target
-    is END or a later step (no loops), only human/robot steps branch."""
+    is END or a later step (no loops) that does not jump over an approval step, only
+    human/robot steps branch."""
     problems: list[str] = []
     seq_of = {s.key: s.seq for s in steps}
     for s in steps:
@@ -58,6 +59,14 @@ def outcome_problems(steps: tuple["StepDef", ...]) -> list[str]:
             if target != END and seq_of.get(target, 0) <= s.seq:
                 problems.append(f"{where}: outcome {outcome} must jump forward, not to "
                                 f"{target!r}")
+            elif target != END:
+                # owner rule (2026-12-20): a branch inside the template never jumps over an
+                # approval step (END closes the case, so it skips nothing that runs).
+                jumped = [x.key for x in steps if x.type == "approval"
+                          and s.seq < x.seq < seq_of[target]]
+                if jumped:
+                    problems.append(f"{where}: outcome {outcome} jumps over the approval "
+                                    f"step(s) {', '.join(jumped)}")
     return problems
 
 

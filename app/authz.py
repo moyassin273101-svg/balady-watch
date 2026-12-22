@@ -36,6 +36,8 @@ POLICY: list[tuple[str, str, str]] = [
     # Case triggers (/admin/case-triggers): which template and robot run for which license
     # situation. Tenant-wide admins only, listed for the same reason.
     ("admin", "case_triggers", "manage"),
+    # Renewal template version of new cases (/admin/renewal-versions, renewal v4 §a).
+    ("admin", "case_settings", "manage"),
     # Renewal cases are visible to every role, limited to the grant's scope.
     *[(role, "cases", "read") for role in (
         "licensing_manager", "regional_manager", "finance_approver", "accountant",

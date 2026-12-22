@@ -19,7 +19,7 @@ from app.models import ROBOT_ACTIONS, PortalAccount, RobotDefinition, Role, User
 from app.portals.registry import adapters as portal_adapters
 from app.services import audit
 from app.services.audit import Actor
-from app.services.robot_definitions import adapter_for_account, is_robot_step
+from app.services.robot_definitions import adapter_for_account, is_robot_step, step_account
 from app.services.robot_errors import RobotError
 from app.services.robots import accounts_by_key, rpa_settings, set_account_people
 from app.services.tenants import ensure_tenant
@@ -61,7 +61,10 @@ def _check_step(session: Session, tid: str, account_key: str, step_key: str,
     adapter = adapter_for_account(str(account.portal), str(account.key))
     step = next((s for t in adapter.all_templates for s in t.steps if s.key == step_key),
                 None) if adapter else None
-    if step is None or not is_robot_step(step):
+    # A step runs on one account of its adapter (a Masar step on masar_main, a Balady step
+    # on balady_main): another account of the same adapter is refused too.
+    if (adapter is None or step is None or not is_robot_step(step)
+            or step_account(adapter, step_key) != account.key):
         raise RobotError("هذه الخطوة ليست خطوة روبوت في قالب بوابة هذا الحساب", 422)
     spec = next((r for r in adapter.robots if r.step_key == step_key), None)
     action = action or (spec.action if spec else

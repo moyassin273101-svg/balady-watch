@@ -19,6 +19,7 @@ from app.services.storage import StorageConfigError
 
 from .admin import NEXT_CURSOR_HEADER
 from .admin import router as admin_router
+from .admin_case_settings import router as admin_case_settings_router
 from .admin_robot_clients import router as admin_robot_clients_router
 from .admin_robots import router as admin_robots_router
 from .admin_triggers import router as admin_triggers_router
@@ -107,6 +108,7 @@ app.add_middleware(InternalErrorMiddleware)
 mount(app, [admin_router, admin_robots_router, admin_triggers_router, cases_router,
             robots_router, tasks_router, stream_router, robot_callbacks, branches_router,
             dashboard_router, admin_robot_clients_router, batch_router,
+            admin_case_settings_router,
             core_router,
             intake_router, imports_router])
 app.add_middleware(DeprecatedAliasMiddleware, routes_of=lambda: alias_patterns(app))

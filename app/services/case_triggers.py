@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.models import CaseTrigger, RobotDefinition
 from app.portals.registry import adapter_for_kind, template_def, templates, templates_for
-from app.services import audit
+from app.services import audit, renewal_version
 from app.services.audit import Actor
 from app.templates import EXPIRING, TRIGGERS, TemplateDef
 from app.timeutil import utc_now
@@ -80,13 +80,15 @@ def active_link(session: Session, tid: str, asset_kind: str, trigger: str, *,
             CaseTrigger.trigger == trigger)).first()
         offered = templates_for(asset_kind, trigger)
         if row is None:
-            return (offered[0], None) if trigger == EXPIRING and offered else None
+            return ((renewal_version.resolve(session, tid, offered[0]), None)
+                    if trigger == EXPIRING and offered else None)
     if row is None or not row.enabled:
         return None
     definition = template_def(row.template_key)
     if definition not in templates_for(asset_kind, trigger):
         return None
-    return definition, row.robot_definition_id
+    # a renewal kind with several versions: the tenant's choice (case_settings, §a)
+    return renewal_version.resolve(session, tid, definition), row.robot_definition_id
 
 
 def compatible_robots(session: Session, tid: str, definition: TemplateDef

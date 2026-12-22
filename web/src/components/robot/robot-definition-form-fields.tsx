@@ -5,12 +5,15 @@ import { useTranslate } from "@refinedev/core";
 import type { RobotStepOut } from "@/types";
 import type { FormErrors, RobotFormState, RobotTextField } from "@/lib/robot-form";
 
+import { AccountField, type AccountsState } from "./robot-account-field";
+
 interface RobotDefinitionFormFieldsProps {
   form: RobotFormState;
   isEdit: boolean;
   processNames: string[];
   robotJsAvailable: boolean | null;
   steps: RobotStepOut[];
+  accounts: AccountsState;
   errors: FormErrors;
   onChange: (field: RobotTextField, value: string) => void;
   onToggleIsActive: () => void;
@@ -22,6 +25,7 @@ export function RobotDefinitionFormFields({
   processNames,
   robotJsAvailable,
   steps,
+  accounts,
   errors,
   onChange,
   onToggleIsActive,
@@ -39,7 +43,7 @@ export function RobotDefinitionFormFields({
       />
       <StepField form={form} errors={errors} onChange={onChange} steps={steps} isEdit={isEdit} />
       <ActionField form={form} errors={errors} onChange={onChange} isEdit={isEdit} />
-      <AccountField form={form} errors={errors} onChange={onChange} isEdit={isEdit} />
+      <AccountField value={form.account_key} error={errors.account_key} isEdit={isEdit} accounts={accounts} onChange={onChange} />
       {isEdit && <IsActiveField form={form} onToggle={onToggleIsActive} />}
     </>
   );
@@ -217,35 +221,6 @@ function ActionField({
         <option value="reissue_license">{t("actions.reissue_license")}</option>
       </select>
       {errors.action && <p className="mt-1 text-xs text-danger-ink">{errors.action}</p>}
-    </div>
-  );
-}
-
-function AccountField({
-  form,
-  errors,
-  onChange,
-  isEdit,
-}: {
-  form: { account_key: string };
-  errors: FormErrors;
-  onChange: (field: RobotTextField, value: string) => void;
-  isEdit: boolean;
-}) {
-  const t = useTranslate();
-  return (
-    <div>
-      <label className="block text-xs font-medium text-muted mb-1">{t("robot.manage.form.accountKey")}</label>
-      <input
-        type="text"
-        value={form.account_key}
-        onChange={(e) => onChange("account_key", e.target.value)}
-        disabled={isEdit}
-        placeholder={t("robot.manage.form.accountHint")}
-        className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
-      />
-      {!isEdit && <p className="mt-1 text-xs text-muted">{t("robot.manage.form.accountRegistered")}</p>}
-      {errors.account_key && <p className="mt-1 text-xs text-danger-ink">{errors.account_key}</p>}
     </div>
   );
 }

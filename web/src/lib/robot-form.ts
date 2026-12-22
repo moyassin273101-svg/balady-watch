@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api";
 import { fieldIssues } from "@/lib/validation";
 import { robotCreateForm, robotPatchForm } from "@/schemas/forms";
-import type { RobotDefinitionOut, RobotDefinitionPatch, RobotStepOut } from "@/types";
+import type { PortalAccountItem, RobotDefinitionOut, RobotDefinitionPatch, RobotStepOut } from "@/types";
 
 export interface FormErrors {
   key?: string;
@@ -71,21 +71,26 @@ export function validateForm(form: RobotFormState, t: Translate, definition?: Ro
 }
 
 /**
- * A robot serves a step only through that step's portal account (the backend's
- * `definitions_by_step` matches the template's account and the step key). Returns the
- * accounts whose templates have the chosen step when the account entered is not one of them;
- * null when it is, or while the step or the account is empty. Two portals may share a step
- * key, hence a list.
+ * A robot serves a step only on that step's portal (the API refuses a robot on another
+ * portal's step with 422). Returns the accounts whose templates have the chosen step when the
+ * chosen account's portal is not theirs; null when it is, or while the step or the account
+ * is empty. Portals come from GET /admin/portal-accounts; an account missing from that list
+ * is compared by its key. Two portals may share a step key, hence a list.
  */
 export function stepAccountMismatch(
   form: Pick<RobotFormState, "step_key" | "account_key">,
   steps: Pick<RobotStepOut, "step_key" | "account_key">[],
+  accounts: readonly Pick<PortalAccountItem, "key" | "portal">[] = [],
 ): string[] | null {
   const step = form.step_key.trim();
   const account = form.account_key.trim();
   if (!step || !account) return null;
   const expected = [...new Set(steps.filter((s) => s.step_key === step).map((s) => s.account_key))];
-  return expected.length === 0 || expected.includes(account) ? null : expected;
+  if (expected.length === 0 || expected.includes(account)) return null;
+  const portalOf = new Map(accounts.map((a) => [a.key, a.portal]));
+  const chosen = portalOf.get(account);
+  const portals = expected.map((key) => portalOf.get(key)).filter((p): p is string => !!p);
+  return chosen && portals.includes(chosen) ? null : expected;
 }
 
 /** POST /admin/robot-definitions body; `action` is sent only when chosen. */
@@ -112,16 +117,65 @@ export function buildPatch(form: RobotFormState, definition: RobotDefinitionOut)
   return patch;
 }
 
+type StepRow = Pick<RobotStepOut, "step_key" | "account_key" | "action">;
+type AccountRow = Pick<PortalAccountItem, "key" | "portal">;
+
+/**
+ * The chosen step has no default action on the chosen account's portal (or, when that portal
+ * is unknown, on any portal that has the step), and none is chosen: the API refuses the robot
+ * with 422 («يجب تحديد الإجراء (action) لهذه الخطوة»). Unknown steps (list not loaded) are false.
+ */
+export function needsAction(
+  form: Pick<RobotFormState, "step_key" | "account_key" | "action">,
+  steps: readonly StepRow[],
+  accounts: readonly AccountRow[] = [],
+): boolean {
+  const matching = steps.filter((s) => s.step_key === form.step_key.trim());
+  const portalOf = new Map(accounts.map((a) => [a.key, a.portal]));
+  const chosen = portalOf.get(form.account_key.trim());
+  const onPortal = chosen ? matching.filter((s) => portalOf.get(s.account_key) === chosen) : [];
+  const rows = onPortal.length > 0 ? onPortal : matching;
+  return !form.action && rows.length > 0 && rows.every((s) => !s.action);
+}
+
+/** Where a create 422 belongs; only a cause the form can see points at a field. */
+export type RefusalField = "action" | "account_key" | "_form";
+
+export function refusalField(
+  form: Pick<RobotFormState, "step_key" | "account_key" | "action">,
+  steps: readonly StepRow[],
+  accounts: readonly AccountRow[] = [],
+): RefusalField {
+  // The API refuses an unknown account or a step of another portal before a missing action.
+  const account = form.account_key.trim();
+  const unknownAccount = accounts.length > 0 && !accounts.some((a) => a.key === account);
+  if (unknownAccount || stepAccountMismatch(form, [...steps], accounts)) return "account_key";
+  return needsAction(form, steps, accounts) ? "action" : "_form";
+}
+
 /**
  * Map a failed save to form errors. A 409 on create is most likely a taken key, so the hint
  * goes under the key field; on edit the key is read-only, so the server detail stays form-level.
+ * A 422 on create is the API's Arabic detail next to `field` (see `refusalField`); on edit the
+ * account and step are read-only, so a 422 stays form-level.
  */
-export function errorsFromSave(cause: unknown, isEdit: boolean, t: Translate): FormErrors {
+export function errorsFromSave(cause: unknown, isEdit: boolean, t: Translate, field: RefusalField = "_form"): FormErrors {
   if (cause instanceof ApiError) {
     if (cause.status === 409 && !isEdit) {
       return { key: t("robot.manage.error.duplicate"), _form: cause.message };
     }
+    if (cause.status === 422 && !isEdit) return { [field]: cause.message };
     return { _form: cause.message };
   }
   return { _form: t("robot.manage.error.generic") };
+}
+
+/** Fields whose change can resolve a server refusal shown elsewhere (a 422 under the account or action). */
+const LINKED: readonly RobotTextField[] = ["step_key", "account_key", "action"];
+
+/** Errors left after `field` changes: its own, a server message under a linked field, and the form-level one go. */
+export function clearedErrors(prev: FormErrors, field: RobotTextField): FormErrors {
+  const next: FormErrors = { ...prev, [field]: undefined, _form: undefined };
+  if (LINKED.includes(field)) for (const linked of LINKED) next[linked] = undefined;
+  return next;
 }

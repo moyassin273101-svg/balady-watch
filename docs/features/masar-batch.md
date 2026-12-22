@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | backend only; no registered template uses the Masar steps until PR 4 (renewal v4) |
-| Last updated | 2026-12-21, `feat/backend-masar-setup` (renewal v4 PR 3c: confirm-branch action, portal accounts list, robot/portal check) |
-| Owners | backend: Claude Code backend session · web: — |
+| Status | backend, and web: the robot form's portal account select and the confirm-branch action (`feat/web-masar-setup`); no registered template uses the Masar steps until PR 4 (renewal v4) |
+| Last updated | 2026-12-21, `feat/web-masar-setup` (web: portal account select, confirm-branch dialog); backend: `feat/backend-masar-setup` (PR 3c) |
+| Owners | backend: Claude Code backend session · web: Claude Code frontend session |
 | Design | `docs/features/renewal-v4-design.md` §c, §d, §j.1–4; contract `docs/rpa/MASAR_ROBOT_CONTRACT.md` v1 |
 
 ## 1. Purpose and user story
@@ -48,7 +48,47 @@ gets its own verdict, so one bad item never spoils the batch.
 | `alerts`, `agent_steps` (timeline), `case_events` | write | same | — |
 
 ## 5. UI states
-None yet (PR 5, web). The robot button answers 409 «ينفذ هذه الخطوة روبوت الدفعة اليومية».
+The robot button still answers 409 «ينفذ هذه الخطوة روبوت الدفعة اليومية» on a batch step.
+Screenshots in `masar-setup/` use demo data only (`DEMO-MSR-001`, «فرع تجريبي»);
+the escalated task, the empty and failed account lists and the API refusals were staged in the
+browser (Playwright `page.route`), since no template opens Masar tasks before PR 4.
+
+**Robot form (`/admin/robots`, add and edit).** «حساب البوابة» is a select filled from
+`GET /admin/portal-accounts`: the account's Arabic name and its portal, the key as the value.
+It is read-only on edit (the API does not change a robot's account).
+
+| State | What the user sees |
+|---|---|
+| before | a free-text «مفتاح الحساب» ![The robot form before: the account key typed by hand](masar-setup/01-robot-account-before.png) |
+| loading | the select is disabled and says «جارٍ تحميل حسابات البوابات…»; Save is disabled for a new robot |
+| ready | the accounts by name and portal ![The account select with «حساب بلدي الرئيسي (بلدي)» chosen](masar-setup/03-robot-account-select.png) |
+| empty | «لا يوجد حساب بوابة مسجّل بعد. سجّل حساب البوابة أولًا، ثم أضف الروبوت.»; Save disabled for a new robot (on edit the account is read-only: no note, Save stays enabled) ![No portal account yet: the note and a disabled Save](masar-setup/05-robot-accounts-empty.png) |
+| failed | «تعذّر تحميل حسابات البوابات.» with «إعادة المحاولة»; Save disabled for a new robot (on edit: no note, Save stays enabled) ![The account list failed to load, with a retry link](masar-setup/06-robot-accounts-failed.png) |
+| another portal | the #129 warning, now by the chosen account's portal, naming the step's account ![A Masar account on a Balady step: the warning](masar-setup/07-robot-portal-warning.png) |
+| API 422 | on create, the API's Arabic detail next to a field only when the form can see the cause, checked in the API's order: the account when it is not in the list or the step belongs to another portal; else the action when the step has no default action on the chosen account's portal and none is chosen; anything else at the form's foot. On edit (activating a robot on another portal's step) always at the form's foot, since the account and step are read-only. Changing the step, account or action clears those server messages ![The API's 422 detail under the account field](masar-setup/04-robot-account-422.png) |
+
+**Confirm the Masar branch (`/tasks` card and the case page's task panel).** Shown only when
+the API marks the task as waiting for it: `state = escalated` and `check_result.code =
+BRANCH_MATCH_UNCERTAIN` (the reason text, which also names the robot's candidates, is never
+parsed). The existing hand-off form stays beside it.
+
+| State | What the user sees |
+|---|---|
+| before | the hand-off form only ![The escalated Masar task before: no confirm action](masar-setup/02-task-card-before.png) |
+| waiting | a note and «تأكيد اسم الفرع في مسار» ![The task card with the confirm action](masar-setup/08-task-card-action.png) ![The same action in the case page's task panel](masar-setup/12-case-panel-action.png) |
+| dialog | one text field, 1–200 characters after trimming (inner spaces collapsed, as the API stores it) ![The dialog with a branch name typed](masar-setup/11-dialog-filled.png) |
+| invalid | empty: «اكتب اسم الفرع كما يظهر في مسار.»; over 200: «اسم الفرع أطول من 200 حرف.»; the confirm button disabled ![The dialog's empty-name error](masar-setup/09-dialog-empty.png) |
+| refused | 404 / 403 / 409 / 422: the API's Arabic detail in the dialog; anything else: «تعذّر تأكيد اسم الفرع. حاول مرة أخرى.» ![A 409: the task is no longer waiting for a name](masar-setup/10-dialog-409.png) |
+| done | the dialog closes and the list or the case reloads; the task is back with the Masar robot (`pending`) |
+
+Web needs from the backend (not worked around):
+- **Candidates:** `TaskOut` / `MyTaskOut` carry no candidates (they are in the robot run and
+  in `check_result.reason` as text only), so the dialog has no radio options. Wanted: e.g.
+  `check_result.candidates: [{name, score}]` declared in the contract.
+- **A declared waiting field:** `check_result` is an open object in `openapi.json`; the web
+  reads its `code` key as the backend sets it. Wanted: that key (or a typed field such as
+  `waiting_for: "masar_branch"`) declared in the schema, so a rename breaks the contract check.
+- A request already opened for the case is not visible on the task; the API answers 409 then.
 
 ## 6. Tests
 `tests/test_masar_setup.py` (PR 3c): the manager confirms the name → branch name stored and
@@ -75,6 +115,15 @@ reply_text > 2000, bad closure, no work_id, expired lease; the engine branches o
 `closure` / `no_closure`. `tests/test_masar_mock.py`: the mock robot end to end (ok,
 uncertain, no_reply, closure). `tests/test_masar_claim_pg.py` (integration): two claims at
 the same moment never share a work_id.
+
+Web (`feat/web-masar-setup`): `web/src/lib/masar-branch.test.ts` (waiting only on
+escalated + the code, never from the reason text; name empty, > 200, trimmed, exactly 200;
+the route and body; each of 404/403/409/422 shows the API's detail, 500 and a network
+failure the generic message; every Arabic key present), `web/src/lib/portal-accounts.test.ts`
+(loading, failed, empty, ready; Save blocked for a new robot until an account can be chosen;
+an edited robot's missing account kept; portal labels), `web/src/lib/robot-form.test.ts`
+(the portal-based warning; which field a create 422 goes under, form-level when unknown; the action check per portal; server messages cleared when the step changes). Browser check (Playwright, local
+stack as admin): every state in §5, the trimmed body sent, the list reloads after a confirm.
 
 ## 7. Security notes
 - The tenant is always the robot client's; every lookup filters by it. An unknown work id or

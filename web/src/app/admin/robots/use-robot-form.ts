@@ -4,15 +4,16 @@ import { apiFetch } from "@/lib/api";
 import {
   buildCreateBody,
   buildPatch,
+  clearedErrors,
   errorsFromSave,
   initialFormState,
-  needsAction,
+  refusalField,
   validateForm,
   type FormErrors,
   type RobotFormState,
   type RobotTextField,
 } from "@/lib/robot-form";
-import type { RobotDefinitionOut, RobotStepOut } from "@/types";
+import type { PortalAccountItem, RobotDefinitionOut, RobotStepOut } from "@/types";
 
 export type { FormErrors } from "@/lib/robot-form";
 
@@ -46,6 +47,7 @@ export function useRobotForm(
   onSave: (definition: RobotDefinitionOut) => void,
   t: (key: string, options?: object) => string,
   steps: RobotStepOut[] = [],
+  accounts: readonly PortalAccountItem[] = [],
 ) {
   const [form, setForm] = useState<RobotFormState>(() => initialFormState(definition));
   const [errors, setErrors] = useState<FormErrors>({});
@@ -54,11 +56,12 @@ export function useRobotForm(
 
   const handleChange = useCallback((field: RobotTextField, value: string): void => {
     setForm((prev) => ({ ...prev, [field]: value }));
-    setErrors((prev) => ({ ...prev, [field]: undefined }));
+    setErrors((prev) => clearedErrors(prev, field));
   }, []);
 
   const toggleIsActive = useCallback((): void => {
     setForm((prev) => ({ ...prev, is_active: !prev.is_active }));
+    setErrors((prev) => ({ ...prev, _form: undefined }));
   }, []);
 
   const handleSubmit = useCallback(
@@ -72,14 +75,14 @@ export function useRobotForm(
       try {
         saved = await saveDefinition(form, definition);
       } catch (cause) {
-        setErrors(errorsFromSave(cause, isEdit, t, needsAction(form, steps)));
+        setErrors(errorsFromSave(cause, isEdit, t, refusalField(form, steps, accounts)));
         setSubmitting(false);
         return;
       }
       // onSave closes (unmounts) the form, so no state update after it.
       onSave(saved);
     },
-    [definition, isEdit, form, onSave, t, steps],
+    [definition, isEdit, form, onSave, t, steps, accounts],
   );
 
   return { form, errors, submitting, isEdit, handleChange, handleSubmit, toggleIsActive };

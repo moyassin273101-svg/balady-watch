@@ -117,35 +117,65 @@ export function buildPatch(form: RobotFormState, definition: RobotDefinitionOut)
   return patch;
 }
 
+type StepRow = Pick<RobotStepOut, "step_key" | "account_key" | "action">;
+type AccountRow = Pick<PortalAccountItem, "key" | "portal">;
+
 /**
- * The chosen step has no default action on any portal that has it, and none is chosen: the
- * API refuses the robot with 422 («يجب تحديد الإجراء (action) لهذه الخطوة»).
+ * The chosen step has no default action on the chosen account's portal (or, when that portal
+ * is unknown, on any portal that has the step), and none is chosen: the API refuses the robot
+ * with 422 («يجب تحديد الإجراء (action) لهذه الخطوة»). Unknown steps (list not loaded) are false.
  */
 export function needsAction(
-  form: Pick<RobotFormState, "step_key" | "action">,
-  steps: Pick<RobotStepOut, "step_key" | "action">[],
+  form: Pick<RobotFormState, "step_key" | "account_key" | "action">,
+  steps: readonly StepRow[],
+  accounts: readonly AccountRow[] = [],
 ): boolean {
   const matching = steps.filter((s) => s.step_key === form.step_key.trim());
-  return !form.action && matching.length > 0 && matching.every((s) => !s.action);
+  const portalOf = new Map(accounts.map((a) => [a.key, a.portal]));
+  const chosen = portalOf.get(form.account_key.trim());
+  const onPortal = chosen ? matching.filter((s) => portalOf.get(s.account_key) === chosen) : [];
+  const rows = onPortal.length > 0 ? onPortal : matching;
+  return !form.action && rows.length > 0 && rows.every((s) => !s.action);
+}
+
+/** Where a create 422 belongs; only a cause the form can see points at a field. */
+export type RefusalField = "action" | "account_key" | "_form";
+
+export function refusalField(
+  form: Pick<RobotFormState, "step_key" | "account_key" | "action">,
+  steps: readonly StepRow[],
+  accounts: readonly AccountRow[] = [],
+): RefusalField {
+  if (needsAction(form, steps, accounts)) return "action";
+  const account = form.account_key.trim();
+  const unknownAccount = accounts.length > 0 && !accounts.some((a) => a.key === account);
+  if (unknownAccount || stepAccountMismatch(form, [...steps], accounts)) return "account_key";
+  return "_form";
 }
 
 /**
  * Map a failed save to form errors. A 409 on create is most likely a taken key, so the hint
  * goes under the key field; on edit the key is read-only, so the server detail stays form-level.
- * A 422 on create is the API's Arabic detail next to the field it is about: the action when
- * the step needs one and none is chosen, else the account (unknown account, or a step of
- * another portal; the key's pattern is checked before sending). On edit the account and step
- * are read-only, so a 422 (activating a robot on another portal's step) stays form-level.
+ * A 422 on create is the API's Arabic detail next to `field` (see `refusalField`); on edit the
+ * account and step are read-only, so a 422 stays form-level.
  */
-export function errorsFromSave(cause: unknown, isEdit: boolean, t: Translate, missingAction = false): FormErrors {
+export function errorsFromSave(cause: unknown, isEdit: boolean, t: Translate, field: RefusalField = "_form"): FormErrors {
   if (cause instanceof ApiError) {
     if (cause.status === 409 && !isEdit) {
       return { key: t("robot.manage.error.duplicate"), _form: cause.message };
     }
-    if (cause.status === 422 && !isEdit) {
-      return missingAction ? { action: cause.message } : { account_key: cause.message };
-    }
+    if (cause.status === 422 && !isEdit) return { [field]: cause.message };
     return { _form: cause.message };
   }
   return { _form: t("robot.manage.error.generic") };
+}
+
+/** Fields whose change can resolve a server refusal shown elsewhere (a 422 under the account or action). */
+const LINKED: readonly RobotTextField[] = ["step_key", "account_key", "action"];
+
+/** Errors left after `field` changes: its own, a server message under a linked field, and the form-level one go. */
+export function clearedErrors(prev: FormErrors, field: RobotTextField): FormErrors {
+  const next: FormErrors = { ...prev, [field]: undefined, _form: undefined };
+  if (LINKED.includes(field)) for (const linked of LINKED) next[linked] = undefined;
+  return next;
 }

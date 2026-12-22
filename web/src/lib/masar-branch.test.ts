@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -118,16 +116,15 @@ describe("confirmMasarBranch", () => {
   });
 });
 
-describe("the dialog", () => {
-  const source = readFileSync(fileURLToPath(new URL("../components/tasks/masar-branch-action.tsx", import.meta.url)), "utf8");
+describe("the dialog's Arabic texts", () => {
+  // The keys masar-branch-action.tsx and checkBranchName use; a missing one would show the raw key.
+  const keys = [
+    "waiting", "action", "title", "body", "nameLabel", "nameHint", "confirm", "cancel",
+    "errors.required", "errors.tooLong", "errors.generic",
+  ];
 
-  it("has every Arabic text it uses", () => {
-    const keys = [...source.matchAll(/t\("(masarBranch\.[a-zA-Z.]+)"/g)].map((m) => m[1]);
-    expect(keys.length).toBeGreaterThan(5);
-    const section = ar.masarBranch as Record<string, unknown>;
-    for (const key of keys) {
-      const value = key.split(".").slice(1).reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], section);
-      expect(typeof value, key).toBe("string");
-    }
+  it.each(keys)("has masarBranch.%s", (key) => {
+    const value = key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], ar.masarBranch);
+    expect(typeof value).toBe("string");
   });
 });

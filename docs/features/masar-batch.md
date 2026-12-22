@@ -65,7 +65,7 @@ It is read-only on edit (the API does not change a robot's account).
 | empty | «لا يوجد حساب بوابة مسجّل بعد. سجّل حساب البوابة أولًا، ثم أضف الروبوت.»; Save disabled ![No portal account yet: the note and a disabled Save](masar-setup/05-robot-accounts-empty.png) |
 | failed | «تعذّر تحميل حسابات البوابات.» with «إعادة المحاولة»; Save disabled ![The account list failed to load, with a retry link](masar-setup/06-robot-accounts-failed.png) |
 | another portal | the #129 warning, now by the chosen account's portal, naming the step's account ![A Masar account on a Balady step: the warning](masar-setup/07-robot-portal-warning.png) |
-| API 422 | on create, the API's Arabic detail next to its field: the action when the step needs one and none is chosen, else the account (unknown account, a step of another portal); on edit (activating a robot on another portal's step) at the form's foot, since the account and step are read-only ![The API's 422 detail under the account field](masar-setup/04-robot-account-422.png) |
+| API 422 | on create, the API's Arabic detail next to a field only when the form can see the cause: the action when the step has no default action on the chosen account's portal and none is chosen; the account when it is not in the list or the step belongs to another portal; anything else at the form's foot. On edit (activating a robot on another portal's step) always at the form's foot, since the account and step are read-only. Changing the step, account or action clears those server messages ![The API's 422 detail under the account field](masar-setup/04-robot-account-422.png) |
 
 **Confirm the Masar branch (`/tasks` card and the case page's task panel).** Shown only when
 the API marks the task as waiting for it: `state = escalated` and `check_result.code =
@@ -122,7 +122,7 @@ the route and body; each of 404/403/409/422 shows the API's detail, 500 and a ne
 failure the generic message; every Arabic key present), `web/src/lib/portal-accounts.test.ts`
 (loading, failed, empty, ready; Save blocked for a new robot until an account can be chosen;
 an edited robot's missing account kept; portal labels), `web/src/lib/robot-form.test.ts`
-(the portal-based warning; a 422 under the account field). Browser check (Playwright, local
+(the portal-based warning; which field a create 422 goes under, form-level when unknown; the action check per portal; server messages cleared when the step changes). Browser check (Playwright, local
 stack as admin): every state in §5, the trimmed body sent, the list reloads after a confirm.
 
 ## 7. Security notes

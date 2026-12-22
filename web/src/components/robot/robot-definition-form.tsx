@@ -37,10 +37,10 @@ export function RobotDefinitionForm({
 }: RobotDefinitionFormProps) {
   const t = useTranslate();
   const isEdit = !!definition;
-  const { form, errors, submitting, handleChange, handleSubmit, toggleIsActive } =
-    useRobotForm(definition, onSave, t, steps);
   const accounts = usePortalAccounts();
   const items = accounts.items;
+  const { form, errors, submitting, handleChange, handleSubmit, toggleIsActive } =
+    useRobotForm(definition, onSave, t, steps, items);
   const mismatch = stepAccountMismatch(form, steps, items);
 
   return (

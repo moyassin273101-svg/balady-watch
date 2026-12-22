@@ -7732,9 +7732,23 @@
             "description": "Not allowed: role, scope or a suspended account"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
             "description": "No renewal template with several versions has this kind"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
             "description": "The version needs an account or an active robot the tenant lacks (the Arabic detail lists them)"
           },
           "422": {

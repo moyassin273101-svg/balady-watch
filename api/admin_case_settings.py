@@ -1,7 +1,7 @@
 """Admin API: which renewal template version a tenant's new cases use (renewal v4 §a).
 
 Tenant-wide admins only (case_settings:manage); the tenant is the principal's. A change is
-audited (`case_settings.renewal_version`), a refused one too. Open cases keep their version.
+audited (`case_settings.renewal_version`), a 409 refusal too. Open cases keep their version.
 """
 from typing import Annotated, Any
 
@@ -15,14 +15,16 @@ from app.services.access import Principal
 from app.services.audit import Actor
 
 from .deps import get_db, require_global
+from .errors import ErrorOut
 from .schemas_case_settings import RenewalVersionOut, RenewalVersionSet
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 manage = require_global("case_settings", "manage")
 Kind = Annotated[str, Path(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_]+$")]
 REFUSALS: dict[int | str, dict[str, Any]] = {
-    404: {"description": "No renewal template with several versions has this kind"},
-    409: {"description": "The version needs an account or an active robot the tenant lacks "
+    404: {"model": ErrorOut,
+          "description": "No renewal template with several versions has this kind"},
+    409: {"model": ErrorOut, "description": "The version needs an account or an active robot the tenant lacks "
                          "(the Arabic detail lists them)"},
     422: {"description": "A version the platform does not have"}}
 

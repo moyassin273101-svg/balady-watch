@@ -95,7 +95,7 @@ def missing(session: Session, tid: str, adapter: PortalAdapter, version: int) ->
         robot = session.scalars(select(RobotDefinition.id).where(
             RobotDefinition.tenant_id == tid, RobotDefinition.is_active.is_(True),
             RobotDefinition.step_key == step.key, RobotDefinition.account_key == key,
-            RobotDefinition.mode == r.mode)).first()
+            RobotDefinition.mode == r.mode, RobotDefinition.action == r.action)).first()
         if robot is None:
             out.append(ROBOT_AR.format(mode=r.mode, step=step.name, key=key))
     return out

@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
 from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
-from .schemas_common import UtcDateTime
+from .schemas_common import RobotRef, UtcDateTime  # noqa: F401 - RobotRef re-exported
 
 
 class LicenseOut(BaseModel):
@@ -177,11 +177,6 @@ class CaseItem(BaseModel):
     current_step: CurrentStep | None = Field(description="null when closed or cancelled")
     outcome: str | None = Field(None, description=(
         "Set when a step's outcome ended the case (no renewed license expected)"))
-
-
-class RobotRef(BaseModel):
-    key: str
-    display_name_ar: str
 
 
 class TaskOut(BaseModel):

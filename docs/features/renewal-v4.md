@@ -48,7 +48,7 @@ screens (frontend session).
 
 | Table | Read / write | Scope applied | Audit action |
 |---|---|---|---|
-| `case_settings` (migration `0027`) | write | `tenant_id` from the principal / CLI | `case_settings.renewal_version` (refused ones: outcome `failed`) |
+| `case_settings` (migration `0027`) | write | `tenant_id` from the principal / CLI | `case_settings.renewal_version` (409 refusals: outcome `failed`) |
 | `workflow_templates` | write (v4 created / reactivated) | tenant | |
 | `tasks.sla_stage`, `alerts`, `notifications`, `agent_steps`, `cases.state` | write (waiting stages) | tenant of the case | none (alerts) |
 

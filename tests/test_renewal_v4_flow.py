@@ -186,3 +186,18 @@ def test_an_escalated_reply_step_is_not_finished_with_done(
     assert r.status_code == 409 and "إفادة الإخلاء" in r.json()["detail"]
     session.expire_all()
     assert reply.state == "escalated" and reply.outcome is None
+
+
+def test_a_disabled_reply_robot_still_has_its_request_watched(
+        api_client: TestClient, session: Session, v4: dict) -> None:
+    from app.models import RobotDefinition
+    case = v4["case"]
+    _opened(api_client, session, v4)
+    for d in session.query(RobotDefinition).filter_by(action=READ):
+        d.is_active = False
+    session.commit()
+    _step(session, case, T0 + timedelta(days=3, hours=1))
+    assert session.query(Alert).filter_by(level="warn").count() == 1
+    detail = api_client.get(f"/api/v1/cases/{case.id}", headers=auth(MANAGER)).json()
+    reply = _tasks(session, case)["masar_clearance_reply"]
+    assert next(t for t in detail["timeline"] if t["id"] == reply.id)["waiting_ar"]

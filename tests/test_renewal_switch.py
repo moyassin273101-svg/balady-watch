@@ -158,3 +158,15 @@ class _Keep:
 
     def __exit__(self, *exc: object) -> None:
         return None
+
+
+def test_a_robot_with_the_wrong_action_does_not_count(
+        api_client: TestClient, session: Session, admin: str) -> None:
+    """The batch work route picks robots by action: a robot on the right step and account
+    with another action would never be claimed, so v4 stays refused."""
+    masar_ready(session)
+    reply = session.query(RobotDefinition).filter_by(action="masar_read_reply").one()
+    reply.action, reply.uipath_process_name = "masar_open_request", "Masar_Other"
+    session.commit()                             # on the reply step, but the opening action
+    r = api_client.put(f"{URL}/balady_renewal", json={"version": 4}, headers=auth(admin))
+    assert r.status_code == 409 and "انتظار إفادة الإخلاء" in r.json()["detail"]

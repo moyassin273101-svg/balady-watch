@@ -19,11 +19,11 @@ from typing import cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app.models import Alert, MasarRequest, Task
+from app.models import Alert, MasarRequest, RobotDefinition, Task
 from app.services import notify
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import set_case_state, touch
-from app.services.masar_work import READ, definitions, set_fields
+from app.services.masar_work import READ, set_fields
 from app.timeutil import utc_now
 
 ALERT_DAYS, ESCALATE_DAYS = 3, 7
@@ -50,7 +50,12 @@ def _request(session: Session, task: Task) -> MasarRequest | None:
     """The case's Masar request when the task is a waiting reply step."""
     if task.state != "pending" or task.step.type != "robot":
         return None
-    if task.step.key not in definitions(session, str(task.tenant_id), READ):
+    # Any reply robot of the tenant marks the step, also a disabled one: the request still
+    # waits and must still be watched while an admin has the robot off.
+    reply_steps: set[str] = set(session.scalars(select(RobotDefinition.step_key).where(
+        RobotDefinition.tenant_id == task.tenant_id, RobotDefinition.action == READ,
+        RobotDefinition.mode == "batch")))
+    if task.step.key not in reply_steps:
         return None
     return session.scalars(select(MasarRequest).where(
         MasarRequest.tenant_id == task.tenant_id, MasarRequest.case_id == task.case_id,

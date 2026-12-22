@@ -95,7 +95,7 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
     at = now or utc_now()
     task = _task(session, principal, task_id)
     if task.step.key in OWN_ACTION_AR:       # recorded by its own action, never by "تم"
-        raise HandoffError(OWN_ACTION_AR[str(task.step.key)])
+        raise HandoffError(OWN_ACTION_AR[str(task.step.key)], 409)
     if is_handoff(task):
         return close_handoff(session, principal, task_id, note or "", evidence_file_id, at,
                              outcome=outcome)

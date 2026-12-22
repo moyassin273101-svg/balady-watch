@@ -25,6 +25,8 @@ def _branching(s: StepDef) -> tuple[list[str] | None, dict[str, str] | None]:
 
 
 def _deactivate_others(session: Session, tid: str, kind: str) -> None:
+    """Every active template of this kind for the tenant becomes inactive (new cases use
+    the one about to be activated); running cases keep the template they started on."""
     for old in (session.query(WorkflowTemplate)
                 .filter_by(tenant_id=tid, kind=kind, is_active=True)):
         old.is_active = False  # type: ignore[assignment]  # running cases keep theirs

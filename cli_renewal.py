@@ -17,8 +17,8 @@ from app.tenancy import current_tenant
 
 def register(cli: typer.Typer, con: Console) -> None:
     @cli.command("renewal-version")
-    def renewal_version(kind: str = typer.Argument(None), version: int = typer.Argument(None)
-                        ) -> None:
+    def renewal_version(kind: str | None = typer.Argument(None),
+                        version: int | None = typer.Argument(None)) -> None:
         """Show, or set, the renewal template version for new cases."""
         with SessionLocal() as s:
             tid = current_tenant()

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | backend built: PR 4a (template, per-tenant switch, waiting stages), PR 4b (manual Masar reply, closure decision, Masar task fields of #136); web: not built |
+| Status | backend built: PR 4a (template, per-tenant switch, waiting stages), PR 4b (manual Masar reply, closure decision, Masar task fields of #136); web: PR (a) `feat/web-renewal-v4` (switch, waiting text, manual reply), PR (b) `feat/web-renewal-v4-closure` (closure decision, branch confirm, outcomes) |
 | Last updated | 2026-12-22, PR 4b (`feat/backend-masar-closure`) |
 | Owners | backend: Claude Code backend session · web: frontend session |
 | Design | [`renewal-v4-design.md`](renewal-v4-design.md) §a, §b, §e; robots: [`masar-batch.md`](masar-batch.md), `docs/rpa/MASAR_ROBOT_CONTRACT.md` |
@@ -60,20 +60,66 @@ session).
 | `masar_requests`, `tasks` | write (manual reply) | tenant + task's branch scope | `masar.reply`, `masar.reply_conflict` (denied) |
 | `assets` (`branch_id` / `status`), `tasks`, `cases` | write (closure decision) | tenant; both branches in scope | `asset.transfer` (before/after branch), `asset.status`, `case.closure_decision`, `case.close` |
 
-## 5. UI screens and states (for the web PR)
-web: to be filled by the frontend session. Needed:
-- **Admin → settings**: renewal version per kind (`GET`/`PUT /admin/renewal-versions`):
-  radio 3 / 4, the 409 detail shown as is (it lists the missing account / robots).
-- **Case timeline and my tasks**: show `waiting_ar` under the reply step when not null.
-- **Closure decision task** (`closure_decision`, outcomes `transfer` / `cancel`): hide «تم»;
-  a form: transfer (branch picker, the 409 «للفرع المنقول إليه ترخيص حالي من النوع نفسه»
-  shown as is) or cancel (reason, required). `POST /tasks/{task_id}/closure-decision`.
-- **Masar reply step** (pending or escalated): «تسجيل إفادة مسار» form: closure yes / no,
-  text, date and time of the reply. `POST /tasks/{task_id}/masar-reply`; `already_recorded`
-  is shown as «سُجّلت هذه الإفادة من قبل».
-- **Confirm-branch dialog** (#136): when `waiting_for == "masar_branch"`, radio options from
-  `masar_branch_candidates` plus the free-text field; `masar_request_open` replaces reading
-  the 409.
+## 5. UI screens and states (web)
+Screenshots: [`renewal-v4/`](renewal-v4/). The v4 task states are **staged**: the demo seed
+has no v4 case, so the shots from 05 on rewrite `GET /cases/4` and `GET /me/tasks` in the browser
+with invented demo data (case BW-CASE-000004, branch TBK-001, ids 9001 to 9003). The
+version switch (02 to 04) and the refusals marked "real" are the local API's own answers.
+
+**Renewal version (admin), PR (a).** `/admin/renewal-versions`, «إصدار مسار التجديد» in the
+«المزيد» menu, guarded by `case_settings:manage` (only the admin; the API refuses others with
+403). One card per kind (`GET /admin/renewal-versions`): the versions as radio options, the
+current and the default marked in words. «حفظ» opens a confirmation: «الحالات المفتوحة تبقى
+على إصدارها؛ الإصدار الجديد للحالات الجديدة فقط». `PUT /admin/renewal-versions/{kind}`.
+
+| State | What the user sees |
+|---|---|
+| before | no such page ![The «المزيد» menu before](renewal-v4/01-more-menu-before.png) |
+| menu | the new item ![The «المزيد» menu with «إصدار مسار التجديد»](renewal-v4/01-more-menu-after.png) |
+| ready | ![Balady renewal: version 3 current and default, version 4 offered](renewal-v4/02-versions-after.png) |
+| confirm | ![The confirmation: from version 3 to 4, open cases keep theirs](renewal-v4/03-versions-confirm.png) |
+| 409 (real) | the API's Arabic detail as sent (it names the missing account and robots) and a link to «إدارة الروبوتات» (`/admin/robots`) ![The 409: the Masar account and two batch robots are missing](renewal-v4/04-versions-409.png) |
+| 403 / 404 / 422 | the API's detail in the dialog; other failures: a generic Arabic message |
+
+**Waiting text, PR (a).** `TaskOut.waiting_ar` is shown as sent, with its status in words:
+under the reply step in the timeline, in a «إفادة الإخلاء من مسار» panel on the case page,
+and on a task card when `/me/tasks` lists such a task. Tone: «مصعّدة» (red) when the case is
+`escalated`, else «بانتظار الإفادة» (neutral); see "needs backend" for the alert stage.
+
+| State | What the user sees |
+|---|---|
+| before | the reply step with no waiting text and no action ![Case page on main](renewal-v4/05-case-waiting-before.png) |
+| waiting | ![The waiting panel and the timeline text, 4 days](renewal-v4/05-case-waiting.png) |
+| escalated | ![«مصعّدة: في انتظار إفادة مسار منذ 8 أيام»](renewal-v4/09-waiting-escalated.png) |
+
+**Manual Masar reply, PR (a).** «تسجيل الإفادة يدويًا» in that panel, only when the step has
+`waiting_ar` (a pending reply step with an open request) and the user holds
+`masar_replies:record`. The form: closure yes / no (radio, required), the text (optional, up
+to 2000 characters), the date and the time on a Riyadh clock (default: now), sent as
+`2026-12-22T09:30:00+03:00`; a time in the future is refused before sending.
+`POST /tasks/{task_id}/masar-reply`; `recorded` refreshes the case.
+
+| State | What the user sees |
+|---|---|
+| future time | «لا يمكن أن يكون وقت الإفادة في المستقبل.» ![The form with a future time](renewal-v4/06-reply-future.png) |
+| refused (real 404) | the API's detail in the dialog ![«هذه المهمة غير موجودة»](renewal-v4/07-reply-refused.png) |
+| already recorded | «سُجّلت هذه الإفادة من قبل، ولم يتغير شيء.» and «إغلاق» ![already_recorded](renewal-v4/08-reply-already.png) |
+| 403 / 409 / 422 | the API's Arabic detail in the dialog |
+
+**Still to build in PR (b).** The closure decision task, the confirm-branch dialog on
+`waiting_for` and `masar_branch_candidates`, and the outcomes in the timeline.
+
+### Needs backend (web, PR (a))
+1. **The waiting stage on the task.** The 3-day alert is not visible: `TaskOut` / `MyTaskOut`
+   carry no stage for the reply step (`MyTaskOut.sla_stage` is the SLA's, null there). The
+   web shows «مصعّدة» only from the case's `escalated`. Ask: a `waiting_stage` (0 / 1 / 2).
+2. **The reply step in «مهامي».** `/me/tasks` lists tasks assigned to the user; the reply step
+   is a robot's, so the licensing manager reaches the manual reply from the case page only.
+3. **A structured 409 on the switch.** The missing account and robots come inside the text
+   only, so the web shows the detail as sent rather than a list. Ask: `missing: [...]`.
+4. **The manual reply on an escalated reply step.** The API accepts it (`pending` or
+   `escalated`), but `waiting_ar` is null there, so the web does not offer it. Ask: a field
+   that says the step takes a manual reply (for example `waiting_for: "masar_reply"`).
 
 ## 6. Tests that prove it
 
@@ -84,6 +130,8 @@ web: to be filled by the frontend session. Needed:
 | mock robot end to end: no closure → v3, closure → decision, wait 3/7 days, env bounds, confirm_branch under v4, «تم» refused | `tests/test_renewal_v4_flow.py` |
 | Postgres (integration) | `tests/test_renewal_v4_pg.py` |
 | manual reply and closure decision: every 401/403/404/409/422, conflict, one transaction, robot's closure → transfer / cancel, task view fields | `tests/test_masar_closure.py` |
+| web: the switch (versions, PUT body, 409 with the robots link, 403/404/422, admin only) | `web/src/lib/renewal-versions.test.ts` |
+| web: the manual reply (when offered, closure required, text ≤ 2000, Riyadh time with +03:00, not in the future, every refusal, `already_recorded`), the waiting tone and text | `web/src/lib/masar-reply.test.ts` |
 
 ## 7. Security notes
 The tenant comes from the principal (route) or the CLI, never the body; the body forbids

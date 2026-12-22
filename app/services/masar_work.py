@@ -53,6 +53,14 @@ def claim_hours() -> float:
     return float(os.getenv("RPA_BATCH_CLAIM_HOURS") or 4)
 
 
+def step_keys(session: Session, tenant_id: str, action: str) -> set[str]:
+    """The steps a batch robot of this action serves, active or not: a step stays a Masar
+    step while an admin has its robot off (its task still waits, or waits for a person)."""
+    return set(session.scalars(select(RobotDefinition.step_key).where(
+        RobotDefinition.tenant_id == tenant_id, RobotDefinition.action == action,
+        RobotDefinition.mode == "batch")))
+
+
 def definitions(session: Session, tenant_id: str, action: str) -> dict[str, RobotDefinition]:
     """{step key: the active batch robot of this action}, only where its account exists."""
     accounts: set[str] = set(session.scalars(select(PortalAccount.key).where(

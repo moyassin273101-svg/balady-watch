@@ -22,7 +22,7 @@ from app.services.handoff import HandoffError
 from app.services.human_tasks import _task
 from app.services.masar_replies import MAX_REPLY, OUTCOME, SKEW, WHEN_AR
 from app.services.masar_results import alert, finish_task, release, timeline
-from app.services.masar_work import READ, definitions, set_fields
+from app.services.masar_work import READ, set_fields, step_keys
 from app.timeutil import utc_now
 
 WAITING_STATES = ("pending", "escalated")
@@ -43,10 +43,11 @@ def record_reply(session: Session, principal: Principal, task_id: int, closure: 
     if not principal.can("masar_replies", "record", task.case.asset.branch_id):
         raise HandoffError("غير مسموح لك بتسجيل إفادة مسار", 403)
     tid = principal.tenant_id
-    if task.step.key not in definitions(session, tid, READ):
+    if task.step.key not in step_keys(session, tid, READ):   # also with the robot off
         raise HandoffError(NOT_WAITING_AR, 409)
     request = session.scalars(select(MasarRequest).where(
-        MasarRequest.tenant_id == tid, MasarRequest.case_id == task.case_id)).first()
+        MasarRequest.tenant_id == tid, MasarRequest.case_id == task.case_id)
+        .with_for_update()).first()        # two replies at once: the second sees the first
     if request is None:
         raise HandoffError(NO_REQUEST_AR, 409)
     text = (reply_text or "").strip() or None

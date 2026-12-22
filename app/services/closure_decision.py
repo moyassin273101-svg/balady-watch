@@ -69,7 +69,8 @@ def _transfer(session: Session, principal: Principal, asset: Asset,
         raise HandoffError("اختر الفرع المنقول إليه", 422)
     tid = principal.tenant_id
     target = session.scalars(select(Branch).where(
-        Branch.tenant_id == tid, Branch.id == target_branch_id)).first()
+        Branch.tenant_id == tid, Branch.id == target_branch_id)
+        .with_for_update()).first()     # two transfers into one branch: one at a time
     if target is None or not principal.can("closure_decisions", "decide",
                                                  cast(int, target.id)):
         raise HandoffError(TARGET_AR, 404)

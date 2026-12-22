@@ -292,3 +292,42 @@ def test_the_robots_closure_then_the_decision(api_client: TestClient, session: S
     assert _step(session, opened).action == "closed"
     session.expire_all()
     assert opened.outcome == decision and opened.asset.expiry_date == date(2027, 2, 1)
+
+
+def _robots_off(session: Session) -> None:
+    from app.models import RobotDefinition
+    for d in session.query(RobotDefinition).filter_by(mode="batch"):
+        d.is_active = False
+    session.commit()
+
+
+def test_a_manual_reply_works_with_the_reply_robot_off(api_client: TestClient,
+                                                        session: Session,
+                                                        opened: Case) -> None:
+    """The manual reply is the way when the robot cannot read Masar, also when it is off."""
+    _robots_off(session)
+    r = _reply(api_client, _reply_url(session, opened))
+    assert r.status_code == 200, r.text
+    assert r.json()["task"]["outcome"] == "no_closure"
+
+
+def test_the_branch_question_stays_with_the_opening_robot_off(
+        api_client: TestClient, session: Session, v4: dict) -> None:  # noqa: F811
+    case = v4["case"]
+    _step(session, case)
+    MockBatchRobot(api_client, v4["token"], "uncertain").run("masar_open_request")
+    _robots_off(session)
+    detail = api_client.get(f"/api/v1/cases/{case.id}", headers=auth(MANAGER)).json()
+    view = next(t for t in detail["timeline"]
+                if t["id"] == _tasks(session, case)["masar_clearance_request"].id)
+    assert view["waiting_for"] == "masar_branch" and view["masar_branch_candidates"]
+
+
+def test_the_masar_task_routes_document_their_error_bodies() -> None:
+    from api.main import app
+    paths = app.openapi()["paths"]
+    for path in ("/api/v1/tasks/{task_id}/masar-reply",
+                 "/api/v1/tasks/{task_id}/closure-decision"):
+        responses = paths[path]["post"]["responses"]
+        for status in ("403", "404", "409"):
+            assert "content" in responses[status], (path, status)

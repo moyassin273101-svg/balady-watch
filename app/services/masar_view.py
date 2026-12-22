@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, object_session
 from app.models import MasarRequest, Task
 from app.services.masar_results import UNCERTAIN
 from app.services.masar_wait import waiting_ar
-from app.services.masar_work import OPEN, READ, definitions
+from app.services.masar_work import OPEN, READ, step_keys
 
 NONE: dict[str, Any] = {"waiting_ar": None, "waiting_for": None,
                         "masar_branch_candidates": None, "masar_request_open": None}
@@ -21,8 +21,7 @@ def fields(task: Task) -> dict[str, Any]:
         return dict(NONE)
     tid = str(task.tenant_id)
     key = task.step.key
-    is_open, is_read = key in definitions(session, tid, OPEN), key in definitions(session, tid,
-                                                                                    READ)
+    is_open, is_read = key in step_keys(session, tid, OPEN), key in step_keys(session, tid, READ)
     if not (is_open or is_read):
         return dict(NONE)
     result: dict[str, Any] = task.check_result if isinstance(task.check_result, dict) else {}

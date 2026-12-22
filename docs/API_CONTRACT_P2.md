@@ -134,8 +134,10 @@ renewal cases yet. Use it for kind filters and labels instead of a hard-coded li
 ### `GET /assets` — P2.1 · `assets:read`
 The `assets` resource confirmed for the web (`/licenses` stays for Streamlit until it is
 removed). Filters (AND): `kind` (AssetKind), `branch_code`, `region` (region code),
-`status`, `expires_within` (days, e.g. `90`), `expired` (bool), `q` (number or branch name,
-contains), plus `limit`/`offset`. Order: `expiry_date` ascending. Header: `X-Total-Count`.
+`status`, `expires_within` (days, e.g. `90`), `expired` (bool), `expires_from` /
+`expires_to` (dates, inclusive; from after to is 422), `q` (number or branch name, contains),
+plus `limit`/`offset`. Order (contract): `expiry_date` ascending, then `id` ascending.
+Header: `X-Total-Count`.
 
 Item:
 ```text

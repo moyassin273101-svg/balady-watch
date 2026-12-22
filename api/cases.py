@@ -3,6 +3,7 @@
 Lists take limit/offset and return the number of matching rows in X-Total-Count. Every
 query is limited to the caller's tenant and branch scope; a case outside the scope is a 404.
 """
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -69,6 +70,10 @@ def get_assets(response: Response,
                expires_within: Annotated[int | None, Query(ge=0, le=3650,
                                                            description="Days")] = None,
                expired: bool | None = None,
+               expires_from: Annotated[date | None, Query(
+                   description="Expiry on or after this date (inclusive)")] = None,
+               expires_to: Annotated[date | None, Query(
+                   description="Expiry on or before this date (inclusive)")] = None,
                include_archived: Annotated[bool, Query(
                    description="Also the superseded versions (history)")] = False,
                q: Annotated[str | None, Query(max_length=100,
@@ -76,13 +81,18 @@ def get_assets(response: Response,
                limit: Limit = 50, offset: Offset = 0,
                principal: Principal = Depends(require("assets", "read")),
                db: Session = Depends(get_db)) -> list[dict]:
-    """Licenses and other assets, soonest expiry first. Header X-Total-Count. Archived
-    (superseded) versions are left out unless include_archived=true."""
+    """Licenses and other assets. **Order (part of the contract): `expiry_date` ascending,
+    then `id` ascending**, so pages are stable. Header X-Total-Count. Archived (superseded)
+    versions are left out unless include_archived=true. `expires_from` after `expires_to`:
+    422."""
+    if expires_from and expires_to and expires_from > expires_to:
+        raise HTTPException(422, detail="تاريخ بداية الانتهاء بعد تاريخ نهايته")
     items, total = list_assets(
         db, principal.branch_scope("assets", "read"),
         AssetFilters(kind=_known_kind(kind), branch_code=branch_code, region=region, status=status,
                      band=band,
                      expires_within=expires_within, expired=expired, q=q,
+                     expires_from=expires_from, expires_to=expires_to,
                      include_archived=include_archived),
         limit=limit, offset=offset, tenant_id=principal.tenant_id)
     response.headers[TOTAL_HEADER] = str(total)

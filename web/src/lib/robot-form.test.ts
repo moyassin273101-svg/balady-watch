@@ -203,6 +203,12 @@ describe("refusalField", () => {
     expect(refusalField(form("submit_renewal", "gone"), steps, accounts)).toBe("account_key");
   });
 
+  it("points at the account before the action, as the API checks the account first", () => {
+    // open_request has no default action on Masar; a Balady account with no action chosen.
+    expect(refusalField(form("open_request", "balady_main"), steps, accounts)).toBe("account_key");
+    expect(refusalField(form("open_request", "gone"), steps, accounts)).toBe("account_key");
+  });
+
   it("stays form-level when the form cannot see the cause (or the lists have not loaded)", () => {
     expect(refusalField(form("submit_renewal", "balady_main"), steps, accounts)).toBe("_form");
     expect(refusalField(form("submit_renewal", "balady_main"), [], [])).toBe("_form");

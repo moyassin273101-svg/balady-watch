@@ -146,11 +146,11 @@ export function refusalField(
   steps: readonly StepRow[],
   accounts: readonly AccountRow[] = [],
 ): RefusalField {
-  if (needsAction(form, steps, accounts)) return "action";
+  // The API refuses an unknown account or a step of another portal before a missing action.
   const account = form.account_key.trim();
   const unknownAccount = accounts.length > 0 && !accounts.some((a) => a.key === account);
   if (unknownAccount || stepAccountMismatch(form, [...steps], accounts)) return "account_key";
-  return "_form";
+  return needsAction(form, steps, accounts) ? "action" : "_form";
 }
 
 /**

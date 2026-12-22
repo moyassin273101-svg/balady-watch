@@ -24,8 +24,9 @@ const SELECT =
 
 /**
  * The robot's portal account, chosen from GET /admin/portal-accounts (name and portal shown,
- * the key sent). Read-only on edit. Loading, a failed list and an empty list each say so; a
- * 422 from the API (account unknown, step of another portal) shows under the field.
+ * the key sent). Read-only on edit. For a new robot, loading, a failed list and an empty list
+ * each say so; on edit only loading shows (the account cannot change). A create 422 about the
+ * account (unknown, step of another portal) shows under the field.
  */
 export function AccountField({
   value,

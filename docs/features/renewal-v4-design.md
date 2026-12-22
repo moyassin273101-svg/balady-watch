@@ -1,8 +1,8 @@
 # Renewal v4 — Masar clearance before the Balady submission (design)
 
 > Status: **built** in part: PRs 1–3 (outcomes, robot clients, batch robots) and PR 4a
-> (template v4, per-tenant switch, waiting stages; `renewal-v4.md`); PR 4b (manual reply,
-> closure decision) next. Approved design below. Owner decision
+> (template v4, per-tenant switch, waiting stages) and PR 4b (manual reply, closure
+> decision; `renewal-v4.md`). Approved design below. Owner decision
 > (Mohamed, 2026-12-20): add the Masar steps before the Balady renewal. Read with
 > `docs/DESIGN.md` §2–§5, `docs/rpa/BALADY_ROBOT_CONTRACT.md`,
 > `docs/features/renewal-submit-first.md` (v3).

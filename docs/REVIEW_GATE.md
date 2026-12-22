@@ -37,7 +37,7 @@ always apply). How to run a round: skill `review-round`. Owner approval: skill
   `.\scripts\review.ps1 -OwnerApprove -Reason ...`, run by the owner only, never by an agent)
   in `reviews/<branch>.md`, and any last round with a blocker/major finding.
 - Before opening a PR: `pytest`, then `powershell -File scripts/review.ps1` (backend chain:
-  opencode deepseek → another OpenCode Zen free model → Gemini → Groq; never the author's model
+  CodeRabbit CLI → opencode deepseek → another OpenCode Zen free model → Gemini → Groq; never the author's model
   and never a Claude model for Claude-written code), fix, re-run — **at most 3 AI rounds** (the review + two fix rounds; a fix
   after the third needs the owner's approval round). Commit the review file,
   summarize it in the PR, and list what is left under "Remaining review findings".
@@ -78,9 +78,40 @@ Reviewer order (models in `.env`, documented in `.env.example`):
 
 | Branch | Order |
 |---|---|
-| backend branches (written by the backend Claude Code session) | `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) → Groq (`scripts/review_groq.py`, `GROQ_REVIEW_MODEL`) |
-| `feat/web-*`, `fix/web-*` (written by the frontend Claude Code session since 2026-12-06) | the same: `REVIEW_MODEL_WEB` (deepseek) → `REVIEW_MODEL_WEB_FALLBACK` (mimo) → Gemini → Groq |
+| backend branches (written by the backend Claude Code session) | the CodeRabbit CLI (`scripts/review_coderabbit.py`) → `opencode run` `REVIEW_MODEL_BACKEND` (deepseek) → `REVIEW_MODEL_BACKEND_FALLBACK` (another OpenCode Zen free model) → Gemini (`google-genai`, `REVIEW_MODEL_GEMINI`) → Groq (`scripts/review_groq.py`, `GROQ_REVIEW_MODEL`) |
+| `feat/web-*`, `fix/web-*` (written by the frontend Claude Code session since 2026-12-06) | the same: CodeRabbit CLI → `REVIEW_MODEL_WEB` (deepseek) → `REVIEW_MODEL_WEB_FALLBACK` (mimo) → Gemini → Groq |
 
+- **CodeRabbit CLI** (2026-12-22, first in the chain; `-Reviewer coderabbit` runs it alone):
+  the owner installs the CLI (`coderabbit` / `cr` on PATH, or the Windows installer's
+  `%LOCALAPPDATA%\Programs\coderabbit`) and **signs in to it** (`coderabbit auth login` in
+  the owner's own terminal). Agents never run `auth login` / `logout` and never read its credentials.
+  `scripts/review_coderabbit.py` checks `coderabbit --version` and
+  `coderabbit auth status --agent` (read-only), then runs
+  `coderabbit review --agent --fresh --base <base> -c AGENTS.md CLAUDE.md docs/REVIEW_CHECKLIST.md`
+  in the repository root: `--base` is the gate's base (`origin/main`, else `main`), so the
+  whole branch is reviewed against the merge base; `--fresh` never reuses a local
+  checkpoint (a reused one would skip part of the diff); `--agent` gives NDJSON findings;
+  `-c` passes the project rules as instructions. `--use-credits` is never passed: a review
+  past the plan's included limit is "limit". Timeout `REVIEW_CODERABBIT_TIMEOUT_MIN`
+  (default 30).
+  - **Unavailable** (the chain moves on; never a pass): CLI missing, not signed in, its
+    status unreadable, a rate / plan limit or paid continuation, a network or other error,
+    the timeout, no `complete` event, `status: review_skipped`, or **files it did not
+    review** other than generated ones (`openapi.json`, `*.gen.ts`, `api.d.ts`, lockfiles,
+    `reviews/`), which are only listed in the round's notes. Nothing printed carries a token,
+    a key or the account's details.
+  - **Severities** (the round is written in the same format as the other reviewers,
+    reviewer `coderabbit-cli`, with the CLI version in its notes):
+
+    | CodeRabbit | Gate |
+    |---|---|
+    | critical | blocker |
+    | high, major | major |
+    | minor | minor (major when it is a security finding) |
+    | trivial, info, none | nit (major when it is a security finding) |
+
+    The verdict is `changes requested` with any blocker/major, `approve with nits` with
+    others, else `approve`. Tests: `tests/test_review_coderabbit.py`.
 - **Groq** (2026-12-21) runs only when opencode and Gemini failed (limit, 503, no key):
   `scripts/review_groq.py` calls Groq's OpenAI-compatible chat API with `httpx` (already a
   dependency), key `GROQ_API_KEY` (env, `.env` or the Windows User environment; never
@@ -117,6 +148,7 @@ Reviewer order (models in `.env`, documented in `.env.example`):
   `reviews/<branch>.md`, then `review.ps1 -ExtraRound -Reviewer <name>`. Agents never write
   that line without the owner's decision in the conversation, and never a second one.
 - If opencode or codex asks for an interactive login, the review stops: the owner logs in.
+  The CodeRabbit CLI never prompts: signed out, it is unavailable and the chain moves on.
 - The opencode reviewer uses `.opencode/agents/reviewer.md` (opencode 2.x rules: everything
   denied, then read and glob allowed, no grep, `.env` reads denied at every depth); `claude -p` gets the diff inline with only Read/Grep/Glob, and `.env`, `.playwright-mcp/`, key and certificate files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*id_rsa*`, `*id_ed25519*`, `*id_ecdsa*`, `*id_dsa*`) denied, as in the opencode agent (probed on the real CLI with decoy files, 2026-12-13);
   Gemini receives text only. The pre-commit gitleaks scan also covers committed review files.

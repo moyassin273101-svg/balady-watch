@@ -21,6 +21,13 @@ dependency: each manifest is compared with its own copy in the base branch, and 
 `pnpm-lock.yaml` the base does not have is compared with the direct packages the base
 already had. A package added together with the switch is still new.
 
+**Owner-installed tools are not dependencies.** The CodeRabbit CLI (a reviewer of
+`scripts/review.ps1`, `docs/REVIEW_GATE.md`) is installed and signed in by the owner on the owner's
+machine, from CodeRabbit's official installer (https://docs.coderabbit.ai/cli); it is not in
+`pyproject.toml` or any `package.json`, CI never runs it, and the review falls back to the
+next reviewer when it is missing. It sends the branch's diff to CodeRabbit's service, like
+the other AI reviewers.
+
 ## Comparing candidates (before the recommendation)
 Every comparison of dependencies (which package to use, whether to replace one) includes an
 audit and advisory check of **each** candidate before a recommendation is made (owner

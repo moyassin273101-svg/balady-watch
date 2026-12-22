@@ -1,8 +1,8 @@
 # Review: fix/web-masar-setup-followups
 
-**Reviewed by:** round 1: groq (groq/openai/gpt-oss-120b); round 2: groq (groq/openai/gpt-oss-120b)  
+**Reviewed by:** round 1: groq (groq/openai/gpt-oss-120b); round 2: groq (groq/openai/gpt-oss-120b); round 3: groq (groq/openai/gpt-oss-120b)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to groq/openai/gpt-oss-120b:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: usage/rate limit reached
+**Round 3 moved to groq/openai/gpt-oss-120b:** opencode/deepseek-v4.1-flash-free: usage/rate limit reached; opencode/mimo-v2.6-flash-free: usage/rate limit reached; gemini/gemini-3.8-flash: usage/rate limit reached
 
 ## Round 1
 
@@ -45,3 +45,20 @@ changes requested
 - The new test improves coverage for the refusalField logic; ensure the test data (steps, accounts) includes the necessary portal variations to keep the test deterministic.
 - No security, layering, or data‑migration concerns are introduced by this change.
 - The reordered checks appear to implement the intended priority (“unknown account or step mismatch before missing action”). Verify that this aligns with the API’s error mapping semantics.
+
+## Round 3
+
+_Reviewer: groq (groq/openai/gpt-oss-120b; after opencode/deepseek-v4.1-flash-free: usage/rate limit reached, opencode/mimo-v2.6-flash-free: usage/rate limit reached, gemini/gemini-3.8-flash: usage/rate limit reached) - origin/main...ffd385710a64 on 2026-12-22 10:58._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Reviewed in 2 part(s) of the diff (Groq token limit); every part was reviewed.
+- The documentation updates accurately reflect the UI behavior for new vs. edit robot forms.
+- The comment change in `robot-account-field.tsx` aligns with the existing component logic.
+- No code, security, or test changes were introduced in this diff.
+- The new test correctly validates the updated priority logic in `refusalField`.

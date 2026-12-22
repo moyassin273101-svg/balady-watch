@@ -207,6 +207,8 @@ class TaskOut(BaseModel):
     outcomes: list[str] | None = Field(None, description=(
         "The outcomes this step is finished with (renewal v4 §b); null = no choice"))
     outcome: str | None = Field(None, description="The outcome the finished task reported")
+    waiting_ar: str | None = Field(None, description=(
+        "A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)"))
 
 
 class CaseDocument(BaseModel):

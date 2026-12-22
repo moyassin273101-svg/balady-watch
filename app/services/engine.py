@@ -33,7 +33,7 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import audit, expiry_missing, nafath, notify, outcomes, renewal, sla
+from app.services import audit, expiry_missing, masar_wait, nafath, notify, outcomes, renewal, sla
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -262,7 +262,9 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
 
 
 def _apply_sla(session: Session, case: Case, at: datetime) -> int | None:
-    """SLA reminders/escalation of every open person task; seconds to the next stage."""
-    waits = [sla.apply_sla(session, t, at) for t in case.tasks
-             if t.state in OPEN_TASK_STATES]
+    """SLA reminders/escalation of every open person task, and the waiting stages of a
+    Masar reply step (masar_wait); seconds to the next stage."""
+    open_ = [t for t in case.tasks if t.state in OPEN_TASK_STATES]
+    waits = [sla.apply_sla(session, t, at) for t in open_]
+    waits += [masar_wait.apply_wait(session, t, at) for t in open_]
     return min((w for w in waits if w is not None), default=None)

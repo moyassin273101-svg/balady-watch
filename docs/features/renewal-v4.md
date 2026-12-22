@@ -106,10 +106,44 @@ to 2000 characters), the date and the time on a Riyadh clock (default: now), sen
 | already recorded | «سُجّلت هذه الإفادة من قبل، ولم يتغير شيء.» and «إغلاق» ![already_recorded](renewal-v4/08-reply-already.png) |
 | 403 / 409 / 422 | the API's Arabic detail in the dialog |
 
-**Still to build in PR (b).** The closure decision task, the confirm-branch dialog on
-`waiting_for` and `masar_branch_candidates`, and the outcomes in the timeline.
+**Closure decision, PR (b).** On the `closure_decision` task (a person's step whose
+outcomes are `transfer` and `cancel`, while `assigned` or `escalated`), in «مهمتك» on the case
+page and on its «مهامي» card. «تم التنفيذ» is not offered there (the API answers 409).
+`POST /tasks/{task_id}/closure-decision`; the case closes on success.
+- «نقل الترخيص»: a branch picker of the user's branches from `GET /branches` (the API lists only
+  active ones in scope) without the license's current branch, then «متابعة» shows what will
+  happen and «تأكيد النقل» sends `{decision: "transfer", target_branch_id}`.
+- «إلغاء الترخيص»: a red dialog («لا يمكن التراجع عن إلغاء الترخيص…»), the reason required (up
+  to 2000 characters, `ClosureDecisionIn.reason`), «تأكيد الإلغاء» sends `{decision: "cancel", reason}`.
 
-### Needs backend (web, PR (a))
+| State | What the user sees |
+|---|---|
+| before | «تم التنفيذ» with a note, which the API refuses ![The decision task on main](renewal-v4/10-decision-task-before.png) |
+| waiting | the two actions, and the reply's outcome in the timeline ![«نقل الترخيص» and «إلغاء الترخيص»](renewal-v4/10-decision-task.png) |
+| transfer confirm | ![The chosen branch and what will happen](renewal-v4/12-transfer-confirm.png) |
+| 409 (staged) | the API's detail as sent ![«للفرع المنقول إليه ترخيص حالي من النوع نفسه»](renewal-v4/14-transfer-409.png) |
+| cancel | the warning, the required reason ![«اكتب سبب الإلغاء.»](renewal-v4/13-cancel-reason.png) |
+| 403 / 404 / 422 | the API's Arabic detail in the dialog (404: branch out of scope) |
+| no branch | «لا يوجد فرع نشط آخر ضمن صلاحيتك.»; the branches failed to load: a note |
+| «مهامي» | ![The decision task's card on /tasks](renewal-v4/18-tasks-cards.png) |
+| done | the case closed with its outcome; each step's outcome in the timeline ![Closed with «نقل الترخيص»](renewal-v4/17-case-closed-transfer.png) |
+
+**Confirm the Masar branch, PR (b).** Shown when `waiting_for == "masar_branch"` and
+`masar_request_open` is not true (no longer `check_result.code`). The robot's
+`masar_branch_candidates` are radio options, best score first, with the score in percent;
+«اسم آخر» opens the free-text field (the only field when there is no candidate).
+
+| State | What the user sees |
+|---|---|
+| before | the free-text field only ![The dialog on main](renewal-v4/15-branch-before.png) |
+| candidates | ![Two candidates with 82% and 64%, and «اسم آخر»](renewal-v4/15-branch-candidates.png) |
+| other name | ![«اسم آخر» with the text field](renewal-v4/16-branch-other.png) |
+
+**Outcomes, PR (b).** A finished step's `outcome` and the case's `outcome` in Arabic:
+closure «إغلاق الفرع», no_closure «لا إغلاق», transfer «نقل الترخيص», cancel «إلغاء الترخيص»;
+an unknown value is shown as the API sent it.
+
+### Needs backend (web)
 1. **The waiting stage on the task.** The 3-day alert is not visible: `TaskOut` / `MyTaskOut`
    carry no stage for the reply step (`MyTaskOut.sla_stage` is the SLA's, null there). The
    web shows «مصعّدة» only from the case's `escalated`. Ask: a `waiting_stage` (0 / 1 / 2).
@@ -120,6 +154,12 @@ to 2000 characters), the date and the time on a Riyadh clock (default: now), sen
 4. **The manual reply on an escalated reply step.** The API accepts it (`pending` or
    `escalated`), but `waiting_ar` is null there, so the web does not offer it. Ask: a field
    that says the step takes a manual reply (for example `waiting_for: "masar_reply"`).
+5. **The decision's target branches.** `GET /branches` is scoped by `branches:read`, the
+   decision by `closure_decisions:decide`; where the two differ the picker can offer a branch
+   the API refuses (404, shown as sent). A list of allowed targets would close the gap.
+
+Seen while testing, not changed here: the confirm-branch task also shows the #136 hand-off
+form («تسجيل القرار وإغلاق المهمة») under the new action.
 
 ## 6. Tests that prove it
 
@@ -132,6 +172,7 @@ to 2000 characters), the date and the time on a Riyadh clock (default: now), sen
 | manual reply and closure decision: every 401/403/404/409/422, conflict, one transaction, robot's closure → transfer / cancel, task view fields | `tests/test_masar_closure.py` |
 | web: the switch (versions, PUT body, 409 with the robots link, 403/404/422, admin only) | `web/src/lib/renewal-versions.test.ts` |
 | web: the manual reply (when offered, closure required, text ≤ 2000, Riyadh time with +03:00, not in the future, every refusal, `already_recorded`), the waiting tone and text | `web/src/lib/masar-reply.test.ts` |
+| web: the closure decision (which task, the states, branch targets, reason ≤ 2000, every refusal, «تم» hidden), the branch confirm (`waiting_for`, `masar_request_open`, candidates), the outcomes | `web/src/lib/closure-decision.test.ts`, `web/src/lib/masar-branch.test.ts`, `web/src/lib/masar-reply.test.ts` |
 
 ## 7. Security notes
 The tenant comes from the principal (route) or the CLI, never the body; the body forbids

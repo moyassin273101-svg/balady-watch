@@ -1,6 +1,6 @@
 # Review: feat/web-masar-setup
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -45,3 +45,20 @@ approve with nits
 - The case-page confirm action is shown only when `myOpenTask` picks the task, which for a `robot` step requires `check_result.handoff === true`; the round-1 backend sets it (screenshot 12 shows the hand-off notice), so the case-page entry depends on the API keeping `handoff` on `BRANCH_MATCH_UNCERTAIN` escalations.
 - Screenshots inspected: demo/seed data only (`DEMO-MSR-001`, `DEMO-01`, `BW-CASE-000001`, `JED-021 فرع الروضة`, `demo_masar_opener`, «حساب بلدي الرئيسي» / «حساب مسار التجريبي») — nothing under §9.3/§10.4. The handoff's parenthetical (`DEMO-MSR-001`, «فرع تجريبي») just does not mention the case-page screenshot's seed branch.
 - Sizes within §2.5 (`masar-branch-action.tsx` 116, `robot-account-field.tsx` 97, `robot-definition-form-fields.tsx` 250, `RobotDefinitionForm` exactly 60 lines); PR-body items (§9.1 MCP verification, §10.3 Claude security review) are not in the diff and were not assessed.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...bee1c7080bc2 on 2026-12-22 10:05._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** docs/features/masar-batch.md:65 — rule 10.2: the §5 table is introduced as covering "add and edit" (line 56), and its `empty` and `failed` rows say the note message appears and "Save disabled". That is only true for a new robot: `canSaveWithAccounts(view, isEdit)` returns `true` on edit (web/src/lib/portal-accounts.ts:31), and `AccountsNote` is rendered only when `!isEdit` (web/src/components/robot/robot-account-field.tsx:67), so on an edit with an empty or failed list there is no note/retry and Save stays enabled. The component's own comment at robot-account-field.tsx:27 ("Loading, a failed list and an empty list each say so") has the same gap (the loading placeholder is shown on edit, the two notes are not). Fix: qualify the `empty`/`failed` rows the way the `loading` row already is ("for a new robot"), and state that on edit the current account stays read-only with no note; or render `AccountsNote` on edit too and adjust the comment to match.
+
+### Notes
+- Round-2 items verified fixed: `refusalField` (action via portal-aware `needsAction`, account via unknown-account/`stepAccountMismatch`, else `_form`; edit always `_form` in `errorsFromSave`), `needsAction` restricted to the chosen account's portal row, `clearedErrors` clearing the linked step/account/action messages and `_form`, and `masar-branch.test.ts` now asserting `ar.masarBranch` keys instead of grepping `masar-branch-action.tsx`.
+- Contract/backend re-checked: `POST /tasks/{task_id}/masar-branch` (`require("tasks","complete")`, 403/404/409/422), `MAX_NAME = 200` with trim/collapse and `_clean`'s Arabic 422, 409 only for an escalated task whose `check_result.code` is `BRANCH_MATCH_UNCERTAIN` with no request yet — all mirrored by `awaitsMasarBranch`, `checkBranchName`, `confirmErrorMessage`; `GET /admin/portal-accounts` uses the same `robots:manage` as the robots page; generated `zod.gen.ts`/`api-contract.ts` carry the new schemas and routes (no rule 6 issue).
+- Sizes are within §2.5: `RobotDefinitionForm` 60 lines, `masar-branch-action.tsx` 116, `robot-account-field.tsx` 97, `robot-form.ts` 181, tests well under 500.
+- Screenshots under `docs/features/masar-setup/` were inspected in earlier rounds as demo/seed data only (`DEMO-MSR-001`, «فرع تجريبي», `demo_masar_opener`); not re-inspected here. Nothing under §9.3/§10.4.
+- `docs/features/README.md:36` (index row) is also touched; content matches the branch, and whether that shared index row falls under "web's sections of `docs/features/`" (§2.4) is borderline — no change requested. PR-body items (§9.1 MCP verification, §10.3 Claude security review) are not in the diff and were not assessed.

@@ -16096,9 +16096,23 @@
             "description": "Not allowed on this task's branch, or not the caller's task"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
             "description": "Unknown task (or target branch), or out of branch scope"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
             "description": "Not waiting for the decision, the target has a current license of the same kind, or the target branch is inactive"
           },
           "422": {
@@ -16652,9 +16666,23 @@
             "description": "Not allowed on this task's branch, or not the caller's task"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
             "description": "Unknown task (or target branch), or out of branch scope"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
             "description": "Not a waiting reply step, no Masar request, another answer already recorded, or the case is closed"
           },
           "422": {

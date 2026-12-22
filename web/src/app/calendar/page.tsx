@@ -1,8 +1,11 @@
-import { ComingSoon } from "@/components/ui/coming-soon";
 import { pageMetadata } from "@/lib/page-titles";
+
+import { ExpiryCalendar } from "./expiry-calendar";
 
 export const metadata = pageMetadata("/calendar");
 
+export const instant = false;
+
 export default function Page() {
-  return <ComingSoon titleKey="nav.calendar" />;
+  return <ExpiryCalendar />;
 }

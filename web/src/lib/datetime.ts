@@ -66,3 +66,63 @@ export function formatDateTime(value: string): string {
   const date = parseApiDateTime(value);
   return date ? dateTimeFmt.format(date) : NO_VALUE;
 }
+
+/*
+ * Calendar days ("YYYY-MM-DD", the API's date format) for the expiry calendar. The arithmetic
+ * runs on UTC midnights, so no device time zone or daylight saving shifts a day.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const monthFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", year: "numeric", month: "long" });
+const dayLongFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const riyadhDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: RIYADH, year: "numeric", month: "2-digit", day: "2-digit" });
+
+function dayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Today in Riyadh as "YYYY-MM-DD" (the day the API's `days_left` counts from). */
+export function riyadhToday(now: Date): string {
+  const parts = Object.fromEntries(riyadhDayFmt.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/** "YYYY-MM-DD" of a day of a month (month 1-12); null when the day does not exist. */
+export function calendarDay(year: number, month: number, day: number): string | null {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const valid = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return valid && year >= 1 ? dayKey(date) : null;
+}
+
+/** Days in a month (month 1-12), leap years included. */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** Column of a day in a week that starts on Saturday: 0 Saturday ... 6 Friday; -1 when invalid. */
+export function weekColumn(value: string): number {
+  const date = parseApiDate(value);
+  return date ? (date.getUTCDay() + 1) % 7 : -1;
+}
+
+/** A day plus `days` (negative goes back); null when the day is invalid. */
+export function addDays(value: string, days: number): string | null {
+  const date = parseApiDate(value);
+  return date ? dayKey(new Date(date.getTime() + days * DAY_MS)) : null;
+}
+
+/** Whole days from `from` to `to` (negative when `to` is earlier); null when either is invalid. */
+export function daysBetween(from: string, to: string): number | null {
+  const [a, b] = [parseApiDate(from), parseApiDate(to)];
+  return a && b ? Math.round((b.getTime() - a.getTime()) / DAY_MS) : null;
+}
+
+/** "ديسمبر 2026" for a month (1-12). */
+export function formatMonth(year: number, month: number): string {
+  return monthFmt.format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** "الثلاثاء، 22 ديسمبر 2026" for an API date; "—" when invalid. */
+export function formatDayLong(value: string): string {
+  const date = parseApiDate(value);
+  return date ? dayLongFmt.format(date) : NO_VALUE;
+}

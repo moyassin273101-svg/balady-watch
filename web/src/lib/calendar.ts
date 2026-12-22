@@ -37,6 +37,29 @@ export function parseMonthParam(value: string | null): YearMonth | null {
   return year >= 2000 && year <= 2100 && month >= 1 && month <= 12 ? { year, month } : null;
 }
 
+/** GET /assets `expires_within` maximum (openapi.json). */
+export const MAX_DAYS_AHEAD = 3650;
+/** The first month the calendar opens. */
+export const FIRST_MONTH: YearMonth = { year: 2000, month: 1 };
+
+export function compareMonths(a: YearMonth, b: YearMonth): number {
+  return a.year * 12 + a.month - (b.year * 12 + b.month);
+}
+
+/** The last month the API can return whole: every day within MAX_DAYS_AHEAD of today. */
+export function lastMonth(today: string): YearMonth {
+  const limit = addDays(today, MAX_DAYS_AHEAD) ?? today;
+  const ym = monthOf(limit);
+  return monthBounds(ym).last === limit ? ym : shiftMonth(ym, -1);
+}
+
+/** The month from the address bar when the calendar can show it whole, else today's month. */
+export function readMonth(value: string | null, today: string): YearMonth {
+  const asked = parseMonthParam(value);
+  const fits = asked !== null && compareMonths(asked, FIRST_MONTH) >= 0 && compareMonths(asked, lastMonth(today)) <= 0;
+  return fits ? asked : monthOf(today);
+}
+
 export function shiftMonth({ year, month }: YearMonth, delta: number): YearMonth {
   const index = year * 12 + (month - 1) + delta;
   return { year: Math.floor(index / 12), month: (index % 12) + 1 };
@@ -182,7 +205,7 @@ export function monthQuery(ym: YearMonth, today: string, filters: CalendarFilter
   const params = new URLSearchParams();
   const ahead = daysBetween(today, monthBounds(ym).last) ?? 0;
   if (ahead < 0) params.set("expired", "true");
-  else params.set("expires_within", String(Math.min(ahead, 3650)));
+  else params.set("expires_within", String(Math.min(ahead, MAX_DAYS_AHEAD)));
   if (filters.region) params.set("region", filters.region);
   if (filters.branch) params.set("branch_code", filters.branch);
   if (filters.kind) params.set("kind", filters.kind);

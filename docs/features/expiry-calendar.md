@@ -44,7 +44,11 @@ expiry date but no lower one, and sorts soonest first, so the month is the end o
    («يعرض التقويم جزءًا من تراخيص هذا الشهر لكثرتها…»).
 
 "Today" is Riyadh's (`riyadhToday` in `web/src/lib/datetime.ts`), the day `days_left` counts
-from. All date arithmetic is in `web/src/lib/datetime.ts` (UTC midnights, no device zone).
+from; an open page checks it every minute, so it moves on after midnight.
+
+**Months shown.** From 2000-01 to the last month the API can return whole: every day within
+`expires_within` ≤ 3650 of today (`lastMonth`), about ten years ahead. The arrows stop at
+both ends; a `?month=` outside the range opens today's month. All date arithmetic is in `web/src/lib/datetime.ts` (UTC midnights, no device zone).
 
 **Errors** are the API's: the screen shows the shared error state with the API's Arabic
 `detail` and «إعادة المحاولة»; a 403 shows the shared "no permission" page. Out-of-scope
@@ -75,7 +79,8 @@ Route `/calendar` (`web/src/app/calendar/page.tsx`, `expiry-calendar.tsx`); comp
 **Keyboard and screen readers.** The month is an ARIA grid with one day in the tab order.
 The arrows move a day (RTL: ArrowLeft is the next day), ArrowUp / ArrowDown a week, Home /
 End the week's Saturday / Friday, all inside the month. Enter (or Space) on a day with
-licenses opens the day list. Each day's Arabic label reads the full date and the count
+licenses opens the day list; on a chip that took the focus (a mouse click), Enter opens
+the license. Each day's Arabic label reads the full date and the count
 («الثلاثاء، 22 ديسمبر 2026: لا تراخيص، اليوم»); each chip's label reads kind, branch, band
 and days left. The month's name is announced when it changes.
 
@@ -92,6 +97,7 @@ with more than three licenses.
 | Keyboard moves (RTL arrows, weeks, Home / End, stays in the month) | `calendar.test.ts` "keyboard moves" |
 | Grouping by day, other months dropped; up to three chips and +N; band by `days_left`; summary by kind and in renewal | `calendar.test.ts` "grouping and overflow" |
 | Month and filters round-trip through the address bar; refused values dropped; region options | `calendar.test.ts` "filters in the address bar" |
+| The months the calendar opens (2000-01 to the last whole month the API returns) | `calendar.test.ts` "the months the calendar opens" |
 | The `GET /assets` parameters: `expires_within` from today, `expired=true` for a past month, the 3650 cap | `calendar.test.ts` "the month's GET /assets query" |
 | Reading from the end, stopping at the month's first day, the page cap and `partial`, an empty month, an API error passed through, the filters on every page | `web/src/lib/calendar-api.test.ts` |
 | Every Arabic text the screen uses exists | `calendar-api.test.ts` "the screen's Arabic texts" |

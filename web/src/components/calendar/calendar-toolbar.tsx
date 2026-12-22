@@ -12,15 +12,21 @@ import type { BranchOut } from "@/types";
 const SELECT = "rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand";
 
 /** Previous / next month, «اليوم», and the month's name (announced when it changes). */
-export function MonthNav({ ym, onMonth, onToday }: { ym: YearMonth; onMonth: (delta: number) => void; onToday: () => void }) {
+export function MonthNav({ ym, canPrev, canNext, onMonth, onToday }: {
+  ym: YearMonth;
+  canPrev: boolean;
+  canNext: boolean;
+  onMonth: (delta: number) => void;
+  onToday: () => void;
+}) {
   const t = useTranslate();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => onMonth(-1)} className={BTN_SECONDARY} aria-label={t("calendar.prev")}>
+      <button type="button" onClick={() => onMonth(-1)} disabled={!canPrev} className={BTN_SECONDARY} aria-label={t("calendar.prev")}>
         <ChevronRight className="size-4" aria-hidden />
       </button>
       <h2 aria-live="polite" className="min-w-36 text-center text-lg font-bold">{formatMonth(ym.year, ym.month)}</h2>
-      <button type="button" onClick={() => onMonth(1)} className={BTN_SECONDARY} aria-label={t("calendar.next")}>
+      <button type="button" onClick={() => onMonth(1)} disabled={!canNext} className={BTN_SECONDARY} aria-label={t("calendar.next")}>
         <ChevronLeft className="size-4" aria-hidden />
       </button>
       <button type="button" onClick={onToday} className={BTN_SECONDARY}>{t("calendar.today")}</button>

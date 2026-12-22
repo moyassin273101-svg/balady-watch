@@ -11,7 +11,9 @@ import {
   moveFocus,
   overflow,
   parseMonthParam,
+  lastMonth,
   readFilters,
+  readMonth,
   regionOptions,
   shiftMonth,
 } from "./calendar";
@@ -172,6 +174,25 @@ describe("filters in the address bar", () => {
     expect(parseMonthParam(params.get("month"))).toBeNull();
     expect(parseMonthParam("1999-12")).toBeNull();
     expect(readFilters(new URLSearchParams({ region: "-" })).region).toBe("-");
+  });
+});
+
+describe("the months the calendar opens", () => {
+  it("ends at the last month the API returns whole (expires_within ≤ 3650 days)", () => {
+    // 2026-12-22 + 3650 days = 2036-12-19, inside December 2036: November is the last whole month.
+    expect(lastMonth("2026-12-22")).toEqual({ year: 2036, month: 11 });
+    // A limit on a month's last day keeps that month.
+    expect(lastMonth("2027-01-03")).toEqual({ year: 2036, month: 12 }); // + 3650 days = 2036-12-31
+  });
+
+  it("opens an asked month inside the range, else today's month", () => {
+    expect(readMonth("2027-03", "2026-12-22")).toEqual({ year: 2027, month: 3 });
+    expect(readMonth("2000-01", "2026-12-22")).toEqual({ year: 2000, month: 1 });
+    expect(readMonth("2036-11", "2026-12-22")).toEqual({ year: 2036, month: 11 });
+    expect(readMonth("2036-12", "2026-12-22")).toEqual({ year: 2026, month: 12 });
+    expect(readMonth("2040-01", "2026-12-22")).toEqual({ year: 2026, month: 12 });
+    expect(readMonth("1999-12", "2026-12-22")).toEqual({ year: 2026, month: 12 });
+    expect(readMonth(null, "2026-12-22")).toEqual({ year: 2026, month: 12 });
   });
 });
 

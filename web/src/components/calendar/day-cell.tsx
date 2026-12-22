@@ -35,6 +35,8 @@ export function DayCell({ day, items, isToday, active, onFocusDay, onOpenDay, ce
       aria-current={isToday ? "date" : undefined}
       onFocus={() => onFocusDay(day)}
       onKeyDown={(event) => {
+        // A chip that took the focus (a mouse click) keeps its own Enter: it opens the license.
+        if (event.target !== event.currentTarget) return;
         if ((event.key === "Enter" || event.key === " ") && items.length > 0) {
           event.preventDefault();
           onOpenDay(day);

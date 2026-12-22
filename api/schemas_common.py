@@ -24,3 +24,8 @@ DbId = Annotated[int, Ge(1), Le(INT32_MAX)]
 class RobotRef(BaseModel):
     key: str
     display_name_ar: str
+
+
+class MasarCandidate(BaseModel):
+    name: str
+    score: float

@@ -69,13 +69,13 @@ def task_view(task: Task) -> dict[str, Any]:
         "attempts": task.attempts,
         "robot": None, "can_run_robot": False,     # P2.2 (robot definitions)
         "outcomes": task.step.outcomes, "outcome": task.outcome,
-        "waiting_ar": _waiting_ar(task),
+        **_masar_fields(task),
     }
 
 
-def _waiting_ar(task: Task) -> str | None:
-    from app.services.masar_wait import waiting_ar  # masar_wait imports this module's users
-    return waiting_ar(task)
+def _masar_fields(task: Task) -> dict[str, Any]:
+    from app.services.masar_view import fields  # masar_view imports this module's users
+    return fields(task)
 
 
 def _upcoming_view(step: TemplateStep) -> dict[str, Any]:
@@ -86,7 +86,8 @@ def _upcoming_view(step: TemplateStep) -> dict[str, Any]:
         "completed_by": None, "completed_at": None, "note": None, "evidence_file_id": None,
         "check_result": None, "return_reason": None, "attempts": 0,
         "robot": None, "can_run_robot": False, "outcomes": step.outcomes, "outcome": None,
-        "waiting_ar": None,
+        "waiting_ar": None, "waiting_for": None, "masar_branch_candidates": None,
+        "masar_request_open": None,
     }
 
 

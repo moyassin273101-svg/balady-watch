@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
 from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
-from .schemas_common import RobotRef, UtcDateTime  # noqa: F401 - RobotRef re-exported
+from .schemas_common import MasarCandidate, RobotRef, UtcDateTime  # noqa: F401 - re-exported
 
 
 class LicenseOut(BaseModel):
@@ -204,6 +204,13 @@ class TaskOut(BaseModel):
     outcome: str | None = Field(None, description="The outcome the finished task reported")
     waiting_ar: str | None = Field(None, description=(
         "A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)"))
+    waiting_for: Literal["masar_branch"] | None = Field(None, description=(
+        "masar_branch: the Masar robot was unsure of the branch's name; confirm it with "
+        "POST /tasks/{task_id}/masar-branch"))
+    masar_branch_candidates: list[MasarCandidate] | None = Field(None, description=(
+        "With waiting_for=masar_branch: the robot's candidates (may be empty)"))
+    masar_request_open: bool | None = Field(None, description=(
+        "On a Masar step: a Masar request is already open for the case; null elsewhere"))
 
 
 class CaseDocument(BaseModel):

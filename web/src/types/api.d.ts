@@ -108,6 +108,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/renewal-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Versions */
+        get: operations["list_versions_admin_renewal_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/renewal-versions/{template_kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Version */
+        put: operations["set_version_admin_renewal_versions__template_kind__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/robot-clients": {
         parameters: {
             query?: never;
@@ -3167,6 +3201,11 @@ export interface components {
              * @enum {string}
              */
             step_type: "robot" | "human" | "approval" | "agent_check";
+            /**
+             * Waiting Ar
+             * @description A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)
+             */
+            waiting_ar?: string | null;
         };
         /** Person */
         Person: {
@@ -3264,6 +3303,33 @@ export interface components {
             license_type: string;
             /** Status */
             status: string;
+        };
+        /** RenewalVersionOut */
+        RenewalVersionOut: {
+            /**
+             * Default
+             * @description The version when the tenant chose none
+             */
+            default: number;
+            /** Template Kind */
+            template_kind: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /**
+             * Version
+             * @description The version new cases of this kind use
+             */
+            version: number;
+            /**
+             * Versions
+             * @description The versions the platform has
+             */
+            versions: number[];
+        };
+        /** RenewalVersionSet */
+        RenewalVersionSet: {
+            /** Version */
+            version: number;
         };
         /** RobotClientCreate */
         RobotClientCreate: {
@@ -3907,6 +3973,11 @@ export interface components {
              * @enum {string}
              */
             step_type: "robot" | "human" | "approval" | "agent_check";
+            /**
+             * Waiting Ar
+             * @description A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)
+             */
+            waiting_ar?: string | null;
         };
         /** TaskStreamEvent */
         TaskStreamEvent: {
@@ -4343,6 +4414,160 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    list_versions_admin_renewal_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenewalVersionOut"][];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_version_admin_renewal_versions__template_kind__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewalVersionSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenewalVersionOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description No renewal template with several versions has this kind */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version needs an account or an active robot the tenant lacks (the Arabic detail lists them) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
             422: {

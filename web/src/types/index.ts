@@ -53,6 +53,9 @@ export type RobotDefinitionOut = Schemas["RobotDefinitionOut"];
 export type RobotDefinitionCreate = Schemas["RobotDefinitionCreate"];
 export type RobotDefinitionPatch = Schemas["RobotDefinitionPatch"];
 export type RobotStepOut = Schemas["RobotStepOut"];
+export type RobotClientOut = Schemas["RobotClientOut"];
+export type RobotClientIssued = Schemas["RobotClientIssued"];
+export type RobotClientCreate = Schemas["RobotClientCreate"];
 /** Legacy queue (DESIGN.md §11, replaced by cases in P2). */
 export type RenewalJobOut = Schemas["RenewalJobOut"];
 

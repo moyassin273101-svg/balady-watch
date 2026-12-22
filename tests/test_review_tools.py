@@ -326,7 +326,8 @@ def test_a_claude_written_branch_never_gets_a_claude_reviewer(
     assert not [spec for spec in chain if "claude" in spec.lower()], chain
     assert chain[-2:] == ["gemini/gemini-3.8-flash", "groq/openai/gpt-oss-120b"]
     if not env:
-        assert chain == ["opencode/deepseek-v4.1-flash-free", "opencode/mimo-v2.6-flash-free",
+        assert chain == ["coderabbit-cli", "opencode/deepseek-v4.1-flash-free",
+                         "opencode/mimo-v2.6-flash-free",
                          "gemini/gemini-3.8-flash", "groq/openai/gpt-oss-120b"]
     refused = _chain(tmp_path, branch, "-Reviewer", "claude", **env)
     assert refused.returncode == 1 and "its reviewer is not Claude" in refused.stderr
@@ -338,8 +339,9 @@ def test_claude_reviews_only_code_a_non_claude_model_wrote(tmp_path: Path) -> No
     the author's own model is still skipped."""
     env = {"REVIEW_AUTHOR_MODEL_WEB": "opencode/deepseek-v4.1-flash-free"}
     chain = _chain(tmp_path, "feat/web-tasks", **env).stdout.split()
-    assert chain == ["opencode/mimo-v2.6-flash-free", "gemini/gemini-3.8-flash",
-                     "groq/openai/gpt-oss-120b", "claude/claude-sonnet-5-5"]                  # deepseek: the author, skipped
+    assert chain == ["coderabbit-cli", "opencode/mimo-v2.6-flash-free",
+                     "gemini/gemini-3.8-flash", "groq/openai/gpt-oss-120b",
+                     "claude/claude-sonnet-5-5"]                  # deepseek: the author, skipped
     assert _chain(tmp_path, "feat/web-tasks", "-Reviewer", "claude", **env).stdout.split() == [
         "claude/claude-sonnet-5-5"]
     backend = _chain(tmp_path, "feat/backend-x", **env).stdout.split()     # its author: Claude
@@ -353,8 +355,8 @@ def test_a_named_reviewer_with_no_model_left_fails(tmp_path: Path) -> None:
     error, also for -ShowChain."""
     env = {"REVIEW_MODEL_WEB": "opencode/claude-sonnet-5-5",
            "REVIEW_MODEL_WEB_FALLBACK": "opencode/anthropic/claude-haiku-5-5"}
-    assert _chain(tmp_path, "feat/web-x", **env).stdout.split() == ["gemini/gemini-3.8-flash",
-                                                                    "groq/openai/gpt-oss-120b"]
+    assert _chain(tmp_path, "feat/web-x", **env).stdout.split() == [
+        "coderabbit-cli", "gemini/gemini-3.8-flash", "groq/openai/gpt-oss-120b"]
     refused = _chain(tmp_path, "feat/web-x", "-Reviewer", "opencode", **env)
     assert refused.returncode == 1 and "no opencode model is left" in refused.stderr
     only_author = {"REVIEW_AUTHOR_MODEL_WEB": "gemini-3.8-flash"}

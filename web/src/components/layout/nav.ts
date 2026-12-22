@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChartColumn,
   Files,
+  KeyRound,
   LayoutDashboard,
   ListTodo,
   Monitor,
@@ -41,6 +42,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/calendar", labelKey: "nav.calendar", icon: CalendarDays, more: true },
   { href: "/reports", labelKey: "nav.reports", icon: ChartColumn, more: true },
   { href: "/admin/robots", labelKey: "nav.manageRobots", icon: Settings, more: true },
+  { href: "/admin/robot-clients", labelKey: "nav.robotClients", icon: KeyRound, more: true },
   { href: "/admin/case-triggers", labelKey: "nav.caseTriggers", icon: Workflow, more: true },
   { href: "/admin", labelKey: "nav.admin", icon: ShieldCheck, exact: true, more: true },
 ];

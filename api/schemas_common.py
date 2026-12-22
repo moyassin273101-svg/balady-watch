@@ -5,10 +5,10 @@
 naive value is read as UTC; an aware one is converted to UTC.
 """
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from annotated_types import Ge, Le
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.timeutil import as_utc
 
@@ -24,3 +24,21 @@ DbId = Annotated[int, Ge(1), Le(INT32_MAX)]
 class RobotRef(BaseModel):
     key: str
     display_name_ar: str
+
+
+class MasarCandidate(BaseModel):
+    name: str
+    score: float
+
+
+class MasarTaskFields(BaseModel):
+    """What a Masar step's task carries (renewal v4); null on every other step."""
+    waiting_ar: str | None = Field(None, description=(
+        "A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)"))
+    waiting_for: Literal["masar_branch"] | None = Field(None, description=(
+        "masar_branch: the Masar robot was unsure of the branch's name; confirm it with "
+        "POST /tasks/{task_id}/masar-branch"))
+    masar_branch_candidates: list[MasarCandidate] | None = Field(None, description=(
+        "With waiting_for=masar_branch: the robot's candidates (may be empty)"))
+    masar_request_open: bool | None = Field(None, description=(
+        "On a Masar step: a Masar request is already open for the case; null elsewhere"))

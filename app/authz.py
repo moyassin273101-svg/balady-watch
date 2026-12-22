@@ -49,6 +49,10 @@ POLICY: list[tuple[str, str, str]] = [
     # app.services.handoff). An escalated task may also be closed by its manager.
     *[(role, "tasks", "complete") for role in TASK_ROLES],
     ("licensing_manager", "tasks", "complete_escalated"),
+    # Renewal v4 (PR 4b): the Masar reply recorded by hand, and the closure decision
+    # (transfer or cancel the license). The licensing manager only; admin through "*".
+    ("licensing_manager", "masar_replies", "record"),
+    ("licensing_manager", "closure_decisions", "decide"),
     # Approve/reject an approval step assigned to you (always a person, never the agent).
     *[(role, "approvals", "decide") for role in (
         "finance_approver", "regional_manager", "licensing_manager")],

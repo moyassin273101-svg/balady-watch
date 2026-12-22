@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
 from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
-from .schemas_common import RobotRef, UtcDateTime  # noqa: F401 - RobotRef re-exported
+from .schemas_common import MasarCandidate, MasarTaskFields, RobotRef, UtcDateTime  # noqa: F401
 
 
 class LicenseOut(BaseModel):
@@ -179,7 +179,7 @@ class CaseItem(BaseModel):
         "Set when a step's outcome ended the case (no renewed license expected)"))
 
 
-class TaskOut(BaseModel):
+class TaskOut(MasarTaskFields):
     id: int | None = Field(description="null for upcoming timeline steps not reached yet")
     step_id: int
     seq: int
@@ -202,8 +202,6 @@ class TaskOut(BaseModel):
     outcomes: list[str] | None = Field(None, description=(
         "The outcomes this step is finished with (renewal v4 §b); null = no choice"))
     outcome: str | None = Field(None, description="The outcome the finished task reported")
-    waiting_ar: str | None = Field(None, description=(
-        "A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)"))
 
 
 class CaseDocument(BaseModel):

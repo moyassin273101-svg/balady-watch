@@ -2645,6 +2645,51 @@
         "title": "CheckResult",
         "type": "object"
       },
+      "ClosureDecisionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "transfer",
+              "cancel"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "cancel: why the license is cancelled (required)",
+            "title": "Reason"
+          },
+          "target_branch_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "transfer: the branch the license moves to (required, in the caller's scope)",
+            "title": "Target Branch Id"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ClosureDecisionIn",
+        "type": "object"
+      },
       "ConfirmResult": {
         "properties": {
           "asset": {
@@ -3949,6 +3994,81 @@
         "title": "MasarBranchConfirm",
         "type": "object"
       },
+      "MasarCandidate": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "score"
+        ],
+        "title": "MasarCandidate",
+        "type": "object"
+      },
+      "MasarReplyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "closure": {
+            "description": "true: Masar says the branch is being closed",
+            "title": "Closure",
+            "type": "boolean"
+          },
+          "replied_at": {
+            "description": "When the reply was given: Gregorian ISO 8601 with its offset; not before the request was opened and not in the future (422)",
+            "format": "date-time",
+            "title": "Replied At",
+            "type": "string"
+          },
+          "reply_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reply's text as written in Masar (optional)",
+            "title": "Reply Text"
+          }
+        },
+        "required": [
+          "closure",
+          "replied_at"
+        ],
+        "title": "MasarReplyIn",
+        "type": "object"
+      },
+      "MasarReplyOut": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskOut"
+          },
+          "verdict": {
+            "description": "already_recorded: the same answer was already on the request; nothing changed",
+            "enum": [
+              "recorded",
+              "already_recorded"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "task"
+        ],
+        "title": "MasarReplyOut",
+        "type": "object"
+      },
       "MasterImportCounts": {
         "properties": {
           "branches_create": {
@@ -4477,6 +4597,33 @@
             "title": "Id",
             "type": "integer"
           },
+          "masar_branch_candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MasarCandidate"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With waiting_for=masar_branch: the robot's candidates (may be empty)",
+            "title": "Masar Branch Candidates"
+          },
+          "masar_request_open": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a Masar step: a Masar request is already open for the case; null elsewhere",
+            "title": "Masar Request Open"
+          },
           "note": {
             "anyOf": [
               {
@@ -4620,6 +4767,19 @@
             ],
             "description": "A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)",
             "title": "Waiting Ar"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "const": "masar_branch",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "masar_branch: the Masar robot was unsure of the branch's name; confirm it with POST /tasks/{task_id}/masar-branch",
+            "title": "Waiting For"
           }
         },
         "required": [
@@ -6628,6 +6788,33 @@
             "description": "null for upcoming timeline steps not reached yet",
             "title": "Id"
           },
+          "masar_branch_candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MasarCandidate"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With waiting_for=masar_branch: the robot's candidates (may be empty)",
+            "title": "Masar Branch Candidates"
+          },
+          "masar_request_open": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a Masar step: a Masar request is already open for the case; null elsewhere",
+            "title": "Masar Request Open"
+          },
           "note": {
             "anyOf": [
               {
@@ -6741,6 +6928,19 @@
             ],
             "description": "A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)",
             "title": "Waiting Ar"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "const": "masar_branch",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "masar_branch: the Masar robot was unsure of the branch's name; confirm it with POST /tasks/{task_id}/masar-branch",
+            "title": "Waiting For"
           }
         },
         "required": [
@@ -15827,6 +16027,152 @@
         ]
       }
     },
+    "/api/v1/tasks/{task_id}/closure-decision": {
+      "post": {
+        "description": "transfer: the license moves to another branch (number, dates and history kept);\ncancel: the license is cancelled with the reason. The case closes in the same\ntransaction.",
+        "operationId": "take_closure_decision_tasks__task_id__closure_decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed on this task's branch, or not the caller's task"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unknown task (or target branch), or out of branch scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not waiting for the decision, the target has a current license of the same kind, or the target branch is inactive"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Take Closure Decision",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/api/v1/tasks/{task_id}/complete": {
       "post": {
         "description": "\"تم\": a human step becomes `submitted` (agent_check verifies it) or `done` when the\nstep has no check; a handed-off task is closed as a human decision (note required).",
@@ -16246,6 +16592,152 @@
           }
         ],
         "summary": "Confirm Masar Branch",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/masar-reply": {
+      "post": {
+        "description": "The evictions officer's reply, entered by the licensing manager; the case goes on\nas for the robot's reply (closure → the closure decision, no closure → v3's steps).",
+        "operationId": "record_masar_reply_tasks__task_id__masar_reply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasarReplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasarReplyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed on this task's branch, or not the caller's task"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unknown task (or target branch), or out of branch scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not a waiting reply step, no Masar request, another answer already recorded, or the case is closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Record Masar Reply",
         "tags": [
           "tasks"
         ]

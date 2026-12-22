@@ -138,6 +138,8 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "robot_file": CALLBACK,
     "robot_result": CALLBACK,
     "complete_task": (404, 409),
+    "record_masar_reply": (403, 404, 409),
+    "take_closure_decision": (403, 404, 409),
     "decide_task": (404, 409),
     "resolve_task_link": (404, 410),
     "upload_document": (404, 409, 413, 415),

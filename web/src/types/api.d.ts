@@ -1362,6 +1362,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/closure-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Closure Decision
+         * @description transfer: the license moves to another branch (number, dates and history kept);
+         *     cancel: the license is cancelled with the reason. The case closes in the same
+         *     transaction.
+         */
+        post: operations["take_closure_decision_tasks__task_id__closure_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/complete": {
         parameters: {
             query?: never;
@@ -1418,6 +1440,27 @@ export interface paths {
          *     BRANCH_MATCH_UNCERTAIN; the task goes back to the Masar robot (audited).
          */
         post: operations["confirm_masar_branch_tasks__task_id__masar_branch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/masar-reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Masar Reply
+         * @description The evictions officer's reply, entered by the licensing manager; the case goes on
+         *     as for the robot's reply (closure → the closure decision, no closure → v3's steps).
+         */
+        post: operations["record_masar_reply_tasks__task_id__masar_reply_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2420,6 +2463,24 @@ export interface components {
             /** Renewal Jobs Queued */
             renewal_jobs_queued: number;
         };
+        /** ClosureDecisionIn */
+        ClosureDecisionIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "transfer" | "cancel";
+            /**
+             * Reason
+             * @description cancel: why the license is cancelled (required)
+             */
+            reason?: string | null;
+            /**
+             * Target Branch Id
+             * @description transfer: the branch the license moves to (required, in the caller's scope)
+             */
+            target_branch_id?: number | null;
+        };
         /** ConfirmResult */
         ConfirmResult: {
             asset: components["schemas"]["IntakeAsset"];
@@ -2940,6 +3001,42 @@ export interface components {
              */
             masar_branch_name: string;
         };
+        /** MasarCandidate */
+        MasarCandidate: {
+            /** Name */
+            name: string;
+            /** Score */
+            score: number;
+        };
+        /** MasarReplyIn */
+        MasarReplyIn: {
+            /**
+             * Closure
+             * @description true: Masar says the branch is being closed
+             */
+            closure: boolean;
+            /**
+             * Replied At
+             * Format: date-time
+             * @description When the reply was given: Gregorian ISO 8601 with its offset; not before the request was opened and not in the future (422)
+             */
+            replied_at: string;
+            /**
+             * Reply Text
+             * @description The reply's text as written in Masar (optional)
+             */
+            reply_text?: string | null;
+        };
+        /** MasarReplyOut */
+        MasarReplyOut: {
+            task: components["schemas"]["TaskOut"];
+            /**
+             * Verdict
+             * @description already_recorded: the same answer was already on the request; nothing changed
+             * @enum {string}
+             */
+            verdict: "recorded" | "already_recorded";
+        };
         /** MasterImportCounts */
         MasterImportCounts: {
             /** Branches Create */
@@ -3152,6 +3249,16 @@ export interface components {
             expiry_date: string;
             /** Id */
             id: number;
+            /**
+             * Masar Branch Candidates
+             * @description With waiting_for=masar_branch: the robot's candidates (may be empty)
+             */
+            masar_branch_candidates?: components["schemas"]["MasarCandidate"][] | null;
+            /**
+             * Masar Request Open
+             * @description On a Masar step: a Masar request is already open for the case; null elsewhere
+             */
+            masar_request_open?: boolean | null;
             /** Note */
             note: string | null;
             /**
@@ -3206,6 +3313,11 @@ export interface components {
              * @description A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)
              */
             waiting_ar?: string | null;
+            /**
+             * Waiting For
+             * @description masar_branch: the Masar robot was unsure of the branch's name; confirm it with POST /tasks/{task_id}/masar-branch
+             */
+            waiting_for?: "masar_branch" | null;
         };
         /** Person */
         Person: {
@@ -3939,6 +4051,16 @@ export interface components {
              * @description null for upcoming timeline steps not reached yet
              */
             id: number | null;
+            /**
+             * Masar Branch Candidates
+             * @description With waiting_for=masar_branch: the robot's candidates (may be empty)
+             */
+            masar_branch_candidates?: components["schemas"]["MasarCandidate"][] | null;
+            /**
+             * Masar Request Open
+             * @description On a Masar step: a Masar request is already open for the case; null elsewhere
+             */
+            masar_request_open?: boolean | null;
             /** Note */
             note: string | null;
             /**
@@ -3978,6 +4100,11 @@ export interface components {
              * @description A Masar reply step still waiting: «في انتظار إفادة مسار منذ N أيام» (renewal v4 §e)
              */
             waiting_ar?: string | null;
+            /**
+             * Waiting For
+             * @description masar_branch: the Masar robot was unsure of the branch's name; confirm it with POST /tasks/{task_id}/masar-branch
+             */
+            waiting_for?: "masar_branch" | null;
         };
         /** TaskStreamEvent */
         TaskStreamEvent: {
@@ -9877,6 +10004,106 @@ export interface operations {
             };
         };
     };
+    take_closure_decision_tasks__task_id__closure_decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosureDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed on this task's branch, or not the caller's task */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unknown task (or target branch), or out of branch scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not waiting for the decision, the target has a current license of the same kind, or the target branch is inactive */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     complete_task_tasks__task_id__complete_post: {
         parameters: {
             query?: never;
@@ -10141,6 +10368,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    record_masar_reply_tasks__task_id__masar_reply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasarReplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasarReplyOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed on this task's branch, or not the caller's task */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unknown task (or target branch), or out of branch scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not a waiting reply step, no Masar request, another answer already recorded, or the case is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
             };
             /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
             422: {

@@ -500,6 +500,15 @@ export const zCheckResult = z.object({
 });
 
 /**
+ * ClosureDecisionIn
+ */
+export const zClosureDecisionIn = z.object({
+    decision: z.enum(['transfer', 'cancel']),
+    reason: z.string().max(2000).nullish(),
+    target_branch_id: z.int().gte(1).lte(2147483647).nullish()
+});
+
+/**
  * CountsGroup
  */
 export const zCountsGroup = z.object({
@@ -772,6 +781,23 @@ export const zLicenseOut = z.object({
  */
 export const zMasarBranchConfirm = z.object({
     masar_branch_name: z.string().max(400)
+});
+
+/**
+ * MasarCandidate
+ */
+export const zMasarCandidate = z.object({
+    name: z.string(),
+    score: z.number()
+});
+
+/**
+ * MasarReplyIn
+ */
+export const zMasarReplyIn = z.object({
+    closure: z.boolean(),
+    replied_at: z.iso.datetime({ offset: true, local: true }),
+    reply_text: z.string().max(2000).nullish()
 });
 
 /**
@@ -1210,6 +1236,8 @@ export const zMyTaskOut = z.object({
     evidence_file_id: z.int().nullable(),
     expiry_date: z.iso.date(),
     id: z.int(),
+    masar_branch_candidates: z.array(zMasarCandidate).nullish(),
+    masar_request_open: z.boolean().nullish(),
     note: z.string().nullable(),
     outcome: z.string().nullish(),
     outcomes: z.array(z.string()).nullish(),
@@ -1239,7 +1267,8 @@ export const zMyTaskOut = z.object({
         'approval',
         'agent_check'
     ]),
-    waiting_ar: z.string().nullish()
+    waiting_ar: z.string().nullish(),
+    waiting_for: z.literal('masar_branch').nullish()
 });
 
 /**
@@ -1569,6 +1598,8 @@ export const zTaskOut = z.object({
     due_at: z.iso.datetime({ offset: true, local: true }).nullable(),
     evidence_file_id: z.int().nullable(),
     id: z.int().nullable(),
+    masar_branch_candidates: z.array(zMasarCandidate).nullish(),
+    masar_request_open: z.boolean().nullish(),
     note: z.string().nullable(),
     outcome: z.string().nullish(),
     outcomes: z.array(z.string()).nullish(),
@@ -1596,7 +1627,8 @@ export const zTaskOut = z.object({
         'approval',
         'agent_check'
     ]),
-    waiting_ar: z.string().nullish()
+    waiting_ar: z.string().nullish(),
+    waiting_for: z.literal('masar_branch').nullish()
 });
 
 /**
@@ -1635,6 +1667,14 @@ export const zCaseDetail = z.object({
         'suspended',
         'cancelled'
     ]).optional().default('expiring')
+});
+
+/**
+ * MasarReplyOut
+ */
+export const zMasarReplyOut = z.object({
+    task: zTaskOut,
+    verdict: z.enum(['recorded', 'already_recorded'])
 });
 
 /**
@@ -2465,6 +2505,17 @@ export const zResolveTaskLinkTaskLinksResolvePostBody = zTaskLinkResolve;
  */
 export const zResolveTaskLinkTaskLinksResolvePostResponse = zTaskLinkOut;
 
+export const zTakeClosureDecisionTasksTaskIdClosureDecisionPostBody = zClosureDecisionIn;
+
+export const zTakeClosureDecisionTasksTaskIdClosureDecisionPostPath = z.object({
+    task_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zTakeClosureDecisionTasksTaskIdClosureDecisionPostResponse = zTaskOut;
+
 export const zCompleteTaskTasksTaskIdCompletePostBody = zTaskComplete;
 
 export const zCompleteTaskTasksTaskIdCompletePostPath = z.object({
@@ -2497,6 +2548,17 @@ export const zConfirmMasarBranchTasksTaskIdMasarBranchPostPath = z.object({
  * Successful Response
  */
 export const zConfirmMasarBranchTasksTaskIdMasarBranchPostResponse = zTaskOut;
+
+export const zRecordMasarReplyTasksTaskIdMasarReplyPostBody = zMasarReplyIn;
+
+export const zRecordMasarReplyTasksTaskIdMasarReplyPostPath = z.object({
+    task_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zRecordMasarReplyTasksTaskIdMasarReplyPostResponse = zMasarReplyOut;
 
 export const zStartRobotRunTasksTaskIdRobotRunPostPath = z.object({
     task_id: z.int().gte(1).lte(2147483647)

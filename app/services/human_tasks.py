@@ -55,6 +55,20 @@ def _task(session: Session, principal: Principal, task_id: int) -> Task:
     return task
 
 
+def locked_task(session: Session, principal: Principal, task_id: int) -> Task:
+    """_task, then the case and task rows locked (FOR UPDATE) and read again: two actions on
+    one task, or a closure that committed meanwhile, are seen before anything is written."""
+    task = _task(session, principal, task_id)
+    fresh = {"populate_existing": True}
+    session.scalars(select(Case).where(Case.id == task.case_id).with_for_update()
+                    .execution_options(**fresh)).one()
+    task = session.scalars(select(Task).where(Task.id == task.id).with_for_update()
+                           .execution_options(**fresh)).one()
+    if task.case.state not in ACTIVE_CASE_STATES:
+        raise HandoffError("هذه الحالة مغلقة")
+    return task
+
+
 def _allowed(principal: Principal, task: Task, resource: str, action: str) -> None:
     branch_id = task.case.asset.branch_id
     mine = task.assignee_id == principal.user_id and principal.can(resource, action, branch_id)

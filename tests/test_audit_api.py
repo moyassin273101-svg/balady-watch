@@ -226,6 +226,8 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/tasks/{task_id}/decide"): "task.approve, task.reject",
     ("POST", "/tasks/{task_id}/masar-branch"): "branch.masar_name",
     ("PUT", "/admin/renewal-versions/{template_kind}"): "case_settings.renewal_version",
+    ("POST", "/tasks/{task_id}/masar-reply"): "masar.reply",
+    ("POST", "/tasks/{task_id}/closure-decision"): "case.closure_decision",
     ("POST", "/task-links/resolve"): "task_link.use",
     ("POST", "/documents"): "document.upload",
     ("POST", "/rpa/runs/{run_id}/steps"): "exempt: progress of a run, kept in robot_run_steps "

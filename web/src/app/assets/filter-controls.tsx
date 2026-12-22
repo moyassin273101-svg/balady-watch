@@ -74,7 +74,7 @@ function AssetSearch({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-function AssetBranchSelect({
+export function AssetBranchSelect({
   value,
   onChange,
   branches,
@@ -103,7 +103,7 @@ function AssetBranchSelect({
   );
 }
 
-function AssetKindSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function AssetKindSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const t = useTranslate();
   return (
     <label className="flex items-center gap-2 text-sm text-muted">

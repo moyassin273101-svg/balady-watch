@@ -279,7 +279,7 @@ REVIEW_PS1 = Path(__file__).resolve().parents[1] / "scripts" / "review.ps1"
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 REVIEW_VARS = ("REVIEW_MODEL_BACKEND", "REVIEW_MODEL_BACKEND_FALLBACK", "REVIEW_MODEL_WEB",
                "REVIEW_MODEL_WEB_FALLBACK", "REVIEW_MODEL_GEMINI", "REVIEW_MODEL_CLAUDE",
-               "REVIEW_AUTHOR_MODEL_BACKEND", "REVIEW_AUTHOR_MODEL_WEB")
+               "REVIEW_AUTHOR_MODEL_BACKEND", "REVIEW_AUTHOR_MODEL_WEB", "GROQ_REVIEW_MODEL")
 
 
 def _chain(tmp_path: Path, branch: str, *args: str, **env: str) -> subprocess.CompletedProcess:
@@ -324,10 +324,10 @@ def test_a_claude_written_branch_never_gets_a_claude_reviewer(
     chain = result.stdout.split()
     assert result.returncode == 0 and chain, result.stderr
     assert not [spec for spec in chain if "claude" in spec.lower()], chain
-    assert chain[-1] == "gemini/gemini-3.8-flash"
+    assert chain[-2:] == ["gemini/gemini-3.8-flash", "groq/openai/gpt-oss-120b"]
     if not env:
         assert chain == ["opencode/deepseek-v4.1-flash-free", "opencode/mimo-v2.6-flash-free",
-                         "gemini/gemini-3.8-flash"]
+                         "gemini/gemini-3.8-flash", "groq/openai/gpt-oss-120b"]
     refused = _chain(tmp_path, branch, "-Reviewer", "claude", **env)
     assert refused.returncode == 1 and "its reviewer is not Claude" in refused.stderr
 
@@ -339,7 +339,7 @@ def test_claude_reviews_only_code_a_non_claude_model_wrote(tmp_path: Path) -> No
     env = {"REVIEW_AUTHOR_MODEL_WEB": "opencode/deepseek-v4.1-flash-free"}
     chain = _chain(tmp_path, "feat/web-tasks", **env).stdout.split()
     assert chain == ["opencode/mimo-v2.6-flash-free", "gemini/gemini-3.8-flash",
-                     "claude/claude-sonnet-5-5"]                  # deepseek: the author, skipped
+                     "groq/openai/gpt-oss-120b", "claude/claude-sonnet-5-5"]                  # deepseek: the author, skipped
     assert _chain(tmp_path, "feat/web-tasks", "-Reviewer", "claude", **env).stdout.split() == [
         "claude/claude-sonnet-5-5"]
     backend = _chain(tmp_path, "feat/backend-x", **env).stdout.split()     # its author: Claude
@@ -353,9 +353,23 @@ def test_a_named_reviewer_with_no_model_left_fails(tmp_path: Path) -> None:
     error, also for -ShowChain."""
     env = {"REVIEW_MODEL_WEB": "opencode/claude-sonnet-5-5",
            "REVIEW_MODEL_WEB_FALLBACK": "opencode/anthropic/claude-haiku-5-5"}
-    assert _chain(tmp_path, "feat/web-x", **env).stdout.split() == ["gemini/gemini-3.8-flash"]
+    assert _chain(tmp_path, "feat/web-x", **env).stdout.split() == ["gemini/gemini-3.8-flash",
+                                                                    "groq/openai/gpt-oss-120b"]
     refused = _chain(tmp_path, "feat/web-x", "-Reviewer", "opencode", **env)
     assert refused.returncode == 1 and "no opencode model is left" in refused.stderr
     only_author = {"REVIEW_AUTHOR_MODEL_WEB": "gemini-3.8-flash"}
     shown = _chain(tmp_path, "feat/web-x", "-Reviewer", "gemini", **only_author)
     assert shown.returncode == 1 and shown.stdout.split() == []
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="needs PowerShell")
+def test_groq_comes_after_gemini_and_before_claude(tmp_path: Path) -> None:
+    """Groq is tried only when opencode and Gemini failed; its model is GROQ_REVIEW_MODEL;
+    `-Reviewer groq` runs it alone."""
+    env = {"GROQ_REVIEW_MODEL": "qwen/qwen3.8-27b",
+           "REVIEW_AUTHOR_MODEL_WEB": "opencode/deepseek-v4.1-flash-free"}
+    chain = _chain(tmp_path, "feat/web-x", **env).stdout.split()
+    assert chain[-3:] == ["gemini/gemini-3.8-flash", "groq/qwen/qwen3.8-27b",
+                          "claude/claude-sonnet-5-5"]
+    assert _chain(tmp_path, "feat/backend-x", "-Reviewer", "groq").stdout.split() == [
+        "groq/openai/gpt-oss-120b"]

@@ -9,13 +9,14 @@
   (review + two fix rounds); a branch may additionally get up to 3 owed Codex rounds.
 
   Reviewers are tried in order; a usage/rate limit, timeout, missing CLI or malformed answer
-  moves on to the next one. The chain comes from env (or .env, REVIEW_* keys only):
+  moves on to the next one. The chain comes from env (or .env, REVIEW_* keys and GROQ_REVIEW_MODEL only):
 
     backend branches    REVIEW_MODEL_BACKEND           opencode/deepseek-v4.1-flash-free
                         REVIEW_MODEL_BACKEND_FALLBACK  opencode/mimo-v2.6-flash-free
     feat|fix/web-*      REVIEW_MODEL_WEB               opencode/deepseek-v4.1-flash-free
                         REVIEW_MODEL_WEB_FALLBACK      opencode/mimo-v2.6-flash-free
     then, for both      gemini/<REVIEW_MODEL_GEMINI>   gemini-3.8-flash (google-genai)
+                        groq/<GROQ_REVIEW_MODEL>       openai/gpt-oss-120b (Groq API, httpx)
                         claude/<REVIEW_MODEL_CLAUDE>   claude -p, read-only tools; only when
                                                        the author is not a Claude model
 
@@ -62,7 +63,7 @@
   .\scripts\review.ps1 -OwnerApprove -Reason "tests only: it.each rewrite, no production code"
 #>
 param(
-    [ValidateSet("auto", "opencode", "gemini", "claude", "codex")]
+    [ValidateSet("auto", "opencode", "gemini", "groq", "claude", "codex")]
     [string]$Reviewer = "auto",
     [string]$Base = "",    # default: origin/main (what the pre-push gate compares with), else main
     [switch]$Gate,         # called by the pre-push gate
@@ -179,7 +180,7 @@ $dotenv = @{}
 $envFile = Join-Path $root ".env"
 if (Test-Path $envFile) {
     foreach ($line in [IO.File]::ReadAllLines($envFile, $utf8)) {
-        if ($line -match '^\s*(REVIEW_[A-Z_]+)\s*=\s*(.*?)\s*$') { $dotenv[$Matches[1]] = $Matches[2].Trim('"', "'") }
+        if ($line -match '^\s*(REVIEW_[A-Z_]+|GROQ_REVIEW_MODEL)\s*=\s*(.*?)\s*$') { $dotenv[$Matches[1]] = $Matches[2].Trim('"', "'") }
     }
 }
 function Setting([string]$name, [string]$default) {
@@ -191,19 +192,21 @@ function Setting([string]$name, [string]$default) {
 $timeoutSec = [int](Setting "REVIEW_TIMEOUT_SEC" "900")
 $claudeModel = Setting "REVIEW_MODEL_CLAUDE" "claude-sonnet-5-5"
 $geminiModel = Setting "REVIEW_MODEL_GEMINI" "gemini-3.8-flash"
+$groqModel = Setting "GROQ_REVIEW_MODEL" "openai/gpt-oss-120b"
 $isWeb = $branch -match '^(feat|fix)/web-'
 
 function Normalize-Spec([string]$spec) {
     if ($spec -eq "claude") { return "claude/$claudeModel" }
     if ($spec -eq "gemini") { return "gemini/$geminiModel" }
+    if ($spec -eq "groq") { return "groq/$groqModel" }
     return $spec
 }
-# The same chain for both sides: free opencode models, then Gemini, then claude -p.
+# The same chain for both sides: free opencode models, then Gemini, then Groq, then claude -p.
 $side = if ($isWeb) { "WEB" } else { "BACKEND" }
 $author = Setting "REVIEW_AUTHOR_MODEL_$side" "claude-opus-5-5"
 $chain = @((Setting "REVIEW_MODEL_$side" "opencode/deepseek-v4.1-flash-free"),
            (Setting "REVIEW_MODEL_${side}_FALLBACK" "opencode/mimo-v2.6-flash-free"),
-           "gemini", "claude")
+           "gemini", "groq", "claude")
 function Model-Of([string]$spec) { return ($spec -split "/")[-1] }
 # Any Claude model, however the id is written: claude/..., anthropic/claude-..., a Bedrock id
 # (us.anthropic.claude-...), or a bare family name (opus, sonnet, haiku, fable, mythos).
@@ -349,7 +352,7 @@ function Get-ReviewBody {
 function Invoke-Reviewer([string]$spec) {
     # Returns @{ status; detail }. Each reviewer only reads: opencode uses the deny-all agent
     # in .opencode/agents/reviewer.md, claude gets read-only tools, codex a read-only sandbox,
-    # gemini only receives text.
+    # gemini and groq only receive text.
     Remove-Item $outFile, $logFile -ErrorAction SilentlyContinue
     if ($spec -eq "codex") {
         if (-not (Get-Command codex -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "Codex CLI not installed" } }
@@ -366,6 +369,11 @@ function Invoke-Reviewer([string]$spec) {
         $model = $spec.Substring(7)
         $r = Run-Watched "`"$python`" `"$root/scripts/review_gemini.py`" --prompt `"$promptFile`" --diff `"$diffFile`" --model $model --out `"$outFile`" 2> `"$logFile`"" $logFile
         if ($r.code -eq 4) { return @{ status = "error"; detail = "GEMINI_API_KEY not set" } }
+        if ($r.code -eq 3) { $r.status = "limit" }
+    } elseif ($spec -like "groq/*") {
+        $model = $spec.Substring(5)
+        $r = Run-Watched "`"$python`" `"$root/scripts/review_groq.py`" --prompt `"$promptFile`" --diff `"$diffFile`" --model $model --out `"$outFile`" 2> `"$logFile`"" $logFile
+        if ($r.code -eq 4) { return @{ status = "error"; detail = "GROQ_API_KEY not set" } }
         if ($r.code -eq 3) { $r.status = "limit" }
     } else {
         if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) { return @{ status = "error"; detail = "opencode CLI not installed" } }

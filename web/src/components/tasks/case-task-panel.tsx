@@ -10,6 +10,7 @@ import { myOpenTask } from "@/lib/human-tasks";
 import { useAuth } from "@/providers/auth-provider";
 import type { CaseDetail } from "@/types";
 
+import { ClosureDecisionAction } from "./closure-decision-action";
 import { MasarBranchAction } from "./masar-branch-action";
 import { TaskActionForm } from "./task-action-form";
 
@@ -48,6 +49,7 @@ export function CaseTaskPanel({ c, onDone }: { c: CaseDetail; onDone: () => void
         </p>
       )}
       <MasarBranchAction task={{ ...task, id: task.id }} onDone={onDone} />
+      <ClosureDecisionAction task={{ ...task, id: task.id }} branchCode={c.branch_code} onDone={onDone} />
       <TaskActionForm task={{ ...task, id: task.id }} caseId={c.id} onDone={onDone} />
     </section>
   );

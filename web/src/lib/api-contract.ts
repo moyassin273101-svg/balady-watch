@@ -41,10 +41,14 @@ export const ROUTES: Record<string, Route> = {
     response: gen.zConfirmMasarBranchTasksTaskIdMasarBranchPostResponse,
     body: gen.zMasarBranchConfirm,
   },
-  // Renewal v4 (docs/features/renewal-v4.md): the manual Masar reply.
+  // Renewal v4 (docs/features/renewal-v4.md): the manual Masar reply and the closure decision.
   "POST /tasks/{task_id}/masar-reply": {
     response: gen.zRecordMasarReplyTasksTaskIdMasarReplyPostResponse,
     body: gen.zRecordMasarReplyTasksTaskIdMasarReplyPostBody,
+  },
+  "POST /tasks/{task_id}/closure-decision": {
+    response: gen.zTakeClosureDecisionTasksTaskIdClosureDecisionPostResponse,
+    body: gen.zTakeClosureDecisionTasksTaskIdClosureDecisionPostBody,
   },
   "POST /task-links/resolve": { response: gen.zResolveTaskLinkTaskLinksResolvePostResponse, body: gen.zTaskLinkResolve },
   "POST /robot-runs/{run_id}/launch": { response: gen.zLaunchRobotRunRobotRunsRunIdLaunchPostResponse },

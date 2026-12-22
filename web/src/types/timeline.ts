@@ -21,6 +21,8 @@ export interface TimelineStepView {
   completedBy: string | null;
   /** ISO date-time for finished steps. */
   at: string | null;
+  /** The outcome a finished branching step reported (renewal v4: closure, transfer, ...). */
+  outcome: string | null;
   /** The API's waiting text while a Masar reply step waits. */
   waiting: string | null;
 }

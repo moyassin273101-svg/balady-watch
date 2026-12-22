@@ -1,22 +1,29 @@
 import { ApiError, apiFetch } from "@/lib/api";
 import { jsonBody } from "@/lib/human-tasks";
-import type { TaskOut } from "@/types";
-
-/**
- * The escalation code the Masar robot's BRANCH_MATCH_UNCERTAIN leaves in the task's
- * `check_result.code` (app/services/masar_results.py); the confirm action answers 409 for any
- * other escalation. The reason text (which also names the robot's candidates) is never parsed.
- */
-export const MASAR_BRANCH_CODE = "BRANCH_MATCH_UNCERTAIN";
+import type { MasarCandidate, TaskOut } from "@/types";
 
 /** The API's limit on the confirmed name, after trimming (app/services/masar_branch.py MAX_NAME). */
 export const MAX_MASAR_BRANCH_NAME = 200;
 
-type WaitingTask = Pick<TaskOut, "state" | "check_result">;
+type WaitingTask = Pick<TaskOut, "waiting_for" | "masar_request_open">;
 
-/** Does the API say this task waits for the Masar branch name (escalated with that code)? */
+/**
+ * Does the API say this task waits for the Masar branch name? `waiting_for` says so
+ * (the robot was unsure of the name); once a Masar request is open for the case
+ * (`masar_request_open`) the name can no longer change, so the action is not offered.
+ */
 export function awaitsMasarBranch(task: WaitingTask): boolean {
-  return task.state === "escalated" && task.check_result?.code === MASAR_BRANCH_CODE;
+  return task.waiting_for === "masar_branch" && task.masar_request_open !== true;
+}
+
+/** The robot's candidates, best score first; none when the API sent none. */
+export function branchCandidates(task: Pick<TaskOut, "masar_branch_candidates">): MasarCandidate[] {
+  return [...(task.masar_branch_candidates ?? [])].sort((a, b) => b.score - a.score);
+}
+
+/** A candidate's score as a whole percent (scores are 0..1). */
+export function scorePercent(score: number): number {
+  return Math.round(Math.min(Math.max(score, 0), 1) * 100);
 }
 
 export type BranchNameError = "masarBranch.errors.required" | "masarBranch.errors.tooLong";

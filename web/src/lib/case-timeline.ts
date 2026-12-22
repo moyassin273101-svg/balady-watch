@@ -44,6 +44,7 @@ export function buildSteps(c: Pick<CaseDetail, "timeline" | "current_step">): Ti
       assignee: task.assignee?.name ?? null,
       completedBy: task.state === "done" ? (task.completed_by?.name ?? null) : null,
       at: task.completed_at,
+      outcome: task.state === "done" ? (task.outcome ?? null) : null,
       waiting: task.waiting_ar ?? null,
     };
   });

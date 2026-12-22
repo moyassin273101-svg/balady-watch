@@ -141,11 +141,20 @@ describe("recordMasarReply", () => {
   });
 });
 
-describe("the case timeline: the waiting text", () => {
+describe("the case timeline: waiting text and outcomes", () => {
   const c = (timeline: TaskOut[]): Pick<CaseDetail, "timeline" | "current_step"> => ({ timeline, current_step: null });
 
-  it("carries the waiting text of the waiting step, and none once it is answered", () => {
+  it("carries the waiting text of the waiting step", () => {
     expect(buildSteps(c([REPLY_STEP]))[0].waiting).toBe(WAITING_AR);
-    expect(buildSteps(c([{ ...REPLY_STEP, state: "done", waiting_ar: null }]))[0].waiting).toBeNull();
+  });
+
+  it("carries the outcome of a finished step only", () => {
+    const done = { ...REPLY_STEP, state: "done" as const, outcome: "closure", waiting_ar: null };
+    expect(buildSteps(c([done]))[0]).toMatchObject({ outcome: "closure", waiting: null });
+    expect(buildSteps(c([{ ...REPLY_STEP, outcome: "closure" }]))[0].outcome).toBeNull();
+  });
+
+  it.each(["closure", "no_closure", "transfer", "cancel"] as const)("names the outcome %s in Arabic", (outcome) => {
+    expect(ar.stepOutcomes[outcome]).toMatch(/[؀-ۿ]/);
   });
 });

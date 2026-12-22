@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   awaitsMasarBranch,
+  branchCandidates,
   checkBranchName,
   confirmErrorMessage,
   confirmMasarBranch,
-  MASAR_BRANCH_CODE,
   MAX_MASAR_BRANCH_NAME,
+  scorePercent,
 } from "./masar-branch";
 import ar from "@/i18n/ar.json";
 import { translate } from "@/i18n/provider";
@@ -25,11 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** The task as the API returns it after the robot reported BRANCH_MATCH_UNCERTAIN (handoff.py + masar_results.py). */
-const ESCALATED: Pick<TaskOut, "state" | "check_result"> = {
-  state: "escalated",
-  check_result: { ok: false, reason: "لم يتأكد روبوت مسار من اسم الفرع؛ أكّد اسم الفرع في مسار (المرشّحون: فرع العليا)", handoff: true, confidence: 1, code: MASAR_BRANCH_CODE },
-};
+/** The task as the API returns it after the robot reported BRANCH_MATCH_UNCERTAIN (app/services/masar_view.py). */
+const WAITING: Pick<TaskOut, "waiting_for" | "masar_request_open"> = { waiting_for: "masar_branch", masar_request_open: false };
 
 const TASK_OUT: TaskOut = {
   id: 41, seq: 2, step_id: 5, step_name: "فتح طلب مسار", step_type: "robot", state: "pending",
@@ -38,20 +36,36 @@ const TASK_OUT: TaskOut = {
   requires_evidence: false, return_reason: null, robot: null, outcome: null, outcomes: null,
 };
 
-describe("awaitsMasarBranch: only when the API's code says so", () => {
-  it("is true for an escalated task whose last escalation is BRANCH_MATCH_UNCERTAIN", () => {
-    expect(awaitsMasarBranch(ESCALATED)).toBe(true);
+describe("awaitsMasarBranch: only when the API's waiting_for says so", () => {
+  it("is true while the task waits for the branch name and no Masar request is open", () => {
+    expect(awaitsMasarBranch(WAITING)).toBe(true);
+    // masar_request_open null: not a Masar step field the API filled; waiting_for still decides.
+    expect(awaitsMasarBranch({ waiting_for: "masar_branch", masar_request_open: null })).toBe(true);
   });
 
   it.each([
-    ["another escalation code (three failures)", { ...ESCALATED, check_result: { ...ESCALATED.check_result, code: "REQUEST_NO_NOT_READ" } }],
-    ["a plain hand-off without a code", { ...ESCALATED, check_result: { ok: false, handoff: true, reason: "x" } }],
-    ["no check_result", { state: "escalated" as const, check_result: null }],
-    ["the code only inside the reason text", { ...ESCALATED, check_result: { handoff: true, reason: `تعذّر: ${MASAR_BRANCH_CODE}` } }],
-    ["the code on a task no longer escalated (back with the robot)", { ...ESCALATED, state: "pending" as const }],
-    ["the code on an assigned task", { ...ESCALATED, state: "assigned" as const }],
+    ["waiting for nothing", { waiting_for: null, masar_request_open: false }],
+    ["fields missing (an older API)", {}],
+    ["a Masar request already open for the case", { waiting_for: "masar_branch" as const, masar_request_open: true }],
   ])("is false for %s", (_label, task) => {
     expect(awaitsMasarBranch(task)).toBe(false);
+  });
+});
+
+describe("branchCandidates: the robot's candidates as radio options", () => {
+  it("orders by score, best first, and shows the score as a percent", () => {
+    const task = { masar_branch_candidates: [{ name: "فرع الملز", score: 0.42 }, { name: "فرع العليا", score: 0.873 }] };
+    expect(branchCandidates(task).map((c) => c.name)).toEqual(["فرع العليا", "فرع الملز"]);
+    expect(branchCandidates(task).map((c) => scorePercent(c.score))).toEqual([87, 42]);
+  });
+
+  it("is empty when the API sent none or null", () => {
+    expect(branchCandidates({ masar_branch_candidates: [] })).toEqual([]);
+    expect(branchCandidates({ masar_branch_candidates: null })).toEqual([]);
+  });
+
+  it("keeps a score outside 0..1 inside 0..100", () => {
+    expect([scorePercent(-1), scorePercent(1.4)]).toEqual([0, 100]);
   });
 });
 

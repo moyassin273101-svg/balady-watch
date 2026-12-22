@@ -31,6 +31,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
           <div className="flex flex-wrap items-center gap-2">
             <CaseTitle c={c} />
             <span className={pillClass("neutral")}>{t(`caseStates.${c.state}`, c.state)}</span>
+            {c.outcome && <span className={pillClass("neutral")}>{t(`stepOutcomes.${c.outcome}`, c.outcome)}</span>}
           </div>
           <p className="mt-1 text-sm text-muted">
             <span className="font-mono" dir="ltr">
@@ -118,6 +119,11 @@ function Timeline({ steps }: { steps: TimelineStepView[] }) {
                     </>
                   )}
                 </p>
+                {step.outcome && (
+                  <p className="mt-0.5 text-xs font-medium text-ink">
+                    {t("caseDetail.outcome")}: {t(`stepOutcomes.${step.outcome}`, step.outcome)}
+                  </p>
+                )}
                 {step.waiting && <p className="mt-0.5 text-xs text-escalated-ink">{step.waiting}</p>}
                 {step.at && <p className="mt-0.5 text-xs text-muted">{formatDateTime(step.at)}</p>}
               </div>

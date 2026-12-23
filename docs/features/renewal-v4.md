@@ -46,7 +46,7 @@ session).
 | 403 | not an admin | |
 | 404 | unknown kind, or a kind with one version; a task or target branch out of scope or another tenant's | Arabic |
 | 409 | v4 without the `masar_main` account or an active batch robot on each Masar step | Arabic, lists what is missing |
-| 409 | reply: not a waiting reply step, no Masar request, another answer recorded, case closed; decision: not waiting, target has a current license of the same kind, target inactive | Arabic |
+| 409 | reply: not a waiting reply step, no Masar request, another answer recorded, case closed; decision: not waiting, target has a current license of the same kind (a cancelled one does not count), target inactive | Arabic |
 | 403 | reply / decision: the role lacks the action on the branch; a decision task neither the caller's nor escalated | Arabic |
 | 422 | unknown version, extra field; `replied_at` without offset, in the future or before the request; text > 2000; transfer without target or to the same branch; cancel without reason | |
 

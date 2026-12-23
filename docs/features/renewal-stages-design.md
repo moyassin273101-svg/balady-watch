@@ -12,7 +12,7 @@
 | 2 | Masar reply | robot (batch), or the licensing manager by hand | the reply: closure yes/no, text, date |
 | – | *closure → closure decision → END* | licensing manager | transfer target or cancel reason (v4, unchanged) |
 | 3 | Submit the renewal on Balady | robot | Balady request number + screenshot; **starts the 5-day document deadline** |
-| 4 | Nafath approval | human (the account's Nafath owner) | the robot sees the approved session (or the person confirms; §2.3) |
+| 4 | Nafath approval | human (the account's Nafath owner), then a robot check | the robot's reading of the approval on Balady (§2.3); the person's confirmation alone is never proof |
 | 5 | Request documents | system emails | both files uploaded: lease contract, Civil Defense safety certificate |
 | 6 | Attach the documents on Balady | robot | screenshot / confirmation number of the attachment |
 | 7 | Approve the fees | finance (`finance_approver`) | the decision (approve / reject + reason) |
@@ -64,11 +64,17 @@ of its first open step.
   `done_with_proof`, and are left out of the per-stage and per-status counts (Q9).
 
 ### 2.2 No done without proof
-- A step finishes through one service, `engine.finish_step` (today `finish_task` and friends),
-  which gains one rule: **the stage's proof must be present**, or the call is refused
-  (`409 PROOF_MISSING`, Arabic). This applies to robots (callback/result without the proof
-  fields is rejected and the run is marked failed, not done) and to people («تم» without the
-  file is refused, as `requires_evidence` does today).
+- **Two levels, one service** (`engine.finish_step`, today `finish_task` and friends):
+  - **A step** finishes with **its own** required output, declared on the step
+    (`StepDef.proof`): the Balady request number and screenshot for `submit_renewal`, the
+    receipt for `pay_sadad`, the reading for `nafath_verify`, and so on. A step that declares
+    none (for example `nafath_approval`, the person's «تمت الموافقة») may finish without one.
+  - **A stage** becomes `done_with_proof` only when all its steps are done **and** the
+    stage's proof (table below) is present. The engine moves to the next stage only then: a
+    step whose stage is not proven yet does not open the next stage's steps.
+  - A missing step output is refused (`409 PROOF_MISSING`, Arabic): a robot result without
+    its proof fields fails the run (not done); a person's «تم» without the file is refused,
+    as `requires_evidence` does today.
 - Proof kinds and storage:
 
 | Stage | Proof | Stored |
@@ -116,6 +122,10 @@ robot reads the request's status on Balady and reports whether Nafath approval w
   Columns: branch, license, stage, what is needed, who, deadline (countdown). `GET
   /api/v1/stages/needs-action?limit&offset` (`X-Total-Count`). It complements `/me/tasks`
   (mine) with "everything my scope waits on".
+- **Open closure decisions** (no stage number) are listed on the same page as a case-level
+  row: «قرار الإغلاق: نقل الرخصة أو إلغاؤها», status `needs_human`, the task's SLA due time as
+  its deadline. In general any open `human`/`approval` task of a v5 case appears, with its
+  stage when it has one.
 
 ### 3.1 Notifications (in-app and email)
 
@@ -193,7 +203,8 @@ the subject (the body links to the platform).
 | 2 | `masar_clearance_reply` | same, `stage=2` |
 | – | `closure_decision` | same (no stage number; ends the case) |
 | 3 | `submit_renewal` | same + proof fields (request no., screenshot); starts the deadline |
-| 4 | `nafath_approval` | same, `stage=4` |
+| 4 | `nafath_approval` | same, `stage=4` (no step proof) |
+| 4 | – | **new** `nafath_verify` (agent check run by the Balady robot, `stage=4`; its reading is the stage's proof) |
 | 5 | – | **new** `request_documents` (system step: sends the upload links, waits for both files; the certificate skip) |
 | 6 | – | **new** `attach_documents` (robot: attaches the two files on Balady) |
 | 7 | `approve_fees` | same |
@@ -205,14 +216,16 @@ the subject (the body links to the platform).
 
 - **Reused:** the engine, outcomes and END, batch and attended robots, `sla.py`, Masar
   waiting stages, documents and S3, task links, alerts.
-- **New:** `StepDef.stage`, the proof rule in the finishing service, two steps, the deadline
+- **New:** `StepDef.stage` and `StepDef.proof`, the proof rules in the finishing service,
+  three steps (`nafath_verify`, `request_documents`, `attach_documents`), the deadline
   fields on `cases`, `tenant_contacts`, the upload-link table (`upload_links`: hash, task,
   kind, expires_at, used_at, revoked_at, tenant), the needs-action query, stage fields in
   the API.
 - **Open cases:** none move. A case keeps the template version it opened with (v3 or v4);
   stages are shown for v5 cases only.
 - **Switch:** v5 is chosen per tenant like v4 (`case_settings`), refused until the tenant has
-  the contacts of §5 and the robots of stages 3 and 6 (409 listing what is missing). A tenant
+  the contacts of §5 and the robots of stages 3, 4 (`nafath_verify`) and 6 (409 listing what
+  is missing). A tenant
   may stay on v4.
 
 ## 7. Robot contracts affected
@@ -224,6 +237,9 @@ the subject (the body links to the platform).
   signed, robot-only) and the Balady request number; output: confirmation screenshot and
   optional confirmation number. Errors: `PORTAL_REFUSED_FILE`, `REQUEST_NOT_FOUND`,
   `DEADLINE_PASSED`.
+- **New action `read_nafath_status`** (Balady robot, used by `nafath_verify`): input: the
+  Balady request number; output: `approved` true/false and the time read, plus a screenshot
+  (no personal data). Errors: `REQUEST_NOT_FOUND`, `PORTAL_UNAVAILABLE`.
 - **Tracking / download:** unchanged, plus the issued date in the tracking result.
 - Masar robots: unchanged.
 
@@ -255,7 +271,14 @@ public upload page (minimal, Arabic, no navigation).
 
 ## 10. Tests
 
-- Stage status from step states (table of §2.1), proof refusal for robots and people.
+- Stage status from step states (table of §2.1); step outputs refused when missing; a stage
+  not `done_with_proof` never opens the next stage.
+- Nafath: «تمت الموافقة» finishes `nafath_approval` without proof; stage 4 stays `running`
+  until `nafath_verify` reads approved; "not approved" → `needs_human`.
+- Resubmission: attempt N+1 resets stages 3, 4, 6; old proof never counts; stage 5 files
+  relinked only when still valid.
+- Closure-ended cases: stages 3–12 `not_applicable`, out of the counts; an open closure
+  decision appears on the needs-action page.
 - The deadline: day 2 reminder, day 4 escalation, expiry → `blocked`, resubmission resets.
 - Certificate skip when a valid CD file exists; not when expired or missing.
 - Upload links: hash only in the DB; one use; expiry; revoked after done; wrong kind; another
@@ -270,7 +293,8 @@ public upload page (minimal, Arabic, no navigation).
 2. Proof rule in the finishing service + Balady robot contract fields.
 3. The deadline (fields, engine stages, resubmit).
 4. Tenant contacts + upload links + the public upload route.
-5. Template v5 (stages 5 and 6), the switch, the `attach_documents` robot contract.
+5. Template v5 (`nafath_verify`, stages 5 and 6), the switch, the `read_nafath_status` and
+   `attach_documents` robot contracts.
 6. Needs-action page API + notifications table. Then the web PRs.
 
 ## 12. Open questions for the owner

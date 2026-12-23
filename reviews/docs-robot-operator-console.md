@@ -1,7 +1,8 @@
 # Review: docs/robot-operator-console
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -55,3 +56,20 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...deb65174b81f on 2026-12-23 16:45._
+
+### Verdict
+owner approval
+
+### Reason
+docs-only design; round-3 fixes (d504c7e) and owner answers (deb6517)
+
+### Approved commits
+- deb6517 docs: owner answers (2026-12-23) - Nafath by the identity holder only, postponed to the next day; revoke button; implementation after the stages design
+- d504c7e docs: review round 3 - terminal late reports, idle heartbeat ends a lost run, run_id in heartbeats, the Nafath pause written by release
+
+### Findings
+None.

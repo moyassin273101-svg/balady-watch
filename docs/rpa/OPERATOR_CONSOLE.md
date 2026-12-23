@@ -289,7 +289,7 @@ action + migration; (2) stream, config, heartbeat, report, alerts, audit, batch 
 and `/release`, `console_run_id`; (3) admin console CRUD; (4) frontend console page
 (`web/`, request to the frontend owner); (5) `balady_session` action and batching.
 
-## 8. Open questions for the owner
+## 8. Open questions for the owner (answered in §10)
 
 1. **Collection window for Balady:** 10 minutes, max 25, cut-off 13:00? *Recommended: yes;
    adjustable per tenant later.*
@@ -311,3 +311,38 @@ and `/release`, `console_run_id`; (3) admin console CRUD; (4) frontend console p
 - That UiPath Assistant accepts a Robot JS start while the operator's screen is locked
   (attended robots usually need an unlocked session): to test on the robot PC in part 4.
 - The Nafath step's exact screen and timing on Balady (from the robot team).
+
+## 10. Owner answers (Mohamed, 2026-12-23)
+
+These answers override any text above that disagrees with them.
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Balady window | Approved: 10 minutes, 25 licences, cut-off 13:00 Riyadh. |
+| 2 | Robot PCs | Design for several PCs; start with one. |
+| 3 | Nafath approval | Only the identity holder logged in to Balady approves (Nafath goes to that person's phone). **No backup approver.** No answer in time: the batch is **postponed to the next day** and the licensing manager gets an alert. |
+| 4 | Console sign-in | A Keycloak user per PC, refresh valid 7 days, provided its permissions are `rpa_console:listen` and `rpa_console:report` only. `/admin/robot-consoles` gets a «إلغاء الجهاز» button that ends the session at once. |
+| 5 | Priority order | Approved (end-of-case stages first). |
+
+What changes in the design because of the answers:
+- §4 Nafath: the banner and the approval belong to the identity holder of the Balady
+  account only; the licensing manager is told, not asked to approve. On `NAFATH_TIMEOUT`
+  the `balady_session` pause lasts **until the next day** (it lifts itself at 00:00 Riyadh;
+  «إعادة المحاولة» stays available to the operator the same day), and the alert goes to the
+  licensing manager: «لم يوافق صاحب الهوية على نفاذ في الوقت؛ أُجّلت دفعة تجديد بلدي إلى
+  الغد».
+- §6 and §7, «إلغاء الجهاز»: `POST /admin/robot-consoles/{id}/revoke` (`robots:manage`,
+  audited) sets the console inactive and ends its Keycloak sessions at once (Keycloak admin
+  API: logout of the console user); every `rpa_console:*` route refuses an inactive console
+  (401), and the open stream is closed. Test: after revoke, the stream, `/reserve`,
+  `/report` and `/heartbeat` all refuse.
+- Authz test (rule 12): the console user holds exactly `rpa_console:listen` and
+  `rpa_console:report`; a test fails if the role gains any other permission.
+
+Notes:
+- **Implementation does not start before the stages design PR (`docs/renewal-stages-design`)
+  is merged.** Its first step: match the stage and action names of this document with
+  that one.
+- Robot JS (job end, the process list on the pinned version), the Assistant with the screen
+  locked, and the shape of the Nafath step on Balady are **tried on the robot PC during the
+  pilot** before anything is built on them (§9).

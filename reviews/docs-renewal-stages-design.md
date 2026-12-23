@@ -1,7 +1,8 @@
 # Review: docs/renewal-stages-design
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 4:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -52,3 +53,19 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 4
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...3dc38811dd0e on 2026-12-23 10:52._
+
+### Verdict
+owner approval
+
+### Reason
+design doc only (no code); round-3 major (manual Balady submission proof endpoint) and 4 minors fixed in 3dc3881; reviewed by architect
+
+### Approved commits
+- 3dc3881 docs: review round 3 - stage 3 by hand, stage 7 proof stores, deadline reminders as fractions, refused files, resubmission on Balady
+
+### Findings
+None.

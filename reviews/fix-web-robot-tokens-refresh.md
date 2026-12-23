@@ -1,6 +1,6 @@
 # Review: fix/web-robot-tokens-refresh
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -27,6 +27,20 @@ approve with nits
 
 ### Findings
 1. **[minor]** web/src/app/admin/robot-clients/robot-clients.tsx:64 — rule coderabbit: **Keep `RobotClients` within the component size limit.** `RobotClients` now spans Lines 38–98: 61 lines. Reduce it to at most 60 lines, for example by extracting the refresh banner. As per coding guidelines, “a function or component 60.”
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+- Generated files not reviewed: docs/features/robot-clients/09-refresh-failed.png
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...4b8ffcc2952c on 2026-12-23 17:23._
+
+### Verdict
+approve
+
+### Findings
+None.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

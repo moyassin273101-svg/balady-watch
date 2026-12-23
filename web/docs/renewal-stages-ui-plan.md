@@ -2,7 +2,7 @@
 
 **Status:** plan only, no code. **Source design:** `docs/features/renewal-stages-design.md`
 (v5, PR #150, owner answers 2026-12-23). **Contract checked:** `openapi.json` on `main`
-at the time of writing (commit `1bce2cf`); `web/src/types/api.d.ts` and
+at the time of writing (commit `e484c03`); `web/src/types/api.d.ts` and
 `web/src/schemas/generated/zod.gen.ts` are generated from it and say the same.
 
 Every field below is marked **EXISTS** (exact path + schema field in `openapi.json`) or

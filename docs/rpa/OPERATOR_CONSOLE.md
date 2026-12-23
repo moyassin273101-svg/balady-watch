@@ -76,9 +76,10 @@ sequenceDiagram
     P->>P: next stage's task pending → robot_ready.signal(tenant, action)
     S-->>C: event "ready" {action, ready_count}
     C->>C: action in this console's allow-list? queue it (priority, §3)
-    C->>S: GET /rpa/console/ready?action=… (still claimable?)
-    C->>R: process(allow_list[action]).start()
-    C->>P: POST /rpa/console/report {action, outcome: started, job_ref}
+    C->>P: POST /rpa/console/reserve {action} (atomic; 409 if none ready, running or paused)
+    P-->>C: {run_id, process_name}
+    C->>R: process(process_name).start()
+    C->>P: POST /rpa/console/report {run_id, outcome: started, job_ref}
     R->>U: run (attended, operator's session)
     U->>B: GET /rpa/batch/{action}/check   (bwr_ token from Credential asset)
     U->>B: POST /rpa/batch/{action}/work   (lease)
@@ -91,24 +92,34 @@ sequenceDiagram
 ## 3. Concurrency
 
 - **One process at a time per robot PC.** The console holds a local state `idle | starting |
-  running`; it starts nothing unless `idle`. Robot JS reports the job's end; a job that gives
-  no answer within `RPA_CONSOLE_MAX_RUN_MINUTES` (default 120) is reported `failed`
-  (`RUN_TIMEOUT`) and the console goes back to `idle` (its leased items return by lease
-  expiry).
+  running | blocked`; it starts nothing unless `idle`. Robot JS reports the job's end. A job
+  with no end after `RPA_CONSOLE_MAX_RUN_MINUTES` (default 120) is **stopped** through Robot
+  JS and the console waits for the stop to be confirmed before it reports `failed`
+  (`RUN_TIMEOUT`) and goes `idle`. If the stop cannot be confirmed, the console goes
+  `blocked`, reports `RUN_STUCK` (alert «عملية الروبوت {process} لا تستجيب؛ أوقفها من
+  UiPath Assistant ثم اضغط متابعة») and starts nothing until the operator confirms on the
+  console.
 - **Queue with priority.** Ready actions wait in a de-duplicated queue (an action is queued
   once, whatever the number of events). Order: stages nearest the end of a case first
   (close, download, track, verify, SADAD, fees, attach, documents, the Balady session, Masar
   reply, Masar request), then the oldest ready signal. Finishing cases in flight beats
   opening new ones.
-- **Never start without claimable work.** Right before starting, the console calls `GET
-  /rpa/console/ready?action=…`; zero → the action leaves the queue, nothing is started. (A
-  process that still finds nothing at `/work` ends at once: the batch API already returns an
-  empty claim.)
-- **Never twice.** The platform also records a console run (`robot_console_runs`, state
-  `started` until `finished|failed`); `/ready` answers `running: true` for an action whose run
-  on any console of the tenant is still `started`, and the console skips it. A second PC
-  with the same action therefore waits; two processes of one action never run at once.
-  Leases stay the real guard: even if both ran, `SKIP LOCKED` gives each different items.
+- **Reserve before starting (atomic).** Right before a start the console calls `POST
+  /rpa/console/reserve {action}`. In one transaction the platform checks that the action has
+  claimable work, is not paused (§4) and has no live run in the tenant, and inserts a
+  `robot_console_runs` row `reserved`; a partial unique index on (tenant_id, action) where
+  state in (`reserved`, `started`) makes a second reservation fail with 409, whichever
+  console asks. No work, paused or already running: 409 with the reason, the action leaves
+  the queue, nothing is started. The answer carries the run id and the process name to start
+  (§6). The console then starts and reports `started` (or `failed_to_start`, which frees the
+  action). A process that still finds nothing at `/work` ends at once (empty claim).
+- **Server-side recovery.** The console can disappear (tab closed, PC off) without reporting.
+  The step engine frees an action on its own: a `reserved` run not `started` within 2 minutes
+  becomes `failed` (`START_LOST`); a `started` run whose console has sent no heartbeat for
+  3 × interval becomes `lost` (alert `CONSOLE_OFFLINE`). A `lost` run blocks nothing new on
+  that console until it comes back and reports the job's real state (Robot JS job status);
+  other consoles may reserve the action again, and the leases keep any items still held by
+  the old job (`SKIP LOCKED` gives a new job only free items).
 
 ## 4. Balady session batching (one Nafath per login)
 
@@ -121,16 +132,23 @@ which claims every ready Balady item of the tenant in one `/work` call.
   the first ready signal, `ready_count >= RPA_BALADY_BATCH_MAX` (default 25), or the daily
   cut-off `RPA_BALADY_CUTOFF` (default 13:00 Riyadh), after which nothing new waits.
   Masar stages do not wait (no Nafath).
-- **Max batch:** `/work` `limit` = `RPA_BALADY_BATCH_MAX`; the rest waits for the next
-  session (the ready signal stays on).
-- **Nafath pending:** the process reports a run step `waiting_nafath` with the two-digit
-  number through the existing robot run channel. The platform shows, to the
+- **Max batch:** enforced by the server: `/work` for `balady_session` caps `limit` at
+  `RPA_BALADY_BATCH_MAX` whatever the process sends (additive: the response already says how
+  many items it gives). The rest waits for the next session (the ready signal stays on).
+- **Nafath pending:** the process reports it with its own `bwr_` token on a new additive
+  batch route `POST /rpa/batch/{action}/status {claim_id, state: waiting_nafath,
+  nafath_number}` (the claim ties it to the tenant and the console run; no per-run callback
+  token needed). The platform shows, to the
   `robot_operator` of the account and the licensing manager only, a banner on the dashboard
   and the console: «بانتظار موافقة نفاذ لتسجيل الدخول إلى بلدي، الرقم: NN. افتح تطبيق نفاذ
   ووافق خلال دقيقتين». No approval within `RPA_NAFATH_WAIT_MINUTES` (default 3): the
-  process ends `failed` (`NAFATH_TIMEOUT`), its items return by lease, an alert
-  «لم تتم الموافقة على نفاذ؛ لم يبدأ تجديد الرخص الجاهزة» goes to the operator, and the
-  console does not retry Balady before the operator presses «إعادة المحاولة».
+  process calls the new additive `POST /rpa/batch/{action}/release {claim_id}`, which frees
+  every item of the claim at once **without** counting an attempt (Balady was never
+  touched), and ends `failed` (`NAFATH_TIMEOUT`). An alert «لم تتم الموافقة على نفاذ؛ لم
+  يبدأ تجديد الرخص الجاهزة» goes to the operator, and `balady_session` is **paused for the
+  whole tenant** (`/reserve` answers 409 «موقوف بانتظار المشغّل» on every console) until the
+  operator presses «إعادة المحاولة» (`POST /rpa/console/resume {action}`, `robots:run`,
+  audited).
 
 ## 5. Health
 
@@ -148,9 +166,12 @@ which claims every ready Balady item of the tenant in one `/work` call.
   | report `failed` / `RUN_TIMEOUT` | `PROCESS_FAILED` | «توقفت عملية الروبوت {process} قبل أن تنتهي» |
 
   One open alert per (console, code); it closes itself when the condition clears.
-- **Leased work:** nothing new. A dead console or process leaves its items leased; lease
-  expiry returns them and counts an attempt; after `MAX_ATTEMPTS` they go to a person
-  (existing rule).
+- **Leased work:** a dead console or process leaves its items leased; lease expiry returns
+  them and counts an attempt; after `MAX_ATTEMPTS` (3) they go to a person. Today that rule
+  is written for the Masar actions only (`masar_work`); part 1 makes it the rule of **every**
+  batch action, `balady_session` included (attempt count, hand-off to the licensing manager,
+  tests per action), so a Balady item whose process keeps dying is escalated, not retried
+  forever.
 
 ## 6. Security
 
@@ -171,9 +192,11 @@ which claims every ready Balady item of the tenant in one `/work` call.
   جهاز الروبوت فقط»).
 - **Allow-list:** the action → UiPath process name map is server configuration
   (`robot_consoles.processes`, set by an admin with `robots:manage`, audited). The page
-  loads it once from `GET /rpa/console/config`. An event names an action only; the console
-  starts a process only if the action is in its allow-list and the process name comes from
-  that map. **An event's payload is data:** the console never runs, opens or evaluates
+  loads it from `GET /rpa/console/config` and reloads it on the stream's `config_changed`
+  event; the name actually started is the one `/reserve` returns at that moment, so a change
+  applies to the next start even if the page missed the event. An event names an action
+  only; the console starts a process only if the action is in its allow-list and the process
+  name comes from the server map. **An event's payload is data:** the console never runs, opens or evaluates
   anything named in it; an unknown action is ignored and reported (`UNKNOWN_ACTION`).
   Process arguments are none (the process gets its work from `/work`).
 - **Tenant isolation:** `robot_consoles`, `robot_console_runs` and `robot_ready_events` are
@@ -193,21 +216,30 @@ All under `/api/v1/rpa/console`, additive; the batch API is unchanged.
 |---|---|---|
 | `GET /config` | `rpa_console:listen` | → `{console_key, actions: [..], processes: {action: process_name}, heartbeat_seconds, batch: {window_minutes, max, cutoff}}` |
 | `GET /stream` (SSE) | `rpa_console:listen` | events `ready {action, ready_count}`, `nafath {run_id, number}`, `ping` |
-| `GET /ready?action=` | `rpa_console:listen` | → `{action, ready_count, running}`; action outside the console's list: 404 |
+| `GET /ready?action=` | `rpa_console:listen` | → `{action, ready_count, running, paused}`; action outside the console's list: 404 |
+| `POST /reserve` | `rpa_console:report` | `{action}` → `{run_id, process_name}`; 409 no work / running / paused |
+| `POST /resume` | `robots:run` (the operator, not the console) | `{action}` → 204; lifts the tenant pause |
 | `POST /heartbeat` | `rpa_console:report` | `{assistant, state, running_action}` → 204 |
-| `POST /report` | `rpa_console:report` | `{action, outcome: started\|finished\|failed\|failed_to_start\|refused, job_ref?, code?}` → `{run_id}` |
+| `POST /report` | `rpa_console:report` | `{run_id, outcome: started\|finished\|failed\|failed_to_start\|refused, job_ref?, code?}` → 204 |
 | `GET/POST/PUT /admin/robot-consoles[/{id}]` | `robots:manage` | admin CRUD of consoles, actions and the process map |
 
 `app/authz.py` POLICY: `("robot_console", "rpa_console", "listen")`, `("robot_console",
 "rpa_console", "report")`; role label «جهاز الروبوت». Admins keep `robots:manage`.
+
+Batch API, additive only (existing routes and bodies unchanged): `POST
+/rpa/batch/{action}/status {claim_id, state, nafath_number?}` → 204, and `POST
+/rpa/batch/{action}/release {claim_id}` → `{released}`; both with the `bwr_` token and its
+action guard; `/work` caps `limit` per action.
 
 Batch actions: `BATCH_ACTIONS` grows by `balady_session` (and the later stage actions as
 their robots land); additive to the contract's enum.
 
 Migration (one, next free number): tables `robot_consoles` (tenant_id, key, display_name_ar,
 user_id, actions JSON, processes JSON, last_seen_at, assistant_ok, state, is_active),
-`robot_console_runs` (tenant_id, console_id, action, state, job_ref, code, started_at,
-ended_at), `robot_ready_events` (tenant_id, action, created_at; pruned after 7 days).
+`robot_console_runs` (tenant_id, console_id, action, state `reserved|started|finished|failed|lost`,
+job_ref, code, reserved_at, started_at, ended_at; partial unique index (tenant_id, action)
+where state in (`reserved`, `started`)), `robot_action_pauses` (tenant_id, action, reason,
+paused_at, resumed_by), `robot_ready_events` (tenant_id, action, created_at; pruned after 7 days).
 Downgrade drops them.
 
 Settings (`.env.example`): `RPA_CONSOLE_RECHECK_SECONDS`, `RPA_CONSOLE_HEARTBEAT_SECONDS`,
@@ -223,8 +255,10 @@ Settings (`.env.example`): `RPA_CONSOLE_RECHECK_SECONDS`, `RPA_CONSOLE_HEARTBEAT
   `/admin`) passes; no token 401; another tenant's console or action 404; an action outside
   the console's list 404; the stream never sends another tenant's or another action's event.
 - No-PII test: every event and response body checked against licence/CR/name fields.
-- Integration (Postgres, `integration` marker): two consoles, one action, concurrent `/ready`
-  + `/report started` → one run; `SKIP LOCKED` still splits work.
+- Integration (Postgres, `integration` marker): two consoles reserve one action at the same
+  time → one 201, one 409; a reservation never started and a console without heartbeat are
+  freed by the engine; `SKIP LOCKED` still splits work; `release` frees a claim without an
+  attempt; the pause holds on every console until `resume`.
 - Console logic (frontend PR) with a **mock Robot JS**: allow-list refusal, unknown action,
   one process at a time, queue priority, `init()` failure → `assistant: missing`, start
   failure → `failed_to_start` report.

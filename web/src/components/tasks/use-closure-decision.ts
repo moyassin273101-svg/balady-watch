@@ -3,7 +3,7 @@
 import { useList, useTranslate } from "@refinedev/core";
 import { useState } from "react";
 
-import { checkDecision, takeClosureDecision, transferTargets, type DecisionForm } from "@/lib/closure-decision";
+import { checkDecision, chosenTarget, takeClosureDecision, transferTargets, type DecisionForm } from "@/lib/closure-decision";
 import { confirmErrorMessage } from "@/lib/masar-branch";
 import type { BranchOut } from "@/types";
 
@@ -24,7 +24,9 @@ export function useClosureDecision(taskId: number, decision: Decision, currentCo
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const form: DecisionForm = decision === "transfer" ? { decision, targetId } : { decision, reason };
+  // Only a branch still in the list is sent (closure-decision.ts chosenTarget).
+  const target = chosenTarget(targets, targetId);
+  const form: DecisionForm = decision === "transfer" ? { decision, targetId: target?.id ?? null } : { decision, reason };
 
   const edit = (change: { targetId?: number | null; reason?: string }): void => {
     if (change.targetId !== undefined) setTargetId(change.targetId);
@@ -49,7 +51,6 @@ export function useClosureDecision(taskId: number, decision: Decision, currentCo
     }
     onDone();
   };
-  const target = targets.find((b) => b.id === targetId) ?? null;
   const loading = branches.query.isLoading;
   return { targets, loading, loadFailed: branches.query.isError, target, reason, issue, confirming, pending, error, edit, submit };
 }

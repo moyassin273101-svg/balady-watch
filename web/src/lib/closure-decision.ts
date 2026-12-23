@@ -34,6 +34,14 @@ export function transferTargets(branches: readonly BranchOut[], currentCode: str
   return branches.filter((branch) => branch.code !== currentCode);
 }
 
+/**
+ * The picked branch while it is still offered. A refresh of the branch list can drop it while
+ * the dialog is open; then nothing is picked, and the submit asks for a branch again.
+ */
+export function chosenTarget(targets: readonly BranchOut[], targetId: number | null): BranchOut | null {
+  return targets.find((branch) => branch.id === targetId) ?? null;
+}
+
 export type DecisionForm = { decision: "transfer"; targetId: number | null } | { decision: "cancel"; reason: string };
 
 /** The body to send, or the i18n key of the problem. */

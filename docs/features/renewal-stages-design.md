@@ -85,7 +85,7 @@ of its first open step.
 | 4 | Nafath approved | the robot's step event (`robot_run_steps`), time and outcome; no personal data |
 | 5 | lease contract + CD certificate | S3 `documents` (kinds `lease_contract`, `cd_certificate`), sniffed |
 | 6 | attachment confirmation | S3 screenshot + optional confirmation no. in the step's result |
-| 7 | the decision | `tasks.outcome`, `audit_log` (exists) |
+| 7 | the decision | `tasks.check_result` (the approval's decision and reason, as `decide()` writes it today) and the `task.approve` / `task.reject` audit row |
 | 8 | SADAD receipt | S3 `documents` kind `payment_receipt` (exists) |
 | 9 | payment status | `check_result` of the agent check (exists) |
 | 10 | issued status + date | the robot's result |
@@ -147,19 +147,35 @@ the subject (the body links to the platform).
   `cases.portal_deadline_at = submitted_at + RENEWAL_DOC_DEADLINE_DAYS` (env, default 5,
   calendar days; Q2).
 - **Countdown** on the case and in the needs-action page («باقي 3 أيام لإرفاق المستندات»).
-- **Day 2:** reminder to the document owners of stage 5 (and the licensing manager in copy).
-- **Day 4:** escalation: the licensing manager and the regional manager; the case turns red.
+- **Reminder and escalation are fractions of the deadline**, so any configured length works:
+  the reminder at 40% of it (day 2 of 5), the escalation at 80% (day 4 of 5), both rounded
+  down to whole hours and always strictly before the expiry. `RENEWAL_DOC_DEADLINE_DAYS` is
+  bounded 3–30 (a smaller value is refused at start-up, Arabic message).
+  - **Reminder:** the document owners of stage 5 (and the licensing manager in copy).
+  - **Escalation:** the licensing manager and the regional manager; the case turns red.
 - **Expiry** (stages 5–6 not `done_with_proof`): the current stage turns `blocked` with
   «انتهت مهلة بلدي — يلزم إعادة تقديم الطلب»; the suggested action is **resubmission**: a
   button for the licensing manager that reopens stage 3 (new request number, new deadline);
   the old request number stays in the case's history.
+- **The old request on Balady.** A resubmission tells the Balady robot that this run is a
+  new attempt: the run's input carries `resubmission: true` and the expired request's number.
+  The robot's "adopt an open renewal request, never submit twice" rule applies only to that
+  same attempt; for a resubmission the robot first checks the old request's state (expired
+  or cancelled by Balady → submit a new one; still open and accepting documents → report
+  `OLD_REQUEST_STILL_OPEN` and stop, so a person decides, Q3).
 - **What a resubmission resets.** Every proof of stages 3–6 is bound to the Balady request
   (`portal_request_no` and an `attempt` number on the case). A resubmission starts attempt
   N+1: stages 3, 4 and 6 return to `not_started` and need **new** proof bound to the new
   request; their old proof stays in the history but never counts for attempt N+1. Stage 5's
   **files** may be reused (a lease contract or a valid certificate does not depend on the
-  Balady request): they are linked to attempt N+1 automatically if still valid, otherwise
-  new upload links are sent (Q10). Stages 1–2 (Masar) are not reset.
+  Balady request): they are linked to attempt N+1 automatically if still valid **and not
+  refused by Balady** (a file marked refused is never relinked), otherwise new upload links
+  are sent (Q10). Stages 1–2 (Masar) are not reset.
+- **A file refused by Balady** (`attach_documents` → `PORTAL_REFUSED_FILE`, with which file):
+  that file is marked `refused_by_portal` (kept in the history, never relinked); stage 5
+  returns to `needs_human` for that document only and a new upload link is issued for it
+  (the deadline is unchanged); when it arrives, stage 6 runs again. Past the deadline this is
+  a resubmission as above.
 - Run by the step engine like the SLA
   and the Masar waiting stages (no new scheduler), `cases.deadline_stage` so nothing is
   sent twice.
@@ -231,8 +247,15 @@ the subject (the body links to the platform).
 ## 7. Robot contracts affected
 
 - **Balady robot (attended, `submit_renewal`):** its result must carry `portal_request_no`
-  (string, ≤ 64) and a screenshot file; a result without them fails the run (§2.2). Contract
-  version bump (`docs/rpa/BALADY_ROBOT_CONTRACT.md`).
+  (string, ≤ 64) and a screenshot file; a result without them fails the run (§2.2). New
+  input `resubmission` + the old request number (§4). Contract version bump
+  (`docs/rpa/BALADY_ROBOT_CONTRACT.md`).
+- **`submit_renewal` by hand** (robot off or failed; today the step is skipped or escalated to
+  a person): the person finishes it with `POST /tasks/{task_id}/portal-submission` (body:
+  `portal_request_no` ≤ 64, pattern-checked; a screenshot uploaded as a document of kind
+  `portal_screenshot`), guarded like «تم» (assignee or escalated, branch scope), audited.
+  The same step output as the robot's, so stage 3 is proven the same way and the deadline
+  starts from the time entered (not in the future, not before the case opened).
 - **New action `attach_documents`:** input: the two document download URLs (short-lived,
   signed, robot-only) and the Balady request number; output: confirmation screenshot and
   optional confirmation number. Errors: `PORTAL_REFUSED_FILE`, `REQUEST_NOT_FOUND`,
@@ -250,6 +273,7 @@ the subject (the body links to the platform).
 | `GET /cases/{id}` | existing | `stages[]`, `deadline_at` added |
 | `GET /assets`, branch, dashboard | existing | `renewal_stage` added; counts per stage |
 | `GET /stages/needs-action` | `cases:read` + scope | §3 |
+| `POST /tasks/{task_id}/portal-submission` | `tasks:complete` + scope (assignee or escalated) | stage 3 by hand (§7) |
 | `POST /cases/{id}/resubmit` | `cases:resubmit` (licensing manager) + scope | only when `blocked` by the deadline; audited |
 | `GET/PUT /admin/tenant-contacts` | `settings:manage` | §5, audited |
 | `POST /upload-links/info` and `POST /upload-links/upload` | the token only, in the body (public, PUBLIC list) | §5; strict rate limit; both POST so the token is never in a URL |

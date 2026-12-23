@@ -16,7 +16,7 @@ from typing import Any, cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ACTIVE_CASE_STATES, Alert, MasarRequest, RobotClient, RobotRun, Task
+from app.models import ACTIVE_CASE_STATES, Alert, Case, MasarRequest, RobotClient, RobotRun, Task
 from app.services import audit
 from app.services.agent_steps import record_agent_step
 from app.services.events import emit
@@ -78,10 +78,12 @@ def claimed_task(session: Session, client: RobotClient, work_id: object) -> Task
     """The tenant's task of this work id (None: unknown)."""
     if not isinstance(work_id, int) or isinstance(work_id, bool):
         raise Invalid("work_id مطلوب")
-    # Locked: two results for one claim at once are taken one after the other, so the
-    # second sees the claim the first released (and attempts are never counted twice).
-    return session.scalars(select(Task).where(Task.tenant_id == client.tenant_id,
-                                              Task.id == work_id).with_for_update()).first()
+    # Case then task locked (locked_task's order: no deadlock); one claim's results in turn.
+    mine = (Task.tenant_id == client.tenant_id, Task.id == work_id)
+    session.scalars(select(Case.id).where(Case.id.in_(select(Task.case_id).where(*mine)))
+                    .with_for_update()).first()
+    return session.scalars(select(Task).where(*mine).with_for_update()
+                           .execution_options(populate_existing=True)).first()
 
 
 def check_claim(task: Task, claim_id: str, at: datetime) -> None:
@@ -232,9 +234,8 @@ def _branch_name(item: dict[str, Any]) -> str | None:
 
 
 def _check_score(item: dict[str, Any]) -> None:
-    score = item.get("match_score")
-    if score is not None and (not isinstance(score, int | float) or isinstance(score, bool)
-                              or not 0 <= score <= 1):
+    s = item.get("match_score")
+    if s is not None and (type(s) not in (int, float) or not 0 <= s <= 1):  # bool is refused
         raise Invalid("match_score بين 0 و1")
 
 

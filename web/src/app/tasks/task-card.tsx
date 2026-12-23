@@ -7,6 +7,7 @@ import Link from "next/link";
 import { StatusBadge, TONE_CLASSES } from "@/components/ui/status-badge";
 import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
+import { ClosureDecisionAction } from "@/components/tasks/closure-decision-action";
 import { MasarBranchAction } from "@/components/tasks/masar-branch-action";
 import { TaskActionForm } from "@/components/tasks/task-action-form";
 import { WaitingNote } from "@/components/tasks/waiting-note";
@@ -103,6 +104,7 @@ function TaskActions({ task }: { task: MyTaskOut }) {
   return (
     <>
       <MasarBranchAction task={task} onDone={refresh} />
+      <ClosureDecisionAction task={task} branchCode={task.branch_code} onDone={refresh} />
       <TaskActionForm task={task} caseId={task.case_id} onDone={refresh} />
     </>
   );

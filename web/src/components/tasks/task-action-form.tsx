@@ -5,12 +5,13 @@ import { Check, Loader2, Paperclip, X } from "lucide-react";
 import { useState } from "react";
 
 import { useTaskSubmit } from "@/hooks/use-task-submit";
+import { isClosureDecision } from "@/lib/closure-decision";
 import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
 import { blockReason, evidenceMode, MAX_NOTE_LENGTH, noteIssue, taskActionKind, type TaskActionKind } from "@/lib/human-tasks";
 import { useAuth } from "@/providers/auth-provider";
 import type { TaskOut } from "@/types";
 
-type FormTask = Pick<TaskOut, "state" | "step_type" | "check_result" | "requires_evidence"> & { id: number };
+type FormTask = Pick<TaskOut, "state" | "step_type" | "check_result" | "requires_evidence" | "outcomes"> & { id: number };
 
 const NOTE_LABEL: Record<TaskActionKind, string> = {
   complete: "tasks.noteOptional",
@@ -32,7 +33,8 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
   const [note, setNote] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
   const { pending, error, submit } = useTaskSubmit(onDone);
-  if (!kind) return null;
+  // The closure decision has its own action (ClosureDecisionAction); «تم» is refused there (409).
+  if (!kind || isClosureDecision(task)) return null;
 
   const mode = evidenceMode(kind, task.requires_evidence, user?.permissions);
   const input = { kind, requiresEvidence: mode !== "none", hasEvidence: evidence !== null, note, canUpload: mode !== "no_permission" };

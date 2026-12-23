@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSteps } from "./case-timeline";
 import { riyadhClock, riyadhInstant } from "./datetime";
 import { confirmErrorMessage } from "./masar-branch";
-import { canRecordReply, checkReply, MAX_REPLY_TEXT, recordMasarReply, waitingTone, type ReplyForm } from "./masar-reply";
+import { awaitsMasarReply, canRecordReply, checkReply, isMasarReplyStep, MAX_REPLY_TEXT, recordMasarReply, waitingTone, type ReplyForm } from "./masar-reply";
 import ar from "@/i18n/ar.json";
 import type { CaseDetail, TaskOut } from "@/types";
 
@@ -32,6 +32,22 @@ const REPLY_STEP: TaskOut = {
 
 const MANAGER = ["masar_replies:record", "closure_decisions:decide", "cases:read", "tasks:read"];
 
+describe("the reply step and when it waits (outcomes from the contract, not the text)", () => {
+  it("is the robot step whose outcomes are closure / no_closure, in any order", () => {
+    expect(isMasarReplyStep(REPLY_STEP)).toBe(true);
+    expect(isMasarReplyStep({ ...REPLY_STEP, outcomes: ["closure", "no_closure"] })).toBe(true);
+    expect(isMasarReplyStep({ ...REPLY_STEP, outcomes: ["transfer", "cancel"] })).toBe(false);
+    expect(isMasarReplyStep({ ...REPLY_STEP, outcomes: ["closure", "no_closure", "other"] })).toBe(false);
+  });
+
+  it("waits while escalated even without a waiting text: the API still takes a manual reply", () => {
+    const escalated = { ...REPLY_STEP, state: "escalated" as const, waiting_ar: null };
+    expect(awaitsMasarReply(escalated)).toBe(true);
+    expect(canRecordReply(escalated, MANAGER)).toBe(true);
+    expect(canRecordReply(escalated, ["cases:read"])).toBe(false);
+  });
+});
+
 describe("canRecordReply: only on the step the API marks as waiting, with the permission", () => {
   it("is offered to the licensing manager and to an admin (*:*)", () => {
     expect(canRecordReply(REPLY_STEP, MANAGER)).toBe(true);
@@ -39,7 +55,11 @@ describe("canRecordReply: only on the step the API marks as waiting, with the pe
   });
 
   it.each([
-    ["no waiting text (the step does not wait)", { ...REPLY_STEP, waiting_ar: null }, MANAGER],
+    ["pending with no waiting text (no request open yet)", { ...REPLY_STEP, waiting_ar: null }, MANAGER],
+    ["another robot step with a waiting text", { ...REPLY_STEP, outcomes: null }, MANAGER],
+    ["a human step with the same outcomes", { ...REPLY_STEP, step_type: "human" as const }, MANAGER],
+    ["the reply step once done", { ...REPLY_STEP, state: "done" as const }, MANAGER],
+    ["the reply step while its result is checked", { ...REPLY_STEP, state: "checking" as const }, MANAGER],
     ["the field missing (an older API)", { ...REPLY_STEP, waiting_ar: undefined }, MANAGER],
     ["an upcoming step without an id", { ...REPLY_STEP, id: null }, MANAGER],
     ["a role without masar_replies:record", REPLY_STEP, ["cases:read", "tasks:complete"]],
@@ -141,11 +161,20 @@ describe("recordMasarReply", () => {
   });
 });
 
-describe("the case timeline: the waiting text", () => {
+describe("the case timeline: waiting text and outcomes", () => {
   const c = (timeline: TaskOut[]): Pick<CaseDetail, "timeline" | "current_step"> => ({ timeline, current_step: null });
 
-  it("carries the waiting text of the waiting step, and none once it is answered", () => {
+  it("carries the waiting text of the waiting step", () => {
     expect(buildSteps(c([REPLY_STEP]))[0].waiting).toBe(WAITING_AR);
-    expect(buildSteps(c([{ ...REPLY_STEP, state: "done", waiting_ar: null }]))[0].waiting).toBeNull();
+  });
+
+  it("carries the outcome of a finished step only", () => {
+    const done = { ...REPLY_STEP, state: "done" as const, outcome: "closure", waiting_ar: null };
+    expect(buildSteps(c([done]))[0]).toMatchObject({ outcome: "closure", waiting: null });
+    expect(buildSteps(c([{ ...REPLY_STEP, outcome: "closure" }]))[0].outcome).toBeNull();
+  });
+
+  it.each(["closure", "no_closure", "transfer", "cancel"] as const)("names the outcome %s in Arabic", (outcome) => {
+    expect(ar.stepOutcomes[outcome]).toMatch(/[؀-ۿ]/);
   });
 });

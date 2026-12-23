@@ -2,13 +2,13 @@
 
 import { useTranslate } from "@refinedev/core";
 import { Loader2, MessageSquareReply } from "lucide-react";
-import { useState } from "react";
 
 import { BTN_PRIMARY, BTN_SECONDARY, Field, INPUT, Notice } from "@/components/ui/form-bits";
 import { Modal } from "@/components/ui/modal";
 import { MAX_REPLY_TEXT, type ReplyForm, type ReplyIssue } from "@/lib/masar-reply";
 
 import { useMasarReply } from "./use-masar-reply";
+import { useTaskDialog } from "./use-task-dialog";
 
 /**
  * «تسجيل الإفادة يدويًا»: the button and its dialog. The caller decides when it is offered
@@ -17,16 +17,15 @@ import { useMasarReply } from "./use-masar-reply";
  */
 export function MasarReplyAction({ taskId, onDone }: { taskId: number; onDone: () => void }) {
   const t = useTranslate();
-  const [openFor, setOpenFor] = useState<number | null>(null);
-  const close = () => setOpenFor(null);
+  const dialog = useTaskDialog<true>(taskId);
   return (
     <>
-      <button type="button" onClick={() => setOpenFor(taskId)} className={`mt-3 ${BTN_PRIMARY}`}>
+      <button type="button" onClick={() => dialog.open(true)} className={`mt-3 ${BTN_PRIMARY}`}>
         <MessageSquareReply className="size-4" aria-hidden />
         {t("masarReply.action")}
       </button>
-      {openFor === taskId && (
-        <MasarReplyDialog key={taskId} taskId={taskId} onClose={close} onDone={() => (close(), onDone())} />
+      {dialog.value && (
+        <MasarReplyDialog key={taskId} taskId={taskId} onClose={dialog.close} onDone={() => (dialog.close(), onDone())} />
       )}
     </>
   );
@@ -62,6 +61,8 @@ function MasarReplyDialog({ taskId, onClose, onDone }: { taskId: number; onClose
   );
 }
 
+const WHEN_ERROR = "masar-reply-when-error";
+
 function ReplyFields({ form, edit, issues, pending }: {
   form: ReplyForm;
   edit: (change: Partial<ReplyForm>) => void;
@@ -69,6 +70,8 @@ function ReplyFields({ form, edit, issues, pending }: {
   pending: boolean;
 }) {
   const t = useTranslate();
+  // One message for the date and the time: both controls are invalid and point at it.
+  const whenState = { "aria-invalid": Boolean(issues.when), "aria-describedby": issues.when ? WHEN_ERROR : undefined };
   return (
     <fieldset disabled={pending} className="space-y-4">
       <fieldset aria-required aria-describedby={issues.closure ? "masar-reply-closure-error" : undefined}>
@@ -84,14 +87,14 @@ function ReplyFields({ form, edit, issues, pending }: {
         {issues.closure && <p id="masar-reply-closure-error" role="alert" className="mt-1 text-xs text-danger-ink">{t(issues.closure)}</p>}
       </fieldset>
       <Field label={t("masarReply.text")} hint={t("masarReply.textHint", { max: MAX_REPLY_TEXT })} error={issues.text ? t(issues.text, { max: MAX_REPLY_TEXT }) : null}>
-        <textarea value={form.text} onChange={(e) => edit({ text: e.target.value })} rows={3} maxLength={MAX_REPLY_TEXT * 2} className={INPUT} />
+        <textarea value={form.text} onChange={(e) => edit({ text: e.target.value })} rows={3} maxLength={MAX_REPLY_TEXT * 2} aria-invalid={Boolean(issues.text)} className={INPUT} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t("masarReply.day")} error={issues.when ? t(issues.when) : null}>
-          <input type="date" required value={form.day} onChange={(e) => edit({ day: e.target.value })} dir="ltr" className={INPUT} />
+        <Field label={t("masarReply.day")} error={issues.when ? t(issues.when) : null} errorId={WHEN_ERROR}>
+          <input type="date" required value={form.day} onChange={(e) => edit({ day: e.target.value })} {...whenState} dir="ltr" className={INPUT} />
         </Field>
         <Field label={t("masarReply.time")} hint={t("masarReply.timeHint")}>
-          <input type="time" required value={form.time} onChange={(e) => edit({ time: e.target.value })} dir="ltr" className={INPUT} />
+          <input type="time" required value={form.time} onChange={(e) => edit({ time: e.target.value })} {...whenState} dir="ltr" className={INPUT} />
         </Field>
       </div>
     </fieldset>

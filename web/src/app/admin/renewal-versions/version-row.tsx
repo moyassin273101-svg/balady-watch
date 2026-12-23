@@ -3,7 +3,7 @@
 import { useTranslate } from "@refinedev/core";
 import { Check, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BTN_PRIMARY, BTN_SECONDARY, Notice } from "@/components/ui/form-bits";
 import { Modal } from "@/components/ui/modal";
@@ -12,15 +12,26 @@ import { formatDateTime } from "@/lib/datetime";
 import { versionRefusal, setRenewalVersion, versionChoices } from "@/lib/renewal-versions";
 import type { RenewalVersionOut } from "@/types";
 
-/** One kind: its versions as radio options, the current and default ones marked, and «حفظ». */
-export function VersionRow({ row, onSaved }: { row: RenewalVersionOut; onSaved: (next: RenewalVersionOut) => void }) {
+/**
+ * One kind: its versions as radio options, the current and default ones marked, and «حفظ».
+ * `focusOnMount`: the row that replaced a saved one puts the focus on its chosen version.
+ */
+export function VersionRow({ row, focusOnMount = false, onSaved }: {
+  row: RenewalVersionOut;
+  focusOnMount?: boolean;
+  onSaved: (next: RenewalVersionOut) => void;
+}) {
   const t = useTranslate();
   const [picked, setPicked] = useState(row.version);
   const [confirming, setConfirming] = useState(false);
+  const fieldset = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (focusOnMount) fieldset.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }, [focusOnMount]);
   const kind = t(`renewalVersions.kinds.${row.template_kind}`, row.template_kind);
   return (
     <li className="rounded-xl border border-line bg-surface p-4">
-      <fieldset>
+      <fieldset ref={fieldset}>
         <legend className="text-base font-semibold">{kind}</legend>
         {row.updated_at && <p className="text-xs text-muted">{t("renewalVersions.updatedAt", { at: formatDateTime(row.updated_at) })}</p>}
         <div className="mt-3 flex flex-wrap gap-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useReducer, useState } from "react";
+import { useCallback, useReducer, useState } from "react";
 
 import { useLoad } from "@/hooks/use-load";
 import { can } from "@/lib/permissions";
@@ -9,7 +9,6 @@ import {
   DEFAULT_DAYS,
   EMPTY_FORM,
   listRobotClients,
-  mergeClient,
   revokeRobotClient,
   rotateRobotClient,
   splitIssued,
@@ -19,6 +18,7 @@ import {
   type ClientForm,
   type FormErrors,
 } from "@/lib/robot-clients";
+import { clientListReducer, clientListView, EMPTY_LIST } from "@/lib/robot-clients-list";
 import { useAuth } from "@/providers/auth-provider";
 import type { RobotClientOut } from "@/types";
 
@@ -96,12 +96,15 @@ export function useRobotClients(fallback: string) {
   const { status, user } = useAuth();
   const allowed = can(user?.permissions, "robots", "manage");
   const loaded = useLoad(() => (allowed ? listRobotClients() : Promise.resolve([])), allowed ? "clients" : "none");
-  const [changes, setChanges] = useState<RobotClientOut[]>([]);
+  const [list, change] = useReducer(clientListReducer, EMPTY_LIST);
+  // A list that arrives replaces the rows; a refresh that fails leaves them as they are.
+  if (loaded.data && loaded.data !== list.base) change({ type: "loaded", rows: loaded.data });
+  if (loaded.error && loaded.error !== list.error) change({ type: "failed", error: loaded.error });
   // The token lives only here, in memory, until its dialog closes (lib/robot-clients.ts).
   const [tokens, dispatch] = useReducer(tokenReducer, []);
   const token = tokens[0] ?? null;
 
-  const onSaved = useCallback<Saved>((client) => setChanges((old) => [...old, client]), []);
+  const onSaved = useCallback<Saved>((client) => change({ type: "saved", client }), []);
   const showToken = useCallback<ShowToken>(
     (issued, kind) => {
       const split = splitIssued(issued, kind);
@@ -111,10 +114,11 @@ export function useRobotClients(fallback: string) {
     [onSaved],
   );
   const closeToken = useCallback(() => dispatch({ type: "close" }), []);
-  const reload = useCallback(() => (setChanges([]), loaded.reload()), [loaded]);
-  const rows = useMemo(() => changes.reduce(mergeClient, loaded.data ?? []), [changes, loaded.data]);
+  const { reload: load } = loaded;
+  const reload = useCallback(() => (change({ type: "refresh" }), load()), [load]);
+  const view = clientListView(list, loaded);
 
   const form = useCreateForm(showToken, fallback);
   const action = useClientAction(onSaved, showToken, fallback);
-  return { status, allowed, loaded, rows, reload, form, action, token, closeToken };
+  return { status, allowed, view, reload, form, action, token, closeToken };
 }

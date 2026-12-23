@@ -9,7 +9,7 @@ import { RobotClientsTable } from "@/components/robot-clients/robot-clients-tabl
 import { TokenDialog } from "@/components/robot-clients/token-dialog";
 import { BTN_PRIMARY } from "@/components/ui/form-bits";
 import { NoPermissionState } from "@/components/ui/no-permission-state";
-import { ErrorState, LoadingState } from "@/components/ui/screen-state";
+import { ErrorState, LoadingState, PanelError } from "@/components/ui/screen-state";
 
 import { useRobotClients } from "./use-robot-clients";
 
@@ -34,11 +34,21 @@ function ClientsHeader({ onAdd }: { onAdd: (() => void) | null }) {
   );
 }
 
+/** A failed read above rows that stay: the last list's rows, or only the rows saved here. */
+function RefreshBanner({ onlySaved, busy, onRetry }: { onlySaved: boolean; busy: boolean; onRetry: () => void }) {
+  const t = useTranslate();
+  return (
+    <div className="overflow-hidden rounded-xl border border-danger-soft">
+      <PanelError message={t(onlySaved ? "robotClients.loadFailedSavedOnly" : "robotClients.refreshFailed")} onRetry={onRetry} busy={busy} />
+    </div>
+  );
+}
+
 /** «توكنات الروبوتات»: tenant admins only (`robots:manage`), docs/features/robot-clients.md. */
 export function RobotClients() {
   const t = useTranslate();
   const page = useRobotClients(t("robotClients.loadFailed"));
-  const { form, action } = page;
+  const { form, action, view } = page;
 
   if (page.status === "loading") return <LoadingState />;
   // The app shell already guards this page (lib/page-permissions.ts); kept as a second check.
@@ -57,16 +67,19 @@ export function RobotClients() {
           onCancel={form.cancel}
         />
       )}
-      {page.loaded.loading && <LoadingState />}
-      {page.loaded.error && <ErrorState error={page.loaded.error} onRetry={page.reload} />}
-      {/* Rows saved here stay visible even when the list itself failed to load. */}
-      {(page.loaded.data || page.rows.length > 0) && (
-        <RobotClientsTable
-          rows={page.rows}
-          onRefresh={page.reload}
-          onRotate={(client) => action.ask({ kind: "rotate", client })}
-          onRevoke={(client) => action.ask({ kind: "revoke", client })}
-        />
+      {view.kind === "loading" && <LoadingState />}
+      {view.kind === "error" && <ErrorState error={view.error} onRetry={page.reload} />}
+      {/* A refresh never clears the table: a failed one keeps the rows under a banner. */}
+      {view.kind === "rows" && (
+        <div className="space-y-3">
+          {view.refreshError && <RefreshBanner onlySaved={view.onlySaved} busy={view.refreshing} onRetry={page.reload} />}
+          <RobotClientsTable
+            rows={view.rows}
+            onRefresh={page.reload}
+            onRotate={(client) => action.ask({ kind: "rotate", client })}
+            onRevoke={(client) => action.ask({ kind: "revoke", client })}
+          />
+        </div>
       )}
       {action.action && (
         <ConfirmClientDialog

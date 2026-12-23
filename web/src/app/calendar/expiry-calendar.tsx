@@ -8,15 +8,14 @@ import { CalendarFilterBar, MonthNav } from "@/components/calendar/calendar-tool
 import { DayDialog } from "@/components/calendar/day-dialog";
 import { MonthGrid } from "@/components/calendar/month-grid";
 import { MonthSide } from "@/components/calendar/month-side";
-import { Notice } from "@/components/ui/form-bits";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/screen-state";
 import { useLoad } from "@/hooks/use-load";
 import {
   FIRST_MONTH,
+  LAST_MONTH,
   calendarHref,
   compareMonths,
   groupByDay,
-  lastMonth,
   monthOf,
   monthParam,
   monthSummary,
@@ -56,9 +55,10 @@ export function ExpiryCalendar() {
   const { ym, filters, go } = useCalendarQuery(today);
   const [openDay, setOpenDay] = useState<string | null>(null);
   const key = calendarHref(ym, filters);
-  const month = useLoad(() => loadMonth(ym, today, filters), `${key}&today=${today}`);
+  // Reloaded when Riyadh's day changes too: the API's `days_left` moves with it.
+  const month = useLoad(() => loadMonth(ym, filters), `${key}&today=${today}`);
   const branches = useList<BranchOut>({ resource: "branches", pagination: { mode: "off" } });
-  const days = useMemo(() => groupByDay(month.data?.items ?? [], ym), [month.data, ym]);
+  const days = useMemo(() => groupByDay(month.data ?? [], ym), [month.data, ym]);
   const summary = useMemo(() => monthSummary(days), [days]);
   const total = [...days.values()].reduce((sum, items) => sum + items.length, 0);
 
@@ -72,7 +72,7 @@ export function ExpiryCalendar() {
         <MonthNav
           ym={ym}
           canPrev={compareMonths(ym, FIRST_MONTH) > 0}
-          canNext={compareMonths(ym, lastMonth(today)) < 0}
+          canNext={compareMonths(ym, LAST_MONTH) < 0}
           onMonth={(delta) => go(shiftMonth(ym, delta), filters)}
           onToday={() => go(monthOf(today), filters)}
         />
@@ -83,7 +83,6 @@ export function ExpiryCalendar() {
       {month.data && (
         <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
           <div className="space-y-3">
-            {month.data.partial && <Notice tone="warning">{t("calendar.partial")}</Notice>}
             {total === 0 && <EmptyState message={t("calendar.empty")} hint={t("calendar.emptyHint")} />}
             <p className="text-xs text-muted">{t("calendar.keyboardHint")}</p>
             <MonthGrid key={monthParam(ym)} ym={ym} today={today} days={days} onOpenDay={setOpenDay} />

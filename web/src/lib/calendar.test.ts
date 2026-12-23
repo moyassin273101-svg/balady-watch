@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  FIRST_MONTH,
+  LAST_MONTH,
   calendarHref,
   expiryBand,
   groupByDay,
@@ -11,13 +13,13 @@ import {
   moveFocus,
   overflow,
   parseMonthParam,
-  lastMonth,
   readFilters,
   readMonth,
   regionOptions,
   shiftMonth,
 } from "./calendar";
 import { addDays, daysBetween, daysInMonth, riyadhToday, weekColumn } from "./datetime";
+import { zGetAssetsAssetsGetQuery } from "@/schemas/generated/zod.gen";
 import type { AssetItem } from "@/types";
 
 const NONE = { region: null, branch: null, kind: null };
@@ -178,38 +180,64 @@ describe("filters in the address bar", () => {
 });
 
 describe("the months the calendar opens", () => {
-  it("ends at the last month the API returns whole (expires_within ≤ 3650 days)", () => {
-    // 2026-12-22 + 3650 days = 2036-12-19, inside December 2036: November is the last whole month.
-    expect(lastMonth("2026-12-22")).toEqual({ year: 2036, month: 11 });
-    // A limit on a month's last day keeps that month.
-    expect(lastMonth("2027-01-03")).toEqual({ year: 2036, month: 12 }); // + 3650 days = 2036-12-31
-  });
-
-  it("opens an asked month inside the range, else today's month", () => {
+  it("opens any asked month from 2000-01 to 2100-12, past ones too, else today's month", () => {
     expect(readMonth("2027-03", "2026-12-22")).toEqual({ year: 2027, month: 3 });
-    expect(readMonth("2000-01", "2026-12-22")).toEqual({ year: 2000, month: 1 });
-    expect(readMonth("2036-11", "2026-12-22")).toEqual({ year: 2036, month: 11 });
-    expect(readMonth("2036-12", "2026-12-22")).toEqual({ year: 2026, month: 12 });
-    expect(readMonth("2040-01", "2026-12-22")).toEqual({ year: 2026, month: 12 });
+    expect(readMonth("2000-01", "2026-12-22")).toEqual(FIRST_MONTH);
+    expect(readMonth("2019-06", "2026-12-22")).toEqual({ year: 2019, month: 6 });
+    expect(readMonth("2040-01", "2026-12-22")).toEqual({ year: 2040, month: 1 });
+    expect(readMonth("2100-12", "2026-12-22")).toEqual(LAST_MONTH);
+    expect(readMonth("2101-01", "2026-12-22")).toEqual({ year: 2026, month: 12 });
     expect(readMonth("1999-12", "2026-12-22")).toEqual({ year: 2026, month: 12 });
     expect(readMonth(null, "2026-12-22")).toEqual({ year: 2026, month: 12 });
+  });
+});
+
+describe("the month's range", () => {
+  it("runs from the first to the last day of the month", () => {
+    expect(monthBounds({ year: 2026, month: 12 })).toEqual({ first: "2026-12-01", last: "2026-12-31" });
+    expect(monthBounds({ year: 2027, month: 4 })).toEqual({ first: "2027-04-01", last: "2027-04-30" });
+  });
+
+  it("ends February on the 29th in a leap year only (2028 and 2000, not 2027 or 2100)", () => {
+    expect(monthBounds({ year: 2028, month: 2 }).last).toBe("2028-02-29");
+    expect(monthBounds({ year: 2000, month: 2 }).last).toBe("2000-02-29");
+    expect(monthBounds({ year: 2027, month: 2 }).last).toBe("2027-02-28");
+    expect(monthBounds({ year: 2100, month: 2 }).last).toBe("2100-02-28");
+  });
+
+  it("takes the month from Riyadh's date, not the device's or UTC's", () => {
+    // 21:30 UTC on 31 December is 00:30 on 1 January in Riyadh (UTC+3).
+    const today = riyadhToday(new Date("2026-12-31T21:30:00Z"));
+    expect(today).toBe("2027-01-01");
+    expect(monthBounds(readMonth(null, today))).toEqual({ first: "2027-01-01", last: "2027-01-31" });
+    // 20:59 UTC is still the 31st in Riyadh.
+    expect(readMonth(null, riyadhToday(new Date("2026-12-31T20:59:00Z")))).toEqual({ year: 2026, month: 12 });
   });
 });
 
 describe("the month's GET /assets query", () => {
   const filters = { region: "RYD", branch: "DEMO-01", kind: "balady" };
 
-  it("ends at the month's last day: expires_within from today, expired included", () => {
-    const q = monthQuery({ year: 2027, month: 1 }, "2026-12-22", filters);
-    expect(Object.fromEntries(q)).toEqual({ expires_within: "40", region: "RYD", branch_code: "DEMO-01", kind: "balady" });
-    expect(monthQuery({ year: 2026, month: 12 }, "2026-12-31", NONE).get("expires_within")).toBe("0");
+  it("asks for exactly the month with expires_from / expires_to, and the filters", () => {
+    const q = monthQuery({ year: 2027, month: 1 }, filters);
+    expect(Object.fromEntries(q)).toEqual({
+      expires_from: "2027-01-01",
+      expires_to: "2027-01-31",
+      region: "RYD",
+      branch_code: "DEMO-01",
+      kind: "balady",
+    });
   });
 
-  it("uses expired=true for a month that ended before today", () => {
-    expect(Object.fromEntries(monthQuery({ year: 2026, month: 11 }, "2026-12-22", NONE))).toEqual({ expired: "true" });
+  it("asks a past month the same way (no expired / expires_within)", () => {
+    expect(Object.fromEntries(monthQuery({ year: 2024, month: 2 }, NONE))).toEqual({
+      expires_from: "2024-02-01",
+      expires_to: "2024-02-29",
+    });
   });
 
-  it("caps expires_within at the API's 3650 days", () => {
-    expect(monthQuery({ year: 2040, month: 1 }, "2026-12-22", NONE).get("expires_within")).toBe("3650");
+  it("sends only values the generated query schema accepts", () => {
+    const q = Object.fromEntries(monthQuery({ year: 2100, month: 12 }, filters));
+    expect(zGetAssetsAssetsGetQuery.safeParse(q).success).toBe(true);
   });
 });

@@ -7,7 +7,7 @@ vi.mock("./oidc", () => ({
 }));
 
 import { ApiError } from "./api";
-import { MAX_PAGES, PAGE_SIZE, loadMonth, type PageReader } from "./calendar-api";
+import { PAGE_SIZE, loadMonth, type PageReader } from "./calendar-api";
 import { addDays } from "./datetime";
 import ar from "@/i18n/ar.json";
 import type { AssetItem } from "@/types";
@@ -38,63 +38,59 @@ function daily(start: string, count: number, firstId = 1): AssetItem[] {
   return Array.from({ length: count }, (_, i) => item(firstId + i, addDays(start, i) as string));
 }
 
-describe("loadMonth (GET /assets read from the end)", () => {
-  it("reads the total, then one page when everything fits", async () => {
-    const api = fakeApi(daily("2026-11-20", 30));
-    const month = await loadMonth(DEC, "2026-12-01", NONE, api.read);
-    expect(api.calls).toEqual([{ limit: 1, offset: 0 }, { limit: 30, offset: 0 }]);
-    expect(month.partial).toBe(false);
-    expect(month.items).toHaveLength(30);
+describe("loadMonth (GET /assets for exactly the month)", () => {
+  it("reads one page when the month fits", async () => {
+    const api = fakeApi(daily("2026-12-01", 31));
+    const items = await loadMonth(DEC, NONE, api.read);
+    expect(api.calls).toEqual([{ limit: PAGE_SIZE, offset: 0 }]);
+    expect(items).toHaveLength(31);
   });
 
-  it("reads backwards from the end and stops at the month's first day", async () => {
-    // 1000 licenses that expired before December, then 31 in December.
-    const api = fakeApi([...daily("2023-01-01", 1000), ...daily("2026-12-01", 31, 5000)]);
-    const month = await loadMonth(DEC, "2026-12-01", NONE, api.read);
-    expect(api.calls).toEqual([{ limit: 1, offset: 0 }, { limit: PAGE_SIZE, offset: 831 }]);
-    expect(month.items.filter((a) => a.expiry_date.startsWith("2026-12"))).toHaveLength(31);
-    expect(month.partial).toBe(false);
-  });
-
-  it("keeps going while a page is still inside the month", async () => {
-    const busy = Array.from({ length: 450 }, (_, i) => item(i + 1, "2026-12-15"));
-    const api = fakeApi([...daily("2026-11-01", 5, 9000), ...busy]);
-    const month = await loadMonth(DEC, "2026-12-01", NONE, api.read);
-    expect(api.calls.slice(1)).toEqual([
-      { limit: 200, offset: 255 },
-      { limit: 200, offset: 55 },
-      { limit: 55, offset: 0 },
-    ]);
-    expect(month.items.filter((a) => a.expiry_date === "2026-12-15")).toHaveLength(450);
-  });
-
-  it("stops after MAX_PAGES and marks the month partial", async () => {
-    const crowded = Array.from({ length: PAGE_SIZE * (MAX_PAGES + 1) }, (_, i) => item(i + 1, "2026-12-20"));
+  it("reads forward page by page to the total, with no cap (more than the old 2000)", async () => {
+    const crowded = Array.from({ length: PAGE_SIZE * 11 + 7 }, (_, i) => item(i + 1, "2026-12-20"));
     const api = fakeApi(crowded);
-    const month = await loadMonth(DEC, "2026-12-01", NONE, api.read);
-    expect(api.calls).toHaveLength(1 + MAX_PAGES);
-    expect(month.partial).toBe(true);
-    expect(month.items).toHaveLength(PAGE_SIZE * MAX_PAGES);
+    const items = await loadMonth(DEC, NONE, api.read);
+    expect(api.calls).toHaveLength(12);
+    expect(api.calls.map((c) => c.offset)).toEqual(Array.from({ length: 12 }, (_, i) => i * PAGE_SIZE));
+    expect(items).toHaveLength(PAGE_SIZE * 11 + 7);
   });
 
-  it("answers an empty month with no items and no second call", async () => {
+  it("stops at the total without an extra call when the last page is full", async () => {
+    const api = fakeApi(Array.from({ length: PAGE_SIZE * 2 }, (_, i) => item(i + 1, "2026-12-05")));
+    await loadMonth(DEC, NONE, api.read);
+    expect(api.calls).toEqual([{ limit: PAGE_SIZE, offset: 0 }, { limit: PAGE_SIZE, offset: PAGE_SIZE }]);
+  });
+
+  it("keeps the contract's order (expiry, then id) as the API sends it", async () => {
+    const rows = [item(9, "2026-12-01"), item(2, "2026-12-02"), item(5, "2026-12-02")];
+    const items = await loadMonth(DEC, NONE, fakeApi(rows).read);
+    expect(items.map((a) => a.id)).toEqual([9, 2, 5]);
+  });
+
+  it("answers an empty month with no items after one call", async () => {
     const api = fakeApi([]);
-    expect(await loadMonth(DEC, "2026-12-01", NONE, api.read)).toEqual({ items: [], partial: false });
-    expect(api.calls).toEqual([{ limit: 1, offset: 0 }]);
+    expect(await loadMonth(DEC, NONE, api.read)).toEqual([]);
+    expect(api.calls).toEqual([{ limit: PAGE_SIZE, offset: 0 }]);
   });
 
   it("lets an API error through (the screen shows its Arabic message and a retry)", async () => {
     const read: PageReader = async () => {
       throw new ApiError(403, "ليست لديك صلاحية");
     };
-    await expect(loadMonth(DEC, "2026-12-01", NONE, read)).rejects.toMatchObject({ status: 403 });
+    await expect(loadMonth(DEC, NONE, read)).rejects.toMatchObject({ status: 403 });
   });
 
-  it("sends the month's filters with every page", async () => {
+  it("sends the month's range and filters with every page", async () => {
     const seen: string[] = [];
-    const read: PageReader = async (params) => (seen.push(params.toString()), { data: [], total: 0 });
-    await loadMonth(DEC, "2026-12-22", { region: "RYD", branch: "DEMO-01", kind: "balady" }, read);
-    expect(seen).toEqual(["expires_within=9&region=RYD&branch_code=DEMO-01&kind=balady&limit=1&offset=0"]);
+    const rows = Array.from({ length: PAGE_SIZE + 1 }, (_, i) => item(i + 1, "2024-02-29"));
+    const read: PageReader = async (params) => {
+      seen.push(params.toString());
+      const offset = Number(params.get("offset"));
+      return { data: rows.slice(offset, offset + PAGE_SIZE), total: rows.length };
+    };
+    await loadMonth({ year: 2024, month: 2 }, { region: "RYD", branch: "DEMO-01", kind: "balady" }, read);
+    const range = "expires_from=2024-02-01&expires_to=2024-02-29&region=RYD&branch_code=DEMO-01&kind=balady";
+    expect(seen).toEqual([`${range}&limit=200&offset=0`, `${range}&limit=200&offset=200`]);
   });
 });
 
@@ -103,7 +99,7 @@ describe("the screen's Arabic texts", () => {
   const keys = [
     "title", "subtitle", "prev", "next", "today", "legend", "gridLabel", "dayLabel", "todayMark", "chipLabel",
     "more", "moreLabel", "dayTitle", "close", "keyboardHint", "thisMonth", "monthTotal", "byKind", "renewing",
-    "noneRenewing", "empty", "emptyHint", "partial", "region", "allRegions", "noRegion",
+    "noneRenewing", "empty", "emptyHint", "region", "allRegions", "noRegion",
     ...["expired", "within30", "within90", "ok"].map((band) => `bands.${band}`),
     ...["sat", "sun", "mon", "tue", "wed", "thu", "fri"].map((day) => `weekdays.${day}`),
   ];

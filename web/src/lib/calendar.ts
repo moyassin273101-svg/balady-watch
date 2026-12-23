@@ -37,27 +37,17 @@ export function parseMonthParam(value: string | null): YearMonth | null {
   return year >= 2000 && year <= 2100 && month >= 1 && month <= 12 ? { year, month } : null;
 }
 
-/** GET /assets `expires_within` maximum (openapi.json). */
-export const MAX_DAYS_AHEAD = 3650;
-/** The first month the calendar opens. */
+/** The first and last months the calendar opens (the address bar's years, 2000-2100). */
 export const FIRST_MONTH: YearMonth = { year: 2000, month: 1 };
+export const LAST_MONTH: YearMonth = { year: 2100, month: 12 };
 
 export function compareMonths(a: YearMonth, b: YearMonth): number {
   return a.year * 12 + a.month - (b.year * 12 + b.month);
 }
 
-/** The last month the API can return whole: every day within MAX_DAYS_AHEAD of today. */
-export function lastMonth(today: string): YearMonth {
-  const limit = addDays(today, MAX_DAYS_AHEAD) ?? today;
-  const ym = monthOf(limit);
-  return monthBounds(ym).last === limit ? ym : shiftMonth(ym, -1);
-}
-
-/** The month from the address bar when the calendar can show it whole, else today's month. */
+/** The month from the address bar (2000-01 to 2100-12), else today's month. */
 export function readMonth(value: string | null, today: string): YearMonth {
-  const asked = parseMonthParam(value);
-  const fits = asked !== null && compareMonths(asked, FIRST_MONTH) >= 0 && compareMonths(asked, lastMonth(today)) <= 0;
-  return fits ? asked : monthOf(today);
+  return parseMonthParam(value) ?? monthOf(today);
 }
 
 export function shiftMonth({ year, month }: YearMonth, delta: number): YearMonth {
@@ -196,16 +186,12 @@ export function calendarHref(ym: YearMonth, filters: CalendarFilters): string {
 }
 
 /**
- * GET /assets parameters that end at the month's last day. The API has no "from" date, so
- * the lower end is the list's order (soonest expiry first): see calendar-api.ts.
- * A month that ends before today: `expired=true` (expiry < today); otherwise
- * `expires_within` = days from today to the month's last day (expired ones included).
+ * GET /assets parameters for exactly the month: `expires_from` = its first day and
+ * `expires_to` = its last day (both inclusive, openapi.json), past and future months alike.
  */
-export function monthQuery(ym: YearMonth, today: string, filters: CalendarFilters): URLSearchParams {
-  const params = new URLSearchParams();
-  const ahead = daysBetween(today, monthBounds(ym).last) ?? 0;
-  if (ahead < 0) params.set("expired", "true");
-  else params.set("expires_within", String(Math.min(ahead, MAX_DAYS_AHEAD)));
+export function monthQuery(ym: YearMonth, filters: CalendarFilters): URLSearchParams {
+  const { first, last } = monthBounds(ym);
+  const params = new URLSearchParams({ expires_from: first, expires_to: last });
   if (filters.region) params.set("region", filters.region);
   if (filters.branch) params.set("branch_code", filters.branch);
   if (filters.kind) params.set("kind", filters.kind);

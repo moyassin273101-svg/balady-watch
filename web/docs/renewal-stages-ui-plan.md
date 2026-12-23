@@ -71,7 +71,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 |---|---|---|
 | step state, waiting text | EXISTS | `CaseDetail.timeline[].state`, `waiting_ar` |
 | Masar request open | EXISTS | `TaskOut.masar_request_open` |
-| Masar request number | MISSING | `CaseDetail.stages[0].proof[]` (no field exposes `masar_requests.request_no`) |
+| Masar request number | MISSING | `CaseDetail.stages[key=masar_request].proof[]` (no field exposes `masar_requests.request_no`) |
 | robot failure reason | EXISTS | `GET /api/v1/cases/{case_id}/robot-runs` → `RobotRunItem.error`, `error_code` |
 
 ### Stage 2: Masar reply — «رد مسار»
@@ -86,7 +86,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 | manual reply | EXISTS | `POST /api/v1/tasks/{task_id}/masar-reply` → `MasarReplyIn.closure`, `reply_text`, `replied_at` |
 | reply result | EXISTS | `MasarReplyOut.verdict`, `task` |
 | closure decision | EXISTS | `POST /api/v1/tasks/{task_id}/closure-decision` → `ClosureDecisionIn.decision`, `reason`, `target_branch_id` |
-| stored reply for a done stage (read) | MISSING | `CaseDetail.stages[1].proof[]` |
+| stored reply for a done stage (read) | MISSING | `CaseDetail.stages[key=masar_reply].proof[]` |
 | case ended by closure | EXISTS | `CaseDetail.outcome`, `state` |
 
 ### Stage 3: Submit on Balady — «تقديم طلب التجديد في بلدي»
@@ -121,7 +121,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 | «تمت الموافقة» | EXISTS | `POST /api/v1/tasks/{task_id}/complete` (`TaskComplete.note`, `outcome`) |
 | SLA | EXISTS | `MyTaskOut.due_at`, `sla_stage`, `sla_ratio`, `overdue` |
 | `nafath_verify` reading | MISSING (shape) | `TaskOut.check_result` EXISTS as a free object; keys `approved`, `read_at` are not in the contract |
-| stage status running vs needs_human | MISSING | `CaseDetail.stages[3].status` |
+| stage status running vs needs_human | MISSING | `CaseDetail.stages[key=nafath].status` |
 
 ### Stage 5: Request documents — «طلب المستندات»
 - **Screen:** panel on `/cases/[id]` with two rows (lease contract, Civil Defense certificate),
@@ -141,7 +141,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 |---|---|---|
 | upload a lease contract (signed in) | EXISTS | `POST /api/v1/documents`, kind `lease_contract` |
 | kind `cd_certificate` | MISSING | `POST /api/v1/documents` kind value |
-| per-document state (missing / uploaded / skipped / refused) | MISSING | `CaseDetail.stages[4].proof[]` with `kind`, `state`, `document_id`, `reason` |
+| per-document state (missing / uploaded / skipped / refused) | MISSING | `CaseDetail.stages[key=documents].proof[]` with `kind`, `state`, `document_id`, `reason` |
 | link sent at / to whom (role only, no address) | MISSING | same item, `link_sent_at`, `recipient_role` |
 | public page info | MISSING | `POST /api/v1/upload-links/info` (body `token`) → `branch_name`, `document_kind`, `expires_at` |
 | public upload | MISSING | `POST /api/v1/upload-links/upload` (multipart: `token`, `file`) |
@@ -158,7 +158,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 | «تم» with evidence | EXISTS | `POST /api/v1/tasks/{task_id}/complete` (`evidence_file_id`), `TaskOut.requires_evidence` |
 | screenshot upload | EXISTS | `POST /api/v1/documents` kind `evidence` |
 | robot error code (`PORTAL_REFUSED_FILE`, …) | EXISTS | `RobotRunItem.error_code` |
-| confirmation number | MISSING | `CaseDetail.stages[5].proof[]` |
+| confirmation number | MISSING | `CaseDetail.stages[key=attach].proof[]` |
 
 ### Stage 7: Approve the fees — «اعتماد الرسوم»
 - **Screen:** existing approval card (approve / reject + reason).
@@ -205,7 +205,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 | Field | Status | Where |
 |---|---|---|
 | waiting text | EXISTS | `TaskOut.waiting_ar` |
-| issued date | MISSING | `CaseDetail.stages[9].proof[]` |
+| issued date | MISSING | `CaseDetail.stages[key=tracking].proof[]` |
 
 ### Stage 11: Download the license, update the expiry — «تنزيل الرخصة وتحديث الانتهاء»
 - **Screen:** proof panel with the license file and the new expiry.
@@ -228,7 +228,7 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 | Field | Status | Where |
 |---|---|---|
 | closed at | EXISTS | `CaseDetail.closed_at`, `state` |
-| archive record / missing proof list | MISSING | `CaseDetail.stages[11].proof[]` |
+| archive record / missing proof list | MISSING | `CaseDetail.stages[key=archive].proof[]` |
 
 ## 3. Cross-stage screens
 
@@ -276,7 +276,7 @@ Grouped per endpoint; all additive under `/api/v1`.
 
 1. **`GET /api/v1/cases/{case_id}` (`CaseDetail`)**: `stages[]` = `{no, key, name_ar, status,
    proof[], deadline_at}` with `status` an enum of the five values plus `not_applicable`;
-   each `proof` item `{kind, label_ar, value, document_id, state, reason, at}`; also
+   each `proof` item `{kind, label_ar, value, document_id, state, reason, at, link_sent_at, recipient_role}`; the UI addresses stages by the stable `key` (never the array index, since a tenant without Masar has 10 stages); also
    `portal_request_no`, `attempt`, `attempts[]`, `portal_deadline_at`, `deadline_stage`.
    Stage 4 proof (`approved`, `read_at`), stage 9 (`paid`, `read_at`), stage 10 (issued date),
    stage 1 (Masar request no.).

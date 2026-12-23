@@ -15,9 +15,11 @@ runs the quick subset (admin, fixed seed, few examples). Rate limits are off her
 their own tests): a fuzz run is many requests from one user by design.
 """
 import faulthandler
+import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -45,6 +47,7 @@ from .authz_routes import PUBLIC
 from .conftest import FakeVerifier, auth
 
 B = "fuzz-other"
+SEED_DAY = date(2026, 12, 15)       # the seeded data does not depend on the day of the run
 ROLES = {"admin": "admin@fuzz.test", "licensing_manager": "manager@fuzz.test",
          "regional_manager": "regional@fuzz.test"}
 QUICK = settings(max_examples=3, deadline=None, derandomize=True, database=None,
@@ -89,11 +92,11 @@ def _first(session: Session, model: type, **where: object) -> int:
     return int(session.scalars(q.order_by(model.id)).first())
 
 
-def _seed(session: Session) -> World:
+def _seed(session: Session, today: date | None = None) -> World:
     session.add_all([Tenant(id=A, name="Fuzz A"), Tenant(id=B, name="Fuzz B")])
     session.commit()
-    seed_demo(session, tenant_id=A)
-    seed_demo(session, tenant_id=B)
+    seed_demo(session, tenant_id=A, today=today)
+    seed_demo(session, tenant_id=B, today=today)
     _grant(session, ROLES["admin"], "admin", ("global", None))
     _grant(session, ROLES["licensing_manager"], "licensing_manager", ("global", None))
     _grant(session, ROLES["regional_manager"], "regional_manager", ("region", "central"))
@@ -118,7 +121,7 @@ def world() -> Iterator[World]:
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine)
     with factory() as s:
-        made = _seed(s)
+        made = _seed(s, today=SEED_DAY)
 
     def _db() -> Iterator[Session]:
         s = factory()
@@ -159,13 +162,26 @@ def no_server_error(ctx: object, response: object, case: object) -> bool:
     return True
 
 
+def server_text(body: str) -> str:
+    """The answer without what the caller sent: a 422's `detail[*].input` echoes the request
+    (a fuzzer's "sqlalchemy." there is not a leak); everything the server wrote stays."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return body
+    if isinstance(data, dict) and isinstance(data.get("detail"), list):
+        data["detail"] = [{k: v for k, v in d.items() if k != "input"}
+                          if isinstance(d, dict) else d for d in data["detail"]]
+    return json.dumps(data, ensure_ascii=False)
+
+
 def no_leak(ctx: object, response: object, case: object) -> bool:
     """A custom check: no stack trace, server path or SQL in any answer."""
     raw = getattr(response, "content", b"") or b""
     kind = str(getattr(response, "headers", {}).get("content-type", [""])).lower()
     if not any(t in kind for t in ("json", "text", "html")):
         return True                         # a file (xlsx, pdf): not an error body
-    match = LEAK.search(raw.decode("utf-8", errors="replace"))
+    match = LEAK.search(server_text(raw.decode("utf-8", errors="replace")))
     if match:
         raise AssertionError(f"internal detail in the answer: {match.group(0)[:80]!r}")
     return True
@@ -277,3 +293,13 @@ def test_another_tenants_ids_are_404(world: World, method: str, path: str) -> No
                                          params=_required_query(method, path))
     assert r.status_code == 404, (method, url, r.status_code, r.text[:200])
     assert not LEAK.search(r.text)
+
+
+def test_the_leak_check_ignores_echoed_input_only() -> None:
+    echoed = json.dumps({"detail": [{"type": "x", "loc": ["query", "q"],
+                                     "msg": "bad", "input": "sqlalchemy.exc"}]})
+    assert not LEAK.search(server_text(echoed))
+    written = json.dumps({"detail": [{"type": "x", "loc": ["query", "q"],
+                                      "msg": "sqlalchemy.exc.OperationalError", "input": "1"}]})
+    assert LEAK.search(server_text(written))
+    assert LEAK.search(server_text('{"detail": "Traceback (most recent call last)"}'))

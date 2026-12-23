@@ -99,6 +99,7 @@ export function useRobotClients(fallback: string) {
   const [list, change] = useReducer(clientListReducer, EMPTY_LIST);
   // A list that arrives replaces the rows; a refresh that fails leaves them as they are.
   if (loaded.data && loaded.data !== list.base) change({ type: "loaded", rows: loaded.data });
+  if (loaded.error && loaded.error !== list.error) change({ type: "failed", error: loaded.error });
   // The token lives only here, in memory, until its dialog closes (lib/robot-clients.ts).
   const [tokens, dispatch] = useReducer(tokenReducer, []);
   const token = tokens[0] ?? null;

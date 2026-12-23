@@ -71,7 +71,8 @@ routes are in `lib/api-contract.ts`, so both directions are checked against the 
 | Loading | «جارٍ التحميل…» |
 | No permission | the app shell's no-permission page (the page also checks `robots:manage` itself) |
 | List failed (nothing shown yet) | the error with a retry button |
-| Refresh failed (rows shown) | the rows stay as they were; above them a banner «تعذّر تحديث القائمة. الصفوف المعروضة من آخر تحميل ناجح وقد لا تكون محدّثة.» with «إعادة المحاولة» (spins while it runs); the table is never cleared |
+| Refresh failed (rows shown) | the rows stay as they were; above them a banner «تعذّر تحديث القائمة. الصفوف المعروضة من آخر تحميل ناجح وقد لا تكون محدّثة.» with «إعادة المحاولة»; the banner stays while its retry runs (the button spins and keeps its keyboard focus) and goes when a list arrives; the table is never cleared |
+| First load failed, rows saved here | those rows under «تعذّر تحميل القائمة. تُعرض فقط التوكنات التي أُنشئت أو عُدّلت في هذه الصفحة، وقد توجد توكنات أخرى.» |
 | Refreshing | the rows stay; no loading state in their place |
 | Empty | «لا توجد توكنات روبوتات بعد.» |
 | Write failed | the API's Arabic message in the form or the dialog; nothing else changes |
@@ -109,7 +110,8 @@ Checked in a browser as `admin` on the local stack (2026-12-21): create, rotate,
 Escape, revoke; after closing, the token was in neither the page, storage nor the URL.
 
 `web/src/lib/robot-clients-list.test.ts` (2026-12-23, `fix/web-robot-tokens-refresh`): refresh
-fails -> the rows already shown stay and the banner shows; rows saved on the page since the
+fails -> the rows already shown stay and the banner shows; the banner stays during its own
+retry; a failed first load with rows saved here says only those rows are known; rows saved on the page since the
 last list stay too; the loading and full error states only while nothing was shown; a list
 that arrives replaces the rows and drops the changes it has; a row saved while a refresh was
 on its way is kept. Checked in a browser on the local stack: two rows, the list read made to

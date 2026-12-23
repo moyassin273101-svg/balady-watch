@@ -40,11 +40,12 @@ export function PanelError({ message, onRetry, busy }: { message: string; onRetr
         <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden />
         {message}
       </p>
+      {/* aria-disabled, not disabled: a retry pressed from the keyboard keeps its focus while it runs. */}
       <button
         type="button"
-        onClick={onRetry}
-        disabled={busy}
-        className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-60"
+        onClick={busy ? undefined : onRetry}
+        aria-disabled={busy || undefined}
+        className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-canvas aria-disabled:opacity-60"
       >
         <RotateCw className={`size-4 ${busy ? "animate-spin" : ""}`} aria-hidden />
         {t("app.retry")}

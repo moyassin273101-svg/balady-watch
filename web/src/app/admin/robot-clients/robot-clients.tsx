@@ -64,7 +64,11 @@ export function RobotClients() {
         <div className="space-y-3">
           {view.refreshError && (
             <div className="overflow-hidden rounded-xl border border-danger-soft">
-              <PanelError message={t("robotClients.refreshFailed")} onRetry={page.reload} busy={view.refreshing} />
+              <PanelError
+                message={t(view.onlySaved ? "robotClients.loadFailedSavedOnly" : "robotClients.refreshFailed")}
+                onRetry={page.reload}
+                busy={view.refreshing}
+              />
             </div>
           )}
           <RobotClientsTable

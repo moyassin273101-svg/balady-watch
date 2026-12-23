@@ -83,10 +83,11 @@ past month (the `GET /assets` range it asks for). File: `web/e2e/demo-path.spec.
 `web/playwright.config.ts`.
 
 - **Password:** the existing `KC_DEMO_PASSWORD`, from the process env or else the repository's
-  `.env`. Never hardcoded and never printed; traces, screenshots and videos are off, so no
-  typed value is written to `web/test-results/`.
+  `.env`. Never hardcoded and never printed: it is set in the form through `evaluate`, not
+  `fill` (a failed fill writes its value into the error), and traces, screenshots and videos
+  are off, so it is not written to `web/test-results/` either.
 - **Once per machine:** `pnpm exec playwright install chromium` (the browser goes to the user's
   cache, not the repository).
-- **Options:** `SMOKE_BASE_URL` (default `http://localhost:3000`), `SMOKE_USER` (another demo
-  user).
+- **Web app:** `http://localhost:3000` only, the one origin the local Keycloak client
+  `balady-web` redirects back to. **Option:** `SMOKE_USER` (another demo user).
 - Not in `pnpm test` (vitest reads `src/` only) and not in CI: CI has no Keycloak or demo data.

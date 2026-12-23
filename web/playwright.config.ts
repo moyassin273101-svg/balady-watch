@@ -22,7 +22,8 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   reporter: "list",
   use: {
-    baseURL: process.env.SMOKE_BASE_URL ?? "http://localhost:3000",
+    // The only origin the local Keycloak client (balady-web) accepts redirects back to.
+    baseURL: "http://localhost:3000",
     locale: "ar-SA",
     timezoneId: "Asia/Riyadh",
     trace: "off",

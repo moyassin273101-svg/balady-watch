@@ -27,9 +27,15 @@ async function signIn(page: Page): Promise<void> {
   await page.getByRole("button", { name: ar.auth.login, exact: true }).click();
   // Keycloak's login form (realm "deraah", default theme ids).
   await page.locator("#username").fill(USER);
-  await page.locator("#password").fill(demoPassword());
+  // Not `fill`: a failed fill writes its value into the error's call log. An `evaluate`
+  // argument never appears in Playwright's logs or errors, so the password is never printed.
+  const password = page.locator("#password");
+  await password.waitFor();
+  await password.evaluate((input, value) => {
+    (input as HTMLInputElement).value = value;
+  }, demoPassword());
   await page.locator("#kc-login").click();
-  await page.waitForURL(/localhost:3000\/dashboard/);
+  await page.waitForURL(/\/dashboard(\?|$)/);
 }
 
 /** The first license (in the bands above) whose page links to an open case; null if none. */

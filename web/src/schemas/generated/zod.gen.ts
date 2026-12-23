@@ -452,7 +452,7 @@ export const zBatchResultItem = z.object({
     error_message: z.string().max(2000).nullish(),
     masar_branch_name: z.string().max(400).nullish(),
     masar_request_no: z.string().max(128).nullish(),
-    match_score: z.number().gte(0).lte(1).nullish(),
+    match_score: z.number().nullish(),
     replied_at: z.string().max(64).nullish(),
     reply_text: z.string().max(4000).nullish(),
     status: z.string().max(16),

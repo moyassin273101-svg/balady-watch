@@ -21,7 +21,7 @@ from app.services import audit
 from app.services.agent_steps import record_agent_step
 from app.services.events import emit
 from app.services.handoff import hand_to_human, set_case_state, touch
-from app.services.masar_work import MAX_ATTEMPTS, OPEN, definitions, set_fields
+from app.services.masar_work import MAX_ATTEMPTS, OPEN, WAITING, definitions, set_fields
 from app.services.robots import accounts_by_key
 from app.timeutil import utc_now
 
@@ -61,8 +61,9 @@ def each(session: Session, items: list[dict[str, Any]],
     out = []
     for raw in items:
         try:
-            out.append(one(raw))
-            session.commit()
+            result = one(raw)
+            session.commit()            # the verdict is given only once it is stored
+            out.append(result)
         except Invalid as e:
             session.rollback()
             out.append(verdict(raw, "invalid", str(e)))
@@ -77,8 +78,10 @@ def claimed_task(session: Session, client: RobotClient, work_id: object) -> Task
     """The tenant's task of this work id (None: unknown)."""
     if not isinstance(work_id, int) or isinstance(work_id, bool):
         raise Invalid("work_id مطلوب")
+    # Locked: two results for one claim at once are taken one after the other, so the
+    # second sees the claim the first released (and attempts are never counted twice).
     return session.scalars(select(Task).where(Task.tenant_id == client.tenant_id,
-                                              Task.id == work_id)).first()
+                                              Task.id == work_id).with_for_update()).first()
 
 
 def check_claim(task: Task, claim_id: str, at: datetime) -> None:
@@ -160,6 +163,8 @@ def _open_item(session: Session, client: RobotClient, body: dict[str, Any],
     if status != "failed":
         raise Invalid("الحالة done أو failed فقط")
     check_claim(task, body["claim_id"], at)
+    if task.state not in WAITING:           # cancelled by a renewal meanwhile: never reopen
+        raise Invalid(EXPIRED_AR)
     return _failed(session, client, body, task, item, at)
 
 
@@ -228,6 +233,9 @@ def _branch_name(item: dict[str, Any]) -> str | None:
 def _check_match(task: Task, item: dict[str, Any]) -> None:
     """A branch with no saved Masar name is chosen by the robot: it must be sure (§j.1)."""
     score = item.get("match_score")
+    if score is not None and (not isinstance(score, int | float) or isinstance(score, bool)
+                              or not 0 <= score <= 1):
+        raise Invalid("match_score بين 0 و1")
     if not task.case.asset.branch.masar_branch_name and (
             not isinstance(score, int | float) or score < MIN_SCORE):
         raise Invalid(UNSURE_AR)

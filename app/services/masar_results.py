@@ -153,6 +153,7 @@ def open_results(session: Session, client: RobotClient, body: dict[str, Any],
 
 def _open_item(session: Session, client: RobotClient, body: dict[str, Any],
                item: dict[str, Any], at: datetime) -> dict[str, Any]:
+    _check_score(item)                      # every path: done, failed, a repeat
     task = claimed_task(session, client, item.get("work_id"))
     if task is None:
         _refused(session, client, item, "unknown_work")
@@ -230,12 +231,16 @@ def _branch_name(item: dict[str, Any]) -> str | None:
     return name.strip()
 
 
-def _check_match(task: Task, item: dict[str, Any]) -> None:
-    """A branch with no saved Masar name is chosen by the robot: it must be sure (§j.1)."""
+def _check_score(item: dict[str, Any]) -> None:
     score = item.get("match_score")
     if score is not None and (not isinstance(score, int | float) or isinstance(score, bool)
                               or not 0 <= score <= 1):
         raise Invalid("match_score بين 0 و1")
+
+
+def _check_match(task: Task, item: dict[str, Any]) -> None:
+    """A branch with no saved Masar name is chosen by the robot: it must be sure (§j.1)."""
+    score = item.get("match_score")
     if not task.case.asset.branch.masar_branch_name and (
             not isinstance(score, int | float) or score < MIN_SCORE):
         raise Invalid(UNSURE_AR)

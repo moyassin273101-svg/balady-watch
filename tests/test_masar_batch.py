@@ -413,3 +413,12 @@ def test_a_failed_result_for_a_cancelled_task_reopens_nothing(
     assert _verdicts(r) == ["invalid"]
     session.refresh(task)
     assert task.state == "cancelled" and case.state != "waiting_human"
+
+
+def test_a_failed_item_with_a_bad_score_is_invalid_too(api_client: TestClient, session: Session,
+                                                        case: Case, token: str) -> None:
+    w = _work(api_client, token)
+    r = _results(api_client, token, w["claim_id"], [
+        {"work_id": _task(session, case, OPEN).id, "status": "failed",
+         "error_code": "PORTAL_DOWN", "match_score": 7}])
+    assert _verdicts(r) == ["invalid"]

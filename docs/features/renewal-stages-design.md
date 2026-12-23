@@ -323,22 +323,30 @@ public upload page (minimal, Arabic, no navigation).
 
 ## 12. Open questions for the owner
 
-1. **Upload without an account:** may the contracts manager and the CD officer upload with
-   the link alone (no sign-in), as proposed? Or must they have a platform account (safer,
-   more setup)?
-2. **The 5 days:** calendar days or Saudi working days? Counted from the Balady submission
-   time or from the next day?
-3. **At expiry:** is resubmission always the answer, or may the licensing manager extend the
-   deadline (if Balady allows it)?
-4. **Nafath proof:** is the robot's reading of the request status on Balady (§2.3) enough, or should the person
-   upload a screenshot?
-5. **Contacts:** one contracts manager and one CD officer per tenant, or per region/branch?
-6. **The CD certificate:** "valid" means valid on the day of the request, or past the 5-day
-   deadline, or past a minimum period (e.g. 30 days)?
-7. **Stage 6 by hand:** if the attach robot is off or fails, may a person attach on Balady and
-   upload the confirmation screenshot as proof?
-8. **12 stages in the UI:** are the Masar stages (1–2) always counted, or shown as
-   "stage N of 10" for a tenant that does not use Masar?
-9. **Closure-ended cases:** show stages 3–12 as «لا ينطبق», or hide them?
-10. **Resubmission and documents:** may stage 5's files from the first attempt be reused for
-    the new request, or must they be uploaded again?
+None open: the owner answered all ten on 2026-12-23 (§13). Still to come from the owner:
+whether Balady allows extending the 5-day deadline (answer 3).
+
+## 13. Owner answers (Mohamed, 2026-12-23)
+
+1. **Upload without an account:** yes. The contracts manager and the Civil Defense officer
+   upload with a one-time link, with no platform account (§5 as designed).
+2. **The 5 days:** calendar days, counted from the moment of the submission on Balady
+   (`portal_deadline_at = submitted_at + 5 days`, §4).
+3. **At expiry:** resubmission. If Balady allows an extension, the owner will say so later;
+   until then there is no "extend" action.
+4. **Nafath proof:** the robot's reading of the request's status on Balady is enough
+   (`nafath_verify`, §2.3); no screenshot from the person.
+5. **Contacts:** one contracts manager and one Civil Defense officer per tenant for now; the
+   setting is built so a region may get its own later (`tenant_contacts` keyed by tenant and
+   an optional region, §5).
+6. **The Civil Defense certificate:** it must stay valid at least until the end of the 5-day
+   deadline to be attached automatically (and to be reused on a resubmission).
+7. **Stage 6 by hand:** if the attach robot is off or fails, a team member attaches the files
+   on Balady by hand and uploads the confirmation screenshot as the stage's proof (the same
+   proof as the robot's, through a «تم» with evidence on `attach_documents`).
+8. **Tenants without Masar:** shown as «المرحلة N من 10», counting only the stages that apply
+   to them (stages renumbered from the submission).
+9. **Cases ended by the closure decision:** stages 3–12 shown greyed out as «لا ينطبق»
+   (§2.1).
+10. **Resubmission and documents:** stage 5's files from the first attempt are reused when
+    still valid (answer 6's rule), without asking for them again (§4).

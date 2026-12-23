@@ -51,12 +51,17 @@ of its first open step.
 |---|---|---|
 | `not_started` | no step of the stage has begun | every step `pending` (not reached) |
 | `running` | a robot or the system works on it | a robot step `running`/`claimed`, a waiting stage (Masar reply, tracking) |
-| `needs_human` | a person must act | a `human`/`approval` task open, or an escalated robot step |
+| `needs_human` | a person must act | a `human`/`approval` task open, an escalated robot step, or stage 5 while either file is missing (the outside people are the ones acting) |
 | `done_with_proof` | finished **and** its proof is stored | every step `done` and the stage's proof present |
 | `blocked` | cannot move without a decision | the 5-day deadline expired (§4), the portal refused, a robot failed past its retries |
 
-Skipped stages (the closure path ends the case; stage 5's certificate already valid) show
-`done_with_proof` with the reason as their proof ("شهادة الدفاع المدني سارية ومرفقة تلقائيًا").
+- **Stage 5 with a valid certificate on file:** only the certificate *request* is skipped;
+  its proof is the attached existing file («شهادة الدفاع المدني سارية ومرفقة تلقائيًا»).
+  Stage 5 is `done_with_proof` only when **both** files are present (the lease contract is
+  always uploaded).
+- **Cases ended by the closure decision:** stages 3–12 never ran. They are shown as «لا
+  ينطبق» (`not_applicable`, a display value only, outside the five statuses), are never
+  `done_with_proof`, and are left out of the per-stage and per-status counts (Q9).
 
 ### 2.2 No done without proof
 - A step finishes through one service, `engine.finish_step` (today `finish_task` and friends),
@@ -86,10 +91,16 @@ Skipped stages (the closure path ends the case; stage 5's certificate already va
   SHA-256 only.
 
 ### 2.3 Nafath (stage 4)
-Today a human task with a 5-minute SLA. The proof is what the robot observes after the person
-approves on their phone (the Balady session goes on). If the robot cannot observe it, the
-person confirms «تمت الموافقة» and the robot's next stage verifies it; the confirmation
-alone is not proof. Open question Q4.
+Today a human task with a 5-minute SLA. Stage 4 gets **two steps**: `nafath_approval`
+(human, unchanged) and `nafath_verify` (agent check run by the Balady robot, `stage=4`): the
+robot reads the request's status on Balady and reports whether Nafath approval was received.
+- If the robot observes the approval in the same session (the usual case), `nafath_verify`
+  finishes at once with that observation as proof.
+- If not, the person's «تمت الموافقة» finishes `nafath_approval` only (no proof needed for
+  that step); stage 4 stays `running` until `nafath_verify` reads the approved status. The
+  stage's proof is the robot's reading, never the person's confirmation alone.
+- If the reading says "not approved" or fails past its retries, the stage turns
+  `needs_human` (the person approves again) or `blocked` (robot failure). Open question Q4.
 
 ## 3. Where stages are shown
 
@@ -131,7 +142,15 @@ the subject (the body links to the platform).
 - **Expiry** (stages 5–6 not `done_with_proof`): the current stage turns `blocked` with
   «انتهت مهلة بلدي — يلزم إعادة تقديم الطلب»; the suggested action is **resubmission**: a
   button for the licensing manager that reopens stage 3 (new request number, new deadline);
-  the old request number stays in the case's history. Run by the step engine like the SLA
+  the old request number stays in the case's history.
+- **What a resubmission resets.** Every proof of stages 3–6 is bound to the Balady request
+  (`portal_request_no` and an `attempt` number on the case). A resubmission starts attempt
+  N+1: stages 3, 4 and 6 return to `not_started` and need **new** proof bound to the new
+  request; their old proof stays in the history but never counts for attempt N+1. Stage 5's
+  **files** may be reused (a lease contract or a valid certificate does not depend on the
+  Balady request): they are linked to attempt N+1 automatically if still valid, otherwise
+  new upload links are sent (Q10). Stages 1–2 (Masar) are not reset.
+- Run by the step engine like the SLA
   and the Masar waiting stages (no new scheduler), `cases.deadline_stage` so nothing is
   sent twice.
 
@@ -217,7 +236,7 @@ the subject (the body links to the platform).
 | `GET /stages/needs-action` | `cases:read` + scope | §3 |
 | `POST /cases/{id}/resubmit` | `cases:resubmit` (licensing manager) + scope | only when `blocked` by the deadline; audited |
 | `GET/PUT /admin/tenant-contacts` | `settings:manage` | §5, audited |
-| `GET /upload-links/info` (token in body via POST) and `POST /upload-links/upload` | the token only (public, PUBLIC list) | §5; strict rate limit |
+| `POST /upload-links/info` and `POST /upload-links/upload` | the token only, in the body (public, PUBLIC list) | §5; strict rate limit; both POST so the token is never in a URL |
 
 Screens (web session): the stage bar on the case, the stage line on license/branch/dashboard,
 the needs-action page, the countdown, the resubmit dialog, the admin contacts page, the
@@ -263,7 +282,7 @@ public upload page (minimal, Arabic, no navigation).
    time or from the next day?
 3. **At expiry:** is resubmission always the answer, or may the licensing manager extend the
    deadline (if Balady allows it)?
-4. **Nafath proof:** is "the robot saw the session continue" enough, or should the person
+4. **Nafath proof:** is the robot's reading of the request status on Balady (§2.3) enough, or should the person
    upload a screenshot?
 5. **Contacts:** one contracts manager and one CD officer per tenant, or per region/branch?
 6. **The CD certificate:** "valid" means valid on the day of the request, or past the 5-day
@@ -272,3 +291,6 @@ public upload page (minimal, Arabic, no navigation).
    upload the confirmation screenshot as proof?
 8. **12 stages in the UI:** are the Masar stages (1–2) always counted, or shown as
    "stage N of 10" for a tenant that does not use Masar?
+9. **Closure-ended cases:** show stages 3–12 as «لا ينطبق», or hide them?
+10. **Resubmission and documents:** may stage 5's files from the first attempt be reused for
+    the new request, or must they be uploaded again?

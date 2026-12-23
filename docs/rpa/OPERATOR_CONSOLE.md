@@ -117,7 +117,12 @@ sequenceDiagram
   The step engine frees an action on its own: a `reserved` run not `started` within 2 minutes
   becomes `failed` (`START_LOST`); a `started` run whose console has sent no heartbeat for
   3 × interval becomes `lost` (alert `CONSOLE_OFFLINE`). A `lost` run blocks nothing new on
-  that console until it comes back and reports the job's real state (Robot JS job status);
+  that console until it comes back and reports the job's real state (Robot JS job status).
+  **Late reports:** a `started`, `finished` or heartbeat for a run already `failed` or
+  `lost` revives it to `started` if the action is still free; if another run holds the action
+  now, the answer is 409 and the console stops that job through Robot JS (its claim is
+  released by its own lease). The heartbeat carries the console's live `run_id`, so a lost
+  `started` report is repaired by the next heartbeat within 2 minutes, before `START_LOST`;
   other consoles may reserve the action again, and the leases keep any items still held by
   the old job (`SKIP LOCKED` gives a new job only free items).
 
@@ -178,9 +183,12 @@ which claims every ready Balady item of the tenant in one `/work` call.
 - **Identity:** a dedicated user per robot PC with the new role `robot_console` (no other
   role), signing in through Keycloak like any user (identity only). It holds only
   `rpa_console:listen` and `rpa_console:report`. The console row (`robot_consoles`) binds that
-  user to one tenant and a closed list of actions; every console endpoint resolves the
-  console from the principal and **never** from the request. It cannot read cases, assets,
-  tasks, users or files.
+  user to one tenant and a closed list of actions; every route guarded by `rpa_console:*`
+  resolves the console from the principal and **never** from the request. It cannot read
+  cases, assets, tasks, users or files. The two routes for people are not console routes:
+  `POST /resume` takes an operator (`robots:run`) and `/admin/robot-consoles` an admin
+  (`robots:manage`); both take the tenant from the principal and the console or action from
+  the request, checked against that tenant (another tenant's: 404).
 - **Events carry no personal data:** `{action, ready_count}` and, for runs, ids. No branch,
   licence or CR number, no names. Nafath's number is shown only on the authenticated
   console and dashboard for that tenant, never in the stream's generic events.
@@ -198,7 +206,12 @@ which claims every ready Balady item of the tenant in one `/work` call.
   only; the console starts a process only if the action is in its allow-list and the process
   name comes from the server map. **An event's payload is data:** the console never runs, opens or evaluates
   anything named in it; an unknown action is ignored and reported (`UNKNOWN_ACTION`).
-  Process arguments are none (the process gets its work from `/work`).
+  The process gets **one** argument: the `run_id` from `/reserve` (an id, not a secret). It
+  sends it as the optional, additive `console_run_id` of `/work`; the platform stores it on
+  the claim, so `/status` and `/release` (which name a `claim_id`) are tied to that run: a
+  status for a claim of another run, a run of another tenant or a run no longer live is
+  refused (404) and audited. No other argument, and nothing from an event, reaches the
+  process.
 - **Tenant isolation:** `robot_consoles`, `robot_console_runs` and `robot_ready_events` are
   `TenantScoped`; the stream and `/ready` filter by the console's tenant and actions; another
   tenant's console id is 404.
@@ -265,8 +278,10 @@ Settings (`.env.example`): `RPA_CONSOLE_RECHECK_SECONDS`, `RPA_CONSOLE_HEARTBEAT
 - The mock batch robot (`orchestrator/`) drives a full case: stage done → ready → console
   (mock) → process (mock) → results → next stage.
 
-Parts (one PR each, in order): (1) ready signal + `/ready` + migration; (2) stream,
-config, heartbeat, report, alerts, audit; (3) admin console CRUD; (4) frontend console page
+Parts (one PR each, in order): (1) ready signal + `/ready` + `/reserve` + the server-side
+recovery of runs (`START_LOST`, `lost`, late reports) + the lease rule for every batch
+action + migration; (2) stream, config, heartbeat, report, alerts, audit, batch `/status`
+and `/release`, `console_run_id`; (3) admin console CRUD; (4) frontend console page
 (`web/`, request to the frontend owner); (5) `balady_session` action and batching.
 
 ## 8. Open questions for the owner

@@ -49,6 +49,7 @@ dev = [
     "ruff==0.17.7",
     "pre-commit>=4",
     "mypy==2.5.0",
+    "schemathesis==4.36.5",
 ]
 # Optional agent traces (agents/renewal/tracing.py); the agent runs without it.
 observability = ["langfuse>=5,<6"]
@@ -60,9 +61,10 @@ include = ["app*", "api*", "orchestrator*", "agents*", "workflows*"]
 testpaths = ["tests"]
 pythonpath = ["."]
 # Plain `pytest` runs unit tests only; CI runs `pytest -m integration` separately.
-addopts = "-m 'not integration'"
+addopts = "-m 'not integration and not slow'"
 markers = [
     "integration: needs Postgres and/or Temporal (runs in CI; locally after docker compose up)",
+    "slow: long runs (the full API fuzzing): pytest -m slow",
 ]
 
 [tool.mypy]

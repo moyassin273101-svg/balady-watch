@@ -1,6 +1,6 @@
 # Review: feat/web-followups
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -20,6 +20,19 @@ changes requested
 ## Round 2
 
 _Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...8e990eb72a99 on 2026-12-23 11:16._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...445b7416dd58 on 2026-12-23 11:39._
 
 ### Verdict
 approve

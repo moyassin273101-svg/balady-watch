@@ -34,6 +34,16 @@ function ClientsHeader({ onAdd }: { onAdd: (() => void) | null }) {
   );
 }
 
+/** A failed read above rows that stay: the last list's rows, or only the rows saved here. */
+function RefreshBanner({ onlySaved, busy, onRetry }: { onlySaved: boolean; busy: boolean; onRetry: () => void }) {
+  const t = useTranslate();
+  return (
+    <div className="overflow-hidden rounded-xl border border-danger-soft">
+      <PanelError message={t(onlySaved ? "robotClients.loadFailedSavedOnly" : "robotClients.refreshFailed")} onRetry={onRetry} busy={busy} />
+    </div>
+  );
+}
+
 /** «توكنات الروبوتات»: tenant admins only (`robots:manage`), docs/features/robot-clients.md. */
 export function RobotClients() {
   const t = useTranslate();
@@ -62,15 +72,7 @@ export function RobotClients() {
       {/* A refresh never clears the table: a failed one keeps the rows under a banner. */}
       {view.kind === "rows" && (
         <div className="space-y-3">
-          {view.refreshError && (
-            <div className="overflow-hidden rounded-xl border border-danger-soft">
-              <PanelError
-                message={t(view.onlySaved ? "robotClients.loadFailedSavedOnly" : "robotClients.refreshFailed")}
-                onRetry={page.reload}
-                busy={view.refreshing}
-              />
-            </div>
-          )}
+          {view.refreshError && <RefreshBanner onlySaved={view.onlySaved} busy={view.refreshing} onRetry={page.reload} />}
           <RobotClientsTable
             rows={view.rows}
             onRefresh={page.reload}

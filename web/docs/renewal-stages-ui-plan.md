@@ -210,13 +210,17 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 ### Stage 11: Download the license, update the expiry — «تنزيل الرخصة وتحديث الانتهاء»
 - **Screen:** proof panel with the license file and the new expiry.
 - **Who:** read only.
-- **States:** running; done «انتهاء الرخصة الجديد: 2027-12-31»; blocked on robot failure.
+- **States:** running; done «انتهاء الرخصة الجديد: 2027-12-31»; blocked on robot failure;
+  **expiry unreadable** (missing, unreadable or Hijri in the robot result): needs_human
+  «تعذّر قراءة تاريخ الانتهاء الجديد، أدخله يدويًا من صفحة الرخصة» with a link to the
+  existing asset status/expiry update; the asset's old expiry is never shown as the new one.
 - **Proof:** license file + new expiry date.
 
 | Field | Status | Where |
 |---|---|---|
 | license file with signed URL | EXISTS | `GET /api/v1/assets/{asset_id}/documents` → `AssetDocument.download_url`, `expires_in`, `case_id` |
-| new expiry | EXISTS | `GET /api/v1/assets/{asset_id}` → `AssetItem.expiry_date` |
+| new expiry read by this case | MISSING | `CaseDetail.stages[key=license].proof[]` (`new_expiry_date` from the case's own `download_license` result); never taken from `AssetItem.expiry_date`, which a later renewal overwrites |
+| asset's current expiry (context only, not proof) | EXISTS | `GET /api/v1/assets/{asset_id}` → `AssetItem.expiry_date` |
 
 ### Stage 12: Close and archive — «الإغلاق والأرشفة»
 - **Screen:** final banner on the case and the full proof list.
@@ -278,7 +282,7 @@ Grouped per endpoint; all additive under `/api/v1`.
    proof[], deadline_at}` with `status` an enum of the five values plus `not_applicable`;
    each `proof` item `{kind, label_ar, value, document_id, state, reason, at, link_sent_at, recipient_role}`; the UI addresses stages by the stable `key` (never the array index, since a tenant without Masar has 10 stages); also
    `portal_request_no`, `attempt`, `attempts[]`, `portal_deadline_at`, `deadline_stage`.
-   Stage 4 proof (`approved`, `read_at`), stage 9 (`paid`, `read_at`), stage 10 (issued date),
+   Stage 4 proof (`approved`, `read_at`), stage 9 (`paid`, `read_at`), stage 10 (issued date), stage 11 (`new_expiry_date`, or a state for an unreadable date),
    stage 1 (Masar request no.).
 2. **`TaskOut` / `MyTaskOut`**: `stage` (int, nullable).
 3. **`GET /api/v1/cases` (`CaseItem`)**: `stage` `{no, name_ar, status}` or null.

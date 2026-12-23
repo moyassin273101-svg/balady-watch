@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web: `/admin/robot-clients`) |
-| Last updated | 2026-12-20, `feat/backend-robot-clients` (renewal v4 PR 2); web screen 2026-12-21, `feat/web-robot-clients` |
+| Last updated | 2026-12-20, `feat/backend-robot-clients` (renewal v4 PR 2); web screen 2026-12-21, `feat/web-robot-clients`; failed refresh keeps the rows 2026-12-23, `fix/web-robot-tokens-refresh` |
 | Owners | backend: Claude Code backend session · web: Claude Code frontend session |
 | Design | `docs/features/renewal-v4-design.md` §c, §g |
 
@@ -70,7 +70,9 @@ routes are in `lib/api-contract.ts`, so both directions are checked against the 
 |---|---|
 | Loading | «جارٍ التحميل…» |
 | No permission | the app shell's no-permission page (the page also checks `robots:manage` itself) |
-| List failed | the error with a retry button |
+| List failed (nothing shown yet) | the error with a retry button |
+| Refresh failed (rows shown) | the rows stay as they were; above them a banner «تعذّر تحديث القائمة. الصفوف المعروضة من آخر تحميل ناجح وقد لا تكون محدّثة.» with «إعادة المحاولة» (spins while it runs); the table is never cleared |
+| Refreshing | the rows stay; no loading state in their place |
 | Empty | «لا توجد توكنات روبوتات بعد.» |
 | Write failed | the API's Arabic message in the form or the dialog; nothing else changes |
 
@@ -85,6 +87,7 @@ the browser test, never a real one):
 ![The rotate confirmation with the new token's days](robot-clients/06-rotate-confirm.png)
 ![The revoke confirmation](robot-clients/07-revoke-confirm.png)
 ![The list after the revoke: status «ملغي», no actions](robot-clients/08-revoked.png)
+![A failed refresh: the banner above the rows, which stay (invented rows)](robot-clients/09-refresh-failed.png)
 
 CLI: `robot-client-create KEY --name --action ... [--days]`,
 `robot-client-rotate KEY`, `robot-client-revoke KEY`, `robot-client-list`.
@@ -105,6 +108,13 @@ navigation API; who sees the page and the menu entry. `nav.test.ts`: the «ال�
 Checked in a browser as `admin` on the local stack (2026-12-21): create, rotate, copy,
 Escape, revoke; after closing, the token was in neither the page, storage nor the URL.
 
+`web/src/lib/robot-clients-list.test.ts` (2026-12-23, `fix/web-robot-tokens-refresh`): refresh
+fails -> the rows already shown stay and the banner shows; rows saved on the page since the
+last list stay too; the loading and full error states only while nothing was shown; a list
+that arrives replaces the rows and drops the changes it has; a row saved while a refresh was
+on its way is kept. Checked in a browser on the local stack: two rows, the list read made to
+fail, «تحديث» -> banner above the same two rows; «إعادة المحاولة» by keyboard -> banner gone.
+
 ## 7. Security notes
 - Token = `bwr_` + 32 random bytes (`secrets`); only SHA-256 stored; never in logs, audit rows
   or list responses. The `bwr_` prefix lets `verified_claims` refuse it before Keycloak.
@@ -119,7 +129,8 @@ Escape, revoke; after closing, the token was in neither the page, storage nor th
   again. The issued answer's row is the answer without its `token` field (no strict parse, so
   an action value newer than the build cannot lose an issued token). Contract-mismatch logs
   (`lib/contract-log.ts`) hold field paths only, never values. Rows saved on the page stay
-  visible when the list itself failed to load.
+  visible when the list itself failed to load, and a failed refresh never clears the rows
+  (`lib/robot-clients-list.ts`); the banner's text is fixed, it shows no API detail.
 
 ## 8. Limits
 - No un-revoke (create a new client). The web offers rotate on an expired client (the API

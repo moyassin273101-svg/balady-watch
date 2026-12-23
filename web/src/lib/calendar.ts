@@ -109,7 +109,10 @@ export function groupByDay(items: readonly AssetItem[], ym: YearMonth): Map<stri
   const days = new Map<string, AssetItem[]>();
   for (const item of items) {
     if (!item.expiry_date.startsWith(prefix)) continue;
-    days.set(item.expiry_date, [...(days.get(item.expiry_date) ?? []), item]);
+    // Appended in place: a month has no cap, so copying the day's list per row would be quadratic.
+    const day = days.get(item.expiry_date);
+    if (day) day.push(item);
+    else days.set(item.expiry_date, [item]);
   }
   return days;
 }

@@ -126,6 +126,14 @@ describe("grouping and overflow", () => {
     expect(days.get("2026-12-05")?.map((a) => a.id)).toEqual([2, 3]);
   });
 
+  it("keeps a crowded day whole and in the API's order (no cap on a month)", () => {
+    const crowded = Array.from({ length: 20_000 }, (_, i) => asset(i + 1, "2026-12-15"));
+    const day = groupByDay(crowded, { year: 2026, month: 12 }).get("2026-12-15") ?? [];
+    expect(day).toHaveLength(20_000);
+    expect(day[0].id).toBe(1);
+    expect(day[19_999].id).toBe(20_000);
+  });
+
   it("shows up to three chips and +N for the rest", () => {
     expect(overflow([1, 2])).toEqual({ shown: [1, 2], more: 0 });
     expect(overflow([1, 2, 3])).toEqual({ shown: [1, 2, 3], more: 0 });

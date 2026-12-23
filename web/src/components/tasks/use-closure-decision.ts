@@ -24,8 +24,11 @@ export function useClosureDecision(taskId: number, decision: Decision, currentCo
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Only a branch still in the list is sent (closure-decision.ts chosenTarget).
+  // Only a branch still in the list is sent (closure-decision.ts chosenTarget). One the loaded
+  // list dropped is forgotten, so it never comes back selected beside a stale "choose" error:
+  // the user picks again (React's "adjust state on a prop change" pattern).
   const target = chosenTarget(targets, targetId);
+  if (targetId !== null && target === null && !branches.query.isLoading) setTargetId(null);
   const form: DecisionForm = decision === "transfer" ? { decision, targetId: target?.id ?? null } : { decision, reason };
 
   const edit = (change: { targetId?: number | null; reason?: string }): void => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { awaitsClosureDecision, checkDecision, isClosureDecision, MAX_CANCEL_REASON, takeClosureDecision, transferTargets } from "./closure-decision";
+import { awaitsClosureDecision, checkDecision, chosenTarget, isClosureDecision, MAX_CANCEL_REASON, takeClosureDecision, transferTargets } from "./closure-decision";
 import { taskActionKind } from "./human-tasks";
 import { confirmErrorMessage } from "./masar-branch";
 import ar from "@/i18n/ar.json";
@@ -58,6 +58,22 @@ describe("transferTargets", () => {
     const branches = [branch(1, "RYD-001"), branch(2, "RYD-002"), branch(3, "JED-001")];
     expect(transferTargets(branches, "RYD-001").map((b) => b.code)).toEqual(["RYD-002", "JED-001"]);
     expect(transferTargets([branch(1, "RYD-001")], "RYD-001")).toEqual([]);
+  });
+});
+
+describe("chosenTarget", () => {
+  const before = [branch(2, "RYD-002"), branch(3, "JED-001")];
+
+  it("is the picked branch while the list still offers it", () => {
+    expect(chosenTarget(before, 3)?.code).toBe("JED-001");
+    expect(chosenTarget(before, null)).toBeNull();
+  });
+
+  it("is nothing once a refresh drops the picked branch, so the submit asks for a branch again", () => {
+    const after = [branch(2, "RYD-002")];
+    const target = chosenTarget(after, 3);
+    expect(target).toBeNull();
+    expect(checkDecision({ decision: "transfer", targetId: target?.id ?? null })).toEqual({ issue: "closureDecision.errors.target" });
   });
 });
 

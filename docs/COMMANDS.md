@@ -67,3 +67,27 @@ pnpm run gen:api                     # regenerate src/types/api.d.ts from ../ope
 pnpm run --if-present gen:zod        # regenerate src/schemas/generated/*.gen.ts (once it exists)
 # auditing a candidate dependency before recommending it: docs/DEPENDENCIES.md "Comparing candidates"
 ```
+
+### Demo-path smoke test (local only)
+
+One command, in `web/`, while the local dev stack runs (skill `demo-setup`: infra, the seeded
+demo data, the API and the built web app on http://localhost:3000):
+
+```powershell
+pnpm run smoke
+```
+
+It signs in as `admin@deraah.test` (Keycloak), checks the dashboard's KPI cards, opens a
+license with an open case, the case and its timeline, then the calendar on this month and on a
+past month (the `GET /assets` range it asks for). File: `web/e2e/demo-path.spec.ts`; settings:
+`web/playwright.config.ts`.
+
+- **Password:** the existing `KC_DEMO_PASSWORD`, from the process env or else the repository's
+  `.env`. Never hardcoded and never printed: it is set in the form through `evaluate`, not
+  `fill` (a failed fill writes its value into the error), and traces, screenshots and videos
+  are off, so it is not written to `web/test-results/` either.
+- **Once per machine:** `pnpm exec playwright install chromium` (the browser goes to the user's
+  cache, not the repository).
+- **Web app:** `http://localhost:3000` only, the one origin the local Keycloak client
+  `balady-web` redirects back to. **Option:** `SMOKE_USER` (another demo user).
+- Not in `pnpm test` (vitest reads `src/` only) and not in CI: CI has no Keycloak or demo data.

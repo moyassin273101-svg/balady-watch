@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (web), on the existing `GET /api/v1/assets` |
-| Last updated | 2026-12-22, `feat/web-calendar` |
+| Last updated | 2026-12-23, `feat/web-followups` (the month by `expires_from` / `expires_to`) |
 | Owners | backend: none (no API change) · web: Claude Code frontend session |
 | Design | replaces the «قريبًا» placeholder at `/calendar` (`web/src/components/layout/nav.ts`, «المزيد») |
 
@@ -30,25 +30,23 @@ No new endpoint and no change. The calendar reads only what `/assets` already re
 
 | Method and path | Guard | Request | Response schema | Notes |
 |---|---|---|---|---|
-| `GET /api/v1/assets` | `assets:read` + branch scope (`api/cases.py`) | `expires_within` (days from today, expired included) or `expired=true`; `region`, `branch_code`, `kind`; `limit` (≤ 200), `offset` | `AssetItem[]`, header `X-Total-Count` | sorted by expiry, soonest first (`app/services/assets.py`) |
+| `GET /api/v1/assets` | `assets:read` + branch scope (`api/cases.py`) | `expires_from` = the month's first day, `expires_to` = its last day (inclusive); `region`, `branch_code`, `kind`; `limit` (≤ 200), `offset` | `AssetItem[]`, header `X-Total-Count` | order in the contract: `expiry_date`, then `id` |
 | `GET /api/v1/branches` | as on `/assets` | — | `BranchOut[]` | the branch and region options (same call as the `/assets` filter) |
 
-**How a month is read** (`web/src/lib/calendar-api.ts`). The API has an upper bound on the
-expiry date but no lower one, and sorts soonest first, so the month is the end of the list:
-1. The upper end is the month's last day: `expires_within = days(today → last day)` when the
-   month ends today or later, else `expired=true` (a month that ended before today).
-2. One call with `limit=1` reads the total from `X-Total-Count`.
-3. Pages of 200 are read from the end backwards until a page starts before the month's first
-   day. Licenses that expired long before the month are not loaded, past that one page.
-4. After 10 pages (2000 licenses) the screen says the month is shown in part
-   («يعرض التقويم جزءًا من تراخيص هذا الشهر لكثرتها…»).
+**How a month is read** (`web/src/lib/calendar-api.ts`). The month is asked for directly:
+1. `expires_from` / `expires_to` are the month's first and last day, the same for a past, the
+   current or a future month (`monthQuery` in `web/src/lib/calendar.ts`).
+2. Pages of 200 are read from offset 0 until `X-Total-Count` is reached or a page comes back
+   short. There is no page cap: every license of the month is shown.
+3. The rows keep the order the contract writes (`expiry_date`, then `id`); the web does not
+   sort them again. The month grid and the side list («هذا الشهر») use the same rows.
 
-"Today" is Riyadh's (`riyadhToday` in `web/src/lib/datetime.ts`), the day `days_left` counts
-from; an open page checks it every minute, so it moves on after midnight.
+"Today" is Riyadh's (`riyadhToday` in `web/src/lib/datetime.ts`): it picks the month that
+opens first and marks today in the grid. An open page checks it every minute and reloads the
+month after midnight, because the API's `days_left` moves with it.
 
-**Months shown.** From 2000-01 to the last month the API can return whole: every day within
-`expires_within` ≤ 3650 of today (`lastMonth`), about ten years ahead. The arrows stop at
-both ends; a `?month=` outside the range opens today's month. All date arithmetic is in `web/src/lib/datetime.ts` (UTC midnights, no device zone).
+**Months shown.** From 2000-01 to 2100-12 (the years the address bar accepts). The arrows
+stop at both ends; a `?month=` outside the range opens today's month. All date arithmetic is in `web/src/lib/datetime.ts` (UTC midnights, no device zone).
 
 **Errors** are the API's: the screen shows the shared error state with the API's Arabic
 `detail` and «إعادة المحاولة»; a 403 shows the shared "no permission" page. Out-of-scope
@@ -73,7 +71,6 @@ Route `/calendar` (`web/src/app/calendar/page.tsx`, `expiry-calendar.tsx`); comp
 | Empty | «لا تنتهي أي رخصة في هذا الشهر.» with «انتقل إلى شهر آخر، أو غيّر المنطقة أو الفرع أو النوع.»; the grid stays, to move on ![An empty month](expiry-calendar/07-empty.png) |
 | Loading | «جارٍ التحميل…» (shared `LoadingState`) |
 | Error (network / 5xx) | the shared error state with the API's Arabic detail and «إعادة المحاولة» ![A 503 (staged)](expiry-calendar/08-error.png) |
-| Partial | the warning note above, past 2000 licenses for one month and filter (unit-tested, not staged) |
 | 403 | the shared "no permission" page |
 
 **Keyboard and screen readers.** The month is an ARIA grid with one day in the tab order.
@@ -97,11 +94,12 @@ with more than three licenses.
 | Keyboard moves (RTL arrows, weeks, Home / End, stays in the month) | `calendar.test.ts` "keyboard moves" |
 | Grouping by day, other months dropped; up to three chips and +N; band by `days_left`; summary by kind and in renewal | `calendar.test.ts` "grouping and overflow" |
 | Month and filters round-trip through the address bar; refused values dropped; region options | `calendar.test.ts` "filters in the address bar" |
-| The months the calendar opens (2000-01 to the last whole month the API returns) | `calendar.test.ts` "the months the calendar opens" |
-| The `GET /assets` parameters: `expires_within` from today, `expired=true` for a past month, the 3650 cap | `calendar.test.ts` "the month's GET /assets query" |
-| Reading from the end, stopping at the month's first day, the page cap and `partial`, an empty month, an API error passed through, the filters on every page | `web/src/lib/calendar-api.test.ts` |
+| The months the calendar opens (2000-01 to 2100-12, past months too) | `calendar.test.ts` "the months the calendar opens" |
+| The month's range: first and last day, February in leap years (2028, 2000) and not (2027, 2100), the month taken from Riyadh's date across midnight UTC | `calendar.test.ts` "the month's range" |
+| The `GET /assets` parameters: `expires_from` / `expires_to` and the filters, a past month the same way, accepted by the generated query schema | `calendar.test.ts` "the month's GET /assets query" |
+| Reading forward to the total with no cap, no extra call after a full last page, the contract's order kept, an empty month, an API error passed through, the range and filters on every page | `web/src/lib/calendar-api.test.ts` |
 | Every Arabic text the screen uses exists | `calendar-api.test.ts` "the screen's Arabic texts" |
-| Browser (Playwright, local stack, admin) | every state above; `?month=` and `?kind=` survive a reload; two `GET /assets` calls per month; Enter opens the day list and the focus comes back |
+| Browser (Playwright, local stack, admin) | every state above; `?month=` and `?kind=` survive a reload; one `GET /assets` call per month (up to 200 licenses); Enter opens the day list and the focus comes back |
 
 ## 7. Security notes
 - Authorization is the API's: `GET /assets` applies the role and the branch scope; the
@@ -112,12 +110,9 @@ with more than three licenses.
 
 ## 8. Known limits and follow-ups
 **Needs backend** (the calendar uses what exists instead):
-1. **Done (backend):** `GET /assets` takes `expires_from` / `expires_to` (dates, inclusive;
-   from after to is 422), and the order `expiry_date` ascending, then `id`, is in the route's
-   description in `openapi.json` (`tests/test_assets_expiry_range.py`). The web can now ask
-   for the month directly; until it does, the calendar reads the list from the end (§3).
-2. **Past months.** With the range, a past month is `expires_from`/`expires_to` too, instead
-   of `expired=true` read back from yesterday.
+1. **Done:** `GET /assets` takes `expires_from` / `expires_to` (backend #142), and the web
+   asks for the month with them (`feat/web-followups`): past months included, no page cap,
+   no "shown in part" note any more. Nothing is open for the backend here.
 
 Other limits: Gregorian only; no week view; suspended and cancelled licenses are shown by
 their days left like the others (their status shows in the day list).

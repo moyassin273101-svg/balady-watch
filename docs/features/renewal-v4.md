@@ -175,7 +175,8 @@ form («تسجيل القرار وإغلاق المهمة») under the new actio
 | web: the switch (versions, PUT body, 409 with the robots link, 403/404/422, admin only) | `web/src/lib/renewal-versions.test.ts` |
 | web: the manual reply (when offered, closure required, text ≤ 2000, Riyadh time with +03:00, not in the future, every refusal, `already_recorded`), the waiting tone and text | `web/src/lib/masar-reply.test.ts` |
 | web: the closure decision (which task, the states, branch targets, reason ≤ 2000, every refusal, «تم» hidden), the branch confirm (`waiting_for`, `masar_request_open`, candidates), the outcomes | `web/src/lib/closure-decision.test.ts`, `web/src/lib/masar-branch.test.ts`, `web/src/lib/masar-reply.test.ts` |
-| web: a task's dialog never shows, sends or closes for another task after a refresh | `web/src/lib/task-dialog.test.ts` |
+| web: a task's dialog never shows, sends or closes for another task after a refresh, and is dropped when the task changes (A → B → A does not reopen it) | `web/src/lib/task-dialog.test.ts` |
+| web: a transfer sends only a branch the refreshed list still offers; a dropped one asks for a branch again | `web/src/lib/closure-decision.test.ts` "chosenTarget" |
 
 ## 7. Security notes
 The tenant comes from the principal (route) or the CLI, never the body; the body forbids

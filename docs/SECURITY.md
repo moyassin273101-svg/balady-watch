@@ -78,6 +78,7 @@ client, and the contract is already in the repository.
 | trivy 0.77.0 (Apache-2.0) | `fs`: Python + npm packages (`pnpm-lock.yaml`); `config`: Dockerfile/Kubernetes/Helm/Terraform in `infra/` | | yes | HIGH, CRITICAL |
 | checkov 3.4.14 (Apache-2.0) | infrastructure as code in `infra/` | | yes | never: severities need a Prisma Cloud key (that would send data out) |
 | schemathesis 4.35.2 (MIT) | fuzzes every endpoint of `openapi.json` against a running API | | weekly | never (artifact) |
+| schemathesis 4.36.5 (MIT, Python package, dev extra) | property-based tests of `openapi.json` against the app in-process (`tests/test_api_fuzz.py`) | | yes (quick subset in `pytest`) | any failure |
 | ZAP 2.17.1 (Apache-2.0) | baseline (passive) scan of the web app | | weekly | never (artifact) |
 | Dependabot | weekly update PRs: pip, the npm ecosystem (`web/`, pnpm lockfile), GitHub Actions, docker-compose images; patch + minor grouped per ecosystem, each major in its own PR; a version update waits 7 days after the release (`cooldown`), security updates never wait | | | |
 
@@ -339,6 +340,36 @@ your database is never touched. That API gets no LLM or Langfuse keys and runs t
 extractor (`LLM_PROVIDER=fake`, `APP_ENV=test`): every upload gets the same valid extraction,
 so `POST /licenses/upload` is really exercised and fuzzed uploads never leave the machine. The token and the demo password are redacted from the output; the
 failures per check are in `.security/schemathesis/summary.md`.
+
+### Property-based API tests in pytest (`tests/test_api_fuzz.py`)
+
+The same idea without infrastructure: Schemathesis (the Python package, dev extra) reads the
+committed `openapi.json` and calls the FastAPI app **in-process** (a `TestClient`, without
+the app's lifespan) on an in-memory SQLite. No network, no Keycloak (conftest's
+`FakeVerifier`), files in memory, the offline extractor, rate limits off (they have their
+own tests). Two tenants are seeded with the fake demo data. Callers: `admin`,
+`licensing_manager`, a `regional_manager` scoped to one region, and a batch robot client
+token for `/rpa/batch/*`.
+
+Checks:
+- every generated request: no 5xx; the status, content type and body match the schema; no
+  stack trace, server file path or SQL in the answer;
+- every operation that is not in the public list (`tests/authz_routes.py`) answers 401
+  without a token;
+- tenant B's case, task, asset, branch, user and grant ids asked by tenant A's admin: 404.
+
+```powershell
+pytest tests/test_api_fuzz.py              # quick subset (part of plain `pytest` and CI): admin, fixed seed, 3 examples per operation, about 1.5 min
+pytest -m slow tests/test_api_fuzz.py      # full run: every role, 25 examples per operation, about 7 min
+pytest -m slow tests/test_api_fuzz.py -k regional_manager   # one role
+```
+
+`slow` tests are left out of plain `pytest` (`pyproject.toml` `addopts`). A test that hangs
+(longer than 60 s) stops the run with every thread's traceback (`faulthandler`), so CI never
+waits on it. The live event stream (`/cases/{case_id}/events/stream`) is not fuzzed: it never
+ends by design; its 401 and 404 are checked by the deterministic tests. False positives are
+written next to the rule they concern in the test file (for example a 422 echoing the
+caller's own input).
 
 **Expected scan results: none.** Any ST101 (server error), ST103 (undocumented status) or
 ST108 (response schema) is a bug. A missing LLM configuration is never a per-request 5xx:

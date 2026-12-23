@@ -5,6 +5,7 @@ import { Check, Circle, CircleDashed, ListChecks, Loader2, SkipForward, type Luc
 
 import { AgentPanel } from "@/components/agent/agent-panel";
 import { CaseRobotPanel } from "@/components/robot/case-robot-panel";
+import { CaseMasarPanel } from "@/components/tasks/case-masar-panel";
 import { CaseTaskPanel } from "@/components/tasks/case-task-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { pillClass } from "@/components/ui/status-pill";
@@ -46,6 +47,7 @@ export function CaseDetail({ c, onChanged }: { c: CaseDetailData; onChanged: () 
         <Timeline steps={steps} />
         <div className="space-y-6">
           <CaseTaskPanel c={c} onDone={onChanged} />
+          <CaseMasarPanel c={c} onDone={onChanged} />
           <AgentPanel live={live} />
           <CaseRobotPanel c={c} version={live.robotVersion} />
         </div>
@@ -116,6 +118,7 @@ function Timeline({ steps }: { steps: TimelineStepView[] }) {
                     </>
                   )}
                 </p>
+                {step.waiting && <p className="mt-0.5 text-xs text-escalated-ink">{step.waiting}</p>}
                 {step.at && <p className="mt-0.5 text-xs text-muted">{formatDateTime(step.at)}</p>}
               </div>
             </li>

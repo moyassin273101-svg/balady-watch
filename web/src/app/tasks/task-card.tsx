@@ -9,6 +9,7 @@ import { pillClass } from "@/components/ui/status-pill";
 import { StepTypeIcon } from "@/components/ui/step-type-icon";
 import { MasarBranchAction } from "@/components/tasks/masar-branch-action";
 import { TaskActionForm } from "@/components/tasks/task-action-form";
+import { WaitingNote } from "@/components/tasks/waiting-note";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import { slaStageBadge, taskTone, type StatusTone } from "@/lib/status";
 import { countText, daysLeftText, dueText } from "@/lib/time-text";
@@ -29,6 +30,8 @@ export function TaskCard({ task, now }: { task: MyTaskOut; now: Date }) {
           {task.return_reason}
         </p>
       )}
+      {/* /me/tasks has no case state: the waiting stage cannot be told here ("needs backend"). */}
+      {task.waiting_ar && <WaitingNote text={task.waiting_ar} tone="normal" />}
       <TaskActions task={task} />
     </li>
   );

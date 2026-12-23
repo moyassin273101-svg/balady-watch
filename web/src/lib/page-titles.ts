@@ -27,6 +27,7 @@ export const PAGE_TITLE_KEYS = {
   "/admin/robots": "nav.manageRobots",
   "/admin/robot-clients": "nav.robotClients",
   "/admin/case-triggers": "nav.caseTriggers",
+  "/admin/renewal-versions": "nav.renewalVersions",
 } as const;
 
 export type TitledRoute = keyof typeof PAGE_TITLE_KEYS;

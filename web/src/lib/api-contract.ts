@@ -41,6 +41,11 @@ export const ROUTES: Record<string, Route> = {
     response: gen.zConfirmMasarBranchTasksTaskIdMasarBranchPostResponse,
     body: gen.zMasarBranchConfirm,
   },
+  // Renewal v4 (docs/features/renewal-v4.md): the manual Masar reply.
+  "POST /tasks/{task_id}/masar-reply": {
+    response: gen.zRecordMasarReplyTasksTaskIdMasarReplyPostResponse,
+    body: gen.zRecordMasarReplyTasksTaskIdMasarReplyPostBody,
+  },
   "POST /task-links/resolve": { response: gen.zResolveTaskLinkTaskLinksResolvePostResponse, body: gen.zTaskLinkResolve },
   "POST /robot-runs/{run_id}/launch": { response: gen.zLaunchRobotRunRobotRunsRunIdLaunchPostResponse },
   "POST /robot-runs/{run_id}/cancel": { response: null },
@@ -73,6 +78,12 @@ export const ROUTES: Record<string, Route> = {
   "PATCH /admin/case-triggers/{trigger_id}": {
     response: gen.zUpdateCaseTriggerAdminCaseTriggersTriggerIdPatchResponse,
     body: gen.zCaseTriggerPatch,
+  },
+  // Renewal versions (docs/features/renewal-v4.md).
+  "GET /admin/renewal-versions": { response: gen.zListVersionsAdminRenewalVersionsGetResponse },
+  "PUT /admin/renewal-versions/{template_kind}": {
+    response: gen.zSetVersionAdminRenewalVersionsTemplateKindPutResponse,
+    body: gen.zSetVersionAdminRenewalVersionsTemplateKindPutBody,
   },
   // License intake (docs/features/license-intake.md). Multipart routes have no JSON body.
   "GET /asset-kinds": { response: gen.zGetAssetKindsAssetKindsGetResponse },

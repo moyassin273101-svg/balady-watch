@@ -48,7 +48,7 @@ class BatchResultItem(BaseModel):
     status: str = Field(max_length=16)
     masar_request_no: str | None = Field(None, max_length=128)
     masar_branch_name: str | None = Field(None, max_length=400)
-    match_score: float | None = Field(None, ge=0, le=1)
+    match_score: float | None = Field(None, description="0-1; checked per item (`invalid`)")
     candidates: list[Candidate] | None = Field(None, max_length=10)
     error_code: str | None = Field(None, max_length=64)
     error_message: str | None = Field(None, max_length=2000)

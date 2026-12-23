@@ -16,12 +16,12 @@ from typing import Any, cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ACTIVE_CASE_STATES, Alert, MasarRequest, RobotClient, RobotRun, Task
+from app.models import ACTIVE_CASE_STATES, Alert, Case, MasarRequest, RobotClient, RobotRun, Task
 from app.services import audit
 from app.services.agent_steps import record_agent_step
 from app.services.events import emit
 from app.services.handoff import hand_to_human, set_case_state, touch
-from app.services.masar_work import MAX_ATTEMPTS, OPEN, definitions, set_fields
+from app.services.masar_work import MAX_ATTEMPTS, OPEN, WAITING, definitions, set_fields
 from app.services.robots import accounts_by_key
 from app.timeutil import utc_now
 
@@ -61,8 +61,9 @@ def each(session: Session, items: list[dict[str, Any]],
     out = []
     for raw in items:
         try:
-            out.append(one(raw))
-            session.commit()
+            result = one(raw)
+            session.commit()            # the verdict is given only once it is stored
+            out.append(result)
         except Invalid as e:
             session.rollback()
             out.append(verdict(raw, "invalid", str(e)))
@@ -77,8 +78,12 @@ def claimed_task(session: Session, client: RobotClient, work_id: object) -> Task
     """The tenant's task of this work id (None: unknown)."""
     if not isinstance(work_id, int) or isinstance(work_id, bool):
         raise Invalid("work_id مطلوب")
-    return session.scalars(select(Task).where(Task.tenant_id == client.tenant_id,
-                                              Task.id == work_id)).first()
+    # Case then task locked (locked_task's order: no deadlock); one claim's results in turn.
+    mine = (Task.tenant_id == client.tenant_id, Task.id == work_id)
+    session.scalars(select(Case.id).where(Case.id.in_(select(Task.case_id).where(*mine)))
+                    .with_for_update()).first()
+    return session.scalars(select(Task).where(*mine).with_for_update()
+                           .execution_options(populate_existing=True)).first()
 
 
 def check_claim(task: Task, claim_id: str, at: datetime) -> None:
@@ -150,6 +155,7 @@ def open_results(session: Session, client: RobotClient, body: dict[str, Any],
 
 def _open_item(session: Session, client: RobotClient, body: dict[str, Any],
                item: dict[str, Any], at: datetime) -> dict[str, Any]:
+    _check_score(item)                      # every path: done, failed, a repeat
     task = claimed_task(session, client, item.get("work_id"))
     if task is None:
         _refused(session, client, item, "unknown_work")
@@ -160,6 +166,8 @@ def _open_item(session: Session, client: RobotClient, body: dict[str, Any],
     if status != "failed":
         raise Invalid("الحالة done أو failed فقط")
     check_claim(task, body["claim_id"], at)
+    if task.state not in WAITING:           # cancelled by a renewal meanwhile: never reopen
+        raise Invalid(EXPIRED_AR)
     return _failed(session, client, body, task, item, at)
 
 
@@ -223,6 +231,12 @@ def _branch_name(item: dict[str, Any]) -> str | None:
     if not isinstance(name, str) or not 0 < len(name.strip()) <= 200:
         raise Invalid("اسم الفرع في مسار حتى 200 حرف")
     return name.strip()
+
+
+def _check_score(item: dict[str, Any]) -> None:
+    s = item.get("match_score")
+    if s is not None and (type(s) not in (int, float) or not 0 <= s <= 1):  # bool is refused
+        raise Invalid("match_score بين 0 و1")
 
 
 def _check_match(task: Task, item: dict[str, Any]) -> None:

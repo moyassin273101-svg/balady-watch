@@ -372,3 +372,53 @@ def test_a_user_session_cannot_call_the_batch_routes(api_client: TestClient, gra
     r = api_client.post(f"/api/v1/rpa/batch/{OPEN}/work", headers=auth("admin@deraah.test"),
                         json={})
     assert r.status_code == 401
+
+
+# --- Owed security review of #128 (CodeRabbit, Codex unavailable) ------------------------
+
+
+def test_a_score_out_of_range_is_one_invalid_item_not_a_422(
+        api_client: TestClient, session: Session, branch, case: Case, token: str) -> None:  # noqa: ANN001
+    other = _case(session, branch.id, number="LIC-2")
+    w = _work(api_client, token)
+    r = _results(api_client, token, w["claim_id"], [
+        {"work_id": _task(session, case, OPEN).id, "status": "done",
+         "masar_request_no": "MS-1", "match_score": 1.5},
+        {"work_id": _task(session, other, OPEN).id, "status": "done",
+         "masar_request_no": "MS-2", "match_score": 0.95}])
+    assert _verdicts(r) == ["invalid", "recorded"]
+    assert [m.request_no for m in session.query(MasarRequest)] == ["MS-2"]
+
+
+def test_a_failed_commit_gives_one_invalid_verdict_only(
+        session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import masar_results
+
+    def boom() -> None:
+        raise RuntimeError("commit failed")
+    monkeypatch.setattr(session, "commit", boom)
+    out = masar_results.each(session, [{"work_id": 1}],
+                             lambda raw: masar_results.verdict(raw, "recorded"))
+    assert [v["verdict"] for v in out] == ["invalid"]
+
+
+def test_a_failed_result_for_a_cancelled_task_reopens_nothing(
+        api_client: TestClient, session: Session, case: Case, token: str) -> None:
+    w = _work(api_client, token)
+    task = _task(session, case, OPEN)
+    task.state = "cancelled"                    # a renewal superseded the case meanwhile
+    session.commit()
+    r = _results(api_client, token, w["claim_id"], [
+        {"work_id": task.id, "status": "failed", "error_code": "BRANCH_MATCH_UNCERTAIN"}])
+    assert _verdicts(r) == ["invalid"]
+    session.refresh(task)
+    assert task.state == "cancelled" and case.state != "waiting_human"
+
+
+def test_a_failed_item_with_a_bad_score_is_invalid_too(api_client: TestClient, session: Session,
+                                                        case: Case, token: str) -> None:
+    w = _work(api_client, token)
+    r = _results(api_client, token, w["claim_id"], [
+        {"work_id": _task(session, case, OPEN).id, "status": "failed",
+         "error_code": "PORTAL_DOWN", "match_score": 7}])
+    assert _verdicts(r) == ["invalid"]

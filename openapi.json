@@ -1117,14 +1117,13 @@
           "match_score": {
             "anyOf": [
               {
-                "maximum": 1.0,
-                "minimum": 0.0,
                 "type": "number"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "0-1; checked per item (`invalid`)",
             "title": "Match Score"
           },
           "replied_at": {

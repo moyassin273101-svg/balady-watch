@@ -1919,7 +1919,10 @@ export interface components {
             masar_branch_name?: string | null;
             /** Masar Request No */
             masar_request_no?: string | null;
-            /** Match Score */
+            /**
+             * Match Score
+             * @description 0-1; checked per item (`invalid`)
+             */
             match_score?: number | null;
             /** Replied At */
             replied_at?: string | null;

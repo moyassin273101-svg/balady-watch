@@ -1,0 +1,274 @@
+# Balady renewal as fixed stages: design (v5)
+
+**Status:** design only, for the owner's decision; no code. **Branch:** `docs/renewal-stages-design`.
+**Builds on:** `renewal-v4-design.md` (Masar, outcomes, batch robots), `renewal-v4.md`,
+`step-outcomes.md`, DESIGN §5 (SLA) and §10 (email task links).
+
+## 0. The owner's process (2026-12-23)
+
+| # | Stage | Who | Proof (the stage cannot be done without it) |
+|---|---|---|---|
+| 1 | Masar clearance request | robot (batch) | Masar request number |
+| 2 | Masar reply | robot (batch), or the licensing manager by hand | the reply: closure yes/no, text, date |
+| – | *closure → closure decision → END* | licensing manager | transfer target or cancel reason (v4, unchanged) |
+| 3 | Submit the renewal on Balady | robot | Balady request number + screenshot; **starts the 5-day document deadline** |
+| 4 | Nafath approval | human (the account's Nafath owner) | the robot sees the approved session (or the person confirms; §2.3) |
+| 5 | Request documents | system emails | both files uploaded: lease contract, Civil Defense safety certificate |
+| 6 | Attach the documents on Balady | robot | screenshot / confirmation number of the attachment |
+| 7 | Approve the fees | finance (`finance_approver`) | the decision (approve / reject + reason) |
+| 8 | Pay through SADAD | accountant | the payment receipt (file) |
+| 9 | Verify the payment | agent check | the portal's payment status read by the robot |
+| 10 | Track until issued | robot | the issued status and its date |
+| 11 | Download the license, update the expiry | robot | the license file + the new expiry date |
+| 12 | Close and archive | system | the archive record (every proof present) |
+
+## 1. What exists today (survey)
+
+- **v3** (default): 8 steps, `submit_renewal` … `close_case`. **v4** (per-tenant switch,
+  `case_settings`): the 3 Masar steps, then v3 renumbered. Branching by outcome
+  (`next_by_outcome`), END after the closure decision.
+- Steps are `robot` / `human` / `approval` / `agent_check`; tasks have states, `sla_stage`,
+  evidence (`requires_evidence`), `check_result`.
+- **Documents:** `POST /documents` (P2.5; content sniffed, 10 MB, S3, kinds `evidence`,
+  `lease_contract`, `payment_receipt`, `other`); asset documents per license.
+- **Email task links:** `task_links.py`. SHA-256 only, one use, bound to the recipient, the
+  recipient **signs in**. People outside the licensing team may have no account, which is new
+  here (§5).
+- **Alerts and notifications:** `notify.py`, `mailer.py`, `Alert`, `Notification` rows, the
+  live panel (`events.emit`), the SLA ladder (`sla.py`: reminder at 50%, copy to the manager
+  at 100%, escalation at 150%).
+
+## 2. Stages and their statuses
+
+### 2.1 The model
+A **stage** is a fixed, numbered milestone of the Balady renewal (1–12 above). It is a view
+over the case's steps, not a second engine: each template step names its stage
+(`StepDef.stage`, a new optional field), and several steps may share one stage (none today;
+e.g. a future "check the attachment" step in stage 6). The case's current stage is the stage
+of its first open step.
+
+| Status | Meaning | From the steps |
+|---|---|---|
+| `not_started` | no step of the stage has begun | every step `pending` (not reached) |
+| `running` | a robot or the system works on it | a robot step `running`/`claimed`, a waiting stage (Masar reply, tracking) |
+| `needs_human` | a person must act | a `human`/`approval` task open, or an escalated robot step |
+| `done_with_proof` | finished **and** its proof is stored | every step `done` and the stage's proof present |
+| `blocked` | cannot move without a decision | the 5-day deadline expired (§4), the portal refused, a robot failed past its retries |
+
+Skipped stages (the closure path ends the case; stage 5's certificate already valid) show
+`done_with_proof` with the reason as their proof ("شهادة الدفاع المدني سارية ومرفقة تلقائيًا").
+
+### 2.2 No done without proof
+- A step finishes through one service, `engine.finish_step` (today `finish_task` and friends),
+  which gains one rule: **the stage's proof must be present**, or the call is refused
+  (`409 PROOF_MISSING`, Arabic). This applies to robots (callback/result without the proof
+  fields is rejected and the run is marked failed, not done) and to people («تم» without the
+  file is refused, as `requires_evidence` does today).
+- Proof kinds and storage:
+
+| Stage | Proof | Stored |
+|---|---|---|
+| 1 | Masar request no. | `masar_requests.request_no` (exists) |
+| 2 | reply (closure, text, date) | `masar_requests` (exists) |
+| 3 | Balady request no. + screenshot | new `cases.portal_request_no`; screenshot in S3 (`documents`, kind `portal_screenshot`) |
+| 4 | Nafath approved | the robot's step event (`robot_run_steps`), time and outcome; no personal data |
+| 5 | lease contract + CD certificate | S3 `documents` (kinds `lease_contract`, `cd_certificate`), sniffed |
+| 6 | attachment confirmation | S3 screenshot + optional confirmation no. in the step's result |
+| 7 | the decision | `tasks.outcome`, `audit_log` (exists) |
+| 8 | SADAD receipt | S3 `documents` kind `payment_receipt` (exists) |
+| 9 | payment status | `check_result` of the agent check (exists) |
+| 10 | issued status + date | the robot's result |
+| 11 | license file + new expiry | S3 (asset document) + `assets.expiry_date` (exists, `license_llm`) |
+| 12 | archive record | `audit_log` `case.archive` + the list of the case's proofs |
+
+- Files only in S3 (`documents`), referenced by id. No proof is a URL; links to a file are
+  short-lived signed URLs made at read time, never stored. A token in any link is stored as
+  SHA-256 only.
+
+### 2.3 Nafath (stage 4)
+Today a human task with a 5-minute SLA. The proof is what the robot observes after the person
+approves on their phone (the Balady session goes on). If the robot cannot observe it, the
+person confirms «تمت الموافقة» and the robot's next stage verifies it; the confirmation
+alone is not proof. Open question Q4.
+
+## 3. Where stages are shown
+
+- **Case, license, branch, dashboard:** «المرحلة N من 12: <الاسم> — <الحالة>» (for example
+  «المرحلة 5 من 12: طلب المستندات — بانتظار إجراء بشري»). v3/v4 cases without stages keep
+  today's step view.
+- **API:** `CaseItem.stage` / `CaseDetail.stages[]` = `{no, key, name_ar, status, proof: [...],
+  deadline_at}`; `AssetItem.renewal_stage` (current stage of the open renewal, or null);
+  branch and dashboard summaries count cases per stage and per status. Additive only (v1).
+- **«بانتظار إجراء بشري»** (needs human action) page: every stage in `needs_human` or `blocked`
+  across cases, **in the caller's branch scope** (`cases:read` + `branch_scope`), sorted by
+  the nearest deadline (the 5-day deadline, else the task's SLA due time), then case id.
+  Columns: branch, license, stage, what is needed, who, deadline (countdown). `GET
+  /api/v1/stages/needs-action?limit&offset` (`X-Total-Count`). It complements `/me/tasks`
+  (mine) with "everything my scope waits on".
+
+### 3.1 Notifications (in-app and email)
+
+| Event | In-app (live panel + bell) | Email |
+|---|---|---|
+| Stage handoff (a stage done, the next starts) | the case's watchers (licensing manager of the branch) | none (noise) |
+| Human needed (`needs_human`) | the assignee; the licensing manager | the assignee, with a task link (§5 for outsiders) |
+| Deadline near (day 2 reminder, day 4 escalation, SLA 50%/100%) | assignee; at escalation the licensing manager and the regional manager | same people |
+| Robot failure (retries exhausted, portal refused) | licensing manager; admin (robot settings) | licensing manager |
+| Blocked (5-day deadline expired) | licensing manager, regional manager | both |
+
+Recipients are found from roles and branch scope (`assignment.py`), never hard-coded.
+In-app items carry ids only (`events.emit` rule); emails carry no license or CR numbers in
+the subject (the body links to the platform).
+
+## 4. The 5-day Balady document deadline
+
+- Starts when stage 3 is `done_with_proof` (the Balady request number is the start):
+  `cases.portal_deadline_at = submitted_at + RENEWAL_DOC_DEADLINE_DAYS` (env, default 5,
+  calendar days; Q2).
+- **Countdown** on the case and in the needs-action page («باقي 3 أيام لإرفاق المستندات»).
+- **Day 2:** reminder to the document owners of stage 5 (and the licensing manager in copy).
+- **Day 4:** escalation: the licensing manager and the regional manager; the case turns red.
+- **Expiry** (stages 5–6 not `done_with_proof`): the current stage turns `blocked` with
+  «انتهت مهلة بلدي — يلزم إعادة تقديم الطلب»; the suggested action is **resubmission**: a
+  button for the licensing manager that reopens stage 3 (new request number, new deadline);
+  the old request number stays in the case's history. Run by the step engine like the SLA
+  and the Masar waiting stages (no new scheduler), `cases.deadline_stage` so nothing is
+  sent twice.
+
+## 5. Document upload by people outside the licensing team (stage 5)
+
+- **Who:** lease contract → the contracts department manager; Civil Defense safety
+  certificate → the Civil Defense officer. The addresses are **tenant settings**
+  (`tenant_contacts`: `contracts_manager_email`, `civil_defense_officer_email`, optionally
+  per region), edited by the admin (`settings:manage`), audited. Not hard-coded, not in env.
+- **Skip the certificate:** if the branch has a Civil Defense asset whose current version is
+  valid past the deadline and has a stored certificate file, it is attached automatically
+  (a document link, not a copy) and that request is skipped with the reason as proof.
+- **The upload link:** `{WEB_BASE_URL}/upload?token=...`, one per (task, document kind):
+  - the token is random (≥ 32 bytes), **stored as SHA-256 only**, shown only in the email;
+  - bound to **one task and one document kind**; expires with the 5-day deadline (never
+    later), and on first successful upload (one use); revoked when the stage is done, the
+    case closes or the deadline is reset (a resubmission issues new links);
+  - **no account needed** (the recipients are outside the platform). This differs from
+    today's task links (sign-in + recipient-bound): the risk is accepted because the link
+    can only add one file to one task; it can read nothing (Q1);
+  - the page shows only: the branch's name, the document asked for and the deadline: no
+    license or CR number, no person's details, nothing else of the case;
+  - the URL holds the token only (no ids, no names); the page is `no-store`, `Referrer-Policy:
+    no-referrer`; the token is sent in the POST body, not logged (redacted like `Authorization`).
+- **The upload:** `POST /api/v1/upload-links/upload` (multipart, token in a form field):
+  content sniffed (PDF, JPEG, PNG), ≤ 10 MB (the documents limit), a virus scan if one is
+  added later; stored as the task's document of that kind; audited (`document.upload_link`,
+  actor `upload_link:<task id>`, the uploader's IP hash); rate-limited per IP and per token
+  (stricter than signed-in routes, rule 8). A wrong/expired/used token is one Arabic 404
+  for all cases (no hint which), after a constant-time hash compare.
+- **IDOR:** the route takes no task or case id; everything comes from the token's row, which
+  is looked up by hash and must be live; another tenant's or task's token cannot reach
+  anything else.
+
+## 6. From v3/v4 to the stages (template v5)
+
+| Stage | v4 step today | v5 |
+|---|---|---|
+| 1 | `masar_clearance_request` | same, `stage=1` |
+| 2 | `masar_clearance_reply` | same, `stage=2` |
+| – | `closure_decision` | same (no stage number; ends the case) |
+| 3 | `submit_renewal` | same + proof fields (request no., screenshot); starts the deadline |
+| 4 | `nafath_approval` | same, `stage=4` |
+| 5 | – | **new** `request_documents` (system step: sends the upload links, waits for both files; the certificate skip) |
+| 6 | – | **new** `attach_documents` (robot: attaches the two files on Balady) |
+| 7 | `approve_fees` | same |
+| 8 | `pay_sadad` | same |
+| 9 | `verify_payment` | same |
+| 10 | `track_request` | same |
+| 11 | `download_license` | same |
+| 12 | `close_case` | same + the archive record and the "every proof present" check |
+
+- **Reused:** the engine, outcomes and END, batch and attended robots, `sla.py`, Masar
+  waiting stages, documents and S3, task links, alerts.
+- **New:** `StepDef.stage`, the proof rule in the finishing service, two steps, the deadline
+  fields on `cases`, `tenant_contacts`, the upload-link table (`upload_links`: hash, task,
+  kind, expires_at, used_at, revoked_at, tenant), the needs-action query, stage fields in
+  the API.
+- **Open cases:** none move. A case keeps the template version it opened with (v3 or v4);
+  stages are shown for v5 cases only.
+- **Switch:** v5 is chosen per tenant like v4 (`case_settings`), refused until the tenant has
+  the contacts of §5 and the robots of stages 3 and 6 (409 listing what is missing). A tenant
+  may stay on v4.
+
+## 7. Robot contracts affected
+
+- **Balady robot (attended, `submit_renewal`):** its result must carry `portal_request_no`
+  (string, ≤ 64) and a screenshot file; a result without them fails the run (§2.2). Contract
+  version bump (`docs/rpa/BALADY_ROBOT_CONTRACT.md`).
+- **New action `attach_documents`:** input: the two document download URLs (short-lived,
+  signed, robot-only) and the Balady request number; output: confirmation screenshot and
+  optional confirmation number. Errors: `PORTAL_REFUSED_FILE`, `REQUEST_NOT_FOUND`,
+  `DEADLINE_PASSED`.
+- **Tracking / download:** unchanged, plus the issued date in the tracking result.
+- Masar robots: unchanged.
+
+## 8. API and screens
+
+| Endpoint | Guard | Notes |
+|---|---|---|
+| `GET /cases/{id}` | existing | `stages[]`, `deadline_at` added |
+| `GET /assets`, branch, dashboard | existing | `renewal_stage` added; counts per stage |
+| `GET /stages/needs-action` | `cases:read` + scope | §3 |
+| `POST /cases/{id}/resubmit` | `cases:resubmit` (licensing manager) + scope | only when `blocked` by the deadline; audited |
+| `GET/PUT /admin/tenant-contacts` | `settings:manage` | §5, audited |
+| `GET /upload-links/info` (token in body via POST) and `POST /upload-links/upload` | the token only (public, PUBLIC list) | §5; strict rate limit |
+
+Screens (web session): the stage bar on the case, the stage line on license/branch/dashboard,
+the needs-action page, the countdown, the resubmit dialog, the admin contacts page, the
+public upload page (minimal, Arabic, no navigation).
+
+## 9. Security
+
+- Rule 3/12: every new route guarded and scoped; tests per role, out-of-scope 404, other
+  tenant 404; the needs-action page never lists another branch's case.
+- Upload links: SHA-256 only; one task, one kind, one use, deadline-bound; uniform 404;
+  no ids/PII in the URL or the page; token redacted from logs; strict rate limits; content
+  sniffing and size limits; audited with an IP hash; no read access through a link.
+- Proof files: S3 only, signed URLs made per request; robot file URLs robot-only and short.
+- Emails: no license/CR numbers in subjects; recipients from tenant settings and roles.
+- Public repository: fixtures use fake numbers and addresses only.
+
+## 10. Tests
+
+- Stage status from step states (table of §2.1), proof refusal for robots and people.
+- The deadline: day 2 reminder, day 4 escalation, expiry → `blocked`, resubmission resets.
+- Certificate skip when a valid CD file exists; not when expired or missing.
+- Upload links: hash only in the DB; one use; expiry; revoked after done; wrong kind; another
+  task/tenant; uniform 404; file sniffing and size; rate limit; audit row.
+- Needs-action: scope per role, sort by deadline, other tenant invisible.
+- Migration up/down; v3/v4 open cases unchanged; the per-tenant switch refusals.
+- Robot contract: a result without proof fails the run.
+
+## 11. Implementation PRs (proposal)
+
+1. `StepDef.stage`, stage status in the API (read only), stage line on views.
+2. Proof rule in the finishing service + Balady robot contract fields.
+3. The deadline (fields, engine stages, resubmit).
+4. Tenant contacts + upload links + the public upload route.
+5. Template v5 (stages 5 and 6), the switch, the `attach_documents` robot contract.
+6. Needs-action page API + notifications table. Then the web PRs.
+
+## 12. Open questions for the owner
+
+1. **Upload without an account:** may the contracts manager and the CD officer upload with
+   the link alone (no sign-in), as proposed? Or must they have a platform account (safer,
+   more setup)?
+2. **The 5 days:** calendar days or Saudi working days? Counted from the Balady submission
+   time or from the next day?
+3. **At expiry:** is resubmission always the answer, or may the licensing manager extend the
+   deadline (if Balady allows it)?
+4. **Nafath proof:** is "the robot saw the session continue" enough, or should the person
+   upload a screenshot?
+5. **Contacts:** one contracts manager and one CD officer per tenant, or per region/branch?
+6. **The CD certificate:** "valid" means valid on the day of the request, or past the 5-day
+   deadline, or past a minimum period (e.g. 30 days)?
+7. **Stage 6 by hand:** if the attach robot is off or fails, may a person attach on Balady and
+   upload the confirmation screenshot as proof?
+8. **12 stages in the UI:** are the Masar stages (1–2) always counted, or shown as
+   "stage N of 10" for a tenant that does not use Masar?

@@ -118,10 +118,14 @@ sequenceDiagram
   becomes `failed` (`START_LOST`); a `started` run whose console has sent no heartbeat for
   3 × interval becomes `lost` (alert `CONSOLE_OFFLINE`). A `lost` run blocks nothing new on
   that console until it comes back and reports the job's real state (Robot JS job status).
-  **Late reports:** a `started`, `finished` or heartbeat for a run already `failed` or
-  `lost` revives it to `started` if the action is still free; if another run holds the action
+  **Late reports:** a `finished` or `failed` report is terminal whatever the run's state: it
+  is applied as is and frees the action. Only a `started` report or a heartbeat naming the run
+  revives a `failed` or `lost` run to `started`, and only if the action is still free; if another run holds the action
   now, the answer is 409 and the console stops that job through Robot JS (its claim is
-  released by its own lease). The heartbeat carries the console's live `run_id`, so a lost
+  released by its own lease). A heartbeat with **no** `run_id` (the console is idle) while
+  the platform still holds a `started` run for that console ends that run `failed`
+  (`REPORT_LOST`): a lost terminal report never keeps the action blocked. The heartbeat
+  carries the console's live `run_id`, so a lost
   `started` report is repaired by the next heartbeat within 2 minutes, before `START_LOST`;
   other consoles may reserve the action again, and the leases keep any items still held by
   the old job (`SKIP LOCKED` gives a new job only free items).
@@ -147,7 +151,8 @@ which claims every ready Balady item of the tenant in one `/work` call.
   `robot_operator` of the account and the licensing manager only, a banner on the dashboard
   and the console: «بانتظار موافقة نفاذ لتسجيل الدخول إلى بلدي، الرقم: NN. افتح تطبيق نفاذ
   ووافق خلال دقيقتين». No approval within `RPA_NAFATH_WAIT_MINUTES` (default 3): the
-  process calls the new additive `POST /rpa/batch/{action}/release {claim_id}`, which frees
+  process calls the new additive `POST /rpa/batch/{action}/release {claim_id, reason: NAFATH_TIMEOUT}`, which, in one
+  transaction, writes the tenant pause below and frees
   every item of the claim at once **without** counting an attempt (Balady was never
   touched), and ends `failed` (`NAFATH_TIMEOUT`). An alert «لم تتم الموافقة على نفاذ؛ لم
   يبدأ تجديد الرخص الجاهزة» goes to the operator, and `balady_session` is **paused for the
@@ -159,7 +164,7 @@ which claims every ready Balady item of the tenant in one `/work` call.
 
 - **Heartbeat:** the console sends `POST /rpa/console/heartbeat` every
   `RPA_CONSOLE_HEARTBEAT_SECONDS` (default 30) with `{assistant: ok|missing, state,
-  running_action}`. Robot JS `init()` failing = `assistant: missing`.
+  run_id, running_action}` (`run_id` null when idle). Robot JS `init()` failing = `assistant: missing`.
 - **Alerts** (existing `alerts` table, Arabic, to the robot operator and licensing manager;
   checked by the step engine beside the SLA checks, no new scheduler):
 
@@ -232,7 +237,7 @@ All under `/api/v1/rpa/console`, additive; the batch API is unchanged.
 | `GET /ready?action=` | `rpa_console:listen` | → `{action, ready_count, running, paused}`; action outside the console's list: 404 |
 | `POST /reserve` | `rpa_console:report` | `{action}` → `{run_id, process_name}`; 409 no work / running / paused |
 | `POST /resume` | `robots:run` (the operator, not the console) | `{action}` → 204; lifts the tenant pause |
-| `POST /heartbeat` | `rpa_console:report` | `{assistant, state, running_action}` → 204 |
+| `POST /heartbeat` | `rpa_console:report` | `{assistant, state, run_id, running_action}` → 204 |
 | `POST /report` | `rpa_console:report` | `{run_id, outcome: started\|finished\|failed\|failed_to_start\|refused, job_ref?, code?}` → 204 |
 | `GET/POST/PUT /admin/robot-consoles[/{id}]` | `robots:manage` | admin CRUD of consoles, actions and the process map |
 
@@ -241,7 +246,7 @@ All under `/api/v1/rpa/console`, additive; the batch API is unchanged.
 
 Batch API, additive only (existing routes and bodies unchanged): `POST
 /rpa/batch/{action}/status {claim_id, state, nafath_number?}` → 204, and `POST
-/rpa/batch/{action}/release {claim_id}` → `{released}`; both with the `bwr_` token and its
+/rpa/batch/{action}/release {claim_id, reason}` (`NAFATH_TIMEOUT` also writes the tenant pause, same transaction) → `{released}`; both with the `bwr_` token and its
 action guard; `/work` caps `limit` per action.
 
 Batch actions: `BATCH_ACTIONS` grows by `balady_session` (and the later stage actions as

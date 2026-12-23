@@ -1,6 +1,6 @@
 # Review: fix/backend-batch-results
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -26,6 +26,19 @@ approve with nits
 
 ### Findings
 1. **[minor]** app/services/masar_results.py:81 — rule coderabbit: **Avoid the task-to-case lock inversion** A robot reply and a manual reply for the same task can deadlock. Use a lock strategy that prevents this cycle while still serializing robot results. <details> <summary>Step by step</summary> 1. **The robot locks the task first.** (app/services/masar_results.py:77-84) 2. A manual reply locks the case, then waits for that task. (app/services/human_tasks.py:58-66) 3. The robot inserts a `RobotRun`; its case foreign-key check waits for the case lock. (app/services/masar_replies.py:121-131, app/services/masar_results.py:98-114) **Expected** — Both operations finish without a deadlock. **From code** — PostgreSQL can abort either transaction. If it aborts the robot transaction, the item returns `invalid` instead of being recorded. </details>
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...65187cc6933d on 2026-12-23 14:24._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** api/schemas_masar.py:51 — rule coderabbit: **Reply results can store an out-of-range `match_score`.** Reply items skip the per-item range check that open results apply. The shared schema no longer bounds `match_score`, so a reply item with `match_score=7` reaches `run_row`. That function stores the whole item in `robot_runs.result_json`. Before this change, the schema rejected the batch with 422. Reply decisions do not read the score, so the impact is limited to the stored record. Apply the same per-item check to reply items before they are recorded.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

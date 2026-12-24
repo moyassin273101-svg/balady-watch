@@ -12,14 +12,16 @@ from sqlalchemy.orm import Session
 from app import log_context
 from app.models import BATCH_ACTIONS, RobotClient
 from app.services import robot_clients as svc
+from app.services import violation_snapshot
 from app.services.masar_replies import reply_results
 from app.services.masar_results import open_results
-from app.services.masar_work import MASAR_CONTRACT_VERSION, OPEN, claim
+from app.services.masar_work import MASAR_CONTRACT_VERSION, OPEN, READ, claim
 
 from .deps import get_db
 from .ratelimit import limit_anonymous, limit_robot_batch
 from .schemas_masar import BatchResultsIn, BatchResultsOut, BatchWorkIn, BatchWorkOut
 from .schemas_robot_clients import BatchCheckOut
+from .schemas_violations import SnapshotIn, SnapshotOut
 
 router = APIRouter(prefix="/rpa/batch", tags=["robot-batch"])
 NOT_FOUND = "هذا الإجراء غير موجود"
@@ -61,6 +63,18 @@ def check(action: Action, client: RobotClient = Depends(batch_client)) -> dict:
     return {"client_key": client.key, "action": action, "expires_at": client.expires_at}
 
 
+WORK_ACTIONS = (OPEN, READ)                          # leased work (MASAR_ROBOT_CONTRACT.md)
+SNAPSHOT_ACTIONS = (violation_snapshot.ACTION,)      # daily lists (SNAPSHOT_CONTRACT.md)
+WRONG_ROUTE_AR = "هذا المسار لا يخص هذا الإجراء"
+SNAPSHOT_MISMATCH_AR = ("إصدار عقد روبوت اللقطة ({sent}) يختلف عن إصدار المنصة ({ours})؛ "
+                        "حدّث الروبوت. لم يُسجَّل شيء")
+
+
+def _only(action: str, allowed: tuple[str, ...]) -> None:
+    if action not in allowed:
+        raise HTTPException(404, detail=WRONG_ROUTE_AR)
+
+
 MISMATCH_AR = ("إصدار عقد روبوت مسار ({sent}) يختلف عن إصدار المنصة ({ours})؛ حدّث الروبوت. "
                "لم يُسجَّل شيء")
 
@@ -69,6 +83,7 @@ MISMATCH_AR = ("إصدار عقد روبوت مسار ({sent}) يختلف عن �
 def work(action: Action, body: BatchWorkIn, client: RobotClient = Depends(batch_client),
          db: Session = Depends(get_db)) -> dict:
     """Claim the items waiting for this action, for a lease (`claimed_until`)."""
+    _only(action, WORK_ACTIONS)
     return claim(db, client, action, body.limit, body.request_key)
 
 
@@ -77,8 +92,22 @@ def work(action: Action, body: BatchWorkIn, client: RobotClient = Depends(batch_
 def results(action: Action, body: BatchResultsIn, client: RobotClient = Depends(batch_client),
             db: Session = Depends(get_db)) -> dict:
     """One verdict per item; each item is its own transaction."""
+    _only(action, WORK_ACTIONS)
     if body.contract_version != MASAR_CONTRACT_VERSION:
         raise HTTPException(409, detail=MISMATCH_AR.format(sent=body.contract_version[:16],
                                                            ours=MASAR_CONTRACT_VERSION))
     handler = open_results if action == OPEN else reply_results
     return {"items": handler(db, client, body.model_dump(exclude_none=True))}
+
+
+@router.post("/{action}/snapshot", response_model=SnapshotOut,
+             responses={**REFUSALS, 409: {"description": "ROBOT_CONTRACT_MISMATCH"}})
+def snapshot(action: Action, body: SnapshotIn, client: RobotClient = Depends(batch_client),
+             db: Session = Depends(get_db)) -> dict:
+    """A snapshot robot's page of the day's list (at most 100 items): one verdict per item,
+    each its own transaction; idempotent. The tenant is the token's."""
+    _only(action, SNAPSHOT_ACTIONS)
+    if body.contract_version != violation_snapshot.CONTRACT_VERSION:
+        raise HTTPException(409, detail=SNAPSHOT_MISMATCH_AR.format(
+            sent=body.contract_version[:16], ours=violation_snapshot.CONTRACT_VERSION))
+    return {"items": violation_snapshot.ingest(db, client, body.model_dump())}

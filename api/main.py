@@ -43,6 +43,7 @@ from .stream import router as stream_router
 from .tasks import router as tasks_router
 from .tasks_masar import router as tasks_masar_router
 from .versioning import DeprecatedAliasMiddleware, alias_patterns, mount
+from .violations import router as violations_router
 
 configure_logging()                 # LOG_FORMAT=json|text, secrets redacted (app/logging_setup.py)
 log = logging.getLogger("balady_watch.api")
@@ -109,7 +110,7 @@ app.add_middleware(InternalErrorMiddleware)
 mount(app, [admin_router, admin_robots_router, admin_triggers_router, cases_router,
             robots_router, tasks_router, stream_router, robot_callbacks, branches_router,
             dashboard_router, admin_robot_clients_router, batch_router,
-            admin_case_settings_router, tasks_masar_router,
+            admin_case_settings_router, tasks_masar_router, violations_router,
             core_router,
             intake_router, imports_router])
 app.add_middleware(DeprecatedAliasMiddleware, routes_of=lambda: alias_patterns(app))

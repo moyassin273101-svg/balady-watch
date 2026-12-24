@@ -61,7 +61,7 @@ def upgrade() -> None:
     op.create_index(op.f("ix_violations_asset_id"), "violations", ["asset_id"])
     op.create_index(op.f("ix_violations_branch_id"), "violations", ["branch_id"])
     with op.batch_alter_table("alerts") as batch:
-        batch.add_column(sa.Column("kind", sa.String(length=16), nullable=False,
+        batch.add_column(sa.Column("kind", sa.String(length=32), nullable=False,
                                    server_default="license"))
         batch.add_column(sa.Column("violation_id", sa.Integer(), nullable=True))
         batch.add_column(sa.Column("topic", sa.String(length=16), nullable=True))
@@ -92,14 +92,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    count = op.get_bind().execute(
-        sa.text("SELECT COUNT(*) FROM alerts WHERE kind <> 'license' OR asset_id IS NULL")
-    ).scalar_one()
-    if count:
+    bind = op.get_bind()
+    counts = {name: bind.execute(sa.text(sql)).scalar_one() for name, sql in (
+        ("violations", "SELECT COUNT(*) FROM violations"),
+        ("violation_runs", "SELECT COUNT(*) FROM violation_runs"),
+        ("violation alerts",
+         "SELECT COUNT(*) FROM alerts WHERE kind <> 'license' OR asset_id IS NULL"))}
+    if any(counts.values()):
         raise RuntimeError(
-            f"downgrade 0028 stopped: {count} violation alert(s) exist and would be lost. "
-            "Nothing was changed. If they may go, a person runs: DELETE FROM alerts WHERE "
-            "kind <> 'license' OR asset_id IS NULL; then downgrades again.")
+            f"downgrade 0028 stopped: {counts} would be lost. Nothing was changed. If a person "
+            "decides they may go, run in this order: DELETE FROM violation_runs; DELETE FROM "
+            "alerts WHERE kind <> 'license' OR asset_id IS NULL; DELETE FROM violations; "
+            "then downgrade again.")
     op.drop_index(op.f("ix_violation_runs_tenant_id"), table_name="violation_runs")
     op.drop_table("violation_runs")
     with op.batch_alter_table("alerts") as batch:

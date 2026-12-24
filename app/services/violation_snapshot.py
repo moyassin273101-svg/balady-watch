@@ -50,14 +50,18 @@ def _run(session: Session, tid: str, run_key: str, at: datetime) -> ViolationRun
     return run
 
 
-def _link(session: Session, tid: str, row: Violation) -> None:
-    if row.asset_id is not None or not row.license_no:
-        return
-    asset = session.scalars(select(Asset).where(
-        Asset.tenant_id == tid, Asset.number == row.license_no,
-        Asset.superseded_at.is_(None)).order_by(Asset.id.desc())).first()
-    if asset is not None:
-        row.asset_id, row.branch_id = asset.id, asset.branch_id
+def _link(session: Session, tid: str, row: Violation) -> bool:
+    """Link to the current license with the stored number (or unlink). True if changed."""
+    asset = None
+    if row.license_no:
+        asset = session.scalars(select(Asset).where(
+            Asset.tenant_id == tid, Asset.number == row.license_no,
+            Asset.superseded_at.is_(None)).order_by(Asset.id.desc())).first()
+    new = (asset.id, asset.branch_id) if asset is not None else (None, None)
+    if (row.asset_id, row.branch_id) == new:
+        return False
+    set_fields(row, asset_id=new[0], branch_id=new[1])
+    return True
 
 
 def _apply(row: Violation, checked: Checked) -> bool:
@@ -74,7 +78,7 @@ def _apply(row: Violation, checked: Checked) -> bool:
 
 
 def _one(session: Session, tid: str, run: ViolationRun, item: dict[str, Any],
-         today: date, at: datetime) -> dict[str, Any]:
+         today: date, at: datetime, actor: audit.Actor) -> dict[str, Any]:
     checked = check_item(item, today)
     row = session.scalars(select(Violation).where(
         Violation.tenant_id == tid, Violation.violation_no == checked.number)
@@ -85,13 +89,18 @@ def _one(session: Session, tid: str, run: ViolationRun, item: dict[str, Any],
         session.add(row)
     set_fields(row, last_seen_at=at)
     changed = _apply(row, checked)
-    _link(session, tid, row)
+    changed = _link(session, tid, row) or changed
     session.flush()
     violation_alerts.after_item(session, row, created, bool(run.first_import), today, at)
     if checked.faults:
-        return _verdict(checked.number, "needs_review", ",".join(checked.faults))
-    return _verdict(checked.number, "created" if created else
-                    "updated" if changed else "unchanged")
+        out = _verdict(checked.number, "needs_review", ",".join(checked.faults))
+    else:
+        out = _verdict(checked.number, "created" if created else
+                       "updated" if changed else "unchanged")
+    if created or changed or checked.faults:       # the audit row commits with the change
+        audit.record(session, tid, actor, "violation.snapshot", "violation", row.id,
+                     after={"run_key": run.run_key, "verdict": out["verdict"]})
+    return out
 
 
 def ingest(session: Session, client: RobotClient, body: dict[str, Any],
@@ -99,27 +108,29 @@ def ingest(session: Session, client: RobotClient, body: dict[str, Any],
     """One page of the day's list: one verdict per item, in order."""
     tid, at, day = str(client.tenant_id), now or utc_now(), today or riyadh_today()
     run = _run(session, tid, body["run_key"], at)
-    out, seen = [], set()
+    actor = audit.Actor(f"robot_client:{client.key}")
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for item in body["items"]:
         number = item.get("violation_no")
         if isinstance(number, str) and number in seen:
             out.append(_verdict(number, "duplicate"))
             continue
-        seen.add(number)
+        if isinstance(number, str):
+            seen.add(number)
         try:
-            out.append(_one(session, tid, run, item, day, at))
-            session.commit()
+            result = _one(session, tid, run, item, day, at, actor)
+            session.commit()        # the verdict is given only once it is stored
+            out.append(result)
         except Invalid as e:
             session.rollback()
             out.append(_verdict(number, "invalid", str(e)))
-        except Exception:           # one item's bug must not lose the page; no item data logged
-            session.rollback()
-            log.exception("violation item failed (robot client %s)", client.key)
+        except Exception as e:      # one item's bug must not lose the page
+            session.rollback()      # no traceback: DB errors can quote the item's values
+            log.error("violation item failed (robot client %s): %s", client.key,
+                      type(e).__name__)
             out.append(_verdict(number, "invalid", FAILED_AR))
     if run.first_import:
         violation_alerts.summary(session, run, at)
-    counts = {v: sum(1 for o in out if o["verdict"] == v) for v in {o["verdict"] for o in out}}
-    audit.record(session, tid, audit.Actor(f"robot_client:{client.key}"), "violations.snapshot",
-                 "robot_client", client.id, after={"run_key": run.run_key, "verdicts": counts})
-    session.commit()
+        session.commit()
     return out

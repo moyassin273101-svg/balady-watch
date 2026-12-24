@@ -87,7 +87,8 @@ def test_a_new_violation_is_stored_linked_and_repeats_are_unchanged(
     assert verdicts(send(api_client, token, [item(status="closed")])) == ["updated"]
     assert ("violation", "new") in alerts(session)
     assert alerts(session).count(("violation", "new")) == 1          # once, whatever repeats
-    assert "violations.snapshot" in [a.action for a in session.query(AuditLog)]
+    actions = [a.action for a in session.query(AuditLog)]
+    assert actions.count("violation.snapshot") == 3          # created, unchanged: none, updated
 
 
 def test_the_first_import_sends_one_summary_and_only_close_deadlines(
@@ -250,3 +251,36 @@ def test_another_tenants_violations_are_never_listed(
     grant("admin@v.test", "admin")
     r = api_client.get("/api/v1/violations", headers=auth("admin@v.test"))
     assert r.json() == [] and r.headers["X-Total-Count"] == "0"
+
+
+# --- review round 1 ----------------------------------------------------------------------
+
+
+def test_a_national_id_in_arabic_indic_digits_is_never_stored(
+        api_client: TestClient, session: Session, token: str) -> None:
+    fake_id = "١" + "٠" * 8 + "٧"
+    out = send(api_client, token, [item(license_no=fake_id)])
+    assert "license_is_national_id" in out[0]["detail"] and row(session).license_no is None
+
+
+def test_a_non_text_number_is_one_invalid_item(api_client: TestClient, session: Session,
+                                               token: str) -> None:
+    out = send(api_client, token, [item(violation_no=["x"]), item(violation_no={"a": 1}),
+                                   item("V-2")])
+    assert verdicts(out) == ["invalid", "invalid", "created"]
+
+
+def test_the_link_follows_the_trusted_license_number(
+        api_client: TestClient, session: Session, token: str, licensed: Asset,
+        branch: Branch) -> None:
+    send(api_client, token, [item(license_no="NOT-YET")])
+    assert row(session).asset_id is None
+    later = Asset(tenant_id=T, branch_id=branch.id, kind="civil_defense", number="NOT-YET",
+                  expiry_date=date(2999, 1, 1))
+    session.add(later)
+    session.commit()
+    assert verdicts(send(api_client, token, [item(license_no="NOT-YET")], run="r2")) == [
+        "updated"]                                       # linked now: a change, not unchanged
+    assert row(session).asset_id == later.id
+    send(api_client, token, [item()], run="r3")          # the number moved to B-100
+    assert row(session).asset_id == licensed.id

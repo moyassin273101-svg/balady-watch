@@ -108,8 +108,11 @@ other than `1`: 409 `ROBOT_CONTRACT_MISMATCH`, nothing stored.
 
 ## 6. What the platform does with it
 
-- One alert per new **linked** violation, and one alert when an open linked violation's
-  objection deadline is within 7 days (once per violation).
+- The first import (the tenant's first run): one summary alert (total, unlinked, needs
+  review) and the objection deadlines within 7 days; nothing else.
+- From the second run: one alert per new violation, linked or not; one when a row needs
+  review; one when an open, trusted objection deadline is within 7 days. Once per violation
+  and topic (a DB unique key).
 - `GET /api/v1/violations` (filters, paging, `X-Total-Count`, branch scope) and `GET
   /api/v1/violations/summary` (open, objection deadline within 7 days, total fines of open
   violations, needs review, unlinked).

@@ -32,7 +32,7 @@ Masar actions.
 - `alerts`: `asset_id` nullable; new `kind` (`license` default, `violation`,
   `violations_summary`), `violation_id`, `topic` (`new`, `deadline`, `review`); CHECK
   asset_id or violation_id set (or the summary kind); unique (`violation_id`, `topic`).
-  Existing rows stay `license`. Downgrade **refuses** while a non-license alert exists
+  Existing rows stay `license`. Downgrade **refuses** while a violation, a run or a non-license alert exists
   (count and the delete query in the message; nothing deleted).
 - Readers of license alerts filter `kind = 'license'` (`checks._already_alerted`,
   `renewal`, `outcomes`, `expiry_missing`); the Streamlit alert list uses outer joins.
@@ -65,7 +65,7 @@ tenant from the token, scope and unlinked visibility, another tenant's rows.
 
 ## Security notes
 Rules 1 (per-item limits), 3 (scope; unlinked global only), 5 (token hash), 9 (Arabic
-details, no item data in logs), 10 (`violations.snapshot` audit row with counts), 12 (tests
+details, no item data in logs), 10 (`violation.snapshot` audit row per stored or changed violation, in its transaction), 12 (tests
 above). No real violation or license number in the repository.
 
 ## Limits

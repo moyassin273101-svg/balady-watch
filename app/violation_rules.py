@@ -14,7 +14,8 @@ from app.models.violations import INVOICE_STATUSES, VIOLATION_STATUSES
 NUMBER = re.compile(r"^[A-Za-z0-9/-]{1,64}$")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LOOKS_LIKE_DATE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}")
-NATIONAL_ID = re.compile(r"^[12]\d{9}$")
+NATIONAL_ID = re.compile(r"^[12][0-9]{9}$")      # checked on ASCII digits (see _ascii)
+DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 MAX_FINE = Decimal("10000000")
 MAX_OBJECTION_DAYS = 90
 TEXT_LIMITS = {"description": 2000, "municipality": 200, "regulation_item": 500,
@@ -82,7 +83,9 @@ def _license(out: Checked, value: object) -> None:
     text = _clean(value)
     if text is None:
         return
-    if NATIONAL_ID.match(text):
+    ascii_text = text.translate(DIGITS)
+    if NATIONAL_ID.match(ascii_text) or (ascii_text != text and ascii_text.isdigit()):
+        # A national ID, or any number written in Arabic-Indic digits: never stored.
         out.fault("license_is_national_id")         # never stored, never logged
         return
     out.values["license_no"] = text

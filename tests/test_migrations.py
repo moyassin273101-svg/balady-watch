@@ -281,3 +281,13 @@ def test_0028_downgrade_refuses_while_violation_alerts_exist(sqlite_engine: Engi
         c.execute(text("DELETE FROM alerts"))
         command.downgrade(alembic_config(c), "0027_case_settings")
         assert c.execute(text("SELECT COUNT(*) FROM alerts")).scalar_one() == 0
+
+
+def test_0028_downgrade_refuses_while_violations_exist(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0028_violations")
+        c.execute(text("INSERT INTO violations (tenant_id, violation_no, needs_review, "
+                       "first_seen_at, last_seen_at) VALUES ('deraah', 'V-1', 0, "
+                       "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="'violations': 1"):
+        command.downgrade(alembic_config(c), "0027_case_settings")

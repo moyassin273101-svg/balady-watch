@@ -8,6 +8,7 @@
 """
 from datetime import date, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -60,6 +61,9 @@ def after_item(session: Session, row: Violation, created: bool, first_import: bo
 
 def summary(session: Session, run: ViolationRun, at: datetime) -> None:
     """The first import's one summary alert, kept up to date page by page."""
+    # Locked: two pages of the first import at once never make two summary alerts.
+    run = session.scalars(select(ViolationRun).where(ViolationRun.id == run.id)
+                          .with_for_update().execution_options(populate_existing=True)).one()
     rows = session.query(Violation).filter(Violation.tenant_id == run.tenant_id)
     text = SUMMARY_AR.format(total=rows.count(),
                              unlinked=rows.filter(Violation.asset_id.is_(None)).count(),

@@ -93,7 +93,7 @@ class Alert(TenantScoped, Base):
         UniqueConstraint("violation_id", "topic", name="uq_alerts_violation_id_topic"),
     )
     id = Column(Integer, primary_key=True)
-    kind = Column(String(16), nullable=False, default="license", server_default="license")
+    kind = Column(String(32), nullable=False, default="license", server_default="license")
     asset_id = Column(Integer, ForeignKey("assets.id"))
     violation_id = Column(Integer, ForeignKey("violations.id"), index=True)
     topic = Column(String(16))      # a violation alert's topic: new / deadline / review

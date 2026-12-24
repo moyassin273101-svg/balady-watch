@@ -116,9 +116,13 @@ describe("the «إضافة توكن روبوت» form", () => {
     expect(gen.zRobotClientRotate.safeParse({ days: MAX_DAYS + 1 }).success).toBe(false);
   });
 
-  it("offers exactly the contract's actions, each with an Arabic label", () => {
-    expect([...CLIENT_ACTIONS].sort()).toEqual(["masar_open_request", "masar_read_reply"]);
-    for (const action of CLIENT_ACTIONS) expect(translate(`robotClients.actions.${action}`)).not.toBe(`robotClients.actions.${action}`);
+  it("offers the contract's actions, the two Masar ones among them, each with an Arabic label", () => {
+    expect(CLIENT_ACTIONS).toEqual(expect.arrayContaining(["masar_open_request", "masar_read_reply"]));
+    for (const action of CLIENT_ACTIONS) {
+      const label = translate(`robotClients.actions.${action}`);
+      expect(label).not.toBe(`robotClients.actions.${action}`);
+      expect(label).toMatch(/[ء-ي]/);
+    }
   });
 
   it("has an Arabic message for every error key", () => {

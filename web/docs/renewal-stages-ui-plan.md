@@ -355,8 +355,9 @@ who did a stage, a console's user, outside contacts shown by role).
 - **M22:** `POST /upload-links/upload` answers `{filename, size, received_at}`; refusals 404,
   413 (too large), 415 (wrong content), 429, each with an Arabic `detail` and a `code`.
 - **Page states** beyond §2 stage 5: checking the link; a file of another type or over the
-  limit refused before sending («نوع الملف غير مقبول. ارفع ملف PDF أو صورة JPEG أو PNG.» /
-  «حجم الملف أكبر من 10 ميغابايت.»); uploading with a labelled `<progress>`; network error
+  limit refused before sending, the messages built from the answer's `accepted_types[]` and
+  `max_bytes`, never from fixed values (with today's limits: «نوع الملف غير مقبول. ارفع ملف
+  PDF أو صورة JPEG أو PNG.» / «حجم الملف أكبر من 10 ميغابايت.»); uploading with a labelled `<progress>`; network error
   with retry; a refused file leaves the link valid.
 
 ### 5.3 The deadline (with the deadline PR)

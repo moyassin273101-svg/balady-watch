@@ -131,3 +131,38 @@ def test_an_existing_schedule_is_updated_not_duplicated() -> None:
             return Handle()
     asyncio.run(daily.ensure_schedule(Client()))  # type: ignore[arg-type]
     assert calls == ["create", "update"]
+
+
+def test_a_cleanup_that_could_not_delete_is_a_failed_run(
+        session_factory: sessionmaker, session: Session,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(daily_job.intake_cleanup, "cleanup_tenant",
+                        lambda *a, **k: {"draft_files_failed": 2})
+    out = daily_job.run_all(session_factory, today=TODAY, now=NOW)
+    assert out["failed"] == [T]
+    session.expire_all()
+    row = session.query(JobRun).one()
+    assert row.last_error == "CleanupIncomplete" and row.last_success_at is None
+
+
+def test_updating_the_schedule_keeps_an_operators_pause() -> None:
+    from types import SimpleNamespace
+
+    from temporalio.client import ScheduleState
+    paused = ScheduleState(paused=True, note="paused by the operator")
+    seen: list[object] = []
+
+    class Handle:
+        async def update(self, fn) -> None:  # noqa: ANN001
+            current = SimpleNamespace(description=SimpleNamespace(
+                schedule=SimpleNamespace(state=paused)))
+            seen.append(fn(current).schedule.state)
+
+    class Client:
+        async def create_schedule(self, sid: str, schedule: object) -> None:
+            raise ScheduleAlreadyRunningError()
+
+        def get_schedule_handle(self, sid: str) -> Handle:
+            return Handle()
+    asyncio.run(daily.ensure_schedule(Client()))  # type: ignore[arg-type]
+    assert seen == [paused]

@@ -90,7 +90,9 @@ async def ensure_schedule(client: Client) -> None:
         await client.create_schedule(SCHEDULE_ID, wanted)
         log.info("daily job schedule created")
     except ScheduleAlreadyRunningError:
-        def _update(_: ScheduleUpdateInput) -> ScheduleUpdate:
+        def _update(current: ScheduleUpdateInput) -> ScheduleUpdate:
+            # Keep the operator's state (a pause and its note): only the definition changes.
+            wanted.state = current.description.schedule.state
             return ScheduleUpdate(schedule=wanted)
         await client.get_schedule_handle(SCHEDULE_ID).update(_update)
         log.info("daily job schedule updated")

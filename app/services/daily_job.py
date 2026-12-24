@@ -30,6 +30,11 @@ STALE_AR = ("لم تنجح المهمة اليومية (فحص التراخيص 
             "تحقّق من تشغيل محرّك الحالات (worker)")
 
 
+class CleanupIncomplete(Exception):
+    """The cleanup could not delete some expired drafts (storage refused): the run is a
+    failure for monitoring; what was deleted stays deleted and the next run retries."""
+
+
 def _row(session: Session, tid: str) -> JobRun:
     row = session.scalars(select(JobRun).where(JobRun.tenant_id == tid,
                                                JobRun.job == JOB)).first()
@@ -42,7 +47,9 @@ def _row(session: Session, tid: str) -> JobRun:
 def run_tenant(session: Session, tid: str, today: date, at: datetime) -> None:
     """One tenant: the daily check, then the cleanup. Raises on failure (caller records)."""
     run_daily(session, today=today, tenant_id=tid)
-    intake_cleanup.cleanup_tenant(session, tid, at, intake_cleanup.cleanup_days())
+    counts = intake_cleanup.cleanup_tenant(session, tid, at, intake_cleanup.cleanup_days())
+    if counts["draft_files_failed"]:
+        raise CleanupIncomplete()
 
 
 def run_all(factory: Callable[[], Session], today: date | None = None,

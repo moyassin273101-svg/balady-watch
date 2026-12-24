@@ -309,4 +309,9 @@ def test_0029_downgrade_refuses_while_daily_job_alerts_exist(sqlite_engine: Engi
         command.downgrade(alembic_config(c), "0028_violations")
     with sqlite_engine.begin() as c:
         c.execute(text("DELETE FROM alerts"))
+        c.execute(text("INSERT INTO job_runs (tenant_id, job) VALUES ('deraah', 'daily')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="job run row"):
+        command.downgrade(alembic_config(c), "0028_violations")
+    with sqlite_engine.begin() as c:
+        c.execute(text("DELETE FROM job_runs"))
         command.downgrade(alembic_config(c), "0028_violations")

@@ -8,8 +8,8 @@ Create Date: 2026-12-24
 about the daily job (kind `daily_job`, no license or violation): the CHECK grows by that kind
 and a partial unique index keeps one such alert per tenant and day (topic = the day).
 
-Downgrade refuses while a daily-job alert exists (it would have to delete it; it never
-deletes silently): it stops with the count and the query, then drops the table.
+Downgrade refuses while a daily-job alert or a job_runs row exists (it never deletes
+silently): it stops with the counts and the queries; with both empty it drops the table.
 """
 from collections.abc import Sequence
 
@@ -49,13 +49,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    count = op.get_bind().execute(
+    bind = op.get_bind()
+    alerts = bind.execute(
         sa.text("SELECT COUNT(*) FROM alerts WHERE kind = 'daily_job'")).scalar_one()
-    if count:
+    runs = bind.execute(sa.text("SELECT COUNT(*) FROM job_runs")).scalar_one()
+    if alerts or runs:
         raise RuntimeError(
-            f"downgrade 0029 stopped: {count} daily-job alert(s) would be lost. Nothing was "
-            "changed. If a person decides they may go: DELETE FROM alerts WHERE kind = "
-            "'daily_job'; then downgrade again.")
+            f"downgrade 0029 stopped: {alerts} daily-job alert(s) and {runs} job run row(s) "
+            "would be lost. Nothing was changed. If a person decides they may go: DELETE "
+            "FROM alerts WHERE kind = 'daily_job'; DELETE FROM job_runs; then downgrade "
+            "again.")
     op.drop_index("uq_alerts_daily_job_topic", table_name="alerts")
     with op.batch_alter_table("alerts") as batch:
         batch.drop_constraint("ck_alerts_target", type_="check")

@@ -39,6 +39,7 @@ from .robots import callbacks as robot_callbacks
 from .robots import router as robots_router
 from .robots import web_origins
 from .routes_core import router as core_router
+from .rpa_console import router as rpa_console_router
 from .stream import router as stream_router
 from .system import router as system_router
 from .tasks import router as tasks_router
@@ -112,7 +113,7 @@ mount(app, [admin_router, admin_robots_router, admin_triggers_router, cases_rout
             robots_router, tasks_router, stream_router, robot_callbacks, branches_router,
             dashboard_router, admin_robot_clients_router, batch_router,
             admin_case_settings_router, tasks_masar_router, violations_router,
-            system_router,
+            system_router, rpa_console_router,
             core_router,
             intake_router, imports_router])
 app.add_middleware(DeprecatedAliasMiddleware, routes_of=lambda: alias_patterns(app))

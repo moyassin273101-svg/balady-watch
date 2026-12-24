@@ -40,6 +40,7 @@ pick a feature up without reading its whole history.
 | Robot clients: tokens of the daily batch robots, `/rpa/batch/{action}` guard (renewal v4 §g, PR 2) | [`robot-clients.md`](robot-clients.md) | built: backend, and web `/admin/robot-clients` (2026-12-21) | `GET/POST /api/v1/admin/robot-clients`, `POST .../{key}/rotate`, `POST .../{key}/revoke`, `GET /api/v1/rpa/batch/{action}/check` | 2026-12-21 |
 | Expiry calendar: a month of licenses by expiry day, with filters and the day's list | [`expiry-calendar.md`](expiry-calendar.md) | `/calendar` (web) | `GET /api/v1/assets` (no API change) | 2026-12-22 |
 | Step outcomes: a finished step's outcome chooses the next step (renewal v4 §b, PR 1) | [`step-outcomes.md`](step-outcomes.md) | backend only; no template uses it yet | `POST /api/v1/tasks/{task_id}/complete` (`outcome`), `GET /api/v1/cases/{case_id}` (`outcome`, timeline `outcomes`/`outcome`) | 2026-12-20 |
+| Balady violations: the daily snapshot robot, alerts, list and summary | [`violations.md`](violations.md) | backend; web screen not built | `POST /api/v1/rpa/batch/balady_violations/snapshot`, `GET /api/v1/violations`, `GET /api/v1/violations/summary` | 2026-12-24 |
 
 Features built before this rule (2026-12-13) get their file the next time a PR changes them:
 cases list, assets and dashboard summary, my tasks and approvals, document upload, robot

@@ -1263,6 +1263,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rpa/batch/{action}/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snapshot
+         * @description A snapshot robot's page of the day's list (at most 100 items): one verdict per item,
+         *     each its own transaction; idempotent. The tenant is the token's.
+         */
+        post: operations["snapshot_rpa_batch__action__snapshot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rpa/batch/{action}/work": {
         parameters: {
             query?: never;
@@ -1483,6 +1504,48 @@ export interface paths {
          * @description The "تشغيل الروبوت" button: a run `ready` (with the launch block) or `queued`.
          */
         post: operations["start_robot_run_tasks__task_id__robot_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/violations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Violations
+         * @description Order (part of the contract): objection deadline ascending (none last), then id.
+         *     Header X-Total-Count. Unlinked violations: global scope only.
+         */
+        get: operations["get_violations_violations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/violations/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Violations Summary
+         * @description Counts over the caller's scope: open, objection deadline within 7 days (trusted
+         *     deadlines only), total fines of open violations, needs review, unlinked.
+         */
+        get: operations["get_violations_summary_violations_summary_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1872,7 +1935,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "masar_open_request" | "masar_read_reply";
+            action: "masar_open_request" | "masar_read_reply" | "balady_violations";
             /** Client Key */
             client_key: string;
             /**
@@ -3451,7 +3514,7 @@ export interface components {
         /** RobotClientCreate */
         RobotClientCreate: {
             /** Actions */
-            actions: ("masar_open_request" | "masar_read_reply")[];
+            actions: ("masar_open_request" | "masar_read_reply" | "balady_violations")[];
             /**
              * Days
              * @description Validity in days (at most a year)
@@ -3466,7 +3529,7 @@ export interface components {
         /** RobotClientIssued */
         RobotClientIssued: {
             /** Actions */
-            actions: ("masar_open_request" | "masar_read_reply")[];
+            actions: ("masar_open_request" | "masar_read_reply" | "balady_violations")[];
             /**
              * Created At
              * Format: date-time
@@ -3498,7 +3561,7 @@ export interface components {
         /** RobotClientOut */
         RobotClientOut: {
             /** Actions */
-            actions: ("masar_open_request" | "masar_read_reply")[];
+            actions: ("masar_open_request" | "masar_read_reply" | "balady_violations")[];
             /**
              * Created At
              * Format: date-time
@@ -3933,6 +3996,40 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * SnapshotIn
+         * @description Items are loose on purpose: each item is checked on its own (`invalid` or
+         *     `needs_review`), so one bad row never refuses the page.
+         */
+        SnapshotIn: {
+            /** Contract Version */
+            contract_version: string;
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Robot Version */
+            robot_version?: string | null;
+            /** Run Key */
+            run_key: string;
+        };
+        /** SnapshotOut */
+        SnapshotOut: {
+            /** Items */
+            items: components["schemas"]["SnapshotVerdict"][];
+        };
+        /** SnapshotVerdict */
+        SnapshotVerdict: {
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "created" | "updated" | "unchanged" | "needs_review" | "duplicate" | "invalid";
+            /** Violation No */
+            violation_no: string | null;
+        };
         /** StatusPreviewOut */
         StatusPreviewOut: {
             /**
@@ -4199,6 +4296,69 @@ export interface components {
             msg: string;
             /** Type */
             type: string;
+        };
+        /** ViolationOut */
+        ViolationOut: {
+            /** Asset Id */
+            asset_id: number | null;
+            /** Branch Id */
+            branch_id: number | null;
+            /** Description */
+            description: string | null;
+            /** Detected On */
+            detected_on: string | null;
+            /** Fine Amount */
+            fine_amount: string | null;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Id */
+            id: number;
+            /** Invoice Status */
+            invoice_status: string | null;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** License No */
+            license_no: string | null;
+            /** Municipality */
+            municipality: string | null;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Objection Deadline */
+            objection_deadline: string | null;
+            /** Regulation Item */
+            regulation_item: string | null;
+            /** Repeat Count */
+            repeat_count: number | null;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Status */
+            status: string | null;
+            /** Units */
+            units: number | null;
+            /** Violation No */
+            violation_no: string;
+        };
+        /** ViolationSummary */
+        ViolationSummary: {
+            /** Deadline Within 7 Days */
+            deadline_within_7_days: number;
+            /** Needs Review */
+            needs_review: number;
+            /** Open */
+            open: number;
+            /** Open Fines Total */
+            open_fines_total: string;
+            /**
+             * Unlinked
+             * @description Not linked to a license (global scope only sees them)
+             */
+            unlinked: number;
         };
     };
     responses: never;
@@ -9556,6 +9716,92 @@ export interface operations {
             };
         };
     };
+    snapshot_rpa_batch__action__snapshot_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bearer <robot client token> */
+                authorization?: string | null;
+            };
+            path: {
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnapshotIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description No, unknown, revoked or expired robot token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The robot client does not hold this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown action */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROBOT_CONTRACT_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     work_rpa_batch__action__work_post: {
         parameters: {
             query?: never;
@@ -10572,6 +10818,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_violations_violations_get: {
+        parameters: {
+            query?: {
+                status?: ("open" | "objected" | "closed") | null;
+                branch_id?: number | null;
+                needs_review?: boolean | null;
+                linked?: boolean | null;
+                /** @description Days */
+                deadline_within?: number | null;
+                /** @description Violation or license number */
+                q?: string | null;
+                /** @description Page size */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViolationOut"][];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_violations_summary_violations_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViolationSummary"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */

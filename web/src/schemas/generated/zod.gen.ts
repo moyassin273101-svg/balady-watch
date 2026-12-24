@@ -210,7 +210,11 @@ export const zBandInfo = z.object({
  * BatchCheckOut
  */
 export const zBatchCheckOut = z.object({
-    action: z.enum(['masar_open_request', 'masar_read_reply']),
+    action: z.enum([
+        'masar_open_request',
+        'masar_read_reply',
+        'balady_violations'
+    ]),
     client_key: z.string(),
     expires_at: z.iso.datetime({ offset: true, local: true })
 });
@@ -1085,7 +1089,11 @@ export const zRenewalVersionSet = z.object({
  * RobotClientCreate
  */
 export const zRobotClientCreate = z.object({
-    actions: z.array(z.enum(['masar_open_request', 'masar_read_reply'])).min(1).max(2),
+    actions: z.array(z.enum([
+        'masar_open_request',
+        'masar_read_reply',
+        'balady_violations'
+    ])).min(1).max(2),
     days: z.int().gte(1).lte(365).optional().default(365),
     display_name_ar: z.string().min(1).max(200),
     key: z.string().min(2).max(64).regex(/^[a-z][a-z0-9_]+$/)
@@ -1095,7 +1103,11 @@ export const zRobotClientCreate = z.object({
  * RobotClientIssued
  */
 export const zRobotClientIssued = z.object({
-    actions: z.array(z.enum(['masar_open_request', 'masar_read_reply'])),
+    actions: z.array(z.enum([
+        'masar_open_request',
+        'masar_read_reply',
+        'balady_violations'
+    ])),
     created_at: z.iso.datetime({ offset: true, local: true }),
     display_name_ar: z.string(),
     expires_at: z.iso.datetime({ offset: true, local: true }),
@@ -1111,7 +1123,11 @@ export const zRobotClientIssued = z.object({
  * RobotClientOut
  */
 export const zRobotClientOut = z.object({
-    actions: z.array(z.enum(['masar_open_request', 'masar_read_reply'])),
+    actions: z.array(z.enum([
+        'masar_open_request',
+        'masar_read_reply',
+        'balady_violations'
+    ])),
     created_at: z.iso.datetime({ offset: true, local: true }),
     display_name_ar: z.string(),
     expires_at: z.iso.datetime({ offset: true, local: true }),
@@ -1509,6 +1525,42 @@ export const zLicenseDashboard = z.object({
 });
 
 /**
+ * SnapshotIn
+ *
+ * Items are loose on purpose: each item is checked on its own (`invalid` or
+ * `needs_review`), so one bad row never refuses the page.
+ */
+export const zSnapshotIn = z.object({
+    contract_version: z.string().max(16),
+    items: z.array(z.record(z.string(), z.unknown())).min(1).max(100),
+    robot_version: z.string().max(64).nullish(),
+    run_key: z.string().min(1).max(64)
+});
+
+/**
+ * SnapshotVerdict
+ */
+export const zSnapshotVerdict = z.object({
+    detail: z.string().nullish(),
+    verdict: z.enum([
+        'created',
+        'updated',
+        'unchanged',
+        'needs_review',
+        'duplicate',
+        'invalid'
+    ]),
+    violation_no: z.string().nullable()
+});
+
+/**
+ * SnapshotOut
+ */
+export const zSnapshotOut = z.object({
+    items: z.array(zSnapshotVerdict)
+});
+
+/**
  * StatusPreviewOut
  */
 export const zStatusPreviewOut = z.object({
@@ -1773,6 +1825,42 @@ export const zValidationIssue = z.object({
  */
 export const zValidationErrors = z.object({
     detail: z.array(zValidationIssue)
+});
+
+/**
+ * ViolationOut
+ */
+export const zViolationOut = z.object({
+    asset_id: z.int().nullable(),
+    branch_id: z.int().nullable(),
+    description: z.string().nullable(),
+    detected_on: z.iso.date().nullable(),
+    fine_amount: z.string().nullable(),
+    first_seen_at: z.iso.datetime({ offset: true, local: true }),
+    id: z.int(),
+    invoice_status: z.string().nullable(),
+    last_seen_at: z.iso.datetime({ offset: true, local: true }),
+    license_no: z.string().nullable(),
+    municipality: z.string().nullable(),
+    needs_review: z.boolean(),
+    objection_deadline: z.iso.date().nullable(),
+    regulation_item: z.string().nullable(),
+    repeat_count: z.int().nullable(),
+    review_reason: z.string().nullable(),
+    status: z.string().nullable(),
+    units: z.int().nullable(),
+    violation_no: z.string()
+});
+
+/**
+ * ViolationSummary
+ */
+export const zViolationSummary = z.object({
+    deadline_within_7_days: z.int(),
+    needs_review: z.int(),
+    open: z.int(),
+    open_fines_total: z.string(),
+    unlinked: z.int()
 });
 
 export const zListAuditLogAdminAuditLogGetQuery = z.object({
@@ -2440,6 +2528,21 @@ export const zResultsRpaBatchActionResultsPostPath = z.object({
  */
 export const zResultsRpaBatchActionResultsPostResponse = zBatchResultsOut;
 
+export const zSnapshotRpaBatchActionSnapshotPostBody = zSnapshotIn;
+
+export const zSnapshotRpaBatchActionSnapshotPostHeaders = z.object({
+    authorization: z.string().nullish()
+});
+
+export const zSnapshotRpaBatchActionSnapshotPostPath = z.object({
+    action: z.string().max(64)
+});
+
+/**
+ * Successful Response
+ */
+export const zSnapshotRpaBatchActionSnapshotPostResponse = zSnapshotOut;
+
 export const zWorkRpaBatchActionWorkPostBody = zBatchWorkIn;
 
 export const zWorkRpaBatchActionWorkPostHeaders = z.object({
@@ -2570,3 +2673,30 @@ export const zStartRobotRunTasksTaskIdRobotRunPostPath = z.object({
  * Successful Response
  */
 export const zStartRobotRunTasksTaskIdRobotRunPostResponse = zRobotRunStarted;
+
+export const zGetViolationsViolationsGetQuery = z.object({
+    status: z.enum([
+        'open',
+        'objected',
+        'closed'
+    ]).nullish(),
+    branch_id: z.int().gte(1).lte(2147483647).nullish(),
+    needs_review: z.boolean().nullish(),
+    linked: z.boolean().nullish(),
+    deadline_within: z.int().gte(0).lte(365).nullish(),
+    q: z.string().max(64).nullish(),
+    limit: z.int().gte(1).lte(200).optional().default(50),
+    offset: z.int().gte(0).lte(2147483647).optional().default(0)
+});
+
+/**
+ * Response Get Violations Violations Get
+ *
+ * Successful Response
+ */
+export const zGetViolationsViolationsGetResponse = z.array(zViolationOut);
+
+/**
+ * Successful Response
+ */
+export const zGetViolationsSummaryViolationsSummaryGetResponse = zViolationSummary;

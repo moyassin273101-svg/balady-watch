@@ -4008,9 +4008,7 @@ export interface components {
              * Items
              * @description May be empty: a run that found no violation still counts as a run
              */
-            items: {
-                [key: string]: unknown;
-            }[];
+            items: unknown[];
             /** Robot Version */
             robot_version?: string | null;
             /** Run Key */

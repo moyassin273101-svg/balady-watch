@@ -27,6 +27,7 @@ from app.models.cases import (
     case_ref,
 )
 from app.models.intake import DRAFT_TTL, LicenseDraft, LicenseImport
+from app.models.job_runs import JobRun
 from app.models.legacy import LEGACY_JOB_STATUSES, LegacyRenewalJob, RenewalJob
 from app.models.masar import MASAR_STATES, MasarRequest
 from app.models.notify import NOTIFY_KINDS, NOTIFY_STATUSES, Notification
@@ -61,6 +62,6 @@ __all__ = [
     "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
     "NOTIFY_KINDS", "NOTIFY_STATUSES", "Notification",
     "DRAFT_TTL", "LicenseDraft", "LicenseImport", "MANUAL_STATUSES", "VERSIONED_EXCEPT",
-    "CaseTrigger", "CaseSetting", "BATCH_ACTIONS", "RobotClient",
+    "CaseTrigger", "CaseSetting", "BATCH_ACTIONS", "RobotClient", "JobRun",
     "Violation", "ViolationRun", "VIOLATION_STATUSES", "INVOICE_STATUSES", "MASAR_STATES", "MasarRequest",
 ]

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import extractor
 from app.models import Branch, License, Region, RenewalJob
-from app.services import audit
+from app.services import audit, daily_job
 from app.services.access import Principal
 from app.services.checks import run_daily
 from app.services.licenses import ExtractionError, create_from_extraction
@@ -164,6 +164,7 @@ def check(principal: Principal = Depends(require_global("checks", "run")),
         log.exception("stored workflow template differs from app/templates.py")
         raise HTTPException(500, detail="قالب التجديد في قاعدة البيانات مختلف عن الكود — "
                                         "أبلغ فريق التطوير") from None
+    daily_job.check_stale(db, tenant_id=principal.tenant_id)   # a late scheduled job's alert
     queued = db.query(RenewalJob).filter_by(tenant_id=principal.tenant_id,
                                             status="queued").count()
     return CheckResult(alerts=[AlertOut.model_validate(a) for a in alerts],

@@ -2813,6 +2813,42 @@
         "title": "CurrentStep",
         "type": "object"
       },
+      "DailyJobStatus": {
+        "properties": {
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_after_hours": {
+            "title": "Stale After Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job",
+          "last_success_at",
+          "stale",
+          "stale_after_hours"
+        ],
+        "title": "DailyJobStatus",
+        "type": "object"
+      },
       "DashboardScope": {
         "properties": {
           "all": {
@@ -16394,6 +16430,82 @@
         "summary": "Robot Step",
         "tags": [
           "robot callbacks"
+        ]
+      }
+    },
+    "/api/v1/system/daily-job": {
+      "get": {
+        "description": "The scheduled daily job (daily check + intake cleanup) of the caller's tenant: its last\nsuccess and whether it is late (no success for more than `stale_after_hours`). Manual\nruns (the check button, the CLI) do not count as the schedule's success.",
+        "operationId": "get_daily_job_system_daily_job_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyJobStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Daily Job",
+        "tags": [
+          "system"
         ]
       }
     },

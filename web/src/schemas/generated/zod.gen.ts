@@ -523,6 +523,16 @@ export const zCountsGroup = z.object({
 });
 
 /**
+ * DailyJobStatus
+ */
+export const zDailyJobStatus = z.object({
+    job: z.string(),
+    last_success_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    stale: z.boolean(),
+    stale_after_hours: z.int()
+});
+
+/**
  * DashboardSummary
  */
 export const zDashboardSummary = z.object({
@@ -2602,6 +2612,11 @@ export const zRobotStepRpaRunsRunIdStepsPostPath = z.object({
  * Successful Response
  */
 export const zRobotStepRpaRunsRunIdStepsPostResponse = zCallbackStepOut;
+
+/**
+ * Successful Response
+ */
+export const zGetDailyJobSystemDailyJobGetResponse = zDailyJobStatus;
 
 export const zResolveTaskLinkTaskLinksResolvePostBody = zTaskLinkResolve;
 

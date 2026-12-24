@@ -139,7 +139,14 @@ def extract_draft(session: Session, principal: Principal, branch_code: str, file
     if found is None:
         raise IntakeError("يجب أن يكون نوع الملف PDF أو JPEG أو PNG أو WEBP", 415)
     content_type, ext = found
+    # The extractor can take seconds (an LLM call): no transaction or connection stays open
+    # meanwhile. The branch and the caller's permission are checked again after it.
+    branch_id = branch.id
+    session.rollback()
     extracted = normalize(_read(data, content_type), kind)
+    branch = branch_for(session, principal, branch_code)
+    if branch.id != branch_id:
+        raise IntakeError("هذا الفرع غير موجود", 404)
     tid = principal.tenant_id
     key = f"{tid}/license-intake/{secrets.token_urlsafe(24)}.{ext}"
     get_storage().put(key, data, content_type)

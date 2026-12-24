@@ -5,7 +5,7 @@ import logging
 import os
 import uuid
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session, joinedload
@@ -100,6 +100,16 @@ def list_licenses(status: LicenseStatus | None = None,
     return [_license_out(l) for l in q.order_by(License.expiry_date).all()]
 
 
+def _upload_branch(db: Session, principal: Principal, branch_code: str) -> Branch:
+    """A branch outside the user's scope looks the same as a missing one."""
+    branch = db.query(Branch).filter_by(tenant_id=principal.tenant_id, code=branch_code).first()
+    if not branch or not principal.can("branches", "read", cast(int, branch.id)):
+        raise HTTPException(404, detail=f"الفرع {branch_code} غير موجود")
+    if not principal.can("assets", "create", cast(int, branch.id)):
+        raise HTTPException(403, detail=FORBIDDEN)
+    return branch
+
+
 @router.post("/licenses/upload", response_model=UploadResult, status_code=201,
              deprecated=True,
              summary="One-step certificate upload (replaced by POST /licenses/extract and "
@@ -108,12 +118,7 @@ def list_licenses(status: LicenseStatus | None = None,
 def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
                    principal: Principal = Depends(require("assets", "create")),
                    db: Session = Depends(get_db)) -> UploadResult:
-    branch = db.query(Branch).filter_by(tenant_id=principal.tenant_id, code=branch_code).first()
-    # A branch outside the user's scope looks the same as a missing one.
-    if not branch or not principal.can("branches", "read", branch.id):
-        raise HTTPException(404, detail=f"الفرع {branch_code} غير موجود")
-    if not principal.can("assets", "create", branch.id):
-        raise HTTPException(403, detail=FORBIDDEN)
+    branch = _upload_branch(db, principal, branch_code)
 
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
@@ -128,6 +133,7 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
     saved = UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
     saved.write_bytes(content)
 
+    db.rollback()       # no transaction or connection open while the extractor runs
     try:
         data = extractor.extract(str(saved))
     except extractor.ExtractorError as e:
@@ -137,6 +143,7 @@ def upload_license(branch_code: str = Form(...), file: UploadFile = File(...),
         log.exception("unexpected extractor failure")
         raise HTTPException(502, detail="تعذّر قراءة الشهادة بالذكاء الاصطناعي — حاول مرة أخرى") from None
 
+    branch = _upload_branch(db, principal, branch_code)       # checked again
     try:
         lic = create_from_extraction(db, branch, data, source_file=str(saved),
                                      actor=audit.actor_of(principal))

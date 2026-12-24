@@ -132,21 +132,26 @@ def robot_run_heartbeat(run_id: DbId, principal: Principal = Depends(require("ro
     return Response(status_code=204)
 
 
+async def _abandon_body(request: Request) -> AbandonBody:
+    """The beacon's raw body (text/plain JSON). Only this is async: the route that uses the
+    DB stays sync, so its blocking calls run in the thread pool, not on the event loop."""
+    try:
+        return AbandonBody.model_validate_json(await request.body())
+    except ValueError as e:
+        raise HTTPException(422, detail="الطلب ناقص") from e
+
+
 @router.post("/robot-runs/{run_id}/abandon", status_code=204,
              openapi_extra={"requestBody": {"required": True, "content": {
                  "text/plain": {"schema": AbandonBody.model_json_schema()},
                  "application/json": {"schema": AbandonBody.model_json_schema()}}}},
              responses={403: {"description": "Wrong launch token"}},
              dependencies=[Depends(limit_anonymous), Depends(bind_run_id)])
-async def abandon_robot_run(run_id: DbId, request: Request,
-                            db: Session = Depends(get_db)) -> Response:
+def abandon_robot_run(run_id: DbId, body: AbandonBody = Depends(_abandon_body),
+                      db: Session = Depends(get_db)) -> Response:
     """navigator.sendBeacon on pagehide: fails the run with TAB_CLOSED. No Authorization
     header (a beacon cannot send one): the body's launch token proves the tab. Send it as
     text/plain JSON so the beacon needs no CORS preflight. Idempotent."""
-    try:
-        body = AbandonBody.model_validate_json(await request.body())
-    except ValueError as e:
-        raise HTTPException(422, detail="الطلب ناقص") from e
     try:
         svc.abandon(db, run_id, body.token)
     except svc.RobotError as e:
@@ -219,7 +224,7 @@ def _token(authorization: str | None) -> str | None:
 @callbacks.post("/runs/{run_id}/steps", response_model=CallbackStepOut,
                 responses={401: {"description": "Bad token"},
                            409: {"description": "Run finished"}})
-async def robot_step(run_id: DbId,
+def robot_step(run_id: DbId,
                      meta: Annotated[str, Form(max_length=8000, description="JSON step")],
                      screenshot: Annotated[UploadFile | None, File()] = None,
                      authorization: Authorization = None,
@@ -233,7 +238,7 @@ async def robot_step(run_id: DbId,
             raise svc.RobotError("بيانات الخطوة ناقصة أو غير صحيحة", 422) from e
         shot = None
         if screenshot is not None:
-            shot = (await screenshot.read(svc.MAX_SCREENSHOT + 1),
+            shot = (screenshot.file.read(svc.MAX_SCREENSHOT + 1),
                     screenshot.content_type or "")
         step = svc.record_step(db, run, data if isinstance(data, dict) else {}, shot)
     except svc.RobotError as e:
@@ -244,14 +249,14 @@ async def robot_step(run_id: DbId,
 @callbacks.post("/runs/{run_id}/files", response_model=CallbackFileOut,
                 responses={401: {"description": "Bad token"},
                            409: {"description": "Run finished"}})
-async def robot_file(run_id: DbId, kind: Annotated[str, Form()],
+def robot_file(run_id: DbId, kind: Annotated[str, Form()],
                      file: Annotated[UploadFile, File(description="PDF ≤ 10 MB")],
                      authorization: Authorization = None,
                      db: Session = Depends(get_db)) -> dict:
     """Robot contract §5.2: a file (license PDF) becomes a document of the run's case."""
     try:
         run = svc.callback_run(db, run_id, _token(authorization))
-        data = await file.read(svc.MAX_FILE + 1)
+        data = file.file.read(svc.MAX_FILE + 1)
         doc = svc.record_file(db, run, kind, file.filename or "file.pdf",
                               file.content_type or "", data)
     except svc.RobotError as e:

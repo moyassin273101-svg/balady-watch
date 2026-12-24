@@ -30,7 +30,7 @@ HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "
                "documents", "portal_accounts", "robot_definitions", "robot_run_steps",
                "robot_runs", "agent_steps", "case_events", "notifications", "license_drafts",
                "license_imports", "case_triggers", "robot_clients", "case_settings",
-               "masar_requests", "violations", "violation_runs"}
+               "masar_requests", "violations", "violation_runs", "job_runs"}
 
 
 @pytest.fixture
@@ -291,3 +291,22 @@ def test_0028_downgrade_refuses_while_violations_exist(sqlite_engine: Engine) ->
                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
     with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="'violations': 1"):
         command.downgrade(alembic_config(c), "0027_case_settings")
+
+
+def test_0029_downgrade_refuses_while_daily_job_alerts_exist(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0029_job_runs")
+        for _ in range(2):      # the partial unique index: one per tenant and day
+            try:
+                with c.begin_nested():
+                    c.execute(text("INSERT INTO alerts (tenant_id, kind, topic, level, "
+                                   "message) VALUES ('deraah', 'daily_job', '2026-12-24', "
+                                   "'critical', 'x')"))
+            except Exception:  # noqa: BLE001 - the second insert must fail
+                pass
+        assert c.execute(text("SELECT COUNT(*) FROM alerts")).scalar_one() == 1
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="Nothing was changed"):
+        command.downgrade(alembic_config(c), "0028_violations")
+    with sqlite_engine.begin() as c:
+        c.execute(text("DELETE FROM alerts"))
+        command.downgrade(alembic_config(c), "0028_violations")

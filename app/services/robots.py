@@ -43,7 +43,7 @@ from app.models import (
     UserRole,
     case_ref,
 )
-from app.services import audit, nafath
+from app.services import audit, nafath, robot_console
 from app.services.access import Principal
 from app.services.events import emit
 from app.services.robot_definitions import case_definitions
@@ -372,18 +372,18 @@ def sweep(session: Session, tenant_id: str | None = None,
     commit=False, so a request that is refused right after still keeps the timeouts and
     the promotion of the next queued run.
 
-    Lazy on purpose until the Temporal timer (P2.4): every robot endpoint, GETs included,
-    and the daily check call it. It only applies deadlines that are already set, gives the
-    same result whoever calls it, and records the outcome on the run itself (status,
-    error_code, error, finished_at) and in audit_log as the system's robot_run.timeout."""
+    Lazy: every robot endpoint, the daily check and the worker's loop call it. Idempotent;
+    the outcome is on the run and in audit_log (the system's robot_run.timeout)."""
     tid = current_tenant(tenant_id)
     at = now or utc_now()
     s = rpa_settings()
     done = 0
+    robot_console.sweep(session, tid, at)      # console reservations, silent consoles
     for run in session.scalars(select(RobotRun).where(
             RobotRun.tenant_id == tid, RobotRun.status.in_(LOCK_STATUSES))
             .order_by(RobotRun.id)).all():
         tab = (run.provider == "uipath" and run.launched_at is not None
+               and not robot_console.owns(run)      # a console's run: robot_console.sweep
                and (run.last_heartbeat_at or run.launched_at) <= at - s.heartbeat_timeout)
         if tab:
             finish_run(session, run, "failed", "TAB_CLOSED",

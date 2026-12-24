@@ -1,0 +1,194 @@
+"""The robot console MVP: config, the ready-runs stream, reserving a run (one device, once),
+the heartbeat, a reservation released when not started, a silent device, tenant isolation."""
+import json
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.authz import permissions
+from app.models import Alert, AuditLog, RobotConsole, RobotRun, Tenant, User
+from app.services import audit, robot_console
+from app.services import robots as svc
+from app.services.access import load_principal as principal_of
+from app.services.users import grant_role
+from app.tenancy import DEFAULT_TENANT_ID as T
+from app.timeutil import utc_now
+
+from .conftest import auth
+from .test_robots import (  # noqa: F401 - fixtures
+    OPERATOR,
+    principal,
+    robot_task,
+    storage,
+    use_provider,
+    world,
+)
+
+pytestmark = pytest.mark.usefixtures("renewal_v2")
+NOW = utc_now()
+DEVICE = "robot.pc1@deraah.test"
+OTHER = "robot.pc2@deraah.test"
+
+
+@pytest.fixture(autouse=True)
+def allow(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RPA_CONSOLE_PROCESSES", "Balady_License")
+
+
+@pytest.fixture
+def ready(session: Session, world: dict, grant) -> RobotRun:  # noqa: F811, ANN001
+    grant(DEVICE, "robot_console")
+    grant(OTHER, "robot_console")
+    use_provider(session, "uipath")
+    task = robot_task(session, world["cases"]["RYD-001"])
+    run, _ = svc.request_run(session, principal(session, OPERATOR), task.id, NOW)
+    assert run.status == "ready"
+    return run
+
+
+def test_the_console_role_has_only_listen_and_report() -> None:
+    assert permissions("robot_console") == ["rpa_console:listen", "rpa_console:report"]
+
+
+def test_config_lists_the_configured_processes(api_client: TestClient, ready: RobotRun) -> None:
+    r = api_client.get("/api/v1/rpa/console/config", headers=auth(DEVICE))
+    assert r.status_code == 200 and r.json()["processes"] == ["Balady_License"]
+    assert api_client.get("/api/v1/rpa/console/config",
+                          headers=auth(OPERATOR)).status_code == 403
+
+
+def test_ready_runs_lists_only_allowed_unreserved_runs(
+        session: Session, ready: RobotRun, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert robot_console.ready_runs(session, T) == [{"run_id": ready.id,
+                                                     "action": "submit_renewal"}]
+    monkeypatch.setenv("RPA_CONSOLE_PROCESSES", "Other_Process")
+    assert robot_console.ready_runs(session, T) == []
+
+
+def test_reserve_returns_the_runs_own_launch_block_once(
+        api_client: TestClient, session: Session, ready: RobotRun) -> None:
+    url = f"/api/v1/rpa/console/runs/{ready.id}/reserve"
+    first = api_client.post(url, headers=auth(DEVICE))
+    assert first.status_code == 200, first.text
+    inputs = json.loads(first.json()["launch"]["input_arguments"]["in_BW_Input"])
+    assert inputs["run_id"] == str(ready.id) and inputs["callback_token"]
+    second = api_client.post(url, headers=auth(OTHER))         # one device wins
+    assert second.status_code == 409 and second.headers["X-Run-Id"] == str(ready.id)
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).console_id is not None
+    assert session.query(AuditLog).filter_by(action="robot_run.reserve").count() == 1
+    assert robot_console.ready_runs(session, T) == []
+
+
+def test_two_reservations_through_the_service_one_wins(session: Session,
+                                                       ready: RobotRun) -> None:
+    robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    with pytest.raises(robot_console.RobotError) as lost:
+        robot_console.reserve(session, principal(session, OTHER), ready.id, NOW)
+    assert lost.value.status == 409
+
+
+def test_an_action_outside_the_allow_list_is_refused_and_audited(
+        api_client: TestClient, session: Session, ready: RobotRun,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RPA_CONSOLE_PROCESSES", "Other_Process")
+    r = api_client.post(f"/api/v1/rpa/console/runs/{ready.id}/reserve", headers=auth(DEVICE))
+    assert r.status_code == 403
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).console_id is None
+    row = session.query(AuditLog).filter_by(action="robot_run.reserve").one()
+    assert row.outcome == "denied"
+
+
+def test_another_tenants_run_is_404(session: Session,
+                                    ready: RobotRun) -> None:
+    session.add(Tenant(id="other-co", name="شركة أخرى"))
+    session.flush()
+    user = User(tenant_id="other-co", email="robot.pc@other.test", is_active=True)
+    session.add(user)
+    session.flush()
+    grant_role(session, "other-co", user.id, "robot_console", "global", None, audit.SYSTEM)
+    session.commit()
+    stranger = principal_of(session, user)
+    assert stranger.can("rpa_console", "report")
+    with pytest.raises(robot_console.RobotError) as e:
+        robot_console.reserve(session, stranger, ready.id, NOW)
+    assert e.value.status == 404
+    with pytest.raises(robot_console.RobotError) as e:
+        robot_console.heartbeat(session, stranger, ready.id, NOW)
+    assert e.value.status == 404
+    assert robot_console.ready_runs(session, "other-co") == []
+
+
+def test_reserved_and_not_started_is_released_with_an_alert(session: Session,
+                                                            ready: RobotRun) -> None:
+    robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    svc.sweep(session, T, NOW + timedelta(seconds=60))
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).console_id is not None      # not yet
+    svc.sweep(session, T, NOW + timedelta(seconds=121))
+    session.expire_all()
+    run = session.get(RobotRun, ready.id)
+    assert run.status == "ready" and run.console_id is None and run.callback_token_hash is None
+    starts = session.query(Alert).filter(Alert.kind == "robot_console",
+                                         Alert.topic.like("start:%"))
+    assert starts.count() == 1
+    assert session.query(AuditLog).filter_by(action="robot_run.release").one().outcome == "failed"
+    svc.sweep(session, T, NOW + timedelta(seconds=200))               # no second alert
+    assert starts.count() == 1
+    # reserved again later: a new reservation may raise its own alert
+    robot_console.reserve(session, principal(session, OTHER), ready.id, NOW + timedelta(seconds=300))
+    assert session.get(RobotRun, ready.id).reservations == 2
+
+
+def test_the_first_callback_starts_a_reserved_run(api_client: TestClient, session: Session,
+                                                  ready: RobotRun) -> None:
+    body = api_client.post(f"/api/v1/rpa/console/runs/{ready.id}/reserve",
+                           headers=auth(DEVICE)).json()
+    token = json.loads(body["launch"]["input_arguments"]["in_BW_Input"])["callback_token"]
+    meta = json.dumps({"seq": 10, "name": "open_portal", "status": "success"})
+    r = api_client.post(f"/rpa/runs/{ready.id}/steps", data={"meta": meta},
+                        headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code in (200, 201), r.text
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).status == "running"
+    assert session.query(AuditLog).filter_by(action="robot_run.start").count() == 1
+
+
+def test_heartbeat_and_a_silent_device_alerts_once(api_client: TestClient, session: Session,
+                                                   ready: RobotRun) -> None:
+    r = api_client.post("/api/v1/rpa/console/heartbeat", json={}, headers=auth(DEVICE))
+    assert r.status_code == 200 and r.json()["state"] == "idle"
+    console = session.query(RobotConsole).one()
+    later = console.last_seen_at + timedelta(seconds=91)
+    svc.sweep(session, T, later)
+    svc.sweep(session, T, later + timedelta(seconds=60))
+    session.expire_all()
+    assert session.query(RobotConsole).one().state == "offline"
+    assert session.query(Alert).filter_by(kind="robot_console").count() == 1
+
+
+def test_heartbeat_with_a_run_this_device_did_not_reserve_is_404(
+        api_client: TestClient, ready: RobotRun) -> None:
+    r = api_client.post("/api/v1/rpa/console/heartbeat", json={"run_id": ready.id},
+                        headers=auth(DEVICE))
+    assert r.status_code == 404
+
+
+def test_people_without_the_console_role_are_refused(api_client: TestClient,
+                                                     ready: RobotRun) -> None:
+    assert api_client.post(f"/api/v1/rpa/console/runs/{ready.id}/reserve").status_code == 401
+    assert api_client.post(f"/api/v1/rpa/console/runs/{ready.id}/reserve",
+                           headers=auth(OPERATOR)).status_code == 403
+
+
+def test_a_ready_run_for_a_console_does_not_fail_without_a_tab(session: Session,
+                                                               ready: RobotRun) -> None:
+    svc.sweep(session, T, NOW + timedelta(minutes=5))     # past the tab's 60 s
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).status == "ready"
+    svc.sweep(session, T, NOW + timedelta(minutes=11))    # the start timeout still applies
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).status == "expired"

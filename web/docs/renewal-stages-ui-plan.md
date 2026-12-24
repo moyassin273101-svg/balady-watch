@@ -348,7 +348,10 @@ who did a stage, a console's user, outside contacts shown by role).
   Button «إعادة إرسال الرابط» on stage 5's document row.
 - **M20:** `POST /upload-links/info` also returns `state` (`valid|used|expired`),
   `document_label_ar`, `used_at`, `max_bytes`, `accepted_types[]`, so the page hard-codes no
-  limit.
+  limit. **The deadline the page shows is `deadline_at`, required in this answer: the case's
+  portal deadline (`CaseDetail.portal_deadline_at`).** The link's own `expires_at` is never
+  later than it (#150 §5: the link expires with the 5-day deadline) and is not shown; if the
+  link ends earlier (revoked, resent), the page shows the `expired` state, not another date.
 - **M22:** `POST /upload-links/upload` answers `{filename, size, received_at}`; refusals 404,
   413 (too large), 415 (wrong content), 429, each with an Arabic `detail` and a `code`.
 - **Page states** beyond §2 stage 5: checking the link; a file of another type or over the

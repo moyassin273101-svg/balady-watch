@@ -1095,7 +1095,8 @@
     },
     "actions": {
       "masar_open_request": "فتح طلبات مسار",
-      "masar_read_reply": "قراءة ردود مسار"
+      "masar_read_reply": "قراءة ردود مسار",
+      "balady_violations": "قراءة مخالفات بلدي"
     },
     "neverUsed": "لم يُستخدم بعد",
     "rotate": "تدوير الرمز",

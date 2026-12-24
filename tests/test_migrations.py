@@ -30,7 +30,7 @@ HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "
                "documents", "portal_accounts", "robot_definitions", "robot_run_steps",
                "robot_runs", "agent_steps", "case_events", "notifications", "license_drafts",
                "license_imports", "case_triggers", "robot_clients", "case_settings",
-               "masar_requests"}
+               "masar_requests", "violations", "violation_runs"}
 
 
 @pytest.fixture
@@ -266,3 +266,18 @@ def test_savepoint_after_selects_does_not_commit_on_sqlite(sqlite_engine: Engine
     with Session(sqlite_engine) as s:
         assert s.query(UserRole).count() == 0
         assert [a.action for a in s.query(AuditLog)] == ["user.create"]
+
+
+def test_0028_downgrade_refuses_while_violation_alerts_exist(sqlite_engine: Engine) -> None:
+    """The downgrade never deletes violation alerts silently: it stops and says how."""
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0028_violations")
+        c.execute(text("INSERT INTO alerts (tenant_id, kind, level, message) "
+                       "VALUES ('deraah', 'violations_summary', 'info', 'x')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="Nothing was changed"):
+        command.downgrade(alembic_config(c), "0027_case_settings")
+    with sqlite_engine.begin() as c:
+        assert c.execute(text("SELECT COUNT(*) FROM alerts")).scalar_one() == 1
+        c.execute(text("DELETE FROM alerts"))
+        command.downgrade(alembic_config(c), "0027_case_settings")
+        assert c.execute(text("SELECT COUNT(*) FROM alerts")).scalar_one() == 0

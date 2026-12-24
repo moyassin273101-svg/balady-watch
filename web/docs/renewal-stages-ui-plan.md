@@ -126,15 +126,16 @@ reading (approved yes/no and time). The UI never builds a file URL itself.
 ### Stage 5: Request documents — «طلب المستندات»
 - **Screen:** panel on `/cases/[id]` with two rows (lease contract, Civil Defense certificate),
   the countdown, and «إعادة إرسال الرابط» (not in the design yet, see requests). Plus the
-  **public upload page** `/upload?token=…`: no navigation, no sign-in, shows only the branch
-  name, the document asked for and the deadline.
+  **public upload page** `/upload#token=…` (the token is in the URL fragment, §5.2): no
+  navigation, no sign-in, shows only the branch name, the document asked for and the deadline.
 - **Who:** licensing team reads; the contracts manager and the Civil Defense officer upload
   through the link (no account).
 - **States:** needs_human «بانتظار رفع عقد الإيجار — باقي 3 أيام»; certificate skipped
   «شهادة الدفاع المدني سارية ومرفقة تلقائيًا»; file refused «رفضت بلدي الملف، أُرسل رابط
   جديد»; done «اكتمل المستندان». Public page: ready «ارفع عقد الإيجار لفرع النموذج قبل
-  2026-01-05»; success «تم استلام الملف، شكرًا لك»; invalid link (one message for every
-  case) «الرابط غير صالح أو منتهي»; too many tries «محاولات كثيرة، حاول لاحقًا».
+  2026-01-05»; success «تم استلام الملف، شكرًا لك»; invalid link (a token that does not
+  exist) «الرابط غير صالح»; used and expired only for a real token (§5.2); too many tries
+  «محاولات كثيرة، حاول لاحقًا».
 - **Proof:** both files (kinds `lease_contract`, `cd_certificate`).
 
 | Field | Status | Where |
@@ -299,11 +300,122 @@ Grouped per endpoint; all additive under `/api/v1`.
 10. **Case document download**: a signed `download_url` + `expires_in` on `CaseDocument` (or
     a `GET /api/v1/documents/{id}/url`), like `AssetDocument`.
 11. **`POST /api/v1/upload-links/info`** and **`POST /api/v1/upload-links/upload`**: new,
-    public; `info` returns `branch_name`, `document_kind`, `expires_at` only; one Arabic 404
-    for every bad token; 429 with an Arabic message.
-12. **Resend an upload link** (not in the design): either an endpoint for the licensing
-    manager or a decision that it is not offered.
+    public; fields and answers as decided in §5.2 (M20–M22, M30): one Arabic 404 for every
+    token that does not exist, "used" and "expired" only for a real token; 429 with an
+    Arabic message.
+12. **Resend an upload link**: decided, §5.2 (M16).
 13. **`GET/PUT /api/v1/admin/tenant-contacts`**: new.
 14. **`PUT /api/v1/admin/renewal-versions/{template_kind}`**: version `v5` and the 409 body
     listing what is missing (`missing[]`).
 15. **Live stream**: a stage-change event on `/api/v1/cases/{case_id}/events/stream`.
+16. **The additions of §5** (M1b–M31), delivered with the backend PRs listed in §5.7.
+
+## 5. Additions (2026-12-24, owner decisions)
+
+Found while writing the screens against PR #150 and PR #149 (the robot operator console).
+They add to §1–§4 and win where they differ. `M…` numbers name each missing item for the
+backend; all are additive under `/api/v1`.
+
+**People's names everywhere:** the display name only, never an email address (assignee,
+who did a stage, a console's user, outside contacts shown by role).
+
+### 5.1 Case and stages (with backend PR 3)
+
+| # | Field | Why |
+|---|---|---|
+| M1b | `CaseDetail.template_version` and `CaseItem.template_version` (integer; 5 = stages) | An explicit v5 marker. "`stages` is present" is not enough: a v5 case whose stage list came back empty must still be known as v5, to show «تعذّر عرض المراحل؛ يُعرض سجل الخطوات» with today's timeline |
+| M2 | `stages[].display_no` (1–10 for a tenant without Masar) beside `no` and `key` | The number shown; the UI still addresses a stage by `key` |
+| M3 | `CaseDetail.current_stage` `{no, display_no, key, name_ar, status}`; the same on the stream's `CaseStateEvent` | The summary line and the live badge without scanning `stages[]` or reloading |
+| M4 | per stage: `started_at`, `finished_at`, `done_by` `{kind: person\|robot\|system, name}`, `assignee` (name), `due_at` | Who did the stage and when; who holds an open one |
+| M5 | per proof item: `by` (name), `filename`, `content_type` | The proof panel's file row and its author |
+
+### 5.2 The upload link (with the upload-link PR)
+
+- **M30, final: the token goes in the URL fragment, `{WEB_BASE_URL}/upload#token=…`,
+  replacing `?token=`.** A query string is sent to the web server and recorded in server
+  and proxy logs while the token can still upload a file; a fragment never leaves the
+  browser. The page reads it, removes it from the address bar with `history.replaceState`,
+  keeps it in memory only and sends it only in the POST body. Page headers:
+  `Referrer-Policy: no-referrer` and `Cache-Control: no-store` (a per-route override: the
+  app sends `strict-origin-when-cross-origin` today, `web/src/lib/security-headers.ts`).
+  The page loads no third-party resource.
+- **M21, final:** one Arabic 404 for every token that does not exist. "Used" and "expired"
+  are told apart only for a real token (`state`, or `ErrorOut.code` `upload_link_used` /
+  `upload_link_expired`): «استُخدم هذا الرابط من قبل، وقد استُلم الملف.» / «انتهت صلاحية هذا
+  الرابط. تواصل مع فريق التراخيص لإرسال رابط جديد.»
+- **M16, final:** resend a link, `POST /api/v1/tasks/{task_id}/upload-links/resend`
+  (licensing manager, branch scope): a new token; the old one is revoked at once; audited.
+  Button «إعادة إرسال الرابط» on stage 5's document row.
+- **M20:** `POST /upload-links/info` also returns `state` (`valid|used|expired`),
+  `document_label_ar`, `used_at`, `max_bytes`, `accepted_types[]`, so the page hard-codes no
+  limit.
+- **M22:** `POST /upload-links/upload` answers `{filename, size, received_at}`; refusals 404,
+  413 (too large), 415 (wrong content), 429, each with an Arabic `detail` and a `code`.
+- **Page states** beyond §2 stage 5: checking the link; a file of another type or over the
+  limit refused before sending («نوع الملف غير مقبول. ارفع ملف PDF أو صورة JPEG أو PNG.» /
+  «حجم الملف أكبر من 10 ميغابايت.»); uploading with a labelled `<progress>`; network error
+  with retry; a refused file leaves the link valid.
+
+### 5.3 The deadline (with the deadline PR)
+
+| # | Field | Why |
+|---|---|---|
+| M8 | `attempts[]` items also carry `submitted_at`, `end_reason` | The «المحاولات السابقة» line |
+| M11 | `CaseDetail.deadline_started_at` | «بدأت المهلة في …» |
+| M12 | `CaseDetail.deadline_state` `none\|running\|reminded\|escalated\|expired\|met`, `reminder_at`, `escalation_at` | The countdown's tone and text; `met` = documents attached in time, the countdown stops |
+| M13 | `CaseDetail.as_of` (server time), also on the needs-action answer | The countdown counts from the server's clock, not the PC's |
+
+### 5.4 Needs-action page and lists (with the needs-action PR)
+
+- **M14:** each item also has `asset_id`, `asset_number`, `expiry_date`, `branch_id`,
+  `branch_code`, `region_code`, `need` (enum `documents|nafath|closure_decision|approval|
+  manual_portal|blocked`), `assignee` (name), `outside_contact_role`, `deadline_kind`
+  (`portal|sla`), `deadline_state`, `overdue`, `can_act`.
+- **M15:** filters `need`, `status`, `region`, `branch_code`, `overdue`, `assignee=me`
+  (kept in the URL, like `/assets`); the server still applies the scope.
+- **M18:** `GET /api/v1/assets?renewal_stage=&stage_status=` for the «المرحلة الحالية» column's
+  filters.
+- **M19:** `BranchGroup.stage_counts` (`needs_human`, `blocked`, per stage) on
+  `GET /api/v1/dashboard/licenses`: the branch list's «تجديدات تنتظر» column and the filter
+  «فروع لديها تجديد متوقف».
+
+### 5.5 Robot consoles admin screen, `/admin/robot-consoles` (with the operator console PR)
+
+From PR #149; not covered above. Tenant admins (`robots:manage`); same page pattern as
+`/admin/robot-clients`. Columns: name and key, user (display name), connection («متصل» /
+«غير متصل منذ 12 دقيقة»), UiPath Assistant, state, last heartbeat, allowed actions, open
+alerts, actions «تعديل» and «إلغاء الجهاز» (confirm dialog). States: loading, empty «لا توجد
+أجهزة روبوت بعد», error with retry, a failed refresh keeps the rows under a banner.
+
+| # | Item |
+|---|---|
+| M23 | `GET/POST/PUT /admin/robot-consoles[/{id}]`; row `id, key, display_name_ar, user (name), actions, processes, is_active, revoked_at` |
+| M24 | health: `last_seen_at`, `assistant_ok`, `state`, `running_action`, `connection` (`online\|offline`, computed by the server), `as_of` |
+| M25 | `open_alerts[]` `{code, message_ar, since}` per console |
+| M26 | `POST /admin/robot-consoles/{id}/revoke` → the row |
+| M27 | role `robot_console` («جهاز الروبوت») |
+| M28 | batch action `balady_session` in the actions enum |
+| M29 | tenant pauses `{action, reason, paused_at, lifts_at}` and `POST /rpa/console/resume` (operator, `robots:run`) |
+| M31 | **final:** `POST /admin/robot-consoles/{id}/activate`, admin only, audited. The device signs in again; its old session never comes back. Row action «إعادة تفعيل الجهاز» on a revoked console |
+
+### 5.6 Web only (no backend work)
+
+- Each status is an icon **with** its text, never colour alone: `not_started` circle,
+  `running` spinner, `needs_human` hand, `done_with_proof` check, `blocked` stop sign,
+  `not_applicable` dash.
+- Keyboard: every action reachable in tab order; the current stage has `aria-current="step"`.
+- Screen readers hear changes only (a status change, a new countdown state), never every
+  refresh.
+- Arabic plural forms for the countdown (يوم واحد / يومان / 3 أيام / 11 يومًا); the app has
+  no plural rules today, so the first web PR adds a small `Intl.PluralRules("ar")` helper.
+- The `running` spinner stops under `prefers-reduced-motion`.
+
+### 5.7 Delivery
+
+| Backend PR | Items |
+|---|---|
+| PR 3 (stages on cases) | M1b, M2, M3, M4, M5 |
+| Deadline PR | M8, M11, M12, M13 |
+| Needs-action PR | M14, M15, M18, M19 |
+| Upload-link PR | M16, M20, M21, M22, M30 |
+| Operator console PR | M23–M29, M31 |

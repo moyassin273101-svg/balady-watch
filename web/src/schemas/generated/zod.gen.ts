@@ -1532,7 +1532,7 @@ export const zLicenseDashboard = z.object({
  */
 export const zSnapshotIn = z.object({
     contract_version: z.string().max(16),
-    items: z.array(z.record(z.string(), z.unknown())).min(1).max(100),
+    items: z.array(z.record(z.string(), z.unknown())).max(100),
     robot_version: z.string().max(64).nullish(),
     run_key: z.string().min(1).max(64)
 });

@@ -6453,12 +6453,12 @@
             "type": "string"
           },
           "items": {
+            "description": "May be empty: a run that found no violation still counts as a run",
             "items": {
               "additionalProperties": true,
               "type": "object"
             },
             "maxItems": 100,
-            "minItems": 1,
             "title": "Items",
             "type": "array"
           },

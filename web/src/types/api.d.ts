@@ -4004,7 +4004,10 @@ export interface components {
         SnapshotIn: {
             /** Contract Version */
             contract_version: string;
-            /** Items */
+            /**
+             * Items
+             * @description May be empty: a run that found no violation still counts as a run
+             */
             items: {
                 [key: string]: unknown;
             }[];

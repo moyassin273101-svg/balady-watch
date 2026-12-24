@@ -21,7 +21,7 @@ from app.models.tenancy import TenantScoped
 from app.timeutil import utc_now
 
 # The batch actions a robot client may be given (the design's pull contract, §c).
-BATCH_ACTIONS: tuple[str, ...] = ("masar_open_request", "masar_read_reply")
+BATCH_ACTIONS: tuple[str, ...] = ("masar_open_request", "masar_read_reply", "balady_violations")
 
 
 class RobotClient(TenantScoped, Base):

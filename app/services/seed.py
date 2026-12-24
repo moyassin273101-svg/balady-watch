@@ -10,6 +10,7 @@ from app.services.agent_steps import record_agent_step
 from app.services.cases import open_due_cases
 from app.services.events import emit
 from app.services.robot_registry import ensure_robot_setup
+from app.services.seed_violations import seed_violations
 from app.services.tenants import UnknownTenantError, ensure_tenant
 from app.services.users import create_user, ensure_roles, grant_role
 from app.tenancy import DEFAULT_TENANT_ID, current_tenant
@@ -97,6 +98,7 @@ def seed_demo(session: Session, today: date | None = None, reset: bool = False,
 
     t = today or riyadh_today()
     seed_base(session, tid, t)
+    seed_violations(session, tid, t)
     cases = open_due_cases(session, today=t, tenant_id=tid,   # the 90-day renewal window
                            actor=audit.CLI)
     _seed_case_progress(session, tid, cases, now or utc_now())

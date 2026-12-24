@@ -46,7 +46,8 @@ def apply_new_expiry(session: Session, case: Case, at: datetime) -> date | None:
                                      f"({raw[:40]})؛ يلزم تحديثه يدويًا.",
                           decision="info", confidence=1.0, at=at, commit=False)
         return None
-    mine = (Alert.tenant_id == case.tenant_id, Alert.asset_id == asset.id)
+    mine = (Alert.tenant_id == case.tenant_id, Alert.asset_id == asset.id,
+            Alert.kind == "license")      # a renewal clears license alerts, not violations
     alerts = [{"id": a.id, "level": a.level, "created_at": str(a.created_at)}
               for a in session.scalars(select(Alert).where(*mine).order_by(Alert.id))]
     before = {"expiry_date": str(asset.expiry_date), "status": asset.status, "alerts": alerts}

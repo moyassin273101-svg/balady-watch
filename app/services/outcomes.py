@@ -125,7 +125,7 @@ def _stuck(session: Session, case: Case, task: Task) -> None:
     message = STUCK_AR.format(step=task.step.name, ref=case.ref)
     known = session.scalars(select(Alert.id).where(
         Alert.tenant_id == case.tenant_id, Alert.asset_id == case.asset_id,
-        Alert.message == message)).first()
+        Alert.kind == "license", Alert.message == message)).first()
     if known is None:
         session.add(Alert(tenant_id=case.tenant_id, asset_id=case.asset_id,
                           level="critical", message=message))

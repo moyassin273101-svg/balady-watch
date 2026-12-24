@@ -28,6 +28,7 @@ def _already_alerted(session: Session, tenant_id: str, license_id: int, level: s
         Alert.level == level,
         Alert.created_at >= start,
         Alert.created_at < end,
+        Alert.kind == "license",        # a violation alert never stands in for an expiry one
     ).first() is not None
 
 

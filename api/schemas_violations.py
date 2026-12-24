@@ -15,7 +15,8 @@ class SnapshotIn(BaseModel):
     contract_version: str = Field(max_length=16)
     run_key: str = Field(min_length=1, max_length=64)
     robot_version: str | None = Field(None, max_length=64)
-    items: list[dict[str, Any]] = Field(min_length=1, max_length=100)
+    items: list[dict[str, Any]] = Field(max_length=100, description="May be empty: a run "
+                                        "that found no violation still counts as a run")
 
 
 SnapshotVerdictName = Literal["created", "updated", "unchanged", "needs_review", "duplicate",

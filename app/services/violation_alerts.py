@@ -62,13 +62,16 @@ def after_item(session: Session, row: Violation, created: bool, first_import: bo
 def summary(session: Session, run: ViolationRun, at: datetime) -> None:
     """The first import's one summary alert, kept up to date page by page."""
     # Locked: two pages of the first import at once never make two summary alerts.
-    run = session.scalars(select(ViolationRun).where(ViolationRun.id == run.id)
+    run = session.scalars(select(ViolationRun).where(ViolationRun.tenant_id == run.tenant_id,
+                                                     ViolationRun.id == run.id)
                           .with_for_update().execution_options(populate_existing=True)).one()
     rows = session.query(Violation).filter(Violation.tenant_id == run.tenant_id)
     text = SUMMARY_AR.format(total=rows.count(),
                              unlinked=rows.filter(Violation.asset_id.is_(None)).count(),
                              review=rows.filter(Violation.needs_review.is_(True)).count())
-    alert = session.get(Alert, run.summary_alert_id) if run.summary_alert_id else None
+    alert = session.scalars(select(Alert).where(
+        Alert.tenant_id == run.tenant_id, Alert.id == run.summary_alert_id)).first() \
+        if run.summary_alert_id else None
     if alert is None:
         alert = Alert(tenant_id=run.tenant_id, kind="violations_summary", level="info",
                       message=text, created_at=at)

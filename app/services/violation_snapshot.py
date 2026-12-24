@@ -12,13 +12,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Asset, RobotClient, Violation, ViolationRun
+from app.models import Asset, RobotClient, Tenant, Violation, ViolationRun
 from app.services import audit, violation_alerts
 from app.services.masar_work import set_fields
 from app.timeutil import riyadh_today, utc_now
-from app.violation_rules import FIELDS, Checked, Invalid, check_item
+from app.violation_rules import FIELDS, Checked, Invalid, check_item, dates_agree
 
-log = logging.getLogger("balady_watch.violations")
+log = logging.getLogger(__name__)
 ACTION = "balady_violations"
 CONTRACT_VERSION = "1"
 FAILED_AR = "تعذّر تسجيل هذه المخالفة؛ تُعاد في التشغيل التالي"
@@ -32,6 +32,13 @@ def _verdict(number: object, name: str, detail: str | None = None) -> dict[str, 
 
 def _run(session: Session, tid: str, run_key: str, at: datetime) -> ViolationRun:
     """This run's row; created once (unique key), first_import when no run came before."""
+    run = session.scalars(select(ViolationRun).where(ViolationRun.tenant_id == tid,
+                                                     ViolationRun.run_key == run_key)).first()
+    if run is not None:
+        return run
+    # The tenant row is locked: two first runs at once are taken in turn, so only one of
+    # them is the first import.
+    session.execute(select(Tenant.id).where(Tenant.id == tid).with_for_update())
     run = session.scalars(select(ViolationRun).where(ViolationRun.tenant_id == tid,
                                                      ViolationRun.run_key == run_key)).first()
     if run is not None:
@@ -54,9 +61,10 @@ def _link(session: Session, tid: str, row: Violation) -> bool:
     """Link to the current license with the stored number (or unlink). True if changed."""
     asset = None
     if row.license_no:
-        asset = session.scalars(select(Asset).where(
+        found = session.scalars(select(Asset).where(
             Asset.tenant_id == tid, Asset.number == row.license_no,
-            Asset.superseded_at.is_(None)).order_by(Asset.id.desc())).first()
+            Asset.superseded_at.is_(None)).limit(2)).all()
+        asset = found[0] if len(found) == 1 else None    # several matches: no guess
     new = (asset.id, asset.branch_id) if asset is not None else (None, None)
     if (row.asset_id, row.branch_id) == new:
         return False
@@ -66,6 +74,12 @@ def _link(session: Session, tid: str, row: Violation) -> bool:
 
 def _apply(row: Violation, checked: Checked) -> bool:
     """Write the trusted values; with a fault only empty fields are filled. True if changed."""
+    detected = checked.values.get("detected_on", row.detected_on)
+    deadline = checked.values.get("objection_deadline", row.objection_deadline)
+    if not dates_agree(detected, deadline):     # the stored and new dates disagree
+        checked.values.pop("detected_on", None)
+        checked.values.pop("objection_deadline", None)
+        checked.fault("dates_inconsistent")
     before = {name: getattr(row, name) for name in FIELDS}
     flags = (row.needs_review, row.review_reason)
     for name, value in checked.values.items():

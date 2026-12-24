@@ -24,7 +24,8 @@ action: 404. The process reads the token from its Orchestrator Credential asset.
 | `GET /api/v1/rpa/batch/balady_violations/check` | the token and action before the run (existing route) |
 | `POST /api/v1/rpa/batch/balady_violations/snapshot` | one page of the day's list (this contract) |
 
-Send the list in pages of **at most 100 items**. Any number of calls per run; send each page
+Send the list in pages of **at most 100 items**. A run that finds no violation sends one
+call with an empty `items` list, so the run is counted (the first run is the first import). Any number of calls per run; send each page
 again after a timeout or a 5xx: the call is idempotent.
 
 ## 3. Request
@@ -63,7 +64,8 @@ again after a timeout or a 5xx: the call is idempotent.
 - `repeat_count`, `units`: integers 0–9999.
 - `details_read`: `false` when the robot could not open the violation's details.
 - Text limits: `description` 2000, `municipality` 200, `regulation_item` 500,
-  `license_no` 64. Unknown fields: 422 for the whole call (a robot bug, not data).
+  `license_no` 64. Unknown fields at the top level of the request: 422 for the whole call; an
+  item's unknown fields are ignored (each item gets its own verdict).
 
 ## 4. Rules (never guess)
 
@@ -86,7 +88,10 @@ Each item is checked on its own. A **fault** keeps the item but stores it for re
 - **Duplicates:** the same `violation_no` twice in one call: the second is `duplicate` and
   nothing of it is stored.
 - **Link:** the violation is linked to the tenant's current license with that number
-  (`assets.number`); no match: stored unlinked (visible only to global scope).
+  (`assets.number`); no match, or several current licenses with that number: stored
+  unlinked (visible only to global scope).
+- **Dates as a pair:** a new detection date and a stored deadline (or the other way round)
+  that disagree are a `dates_inconsistent` fault; neither new date is stored.
 
 ## 5. Response (HTTP 200, one verdict per item, in order)
 

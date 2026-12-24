@@ -42,7 +42,7 @@ class Checked:
 
 def check_item(item: dict[str, Any], today: date) -> Checked:
     number = item.get("violation_no")
-    if not isinstance(number, str) or not NUMBER.match(number):
+    if not isinstance(number, str) or not NUMBER.fullmatch(number):
         raise Invalid("رقم المخالفة مطلوب (حروف إنجليزية وأرقام و/ و- حتى 64)")
     out = Checked(number)
     for name, limit in TEXT_LIMITS.items():
@@ -104,12 +104,16 @@ def _date(out: Checked, value: object) -> date | None:
         return None
 
 
+def dates_agree(detected: date | None, deadline: date | None) -> bool:
+    return detected is None or deadline is None or (
+        detected <= deadline <= detected + timedelta(days=MAX_OBJECTION_DAYS))
+
+
 def _dates(out: Checked, item: dict[str, Any], today: date) -> None:
     detected = _date(out, item.get("detected_on"))
     deadline = _date(out, item.get("objection_deadline"))
-    bad = (detected is not None and detected > today + timedelta(days=1)) or (
-        detected is not None and deadline is not None
-        and not detected <= deadline <= detected + timedelta(days=MAX_OBJECTION_DAYS))
+    bad = (detected is not None and detected > today + timedelta(days=1)) or not dates_agree(
+        detected, deadline)
     if bad:                     # often a swapped day and month: neither date is trusted
         out.fault("dates_inconsistent")
         return

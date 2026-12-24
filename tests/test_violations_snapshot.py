@@ -284,3 +284,45 @@ def test_the_link_follows_the_trusted_license_number(
     assert row(session).asset_id == later.id
     send(api_client, token, [item()], run="r3")          # the number moved to B-100
     assert row(session).asset_id == licensed.id
+
+
+# --- review round 2 ----------------------------------------------------------------------
+
+
+def test_a_new_detection_date_against_the_stored_deadline_is_a_fault(
+        api_client: TestClient, session: Session, token: str) -> None:
+    send(api_client, token, [item()])                      # deadline in 27 days
+    later = dict(item(detected_on=iso(-1)))
+    later.pop("objection_deadline")
+    send(api_client, token, [later | {"detected_on": iso(0)}], run="r2")
+    v = row(session)
+    assert v.detected_on.isoformat() == iso(0) and not v.needs_review      # agrees: stored
+    bad = dict(item())
+    bad.pop("objection_deadline")
+    bad["detected_on"] = (TODAY + timedelta(days=1)).isoformat()
+    session.query(Violation).update({"objection_deadline": TODAY - timedelta(days=1)})
+    session.commit()
+    out = send(api_client, token, [bad], run="r3")
+    assert "dates_inconsistent" in out[0]["detail"]
+    assert row(session).detected_on.isoformat() == iso(0)                  # not overwritten
+
+
+def test_a_number_with_a_trailing_newline_is_invalid(api_client: TestClient,
+                                                     token: str) -> None:
+    assert verdicts(send(api_client, token, [item("V-1\n")])) == ["invalid"]
+
+
+def test_several_licenses_with_the_number_link_none(
+        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:
+    session.add(Asset(tenant_id=T, branch_id=branch.id, kind="civil_defense", number="B-100",
+                      expiry_date=date(2999, 1, 1)))
+    session.commit()
+    send(api_client, token, [item()])
+    assert row(session).asset_id is None
+
+
+def test_an_empty_first_run_counts_so_the_next_run_alerts(
+        api_client: TestClient, session: Session, token: str) -> None:
+    assert send(api_client, token, [], run="empty") == []
+    send(api_client, token, [item()], run="next")
+    assert ("violation", "new") in alerts(session)

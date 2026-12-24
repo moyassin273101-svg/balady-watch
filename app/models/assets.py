@@ -1,7 +1,17 @@
 """Assets (licenses, contracts, documents with an expiry date) and their alerts."""
 from datetime import date
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship, synonym
 
 from app.db import Base
@@ -68,10 +78,25 @@ class Asset(TenantScoped, Base):
 License = Asset
 
 
+ALERT_KINDS: tuple[str, ...] = ("license", "violation", "violations_summary")
+
+
 class Alert(TenantScoped, Base):
+    """An alert about a license (`kind` license: asset_id set) or a municipal violation
+    (`kind` violation: violation_id set, asset_id when the violation is linked). Readers of
+    license alerts filter by kind, so a violation alert never stands in for one."""
     __tablename__ = "alerts"
+    __table_args__ = (
+        CheckConstraint("asset_id IS NOT NULL OR violation_id IS NOT NULL "
+                        "OR kind = 'violations_summary'", name="ck_alerts_target"),
+        # One "new" and one "deadline" alert per violation, in the DB (not only in code).
+        UniqueConstraint("violation_id", "topic", name="uq_alerts_violation_id_topic"),
+    )
     id = Column(Integer, primary_key=True)
-    asset_id = Column(Integer, ForeignKey("assets.id"), nullable=False)
+    kind = Column(String(32), nullable=False, default="license", server_default="license")
+    asset_id = Column(Integer, ForeignKey("assets.id"))
+    violation_id = Column(Integer, ForeignKey("violations.id"), index=True)
+    topic = Column(String(16))      # a violation alert's topic: new / deadline / review
     level = Column(String, nullable=False)         # info / warn / escalate / critical
     message = Column(Text, nullable=False)
     created_at = Column(DateTime, default=utc_now)

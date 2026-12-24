@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_common import UtcDateTime
 
-BatchAction = Literal["masar_open_request", "masar_read_reply"]
+BatchAction = Literal["masar_open_request", "masar_read_reply", "balady_violations"]
 
 
 class RobotClientOut(BaseModel):

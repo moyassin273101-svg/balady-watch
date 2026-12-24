@@ -1,0 +1,153 @@
+"""Pure checks of one violation item sent by the snapshot robot (SNAPSHOT_CONTRACT.md §4).
+
+No DB, no clock of its own: `today` is passed in. The result splits the item into the values
+the platform trusts and the reason codes of what it will not guess at.
+"""
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from app.models.violations import INVOICE_STATUSES, VIOLATION_STATUSES
+
+NUMBER = re.compile(r"^[A-Za-z0-9/-]{1,64}$")
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LOOKS_LIKE_DATE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}")
+NATIONAL_ID = re.compile(r"^[12][0-9]{9}$")      # checked on ASCII digits (see _ascii)
+DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+MAX_FINE = Decimal("10000000")
+MAX_OBJECTION_DAYS = 90
+TEXT_LIMITS = {"description": 2000, "municipality": 200, "regulation_item": 500,
+               "license_no": 64}
+FIELDS = ("description", "detected_on", "license_no", "municipality", "regulation_item",
+          "repeat_count", "units", "objection_deadline", "status", "fine_amount",
+          "invoice_status")
+
+
+class Invalid(Exception):
+    """The item cannot be stored at all (Arabic detail)."""
+
+
+@dataclass
+class Checked:
+    number: str
+    values: dict[str, Any] = field(default_factory=dict)   # trusted values only
+    faults: list[str] = field(default_factory=list)        # reason codes, in order
+
+    def fault(self, code: str) -> None:
+        if code not in self.faults:
+            self.faults.append(code)
+
+
+def check_item(item: dict[str, Any], today: date) -> Checked:
+    number = item.get("violation_no")
+    if not isinstance(number, str) or not NUMBER.fullmatch(number):
+        raise Invalid("رقم المخالفة مطلوب (حروف إنجليزية وأرقام و/ و- حتى 64)")
+    out = Checked(number)
+    for name, limit in TEXT_LIMITS.items():
+        value = item.get(name)
+        if value is not None and (not isinstance(value, str) or len(value) > limit):
+            raise Invalid(f"الحقل {name} نص حتى {limit} حرف")
+    _text(out, item)
+    _license(out, item.get("license_no"))
+    _dates(out, item, today)
+    _fine(out, item.get("fine_amount"))
+    _choice(out, item, "status", VIOLATION_STATUSES)
+    _choice(out, item, "invoice_status", INVOICE_STATUSES)
+    for name in ("repeat_count", "units"):
+        value = item.get(name)
+        if type(value) is int and 0 <= value <= 9999:
+            out.values[name] = value
+        elif value is not None:
+            out.fault("count_unreadable")
+    return out
+
+
+def _clean(value: object) -> str | None:
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def _text(out: Checked, item: dict[str, Any]) -> None:
+    for name in ("municipality", "regulation_item"):
+        if (value := _clean(item.get(name))) is not None:
+            out.values[name] = value
+    description = _clean(item.get("description"))
+    if item.get("details_read") is False or description is None:
+        out.fault("details_unread")
+    else:
+        out.values["description"] = description
+
+
+def _license(out: Checked, value: object) -> None:
+    text = _clean(value)
+    if text is None:
+        return
+    ascii_text = text.translate(DIGITS)
+    if NATIONAL_ID.match(ascii_text) or (ascii_text != text and ascii_text.isdigit()):
+        # A national ID, or any number written in Arabic-Indic digits: never stored.
+        out.fault("license_is_national_id")         # never stored, never logged
+        return
+    out.values["license_no"] = text
+
+
+def _date(out: Checked, value: object) -> date | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not ISO_DATE.match(value):
+        out.fault("date_format")
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        out.fault("date_format")
+        return None
+
+
+def dates_agree(detected: date | None, deadline: date | None) -> bool:
+    return detected is None or deadline is None or (
+        detected <= deadline <= detected + timedelta(days=MAX_OBJECTION_DAYS))
+
+
+def _dates(out: Checked, item: dict[str, Any], today: date) -> None:
+    detected = _date(out, item.get("detected_on"))
+    deadline = _date(out, item.get("objection_deadline"))
+    bad = (detected is not None and detected > today + timedelta(days=1)) or not dates_agree(
+        detected, deadline)
+    if bad:                     # often a swapped day and month: neither date is trusted
+        out.fault("dates_inconsistent")
+        return
+    if detected is not None:
+        out.values["detected_on"] = detected
+    if deadline is not None:
+        out.values["objection_deadline"] = deadline
+
+
+def _fine(out: Checked, value: object) -> None:
+    if value is None:
+        return
+    if isinstance(value, str) and LOOKS_LIKE_DATE.search(value):
+        out.fault("shifted_columns")
+        return
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        out.fault("fine_unreadable")
+        return
+    try:
+        amount = Decimal(str(value).strip())
+    except InvalidOperation:
+        out.fault("fine_unreadable")
+        return
+    if not amount.is_finite() or not 0 <= amount <= MAX_FINE:
+        out.fault("fine_unreadable")
+        return
+    out.values["fine_amount"] = amount.quantize(Decimal("0.01"))
+
+
+def _choice(out: Checked, item: dict[str, Any], name: str, allowed: tuple[str, ...]) -> None:
+    value = item.get(name)
+    if value is None:
+        return
+    if value in allowed:
+        out.values[name] = value
+    else:
+        out.fault("status_unknown")

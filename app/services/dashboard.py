@@ -194,14 +194,16 @@ def dependency_warnings(session: Session,
 
 def recent_alerts(session: Session, limit: int = 100,
                   tenant_id: str | None = None) -> list[AlertRow]:
+    # Outer joins: a violation alert may have no license (unlinked); it still shows.
     q = (session.query(Alert, License, Branch)
          .filter(Alert.tenant_id == current_tenant(tenant_id))
-         .join(License, Alert.license_id == License.id)
-         .join(Branch, License.branch_id == Branch.id)
+         .outerjoin(License, Alert.license_id == License.id)
+         .outerjoin(Branch, License.branch_id == Branch.id)
          .order_by(Alert.created_at.desc(), Alert.id.desc())
          .limit(limit))
     return [
-        AlertRow(created_at=a.created_at.strftime("%Y-%m-%d %H:%M"), branch_code=b.code,
-                 branch_name=b.name, type=l.type, level=a.level, message=a.message)
+        AlertRow(created_at=a.created_at.strftime("%Y-%m-%d %H:%M"),
+                 branch_code=b.code if b else "—", branch_name=b.name if b else "—",
+                 type=l.type if l else a.kind, level=a.level, message=a.message)
         for a, l, b in q.all()
     ]

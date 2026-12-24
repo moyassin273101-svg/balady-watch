@@ -47,6 +47,7 @@ def clear(session: Session, asset: Asset, at: datetime, how: str) -> bool:
     since, asset.expiry_update_due_at = asset.expiry_update_due_at, None
     session.execute(delete(Alert).where(Alert.tenant_id == asset.tenant_id,
                                         Alert.asset_id == asset.id,
+                                        Alert.kind == "license",
                                         Alert.message == MESSAGE_AR))
     audit.record(session, asset.tenant_id, audit.SYSTEM, "asset.expiry_updated", "asset",
                  asset.id, before={"expiry_update_due_at": as_utc(since).isoformat()},

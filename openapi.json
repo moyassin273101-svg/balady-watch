@@ -931,7 +931,8 @@
           "action": {
             "enum": [
               "masar_open_request",
-              "masar_read_reply"
+              "masar_read_reply",
+              "balady_violations"
             ],
             "title": "Action",
             "type": "string"
@@ -5122,7 +5123,8 @@
             "items": {
               "enum": [
                 "masar_open_request",
-                "masar_read_reply"
+                "masar_read_reply",
+                "balady_violations"
               ],
               "type": "string"
             },
@@ -5167,7 +5169,8 @@
             "items": {
               "enum": [
                 "masar_open_request",
-                "masar_read_reply"
+                "masar_read_reply",
+                "balady_violations"
               ],
               "type": "string"
             },
@@ -5259,7 +5262,8 @@
             "items": {
               "enum": [
                 "masar_open_request",
-                "masar_read_reply"
+                "masar_read_reply",
+                "balady_violations"
               ],
               "type": "string"
             },
@@ -6439,6 +6443,109 @@
         "title": "ScopeRegion",
         "type": "object"
       },
+      "SnapshotIn": {
+        "additionalProperties": false,
+        "description": "Items are loose on purpose: each item is checked on its own (`invalid` or\n`needs_review`), so one bad row never refuses the page.",
+        "properties": {
+          "contract_version": {
+            "maxLength": 16,
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "description": "May be empty: a run that found no violation still counts as a run",
+            "items": {},
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          },
+          "robot_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Robot Version"
+          },
+          "run_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "run_key",
+          "items"
+        ],
+        "title": "SnapshotIn",
+        "type": "object"
+      },
+      "SnapshotOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotVerdict"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SnapshotOut",
+        "type": "object"
+      },
+      "SnapshotVerdict": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "verdict": {
+            "enum": [
+              "created",
+              "updated",
+              "unchanged",
+              "needs_review",
+              "duplicate",
+              "invalid"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "violation_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Violation No"
+          }
+        },
+        "required": [
+          "violation_no",
+          "verdict"
+        ],
+        "title": "SnapshotVerdict",
+        "type": "object"
+      },
       "StatusPreviewOut": {
         "properties": {
           "note": {
@@ -7204,6 +7311,245 @@
           "type"
         ],
         "title": "ValidationIssue",
+        "type": "object"
+      },
+      "ViolationOut": {
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "detected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected On"
+          },
+          "fine_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fine Amount"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Status"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "license_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License No"
+          },
+          "municipality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipality"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "objection_deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objection Deadline"
+          },
+          "regulation_item": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regulation Item"
+          },
+          "repeat_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Count"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          },
+          "violation_no": {
+            "title": "Violation No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "violation_no",
+          "description",
+          "detected_on",
+          "license_no",
+          "asset_id",
+          "branch_id",
+          "municipality",
+          "regulation_item",
+          "repeat_count",
+          "units",
+          "objection_deadline",
+          "status",
+          "fine_amount",
+          "invoice_status",
+          "needs_review",
+          "review_reason",
+          "first_seen_at",
+          "last_seen_at"
+        ],
+        "title": "ViolationOut",
+        "type": "object"
+      },
+      "ViolationSummary": {
+        "properties": {
+          "deadline_within_7_days": {
+            "title": "Deadline Within 7 Days",
+            "type": "integer"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "integer"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "open_fines_total": {
+            "title": "Open Fines Total",
+            "type": "string"
+          },
+          "unlinked": {
+            "description": "Not linked to a license (global scope only sees them)",
+            "title": "Unlinked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "deadline_within_7_days",
+          "open_fines_total",
+          "needs_review",
+          "unlinked"
+        ],
+        "title": "ViolationSummary",
         "type": "object"
       }
     },
@@ -15374,6 +15720,126 @@
         ]
       }
     },
+    "/api/v1/rpa/batch/{action}/snapshot": {
+      "post": {
+        "description": "A snapshot robot's page of the day's list (at most 100 items): one verdict per item,\neach its own transaction; idempotent. The tenant is the token's.",
+        "operationId": "snapshot_rpa_batch__action__snapshot_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Bearer <robot client token>",
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bearer <robot client token>",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "description": "No, unknown, revoked or expired robot token"
+          },
+          "403": {
+            "description": "The robot client does not hold this action"
+          },
+          "404": {
+            "description": "Unknown action"
+          },
+          "409": {
+            "description": "ROBOT_CONTRACT_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Snapshot",
+        "tags": [
+          "robot-batch"
+        ]
+      }
+    },
     "/api/v1/rpa/batch/{action}/work": {
       "post": {
         "description": "Claim the items waiting for this action, for a lease (`claimed_until`).",
@@ -16903,6 +17369,317 @@
         "summary": "Start Robot Run",
         "tags": [
           "robots"
+        ]
+      }
+    },
+    "/api/v1/violations": {
+      "get": {
+        "description": "Order (part of the contract): objection deadline ascending (none last), then id.\nHeader X-Total-Count. Unlinked violations: global scope only.",
+        "operationId": "get_violations_violations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "objected",
+                    "closed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "needs_review",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Needs Review"
+            }
+          },
+          {
+            "in": "query",
+            "name": "linked",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Linked"
+            }
+          },
+          {
+            "description": "Days",
+            "in": "query",
+            "name": "deadline_within",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Days",
+              "title": "Deadline Within"
+            }
+          },
+          {
+            "description": "Violation or license number",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Violation or license number",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ViolationOut"
+                  },
+                  "title": "Response Get Violations Violations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Violations",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/api/v1/violations/summary": {
+      "get": {
+        "description": "Counts over the caller's scope: open, objection deadline within 7 days (trusted\ndeadlines only), total fines of open violations, needs review, unlinked.",
+        "operationId": "get_violations_summary_violations_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViolationSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Violations Summary",
+        "tags": [
+          "violations"
         ]
       }
     }

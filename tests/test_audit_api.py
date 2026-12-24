@@ -237,6 +237,7 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/rpa/batch/{action}/work"): "exempt: a lease on tasks (tasks.batch_claim_*); "
                                           "a lease that ends without a result is counted, and "
                                           "the escalation is in the case timeline",
+    ("POST", "/rpa/batch/{action}/snapshot"): "violation.snapshot",
     ("POST", "/rpa/batch/{action}/results"): "masar.request_opened, masar.request_failed, "
                                              "masar.request_conflict, masar.result_refused, "
                                              "masar.reply, masar.reply_conflict, "

@@ -14,6 +14,7 @@ from workflows import mail, settings
 from workflows.activities import CHECK_ACTIVITIES, STEP_ACTIVITIES
 from workflows.case import CaseWorkflow
 from workflows.context import RequestIdInterceptor
+from workflows.daily import DailyJobWorkflow, daily_job_activity, ensure_schedule, stale_loop
 from workflows.relay import Relay
 
 log = logging.getLogger("balady_watch.engine")
@@ -43,8 +44,9 @@ def activity_slots(parallel: int) -> int:
 def build_workers(client: Client, executor: ThreadPoolExecutor) -> list[Worker]:
     """Two workers: workflows + step_case, and the agent checks on their own queue, so
     slow LLM checks never take the slots that move the other cases."""
-    return [Worker(client, task_queue=settings.TASK_QUEUE, workflows=[CaseWorkflow],
-                   activities=STEP_ACTIVITIES, activity_executor=executor,
+    return [Worker(client, task_queue=settings.TASK_QUEUE,
+                   workflows=[CaseWorkflow, DailyJobWorkflow],
+                   activities=[*STEP_ACTIVITIES, daily_job_activity], activity_executor=executor,
                    max_concurrent_activities=activity_slots(8)),
             Worker(client, task_queue=settings.CHECK_QUEUE, activities=CHECK_ACTIVITIES,
                    activity_executor=executor, max_concurrent_activities=activity_slots(4))]
@@ -57,8 +59,12 @@ async def run(stop: asyncio.Event | None = None) -> None:
     client = await connect()
     log.info("engine worker on %s (namespace %s, queue %s)", settings.address(),
              settings.namespace(), settings.TASK_QUEUE)
+    try:
+        await ensure_schedule(client)
+    except Exception:       # the cases still run; the late-job alert will say it
+        log.exception("daily job schedule could not be created or updated")
     with ThreadPoolExecutor(max_workers=12) as executor:
         steps, checks = build_workers(client, executor)
         async with steps, checks:
             await asyncio.gather(Relay(client, check_queue=settings.CHECK_QUEUE).run(stop),
-                                 mail.run(stop))
+                                 mail.run(stop), stale_loop(stop))

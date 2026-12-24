@@ -9,9 +9,10 @@ certificate and is never touched: confirmed rows are not selected, and a key tha
 document row points at is skipped whatever the draft says. A file the store refuses to
 delete stays unmarked and is tried again on the next run.
 
-Why a CLI command and not a Temporal schedule: the project's other daily job (`check`) is a
-CLI command run by the host's scheduler, and the cleanup must not depend on the worker being
-up. Audited: one `license_intake.cleanup` row per tenant and run, counts only.
+It runs every day from the worker's daily job (`app/services/daily_job.py`, a Temporal
+schedule) and stays a CLI command for a manual run. The old reason for a CLI only (the cleanup
+must not depend on the worker) is answered in docs/DECISIONS.md (2026-12-24): a missed run is
+caught up by the schedule and an alert is raised when the last success is older than 26 hours. Audited: one `license_intake.cleanup` row per tenant and run, counts only.
 """
 import logging
 import os
@@ -76,16 +77,22 @@ def cleanup(session: Session, now: datetime | None = None, days: int | None = No
     """One run over every tenant. Commits per tenant. Returns the total counts."""
     at = now or utc_now()
     keep = cleanup_days() if days is None else max(1, days)
-    before = at - timedelta(days=keep)
     total: dict[str, Any] = {"days": keep, "draft_files_deleted": 0, "draft_files_kept": 0,
                              "draft_files_failed": 0, "imports_purged": 0}
     for tid in session.scalars(select(Tenant.id).order_by(Tenant.id)).all():
-        counts = {**_drafts(session, tid, before, at),
-                  "imports_purged": _imports(session, tid, before, at)}
-        audit.record(session, tid, actor, "license_intake.cleanup", "license_intake",
-                     after={"days": keep, **counts},
-                     outcome="failed" if counts["draft_files_failed"] else "success")
-        session.commit()
-        for key, value in counts.items():
+        for key, value in cleanup_tenant(session, tid, at, keep, actor).items():
             total[key] += value
     return total
+
+
+def cleanup_tenant(session: Session, tid: str, at: datetime, keep: int,
+                   actor: audit.Actor = audit.SYSTEM) -> dict[str, int]:
+    """One tenant's cleanup (the daily job runs it per tenant). Commits."""
+    before = at - timedelta(days=keep)
+    counts = {**_drafts(session, tid, before, at),
+              "imports_purged": _imports(session, tid, before, at)}
+    audit.record(session, tid, actor, "license_intake.cleanup", "license_intake",
+                 after={"days": keep, **counts},
+                 outcome="failed" if counts["draft_files_failed"] else "success")
+    session.commit()
+    return counts

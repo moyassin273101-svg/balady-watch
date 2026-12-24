@@ -13,10 +13,10 @@ per branch and kind). Commits.
 from datetime import datetime
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.models import Alert, Asset, Branch, Case, Task
+from app.models import Alert, Asset, Branch, Case, Task, Violation
 from app.services import audit, outcomes, renewal_status
 from app.services.access import Principal
 from app.services.handoff import MAX_NOTE, HandoffError, touch
@@ -86,6 +86,10 @@ def _transfer(session: Session, principal: Principal, asset: Asset,
         raise HandoffError(TAKEN_AR, 409)
     before = {"branch_id": asset.branch_id}
     set_fields(asset, branch_id=target.id)
+    # Its violations follow it: their branch is the read scope (app/services/violations.py).
+    session.execute(update(Violation).where(Violation.tenant_id == tid,
+                                            Violation.asset_id == asset.id)
+                    .values(branch_id=target.id))
     session.flush()
     audit.record(session, tid, actor, "asset.transfer", "asset", cast(int, asset.id),
                  before=before, after={"branch_id": target.id})

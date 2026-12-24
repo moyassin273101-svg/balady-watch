@@ -326,3 +326,41 @@ def test_an_empty_first_run_counts_so_the_next_run_alerts(
     assert send(api_client, token, [], run="empty") == []
     send(api_client, token, [item()], run="next")
     assert ("violation", "new") in alerts(session)
+
+
+# --- review round 3 ----------------------------------------------------------------------
+
+
+def test_a_non_object_item_is_one_invalid_verdict(api_client: TestClient, token: str) -> None:
+    assert verdicts(send(api_client, token, [None, 5, item("V-2")])) == [
+        "invalid", "invalid", "created"]
+
+
+def test_the_merged_dates_are_checked_too(api_client: TestClient, session: Session,
+                                          token: str) -> None:
+    first = item()
+    first.pop("objection_deadline")
+    send(api_client, token, [first | {"detected_on": iso(-30)}])
+    faulty = item(detected_on=iso(-2), objection_deadline=iso(80), details_read=False)
+    out = send(api_client, token, [faulty], run="r2")
+    assert "dates_inconsistent" in out[0]["detail"]
+    v = row(session)
+    assert v.detected_on.isoformat() == iso(-30) and v.objection_deadline is None
+
+
+def test_a_transferred_license_takes_its_violations_to_the_new_branch(
+        session: Session, licensed: Asset, branch: Branch, grant) -> None:  # noqa: ANN001
+    from app.services.access import load_principal
+    from app.services.closure_decision import _transfer
+    admin = load_principal(session, grant("admin@v.test", "admin").user)
+    other = Branch(tenant_id=T, code="OTH-1", name="فرع آخر", region_id=branch.region_id,
+                   company_id=branch.company_id)
+    session.add(other)
+    session.flush()
+    session.add(Violation(tenant_id=T, violation_no="V-T", asset_id=licensed.id,
+                          branch_id=branch.id, needs_review=False,
+                          first_seen_at=utc_now(), last_seen_at=utc_now()))
+    session.commit()
+    _transfer(session, admin, licensed, other.id, audit.CLI)
+    session.commit()
+    assert row(session, "V-T").branch_id == other.id

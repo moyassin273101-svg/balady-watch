@@ -21,6 +21,7 @@ from app.violation_rules import FIELDS, Checked, Invalid, check_item, dates_agre
 log = logging.getLogger(__name__)
 ACTION = "balady_violations"
 CONTRACT_VERSION = "1"
+NOT_OBJECT_AR = "كل عنصر يجب أن يكون كائن JSON"
 FAILED_AR = "تعذّر تسجيل هذه المخالفة؛ تُعاد في التشغيل التالي"
 
 
@@ -74,9 +75,10 @@ def _link(session: Session, tid: str, row: Violation) -> bool:
 
 def _apply(row: Violation, checked: Checked) -> bool:
     """Write the trusted values; with a fault only empty fields are filled. True if changed."""
-    detected = checked.values.get("detected_on", row.detected_on)
-    deadline = checked.values.get("objection_deadline", row.objection_deadline)
-    if not dates_agree(detected, deadline):     # the stored and new dates disagree
+    def stored(name: str) -> Any:               # what the merge below would leave
+        new, old = checked.values.get(name), getattr(row, name)
+        return new if new is not None and (not checked.faults or old is None) else old
+    if not dates_agree(stored("detected_on"), stored("objection_deadline")):
         checked.values.pop("detected_on", None)
         checked.values.pop("objection_deadline", None)
         checked.fault("dates_inconsistent")
@@ -126,6 +128,9 @@ def ingest(session: Session, client: RobotClient, body: dict[str, Any],
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for item in body["items"]:
+        if not isinstance(item, dict):
+            out.append(_verdict(None, "invalid", NOT_OBJECT_AR))
+            continue
         number = item.get("violation_no")
         if isinstance(number, str) and number in seen:
             out.append(_verdict(number, "duplicate"))

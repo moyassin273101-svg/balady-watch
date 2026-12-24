@@ -1,6 +1,6 @@
 # Review: fix/backend-daily-job-and-uniqueness
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -31,6 +31,19 @@ changes requested
 3. **[minor]** alembic/versions/0029_job_runs.py:19 — rule coderabbit: **Add the `0029_job_runs` revision to the migration list in `docs/LAYOUT.md`.** `docs/LAYOUT.md` keeps the list of Alembic revisions. The file says that a PR that adds a module adds its line there. The list ends at `0026`, so the new `0029_job_runs` revision has no entry. Add one after `0026`.
 4. **[minor]** app/services/daily_job.py:126 — rule coderabbit: **Status can report no last success with `stale=false`.** `status()` reads the last success twice. Line 125 reads it directly. Line 126 reads it again inside `is_stale()` (line 93). On PostgreSQL, the default READ COMMITTED level gives each statement a fresh snapshot. If `run_all` commits a success between the two reads, the response mixes two states of `JobRun`: - **No earlier success:** the first read returns `None`. The second read returns the new time. The response shows `last_success_at: null` with `stale: false`. - **Earlier success older than 26 hours:** the first read returns the old time. The second read returns the new time. The response shows the old time with `stale: false`. The window lasts milliseconds, and the job runs once a day, so the mismatch is rare. Read the last success once in `status()`. Compute `stale` from that same value, using the staleness rule from `is_stale()`.
 5. **[minor]** workflows/worker.py:62 — rule coderabbit: **A failed schedule setup leaves the daily job unscheduled until the worker restarts.** If `ensure_schedule` raises during worker startup, the worker logs the error and continues. Nothing in the worker calls `ensure_schedule` again while the process runs. Restoring Temporal connectivity does not create the schedule. The daily job, which runs the license check and intake cleanup for every tenant, does not run until a restart. The hourly `stale_loop` raises a critical `daily_job` alert for each tenant without a recent success, so operators see the gap within the first hour. The only recovery is a worker restart. The failure can happen on any startup, not only the first deployment. If a schedule already exists, a failed update leaves the previous definition in place. Retry schedule creation in a background task with backoff, and stop retrying when `stop` is set. Keep case processing running during the retries.
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...4ff38f50fc8f on 2026-12-24 15:28._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/services/daily_job.py:73 — rule coderabbit: **Record each tenant's result with its completion time.** `at` is the batch start time. Passing it to `_record` makes both success and failure timestamps precede the operations they describe. This can make `status()` report a successful job as stale too early. Read the completion time per tenant, with an injectable clock for deterministic tests. <details> <summary>Step by step</summary> 1. `run_all` captures `at` before processing tenants. (app/services/daily_job.py:58) 2. The first tenant takes 90 minutes. The second tenant then succeeds. 3. **The second tenant's success receives the batch start time**, 90 minutes before completion. (app/services/daily_job.py:73, app/services/daily_job.py:81-86) 4. If the next daily run is missed, `status()` reports stale 26 hours after the batch started, although only 24.5 hours have elapsed since that tenant succeeded. (app/services/daily_job.py:102-106, app/services/daily_job.py:135-139) **Expected** — Freshness measures elapsed time since the tenant's last success. **From code** — Freshness measures elapsed time since that successful batch started. </details>
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

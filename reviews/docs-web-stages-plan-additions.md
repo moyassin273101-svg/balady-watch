@@ -1,6 +1,6 @@
 # Review: docs/web-stages-plan-additions
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -25,6 +25,19 @@ approve with nits
 
 ### Findings
 1. **[minor]** web/docs/renewal-stages-ui-plan.md:358 — rule coderabbit: **Build refusal messages from the returned limits.** If `max_bytes` is 5 MB, the page rejects a 6 MB file but says it exceeds 10 MB. Likewise, the listed types can differ from `accepted_types[]`. Use the returned values in both messages.
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...e17be0380533 on 2026-12-24 11:04._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** web/docs/renewal-stages-ui-plan.md:337 — rule coderabbit: **Provide a recovery path after a page refresh.** After the page removes the fragment, refreshing it clears the in-memory token. The recipient cannot continue from the refreshed page, even if the link remains valid. Add a recovery state that tells the recipient to reopen the original link, or specify a reload-safe session that preserves the link’s expiry and revocation rules.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

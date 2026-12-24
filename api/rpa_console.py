@@ -2,7 +2,6 @@
 runs, reserving one and the heartbeat. Thin layer over app.services.robot_console; the
 process then reports through the existing /rpa/runs/{id} callbacks."""
 import asyncio
-import json
 import time
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -54,10 +53,11 @@ def _ready(factory: sessionmaker, tid: str) -> list[dict[str, Any]]:
 
 
 @router.get("/stream", response_class=EventStreamResponse,
-            responses={200: {"description": "Server-Sent Events: `run_ready` with "
-                                            "{run_id, action} for each ready, unreserved run "
+            responses={200: {"description": "Server-Sent Events (text): `event: run_ready` "
+                                            "whose `data` is the JSON of ConsoleRunReady "
+                                            "{run_id, action}, for each ready, unreserved run "
                                             "of an allowed process; a `: ping` comment "
-                                            "keeps it open.", "model": ConsoleRunReady}})
+                                            "keeps it open."}})
 async def stream(request: Request, principal: Principal = Depends(listen),
                  expires_at: datetime | None = Depends(token_expiry),
                  db: Session = Depends(get_db)) -> EventStreamResponse:
@@ -73,16 +73,21 @@ async def stream(request: Request, principal: Principal = Depends(listen),
     tid = principal.tenant_id
 
     async def events() -> AsyncIterator[str]:
-        sent: set[int] = set()
+        sent: set[tuple[int, int]] = set()      # (run, generation): a released run returns
         last = time.monotonic()
         while time.monotonic() < deadline:
             ready = await run_in_threadpool(_ready, factory, tid)
-            sent &= {r["run_id"] for r in ready}     # a released run is sent again
+            if time.monotonic() >= deadline:     # the token may have expired during the read
+                return
+            keys = {(r["run_id"], r["generation"]) for r in ready}
+            sent &= keys
             for item in ready:
-                if item["run_id"] not in sent:
-                    sent.add(item["run_id"])
+                key = (item["run_id"], item["generation"])
+                if key not in sent:
+                    sent.add(key)
                     last = time.monotonic()
-                    yield f"event: run_ready\ndata: {json.dumps(item)}\n\n"
+                    data = ConsoleRunReady(run_id=item["run_id"], action=item["action"])
+                    yield f"event: run_ready\ndata: {data.model_dump_json()}\n\n"
             if time.monotonic() - last >= ping:
                 yield PING
                 last = time.monotonic()

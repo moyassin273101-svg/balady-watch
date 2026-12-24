@@ -2809,24 +2809,6 @@
         "title": "ConsoleReservation",
         "type": "object"
       },
-      "ConsoleRunReady": {
-        "properties": {
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "run_id": {
-            "title": "Run Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "run_id",
-          "action"
-        ],
-        "title": "ConsoleRunReady",
-        "type": "object"
-      },
       "ConsoleState": {
         "properties": {
           "last_seen_at": {
@@ -16427,12 +16409,11 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsoleRunReady",
                   "type": "string"
                 }
               }
             },
-            "description": "Server-Sent Events: `run_ready` with {run_id, action} for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open."
+            "description": "Server-Sent Events (text): `event: run_ready` whose `data` is the JSON of ConsoleRunReady {run_id, action}, for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open."
           },
           "401": {
             "content": {

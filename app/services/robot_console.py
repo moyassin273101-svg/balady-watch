@@ -72,26 +72,33 @@ def console_of(session: Session, principal: Principal, at: datetime | None = Non
         RobotConsole.tenant_id == principal.tenant_id,
         RobotConsole.user_id == principal.user_id)).first()
     if row is None:
-        row = RobotConsole(tenant_id=principal.tenant_id, user_id=principal.user_id,
-                           state="idle", created_at=at or utc_now())
-        session.add(row)
-        session.flush()
+        try:
+            with session.begin_nested():        # two first calls at once: one inserts
+                row = RobotConsole(tenant_id=principal.tenant_id, user_id=principal.user_id,
+                                   state="idle", created_at=at or utc_now())
+                session.add(row)
+                session.flush()
+        except IntegrityError:
+            row = session.scalars(select(RobotConsole).where(
+                RobotConsole.tenant_id == principal.tenant_id,
+                RobotConsole.user_id == principal.user_id)).one()
     return row
 
 
 def ready_runs(session: Session, tid: str) -> list[dict[str, Any]]:
-    """The tenant's ready, unreserved runs of an allowed process, oldest first."""
+    """The tenant's ready, unreserved runs of an allowed process, oldest first.
+    `generation` (how many times it was reserved) is for the stream's dedup only."""
     allowed = settings().processes
     if not allowed:
         return []
     rows: Any = session.execute(
-        select(RobotRun.id, RobotRun.action).join(
+        select(RobotRun.id, RobotRun.action, RobotRun.reservations).join(
             RobotDefinition, RobotDefinition.id == RobotRun.robot_definition_id)
         .where(RobotRun.tenant_id == tid, RobotRun.status == "ready",
                RobotRun.console_id.is_(None),
                RobotDefinition.uipath_process_name.in_(allowed))
         .order_by(RobotRun.id)).all()
-    return [{"run_id": r.id, "action": r.action} for r in rows]
+    return [{"run_id": r.id, "action": r.action, "generation": r.reservations} for r in rows]
 
 
 def reserve(session: Session, principal: Principal, run_id: int,
@@ -155,19 +162,39 @@ def sweep(session: Session, tid: str, at: datetime) -> None:
             RobotRun.tenant_id == tid, RobotRun.status == "ready",
             RobotRun.console_id.is_not(None),
             RobotRun.reserved_at <= at - timedelta(seconds=s.start_seconds))).all():  # type: ignore[arg-type]
+        released = _release(session, run.id, run.console_id, run.reserved_at)
+        session.expire(run)
+        if not released:
+            continue                        # released or reserved again meanwhile
         _alert(session, tid, f"start:{run.id}:{run.reservations}",
                START_LOST_AR.format(run=run.id, secs=s.start_seconds), at)
         _audit(session, run, None, "release", "failed", "START_LOST")
-        set_fields(run, console_id=None, reserved_at=None, callback_token_hash=None,
-                   launch_token_hash=None, launched_at=None, last_heartbeat_at=None)
         log.warning("robot run %s: console reservation not started, released", run.id)
     silent = at - timedelta(seconds=3 * s.heartbeat_seconds)
     for console in session.scalars(select(RobotConsole).where(
             RobotConsole.tenant_id == tid, RobotConsole.state != "offline",
             RobotConsole.last_seen_at <= silent)).all():  # type: ignore[arg-type]
         seen = console.last_seen_at.isoformat(timespec="seconds")
-        _alert(session, tid, f"offline:{console.id}:{seen}", OFFLINE_AR.format(at=seen), at)
-        set_fields(console, state="offline")
+        went = session.execute(          # only while still silent: a late heartbeat wins
+            update(RobotConsole).where(
+                RobotConsole.id == console.id, RobotConsole.state != "offline",
+                RobotConsole.last_seen_at <= silent)  # type: ignore[arg-type]
+            .values(state="offline").execution_options(synchronize_session=False))
+        if went.rowcount == 1:  # type: ignore[attr-defined]
+            _alert(session, tid, f"offline:{console.id}:{seen}", OFFLINE_AR.format(at=seen), at)
+
+
+def _release(session: Session, run_id: Any, console_id: Any, reserved_at: Any) -> bool:
+    """Clear the reservation the sweep read, only if it is still that one (same console and
+    time, still ready): a newer reservation is never cleared."""
+    done = session.execute(
+        update(RobotRun).where(
+            RobotRun.id == run_id, RobotRun.status == "ready",
+            RobotRun.console_id == console_id, RobotRun.reserved_at == reserved_at)
+        .values(console_id=None, reserved_at=None, callback_token_hash=None,
+                launch_token_hash=None, launched_at=None, last_heartbeat_at=None)
+        .execution_options(synchronize_session=False))
+    return done.rowcount == 1  # type: ignore[attr-defined]
 
 
 def sweep_all(session: Session) -> None:

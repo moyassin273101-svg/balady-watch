@@ -61,8 +61,8 @@ def test_config_lists_the_configured_processes(api_client: TestClient, ready: Ro
 
 def test_ready_runs_lists_only_allowed_unreserved_runs(
         session: Session, ready: RobotRun, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert robot_console.ready_runs(session, T) == [{"run_id": ready.id,
-                                                     "action": "submit_renewal"}]
+    assert robot_console.ready_runs(session, T) == [
+        {"run_id": ready.id, "action": "submit_renewal", "generation": 0}]
     monkeypatch.setenv("RPA_CONSOLE_PROCESSES", "Other_Process")
     assert robot_console.ready_runs(session, T) == []
 
@@ -192,3 +192,58 @@ def test_a_ready_run_for_a_console_does_not_fail_without_a_tab(session: Session,
     svc.sweep(session, T, NOW + timedelta(minutes=11))    # the start timeout still applies
     session.expire_all()
     assert session.get(RobotRun, ready.id).status == "expired"
+
+
+def test_a_stale_sweep_never_clears_a_newer_reservation(session: Session,
+                                                        ready: RobotRun) -> None:
+    robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    old = session.get(RobotRun, ready.id)
+    stale = (old.console_id, old.reserved_at)
+    svc.sweep(session, T, NOW + timedelta(seconds=121))               # released
+    robot_console.reserve(session, principal(session, OTHER), ready.id,
+                          NOW + timedelta(seconds=130))               # reserved again
+    assert robot_console._release(session, ready.id, *stale) is False  # what sweep B read
+    session.expire_all()
+    fresh = session.get(RobotRun, ready.id)
+    assert fresh.console_id is not None and fresh.callback_token_hash is not None
+
+
+def test_a_late_heartbeat_is_not_overwritten_with_offline(
+        api_client: TestClient, session: Session, ready: RobotRun,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    api_client.post("/api/v1/rpa/console/heartbeat", json={}, headers=auth(DEVICE))
+    console = session.query(RobotConsole).one()
+    later = console.last_seen_at + timedelta(seconds=91)
+    real = session.scalars
+
+    def heartbeat_in_between(stmt, *a, **k):  # noqa: ANN001, ANN002, ANN003, ANN202
+        rows = real(stmt, *a, **k)
+        if "robot_consoles" in str(stmt):
+            session.execute(RobotConsole.__table__.update().values(last_seen_at=later))
+        return rows
+    monkeypatch.setattr(session, "scalars", heartbeat_in_between)
+    robot_console.sweep(session, T, later)
+    monkeypatch.undo()
+    session.expire_all()
+    assert session.query(RobotConsole).one().state == "idle"
+    assert session.query(Alert).filter_by(kind="robot_console").count() == 0
+
+
+def test_two_first_calls_make_one_console_row(session: Session, ready: RobotRun) -> None:
+    me = principal(session, DEVICE)
+    first_id = robot_console.console_of(session, me, NOW).id
+    session.commit()
+    session.expunge_all()
+    real = session.scalars
+    calls = {"n": 0}
+
+    def miss_once(stmt, *a, **k):  # noqa: ANN001, ANN002, ANN003, ANN202
+        calls["n"] += 1
+        if calls["n"] == 1:                       # the other request has not committed yet
+            return real(stmt.where(RobotConsole.id == -1), *a, **k)
+        return real(stmt, *a, **k)
+    import pytest as _pt
+    with _pt.MonkeyPatch.context() as m:
+        m.setattr(session, "scalars", miss_once)
+        row = robot_console.console_of(session, me, NOW)
+    assert row.id == first_id and session.query(RobotConsole).count() == 1

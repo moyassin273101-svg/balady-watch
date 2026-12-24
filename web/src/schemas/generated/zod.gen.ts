@@ -529,14 +529,6 @@ export const zConsoleHeartbeat = z.object({
 });
 
 /**
- * ConsoleRunReady
- */
-export const zConsoleRunReady = z.object({
-    action: z.string(),
-    run_id: z.int()
-});
-
-/**
  * ConsoleState
  */
 export const zConsoleState = z.object({
@@ -2632,9 +2624,9 @@ export const zReserveRpaConsoleRunsRunIdReservePostPath = z.object({
 export const zReserveRpaConsoleRunsRunIdReservePostResponse = zConsoleReservation;
 
 /**
- * Server-Sent Events: `run_ready` with {run_id, action} for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open.
+ * Server-Sent Events (text): `event: run_ready` whose `data` is the JSON of ConsoleRunReady {run_id, action}, for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open.
  */
-export const zStreamRpaConsoleStreamGetResponse = zConsoleRunReady;
+export const zStreamRpaConsoleStreamGetResponse = z.string();
 
 export const zRobotFileRpaRunsRunIdFilesPostBody = zBodyRobotFileRpaRunsRunIdFilesPost;
 

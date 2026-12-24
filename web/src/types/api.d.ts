@@ -2705,13 +2705,6 @@ export interface components {
             /** Run Id */
             run_id: number;
         };
-        /** ConsoleRunReady */
-        ConsoleRunReady: {
-            /** Action */
-            action: string;
-            /** Run Id */
-            run_id: number;
-        };
         /** ConsoleState */
         ConsoleState: {
             /** Last Seen At */
@@ -10284,13 +10277,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Server-Sent Events: `run_ready` with {run_id, action} for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open. */
+            /** @description Server-Sent Events (text): `event: run_ready` whose `data` is the JSON of ConsoleRunReady {run_id, action}, for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": components["schemas"]["ConsoleRunReady"];
+                    "text/event-stream": string;
                 };
             };
             /** @description Missing, invalid or expired token */

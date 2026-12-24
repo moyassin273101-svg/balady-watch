@@ -1364,6 +1364,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/daily-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Daily Job
+         * @description The scheduled daily job (daily check + intake cleanup) of the caller's tenant: its last
+         *     success and whether it is late (no success for more than `stale_after_hours`). Manual
+         *     runs (the check button, the CLI) do not count as the schedule's success.
+         */
+        get: operations["get_daily_job_system_daily_job_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/task-links/resolve": {
         parameters: {
             query?: never;
@@ -2592,6 +2614,17 @@ export interface components {
              * @enum {string}
              */
             type: "robot" | "human" | "approval" | "agent_check";
+        };
+        /** DailyJobStatus */
+        DailyJobStatus: {
+            /** Job */
+            job: string;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Stale */
+            stale: boolean;
+            /** Stale After Hours */
+            stale_after_hours: number;
         };
         /** DashboardScope */
         DashboardScope: {
@@ -10138,6 +10171,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_daily_job_system_daily_job_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyJobStatus"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */

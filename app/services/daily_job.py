@@ -69,15 +69,24 @@ def run_all(factory: Callable[[], Session], today: date | None = None,
                 session.rollback()
                 log.error("daily job failed for tenant %s: %s", tid, type(e).__name__)
                 ok, error = False, type(e).__name__
-            row = _row(session, tid)
-            if ok:
-                set_fields(row, last_success_at=at)
-                done.append(tid)
-            else:
-                set_fields(row, last_failure_at=at, last_error=error)
-                failed.append(tid)
-            session.commit()
+            (done if ok else failed).append(tid)
+            _record(session, tid, at, error)
     return {"succeeded": done, "failed": failed}
+
+
+def _record(session: Session, tid: str, at: datetime, error: str | None) -> None:
+    """Keep the tenant's result; a failure to keep it is logged and the run goes on with
+    the next tenant (the alert then says the job is late)."""
+    try:
+        row = _row(session, tid)
+        if error is None:
+            set_fields(row, last_success_at=at)
+        else:
+            set_fields(row, last_failure_at=at, last_error=error)
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        log.error("daily job result not saved for tenant %s: %s", tid, type(e).__name__)
 
 
 def last_success(session: Session, tid: str) -> datetime | None:
@@ -87,11 +96,13 @@ def last_success(session: Session, tid: str) -> datetime | None:
 
 
 def is_stale(session: Session, tid: str, now: datetime | None = None) -> bool:
+    return _late(session, tid, last_success(session, tid), now or utc_now())
+
+
+def _late(session: Session, tid: str, success: datetime | None, at: datetime) -> bool:
     """Late when the last success (or, never run, the tenant's creation) is older than
     STALE_HOURS: a new tenant is not late before its first day."""
-    at = now or utc_now()
-    since = last_success(session, tid) or session.scalar(
-        select(Tenant.created_at).where(Tenant.id == tid))
+    since = success or session.scalar(select(Tenant.created_at).where(Tenant.id == tid))
     return since is None or at - since > timedelta(hours=STALE_HOURS)
 
 
@@ -122,5 +133,7 @@ def check_stale(session: Session, now: datetime | None = None,
 
 
 def status(session: Session, tid: str, now: datetime | None = None) -> dict[str, Any]:
-    return {"job": JOB, "last_success_at": last_success(session, tid),
-            "stale": is_stale(session, tid, now), "stale_after_hours": STALE_HOURS}
+    success = last_success(session, tid)        # read once: both fields from one state
+    return {"job": JOB, "last_success_at": success,
+            "stale": _late(session, tid, success, now or utc_now()),
+            "stale_after_hours": STALE_HOURS}

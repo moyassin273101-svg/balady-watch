@@ -166,3 +166,43 @@ def test_updating_the_schedule_keeps_an_operators_pause() -> None:
             return Handle()
     asyncio.run(daily.ensure_schedule(Client()))  # type: ignore[arg-type]
     assert seen == [paused]
+
+
+def test_a_failure_to_save_one_result_does_not_stop_the_others(
+        session_factory: sessionmaker, session: Session,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    session.add(Tenant(id="other-co", name="شركة أخرى"))
+    session.commit()
+    monkeypatch.setattr(daily_job, "run_tenant", lambda *a: None)
+    real = daily_job._row
+
+    def broken(s: Session, tid: str) -> JobRun:
+        if tid == T:
+            raise RuntimeError("db down")
+        return real(s, tid)
+    monkeypatch.setattr(daily_job, "_row", broken)
+    out = daily_job.run_all(session_factory, today=TODAY, now=NOW)
+    assert out["succeeded"] == [T, "other-co"]
+    session.expire_all()
+    assert [r.tenant_id for r in session.query(JobRun)] == ["other-co"]
+
+
+def test_the_activity_runs_once_never_retried() -> None:
+    import inspect
+    assert "maximum_attempts=1" in inspect.getsource(daily.DailyJobWorkflow.run)
+
+
+def test_the_schedule_is_retried_until_it_works() -> None:
+    tries: list[int] = []
+
+    class Client:
+        async def create_schedule(self, sid: str, schedule: object) -> None:
+            tries.append(1)
+            if len(tries) < 3:
+                raise ConnectionError()
+
+    async def go() -> None:
+        await asyncio.wait_for(daily.schedule_loop(Client(), asyncio.Event(), first=0),  # type: ignore[arg-type]
+                               timeout=5)
+    asyncio.run(go())
+    assert len(tries) == 3

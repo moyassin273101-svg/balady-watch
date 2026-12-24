@@ -24,6 +24,7 @@ from temporalio.client import (
     ScheduleUpdate,
     ScheduleUpdateInput,
 )
+from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
     from app.db import SessionLocal
@@ -47,9 +48,11 @@ def daily_job_activity() -> dict[str, Any]:
 class DailyJobWorkflow:
     @workflow.run
     async def run(self) -> dict[str, Any]:
+        # One attempt: a timed-out attempt's thread keeps running, so a retry could overlap
+        # it. A failed day is caught by the next run and by the late-job alert.
         return await workflow.execute_activity(
             daily_job_activity, start_to_close_timeout=timedelta(hours=2),
-            retry_policy=None)
+            retry_policy=RetryPolicy(maximum_attempts=1))
 
 
 def schedule() -> Schedule:
@@ -81,6 +84,23 @@ async def stale_loop(stop: asyncio.Event, seconds: int = 3600) -> None:
 def _check_stale() -> None:
     with SessionLocal() as session:
         daily_job.check_stale(session)
+
+
+async def schedule_loop(client: Client, stop: asyncio.Event, first: int = 30,
+                        most: int = 1800) -> None:
+    """Create or update the schedule, retrying with backoff until it works or the worker
+    stops; the cases run meanwhile."""
+    wait = first
+    while not stop.is_set():
+        try:
+            await ensure_schedule(client)
+            return
+        except Exception:
+            log.exception("daily job schedule could not be created or updated; retrying")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=wait)
+        except TimeoutError:
+            wait = min(wait * 2, most)
 
 
 async def ensure_schedule(client: Client) -> None:

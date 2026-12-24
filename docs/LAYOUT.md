@@ -217,6 +217,9 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0025 masar_requests; tasks.batch_claim_*; branches.masar_branch_name;
                        robot actions masar_*, mode batch)
                      → 0026 tasks.batch_client_id (who holds a batch lease)
+                     → 0027 case_settings (a tenant's renewal template version)
+                     → 0028 violations, violation_runs, alerts by kind and topic
+                     → 0029 job_runs, the daily_job alert kind (the scheduled daily job)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py); mock_batch.py: the mock Masar batch robot
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

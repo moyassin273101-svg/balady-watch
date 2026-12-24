@@ -14,7 +14,7 @@ from workflows import mail, settings
 from workflows.activities import CHECK_ACTIVITIES, STEP_ACTIVITIES
 from workflows.case import CaseWorkflow
 from workflows.context import RequestIdInterceptor
-from workflows.daily import DailyJobWorkflow, daily_job_activity, ensure_schedule, stale_loop
+from workflows.daily import DailyJobWorkflow, daily_job_activity, schedule_loop, stale_loop
 from workflows.relay import Relay
 
 log = logging.getLogger("balady_watch.engine")
@@ -59,12 +59,9 @@ async def run(stop: asyncio.Event | None = None) -> None:
     client = await connect()
     log.info("engine worker on %s (namespace %s, queue %s)", settings.address(),
              settings.namespace(), settings.TASK_QUEUE)
-    try:
-        await ensure_schedule(client)
-    except Exception:       # the cases still run; the late-job alert will say it
-        log.exception("daily job schedule could not be created or updated")
     with ThreadPoolExecutor(max_workers=12) as executor:
         steps, checks = build_workers(client, executor)
         async with steps, checks:
             await asyncio.gather(Relay(client, check_queue=settings.CHECK_QUEUE).run(stop),
-                                 mail.run(stop), stale_loop(stop))
+                                 mail.run(stop), stale_loop(stop),
+                                 schedule_loop(client, stop))

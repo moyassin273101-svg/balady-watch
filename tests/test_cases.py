@@ -161,10 +161,18 @@ def test_run_daily_saves_alerts_and_cases_together(session: Session, org: dict[s
     assert len(alerts) == 1 and len(opened) == 1
 
 
-@pytest.mark.parametrize("role", list(ROLES))
+# robot_console is a device (the robot PC's console), not a person: it reads no case.
+PEOPLE = [r for r in ROLES if r != "robot_console"]
+
+
+@pytest.mark.parametrize("role", PEOPLE)
 def test_every_role_may_read_cases(role: str) -> None:
     assert role_allows(role, "cases", "read")
     assert not role_allows(role, "cases", "delete") or role == "admin"
+
+
+def test_the_robot_console_reads_no_case() -> None:
+    assert not role_allows("robot_console", "cases", "read")
 
 
 def test_database_refuses_two_running_cases_per_asset(session: Session,

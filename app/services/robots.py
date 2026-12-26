@@ -43,7 +43,7 @@ from app.models import (
     UserRole,
     case_ref,
 )
-from app.services import audit, nafath
+from app.services import audit, nafath, robot_console
 from app.services.access import Principal
 from app.services.events import emit
 from app.services.robot_definitions import case_definitions
@@ -236,7 +236,7 @@ def request_run(session: Session, principal: Principal, task_id: int,
     except IntegrityError as e:        # a parallel request for the same task won
         session.rollback()
         raise RobotError("يوجد تشغيل جارٍ بالفعل لهذه المهمة", 409) from e
-    body = _launch(session, run, at) if acquire(session, run, at) else None
+    body = robot_console.first_block(session, run, at) if acquire(session, run, at) else None
     emit_run(session, run)
     audit_run(session, run, audit.actor_of(principal), "start")
     session.commit()
@@ -280,8 +280,8 @@ def launch(session: Session, principal: Principal, run_id: int,
     run = _operator_run(session, principal, run_id)
     if not may_run(principal, run.account, run.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)
-    if run.status != "ready":
-        raise RobotError("هذا التشغيل غير جاهز للبدء", 409, run.id)
+    if not robot_console.claim_launch(session, run, at):    # not ready, or a console's
+        raise RobotError(robot_console.TAKEN_AR, 409, run.id)
     body = _launch(session, run, at)
     audit_run(session, run, audit.actor_of(principal), "launch")
     session.commit()
@@ -372,18 +372,18 @@ def sweep(session: Session, tenant_id: str | None = None,
     commit=False, so a request that is refused right after still keeps the timeouts and
     the promotion of the next queued run.
 
-    Lazy on purpose until the Temporal timer (P2.4): every robot endpoint, GETs included,
-    and the daily check call it. It only applies deadlines that are already set, gives the
-    same result whoever calls it, and records the outcome on the run itself (status,
-    error_code, error, finished_at) and in audit_log as the system's robot_run.timeout."""
+    Lazy: every robot endpoint, the daily check and the worker's loop call it. Idempotent;
+    the outcome is on the run and in audit_log (the system's robot_run.timeout)."""
     tid = current_tenant(tenant_id)
     at = now or utc_now()
     s = rpa_settings()
     done = 0
+    robot_console.sweep(session, tid, at)      # console reservations, silent consoles
     for run in session.scalars(select(RobotRun).where(
             RobotRun.tenant_id == tid, RobotRun.status.in_(LOCK_STATUSES))
             .order_by(RobotRun.id)).all():
         tab = (run.provider == "uipath" and run.launched_at is not None
+               and not robot_console.owns(run)      # a console's run: robot_console.sweep
                and (run.last_heartbeat_at or run.launched_at) <= at - s.heartbeat_timeout)
         if tab:
             finish_run(session, run, "failed", "TAB_CLOSED",
@@ -409,13 +409,13 @@ def sweep(session: Session, tenant_id: str | None = None,
 def _token_run(session: Session, run_id: int) -> RobotRun | None:
     """A run for a token caller (robot callback, tab beacon). These requests are
     authenticated by the run's token, not by a user, so no tenant comes with them: the run's
-    own row gives it, the row is then read tenant-filtered, and the caller must still match
-    the token hash before using it."""
+    own row gives it, the row is then read tenant-filtered and locked (the token check and
+    the write are one step for a release or a new reservation), and the token must match."""
     tid = session.scalar(select(RobotRun.tenant_id).where(RobotRun.id == run_id))
     if tid is None:
         return None
-    return session.scalars(select(RobotRun).where(RobotRun.tenant_id == tid,
-                                                  RobotRun.id == run_id)).first()
+    return session.scalars(select(RobotRun).where(
+        RobotRun.tenant_id == tid, RobotRun.id == run_id).with_for_update()).first()
 
 
 def callback_run(session: Session, run_id: int, token: str | None,

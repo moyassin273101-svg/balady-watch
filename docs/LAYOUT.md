@@ -220,6 +220,7 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0027 case_settings (a tenant's renewal template version)
                      → 0028 violations, violation_runs, alerts by kind and topic
                      → 0029 job_runs, the daily_job alert kind (the scheduled daily job)
+                     → 0030 robot_consoles, console reservations on robot_runs
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py); mock_batch.py: the mock Masar batch robot
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

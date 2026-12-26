@@ -238,6 +238,9 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
                                           "a lease that ends without a result is counted, and "
                                           "the escalation is in the case timeline",
     ("POST", "/rpa/batch/{action}/snapshot"): "violation.snapshot",
+    ("POST", "/rpa/console/runs/{run_id}/reserve"): "robot_run.reserve",
+    ("POST", "/rpa/console/heartbeat"): "exempt: the robot console's liveness signal every "
+                                        "30 s; its absence is a robot_console alert",
     ("POST", "/rpa/batch/{action}/results"): "masar.request_opened, masar.request_failed, "
                                              "masar.request_conflict, masar.result_refused, "
                                              "masar.reply, masar.reply_conflict, "

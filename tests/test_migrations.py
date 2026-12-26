@@ -30,7 +30,7 @@ HEAD_TABLES = {"alembic_version", "alerts", "assets", "audit_log", "branches", "
                "documents", "portal_accounts", "robot_definitions", "robot_run_steps",
                "robot_runs", "agent_steps", "case_events", "notifications", "license_drafts",
                "license_imports", "case_triggers", "robot_clients", "case_settings",
-               "masar_requests", "violations", "violation_runs", "job_runs"}
+               "masar_requests", "violations", "violation_runs", "job_runs", "robot_consoles"}
 
 
 @pytest.fixture
@@ -315,3 +315,18 @@ def test_0029_downgrade_refuses_while_daily_job_alerts_exist(sqlite_engine: Engi
     with sqlite_engine.begin() as c:
         c.execute(text("DELETE FROM job_runs"))
         command.downgrade(alembic_config(c), "0028_violations")
+
+
+def test_0030_downgrade_refuses_while_consoles_exist(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0030_robot_consoles")
+        c.execute(text("INSERT INTO users (tenant_id, email, is_active, created_at) "
+                       "VALUES ('deraah', 'pc@x.test', 1, '2026-12-24')"))
+        uid = c.execute(text("SELECT id FROM users WHERE email = 'pc@x.test'")).scalar_one()
+        c.execute(text("INSERT INTO robot_consoles (tenant_id, user_id, state, created_at) "
+                       f"VALUES ('deraah', {uid}, 'idle', '2026-12-24')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="Nothing was changed"):
+        command.downgrade(alembic_config(c), "0029_job_runs")
+    with sqlite_engine.begin() as c:
+        c.execute(text("DELETE FROM robot_consoles"))
+        command.downgrade(alembic_config(c), "0029_job_runs")

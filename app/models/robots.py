@@ -131,6 +131,10 @@ class RobotRun(TenantScoped, Base):
     error = Column(Text)                                   # Arabic
     robot_version = Column(String(64))                     # out_RobotVersion, as sent
     contract_version = Column(String(16))                  # out_ContractVersion; NULL = not sent
+    # The robot console that reserved this run (docs/rpa/OPERATOR_CONSOLE.md); NULL = none.
+    console_id = Column(Integer, ForeignKey("robot_consoles.id"), index=True)
+    reserved_at = Column(DateTime)
+    reservations = Column(Integer, nullable=False, default=0, server_default="0")
     definition = relationship("RobotDefinition")
     account = relationship("PortalAccount")
     case = relationship("Case")

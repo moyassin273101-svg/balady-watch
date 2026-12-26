@@ -20,6 +20,7 @@ ROLES: dict[str, str] = {
     "procurement": "المشتريات",
     "viewer": "مشاهد",
     "robot_operator": "مشغّل الروبوت",
+    "robot_console": "جهاز الروبوت",
 }
 
 # Roles a human task or an approval can be assigned to (DESIGN §3, §4).
@@ -65,6 +66,10 @@ POLICY: list[tuple[str, str, str]] = [
         "licensing_manager", "regional_manager", "finance_approver", "accountant",
         "branch_officer", "procurement", "viewer", "robot_operator")],
     ("robot_operator", "robots", "run"),
+    # The robot PC's console (docs/rpa/OPERATOR_CONSOLE.md): listen for ready runs, reserve
+    # one and report its heartbeat. Nothing else: no case, branch or asset read.
+    ("robot_console", "rpa_console", "listen"),
+    ("robot_console", "rpa_console", "report"),
     # The diagnostics page shows who operates the robots and the setup: not for everyone.
     ("robot_operator", "robots", "diagnose"),
     ("licensing_manager", "robots", "diagnose"),

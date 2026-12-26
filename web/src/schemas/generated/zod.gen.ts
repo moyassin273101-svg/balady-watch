@@ -513,6 +513,30 @@ export const zClosureDecisionIn = z.object({
 });
 
 /**
+ * ConsoleConfig
+ */
+export const zConsoleConfig = z.object({
+    heartbeat_seconds: z.int(),
+    processes: z.array(z.string()),
+    start_seconds: z.int()
+});
+
+/**
+ * ConsoleHeartbeat
+ */
+export const zConsoleHeartbeat = z.object({
+    run_id: z.int().gte(1).lte(2147483647).nullish()
+});
+
+/**
+ * ConsoleState
+ */
+export const zConsoleState = z.object({
+    last_seen_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    state: z.string()
+});
+
+/**
  * CountsGroup
  */
 export const zCountsGroup = z.object({
@@ -1231,6 +1255,16 @@ export const zRobotLaunch = z.object({
     mode: z.enum(['attended', 'unattended']),
     process_name: z.string(),
     provider: z.enum(['uipath', 'mock'])
+});
+
+/**
+ * ConsoleReservation
+ */
+export const zConsoleReservation = z.object({
+    action: z.string(),
+    launch: zRobotLaunch,
+    reserved_at: z.iso.datetime({ offset: true, local: true }),
+    run_id: z.int()
 });
 
 /**
@@ -2567,6 +2601,32 @@ export const zWorkRpaBatchActionWorkPostPath = z.object({
  * Successful Response
  */
 export const zWorkRpaBatchActionWorkPostResponse = zBatchWorkOut;
+
+/**
+ * Successful Response
+ */
+export const zGetConfigRpaConsoleConfigGetResponse = zConsoleConfig;
+
+export const zHeartbeatRpaConsoleHeartbeatPostBody = zConsoleHeartbeat;
+
+/**
+ * Successful Response
+ */
+export const zHeartbeatRpaConsoleHeartbeatPostResponse = zConsoleState;
+
+export const zReserveRpaConsoleRunsRunIdReservePostPath = z.object({
+    run_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zReserveRpaConsoleRunsRunIdReservePostResponse = zConsoleReservation;
+
+/**
+ * Server-Sent Events (text): `event: run_ready` whose `data` is the JSON of ConsoleRunReady {run_id, action}, for each ready, unreserved run of an allowed process; a `: ping` comment keeps it open.
+ */
+export const zStreamRpaConsoleStreamGetResponse = z.string();
 
 export const zRobotFileRpaRunsRunIdFilesPostBody = zBodyRobotFileRpaRunsRunIdFilesPost;
 

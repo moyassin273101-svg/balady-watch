@@ -60,7 +60,8 @@
     "branch_officer": "مسؤول الفرع",
     "procurement": "المشتريات",
     "viewer": "مشاهد",
-    "robot_operator": "مشغّل الروبوت"
+    "robot_operator": "مشغّل الروبوت",
+    "robot_console": "كونسول الروبوت"
   },
   "status": {
     "ok": "سليم",

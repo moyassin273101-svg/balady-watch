@@ -28,7 +28,7 @@ from app.services.masar_work import set_fields
 from app.services.robot_errors import RobotError
 from app.timeutil import utc_now
 
-log = logging.getLogger("balady_watch.robot_console")
+log = logging.getLogger(__name__)
 NOT_FOUND_AR = "هذا التشغيل غير موجود"
 NOT_ALLOWED_AR = "هذه العملية غير مسموح بها لجهاز الروبوت"
 TAKEN_AR = "هذا التشغيل محجوز بالفعل أو غير جاهز للبدء"
@@ -74,8 +74,9 @@ def console_of(session: Session, principal: Principal, at: datetime | None = Non
     if row is None:
         try:
             with session.begin_nested():        # two first calls at once: one inserts
+                made = at or utc_now()          # seen now: a silent device is then found
                 row = RobotConsole(tenant_id=principal.tenant_id, user_id=principal.user_id,
-                                   state="idle", created_at=at or utc_now())
+                                   state="idle", created_at=made, last_seen_at=made)
                 session.add(row)
                 session.flush()
         except IntegrityError:

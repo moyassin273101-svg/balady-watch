@@ -280,8 +280,8 @@ def launch(session: Session, principal: Principal, run_id: int,
     run = _operator_run(session, principal, run_id)
     if not may_run(principal, run.account, run.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)
-    if run.status != "ready":
-        raise RobotError("هذا التشغيل غير جاهز للبدء", 409, run.id)
+    if run.status != "ready" or run.console_id is not None:    # a console holds its tokens
+        raise RobotError(robot_console.TAKEN_AR, 409, run.id)
     body = _launch(session, run, at)
     audit_run(session, run, audit.actor_of(principal), "launch")
     session.commit()

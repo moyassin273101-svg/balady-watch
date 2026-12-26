@@ -134,6 +134,8 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "abandon_robot_run": (403, 413),
     "get_account_queue": (404,),
     "set_portal_account_people": (404,),
+    "reserve": (403, 404, 409),
+    "heartbeat": (404,),
     "robot_step": CALLBACK,
     "robot_file": CALLBACK,
     "robot_result": CALLBACK,

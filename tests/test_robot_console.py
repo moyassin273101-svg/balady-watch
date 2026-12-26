@@ -1,5 +1,6 @@
 """The robot console MVP: config, the ready-runs stream, reserving a run (one device, once),
 the heartbeat, a reservation released when not started, a silent device, tenant isolation."""
+import asyncio
 import json
 from datetime import timedelta
 
@@ -247,3 +248,46 @@ def test_two_first_calls_make_one_console_row(session: Session, ready: RobotRun)
         m.setattr(session, "scalars", miss_once)
         row = robot_console.console_of(session, me, NOW)
     assert row.id == first_id and session.query(RobotConsole).count() == 1
+
+def test_an_operator_cannot_launch_a_run_a_console_holds(session: Session,
+                                                         ready: RobotRun) -> None:
+    """The console's tokens stay valid: a launch would re-issue them (review round 2)."""
+    robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    held = session.get(RobotRun, ready.id).callback_token_hash
+    with pytest.raises(svc.RobotError) as refused:
+        svc.launch(session, principal(session, OPERATOR), ready.id, NOW)
+    assert refused.value.status == 409
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).callback_token_hash == held
+
+
+def test_a_console_made_by_a_refused_reserve_still_goes_offline(
+        session: Session, ready: RobotRun, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RPA_CONSOLE_PROCESSES", "Other_Process")
+    with pytest.raises(robot_console.RobotError):
+        robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    console = session.query(RobotConsole).one()
+    assert console.last_seen_at == NOW
+    svc.sweep(session, T, NOW + timedelta(seconds=91))
+    session.expire_all()
+    assert session.query(RobotConsole).one().state == "offline"
+
+
+def test_the_stream_sends_nothing_after_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two ready runs; the token expires while the first event is being sent."""
+    from api import rpa_console as routes
+    runs = [{"run_id": 1, "action": "submit_renewal", "generation": 0},
+            {"run_id": 2, "action": "submit_renewal", "generation": 0}]
+    monkeypatch.setattr(routes, "_ready", lambda factory, tid: runs)
+    clock = [0.0]
+
+    async def read() -> list[str]:
+        got: list[str] = []
+        async for event in routes._events(None, None, T, 10.0,  # type: ignore[arg-type]
+                                          clock=lambda: clock[0]):
+            got.append(event)
+            clock[0] = 11.0
+        return got
+
+    events = asyncio.run(read())
+    assert len(events) == 1 and '"run_id":1' in events[0]

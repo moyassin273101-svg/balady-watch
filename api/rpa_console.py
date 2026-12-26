@@ -3,7 +3,7 @@ runs, reserving one and the heartbeat. Thin layer over app.services.robot_consol
 process then reports through the existing /rpa/runs/{id} callbacks."""
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from typing import Any
 
@@ -65,38 +65,42 @@ async def stream(request: Request, principal: Principal = Depends(listen),
     reconnect with a fresh token; runs still ready are sent again."""
     factory = sessionmaker(bind=db.get_bind())
     db.close()                      # release the request's connection for the stream's life
-    poll, ping = _seconds("SSE_POLL_SECONDS", 1), _seconds("SSE_PING_SECONDS", 15)
     lifetime = _seconds("SSE_MAX_SECONDS", 900)
     if expires_at is not None:
         lifetime = min(lifetime, (expires_at - utc_now()).total_seconds())
     deadline = time.monotonic() + lifetime
-    tid = principal.tenant_id
-
-    async def events() -> AsyncIterator[str]:
-        sent: set[tuple[int, int]] = set()      # (run, generation): a released run returns
-        last = time.monotonic()
-        while time.monotonic() < deadline:
-            ready = await run_in_threadpool(_ready, factory, tid)
-            if time.monotonic() >= deadline:     # the token may have expired during the read
-                return
-            keys = {(r["run_id"], r["generation"]) for r in ready}
-            sent &= keys
-            for item in ready:
-                key = (item["run_id"], item["generation"])
-                if key not in sent:
-                    sent.add(key)
-                    last = time.monotonic()
-                    data = ConsoleRunReady(run_id=item["run_id"], action=item["action"])
-                    yield f"event: run_ready\ndata: {data.model_dump_json()}\n\n"
-            if time.monotonic() - last >= ping:
-                yield PING
-                last = time.monotonic()
-            if await request.is_disconnected():
-                return
-            await asyncio.sleep(poll)
-
     return EventStreamResponse(
-        events(), headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        _events(request, factory, principal.tenant_id, deadline),
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+async def _events(request: Request, factory: sessionmaker, tid: str, deadline: float,
+                  clock: Callable[[], float] = time.monotonic) -> AsyncIterator[str]:
+    """The stream's body. Nothing is sent at or after `deadline` (the token's expiry): it is
+    checked after each read and before each event, since a read or a send can outlast it."""
+    poll, ping = _seconds("SSE_POLL_SECONDS", 1), _seconds("SSE_PING_SECONDS", 15)
+    sent: set[tuple[int, int]] = set()      # (run, generation): a released run returns
+    last = clock()
+    while clock() < deadline:
+        ready = await run_in_threadpool(_ready, factory, tid)
+        sent &= {(r["run_id"], r["generation"]) for r in ready}
+        for item in ready:
+            key = (item["run_id"], item["generation"])
+            if clock() >= deadline:
+                return
+            if key not in sent:
+                sent.add(key)
+                last = clock()
+                data = ConsoleRunReady(run_id=item["run_id"], action=item["action"])
+                yield f"event: run_ready\ndata: {data.model_dump_json()}\n\n"
+        if clock() >= deadline:
+            return
+        if clock() - last >= ping:
+            yield PING
+            last = clock()
+        if await request.is_disconnected():
+            return
+        await asyncio.sleep(poll)
 
 
 @router.post("/runs/{run_id}/reserve", response_model=ConsoleReservation,

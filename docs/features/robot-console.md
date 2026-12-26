@@ -40,6 +40,9 @@ runs, reserves one and starts the process. The process then reports through the 
   with a critical alert once.
 - Both are applied by `robots.sweep()`. Every robot endpoint calls it, and the worker runs it
   every 5 minutes for every tenant, since a silent device calls nothing.
+- While a console holds a run, the operator's launch (`POST /robot-runs/{id}/launch`) is
+  refused with 409: it would re-issue the tokens the console's process uses.
+- The stream sends nothing at or after the token's expiry (checked before each event).
 - A ready run whose process a console may start does not fall to the browser tab's
   heartbeat rule; the start timeout (`RPA_START_TIMEOUT_MINUTES`) still expires it.
 

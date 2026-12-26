@@ -236,7 +236,7 @@ def request_run(session: Session, principal: Principal, task_id: int,
     except IntegrityError as e:        # a parallel request for the same task won
         session.rollback()
         raise RobotError("يوجد تشغيل جارٍ بالفعل لهذه المهمة", 409) from e
-    body = _launch(session, run, at) if acquire(session, run, at) else None
+    body = robot_console.first_block(session, run, at) if acquire(session, run, at) else None
     emit_run(session, run)
     audit_run(session, run, audit.actor_of(principal), "start")
     session.commit()
@@ -280,7 +280,7 @@ def launch(session: Session, principal: Principal, run_id: int,
     run = _operator_run(session, principal, run_id)
     if not may_run(principal, run.account, run.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)
-    if run.status != "ready" or run.console_id is not None:    # a console holds its tokens
+    if not robot_console.claim_launch(session, run, at):    # not ready, or a console's
         raise RobotError(robot_console.TAKEN_AR, 409, run.id)
     body = _launch(session, run, at)
     audit_run(session, run, audit.actor_of(principal), "launch")
@@ -409,13 +409,13 @@ def sweep(session: Session, tenant_id: str | None = None,
 def _token_run(session: Session, run_id: int) -> RobotRun | None:
     """A run for a token caller (robot callback, tab beacon). These requests are
     authenticated by the run's token, not by a user, so no tenant comes with them: the run's
-    own row gives it, the row is then read tenant-filtered, and the caller must still match
-    the token hash before using it."""
+    own row gives it, the row is then read tenant-filtered and locked (the token check and
+    the write are one step for a release or a new reservation), and the token must match."""
     tid = session.scalar(select(RobotRun.tenant_id).where(RobotRun.id == run_id))
     if tid is None:
         return None
-    return session.scalars(select(RobotRun).where(RobotRun.tenant_id == tid,
-                                                  RobotRun.id == run_id)).first()
+    return session.scalars(select(RobotRun).where(
+        RobotRun.tenant_id == tid, RobotRun.id == run_id).with_for_update()).first()
 
 
 def callback_run(session: Session, run_id: int, token: str | None,

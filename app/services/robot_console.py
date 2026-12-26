@@ -5,6 +5,8 @@ tenant's ready runs reserves one (atomic: one console, once), gets the run's lau
 (its own callback token only) and starts the UiPath process, which reports through the
 existing /rpa/runs/{id}/steps|files|result callbacks. The first callback starts the run.
 
+- One owner per ready run, first come: a console's reserve() or the operator's launch from
+  the browser; the other is refused (409). The run button gives such a run no tokens.
 - Allowed processes come from config (RPA_CONSOLE_PROCESSES), never from a request.
 - A reservation not started within RPA_CONSOLE_START_SECONDS (120) is released (the run is
   `ready` again, its tokens void) with an alert; a console silent for 3 heartbeats is
@@ -60,10 +62,30 @@ def settings() -> ConsoleSettings:
 
 
 def owns(run: RobotRun) -> bool:
-    """A run a console holds (reserved), or a ready run whose process a console may start:
-    either waits for a console (the start timeouts apply), not for the tab's heartbeat."""
-    return run.console_id is not None or (
-        run.status == "ready" and run.definition.uipath_process_name in settings().processes)
+    """A run a console holds (reserved): its start timeout applies, not the tab's heartbeat."""
+    return run.console_id is not None
+
+
+def first_block(session: Session, run: RobotRun, at: datetime) -> dict[str, Any] | None:
+    """The run button's launch block. None for a run a console may start: it waits, ready
+    and without tokens, for its one owner, the first to take it (a console's reserve() or
+    the operator's launch from the browser)."""
+    from app.services import robots  # robots.sweep() imports this module
+    if run.provider == "uipath" and run.definition.uipath_process_name in settings().processes:
+        return None
+    return robots._launch(session, run, at)
+
+
+def claim_launch(session: Session, run: RobotRun, at: datetime) -> bool:
+    """The operator's browser takes a ready run no console holds. One conditional UPDATE, as
+    in reserve(): of a launch and a reservation at the same time, one wins."""
+    won = session.execute(  # type: ignore[attr-defined]
+        update(RobotRun).where(RobotRun.tenant_id == run.tenant_id, RobotRun.id == run.id,
+                               RobotRun.status == "ready", RobotRun.console_id.is_(None))
+        .values(launched_at=at).execution_options(synchronize_session=False)).rowcount
+    if won == 1:
+        session.refresh(run)
+    return bool(won == 1)
 
 
 def console_of(session: Session, principal: Principal, at: datetime | None = None) -> RobotConsole:
@@ -87,7 +109,8 @@ def console_of(session: Session, principal: Principal, at: datetime | None = Non
 
 
 def ready_runs(session: Session, tid: str) -> list[dict[str, Any]]:
-    """The tenant's ready, unreserved runs of an allowed process, oldest first.
+    """The tenant's ready runs of an allowed process that nobody took (no console's
+    reservation, no launch from a browser), oldest first.
     `generation` (how many times it was reserved) is for the stream's dedup only."""
     allowed = settings().processes
     if not allowed:
@@ -96,7 +119,7 @@ def ready_runs(session: Session, tid: str) -> list[dict[str, Any]]:
         select(RobotRun.id, RobotRun.action, RobotRun.reservations).join(
             RobotDefinition, RobotDefinition.id == RobotRun.robot_definition_id)
         .where(RobotRun.tenant_id == tid, RobotRun.status == "ready",
-               RobotRun.console_id.is_(None),
+               RobotRun.console_id.is_(None), RobotRun.launched_at.is_(None),
                RobotDefinition.uipath_process_name.in_(allowed))
         .order_by(RobotRun.id)).all()
     return [{"run_id": r.id, "action": r.action, "generation": r.reservations} for r in rows]
@@ -121,7 +144,7 @@ def reserve(session: Session, principal: Principal, run_id: int,
     won = session.execute(  # type: ignore[attr-defined]
         update(RobotRun).where(RobotRun.tenant_id == principal.tenant_id,
                                RobotRun.id == run_id, RobotRun.status == "ready",
-                               RobotRun.console_id.is_(None))
+                               RobotRun.console_id.is_(None), RobotRun.launched_at.is_(None))
         .values(console_id=console.id, reserved_at=at,
                 reservations=RobotRun.reservations + 1)
         .execution_options(synchronize_session=False)).rowcount

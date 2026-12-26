@@ -40,8 +40,14 @@ runs, reserves one and starts the process. The process then reports through the 
   with a critical alert once.
 - Both are applied by `robots.sweep()`. Every robot endpoint calls it, and the worker runs it
   every 5 minutes for every tenant, since a silent device calls nothing.
-- While a console holds a run, the operator's launch (`POST /robot-runs/{id}/launch`) is
-  refused with 409: it would re-issue the tokens the console's process uses.
+- **One owner per ready run, first come, in both directions.** For a process in
+  `RPA_CONSOLE_PROCESSES` the run button makes the run `ready` with no launch block
+  (`launch: null`, no tokens). The first to take it owns it: a console's reserve, or the
+  operator's `POST /robot-runs/{id}/launch` from the browser. The other gets 409 («هذا
+  التشغيل محجوز بالفعل أو غير جاهز للبدء»). Each claim is one conditional UPDATE. The owner
+  of a browser launch may launch again; a released reservation frees the run for either.
+- A robot callback locks the run's row before it compares the token, so a release or a new
+  reservation never interleaves with a callback's write.
 - The stream sends nothing at or after the token's expiry (checked before each event).
 - A ready run whose process a console may start does not fall to the browser tab's
   heartbeat rule; the start timeout (`RPA_START_TIMEOUT_MINUTES`) still expires it.
@@ -53,7 +59,11 @@ runs, reserves one and starts the process. The process then reports through the 
 - reserve twice, one wins; a refused process, audited;
 - another tenant 404; heartbeat 404 for a run not reserved;
 - released after the timeout with one alert; a silent device alerts once;
-- the first callback starts the run; a console's ready run does not fail without a tab.
+- the first callback starts the run; a console's ready run does not fail without a tab;
+- the button gives a console's run no tokens; a launched run cannot be reserved and a
+  reserved run cannot be launched; the callback lookup locks the row;
+- the stream sends nothing after the deadline; a console made by a refused reserve still
+  goes offline.
 
 Plus the route x role matrix and the migration downgrade refusal.
 

@@ -6269,7 +6269,7 @@
                 "type": "null"
               }
             ],
-            "description": "null while queued"
+            "description": "null while queued, or while a ready run waits for a robot console"
           },
           "queue_position": {
             "anyOf": [

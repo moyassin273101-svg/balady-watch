@@ -4023,7 +4023,7 @@ export interface components {
         };
         /** RobotRunStarted */
         RobotRunStarted: {
-            /** @description null while queued */
+            /** @description null while queued, or while a ready run waits for a robot console */
             launch: components["schemas"]["RobotLaunch"] | null;
             /** Queue Position */
             queue_position: number | null;

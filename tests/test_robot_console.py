@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.authz import permissions
@@ -283,11 +284,48 @@ def test_the_stream_sends_nothing_after_the_deadline(monkeypatch: pytest.MonkeyP
 
     async def read() -> list[str]:
         got: list[str] = []
-        async for event in routes._events(None, None, T, 10.0,  # type: ignore[arg-type]
+        async for chunk in routes._events(None, None, T, 10.0,  # type: ignore[arg-type]
                                           clock=lambda: clock[0]):
-            got.append(event)
+            got.append(chunk)
             clock[0] = 11.0
         return got
 
     events = asyncio.run(read())
     assert len(events) == 1 and '"run_id":1' in events[0]
+
+def test_the_run_button_gives_a_consoles_run_no_tokens(session: Session, world: dict,  # noqa: F811
+                                                       ready: RobotRun) -> None:
+    """One owner, first come: the run waits, ready, for a reserve or a browser launch."""
+    assert ready.launched_at is None and ready.callback_token_hash is None
+
+
+def test_a_console_cannot_reserve_a_run_the_operator_launched(session: Session,
+                                                              ready: RobotRun) -> None:
+    """The operator's tokens stay valid (review round 3): first come, in both directions."""
+    svc.launch(session, principal(session, OPERATOR), ready.id, NOW)
+    held = session.get(RobotRun, ready.id).callback_token_hash
+    assert held and robot_console.ready_runs(session, T) == []
+    with pytest.raises(robot_console.RobotError) as refused:
+        robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    assert refused.value.status == 409 and refused.value.message == robot_console.TAKEN_AR
+    session.expire_all()
+    run = session.get(RobotRun, ready.id)
+    assert run.callback_token_hash == held and run.console_id is None
+    svc.launch(session, principal(session, OPERATOR), ready.id, NOW)    # its owner may again
+
+
+def test_a_callback_locks_the_run_row_before_the_token_check(session: Session,
+                                                             ready: RobotRun) -> None:
+    """A release or a new reservation waits for the callback's write (review round 3)."""
+    _, body = robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
+    token = json.loads(body["input_arguments"]["in_BW_Input"])["callback_token"]
+    locked: list[bool] = []
+
+    @event.listens_for(session, "do_orm_execute")
+    def seen(state) -> None:  # noqa: ANN001
+        if state.is_select and getattr(state.statement, "_for_update_arg", None) is not None:
+            locked.append(True)
+
+    assert svc.callback_run(session, ready.id, token).id == ready.id
+    event.remove(session, "do_orm_execute", seen)
+    assert locked == [True]

@@ -129,9 +129,11 @@ def test_one_ready_run_a_console_can_reserve(session: Session, waiting: dict, gr
     grant(DEVICE, "robot_console")
     _, body = robot_console.reserve(session, principal(session, DEVICE), run.id)
     assert body["process_name"] == PROCESS and body["provider"] == "uipath"
-    # the task has its run: a second call finds no other open step on that branch
-    with pytest.raises(ConsoleHarnessError):
+    # the task has its run: the refusal names it and does not suggest a re-seed
+    with pytest.raises(ConsoleHarnessError, match=f"رقم {run.id}") as busy:
         harness.create_test_run(session, PROCESS, branch="RYD-001")
+    assert "demo-seed" not in str(busy.value)
+    assert session.query(RobotRun).count() == 1
 
 
 def test_a_mock_robot_is_switched_only_when_asked(session: Session, world: dict) -> None:  # noqa: F811

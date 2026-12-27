@@ -46,6 +46,8 @@ NOT_LISTED_AR = ("العملية {name} ليست ضمن RPA_CONSOLE_PROCESSES، 
                  "RPA_CONSOLE_PROCESSES={name}")
 NO_TASK_AR = ("لا توجد خطوة روبوت مفتوحة يخدمها روبوت يدوي (attended) عمليته {name}"
               "{where}. حمّل بيانات العرض (python cli.py demo-seed --yes) أو اختر فرعًا آخر")
+BUSY_AR = ("خطوة الروبوت المفتوحة لعملية {name}{where} لها تشغيل جارٍ بالفعل (رقم {run})؛ "
+           "انتظر انتهاءه أو ألغِه من صفحة الحالة، أو اختر فرعًا آخر")
 MOCK_AR = ("الروبوت {key} معرَّف على المزوّد التجريبي (mock)، وجهاز الروبوت يشغّل عمليات "
            "UiPath فقط. أعد الأمر مع --switch-provider لتحويله إلى uipath في القاعدة المحلية")
 NO_OPERATOR_AR = ("لا يوجد مشغّل روبوت معيَّن على الحساب {account}. نفّذ أولًا: "
@@ -101,9 +103,10 @@ def local_only(session: Session) -> str:
 def _pick(session: Session, tid: str, process: str,
           branch: str | None) -> tuple[Task, RobotDefinition]:
     """The oldest open robot step whose next run is an attended robot of `process` and
-    that has no run in flight."""
+    that has no run in flight. The refusal says which of the two is missing."""
     tasks = session.scalars(select(Task).where(
         Task.tenant_id == tid, Task.state.in_(OPEN_TASK_STATES)).order_by(Task.id)).all()
+    busy: object = None
     for task in tasks:
         if task.step.type != "robot":
             continue
@@ -116,12 +119,15 @@ def _pick(session: Session, tid: str, process: str,
         if (definition is None or definition.mode != "attended"
                 or definition.uipath_process_name != process):
             continue
-        busy = session.scalars(select(RobotRun.id).where(
+        active = session.scalars(select(RobotRun.id).where(
             RobotRun.tenant_id == tid, RobotRun.task_id == task.id,
             RobotRun.status.in_(ACTIVE_RUN_STATUSES))).first()
-        if busy is None:
+        if active is None:
             return task, definition
+        busy = busy or active
     where = f" في الفرع {branch}" if branch else ""
+    if busy is not None:             # a step fits but has its run: not a reason to re-seed
+        raise ConsoleHarnessError(BUSY_AR.format(name=process, where=where, run=busy))
     raise ConsoleHarnessError(NO_TASK_AR.format(name=process, where=where))
 
 

@@ -60,7 +60,8 @@ Both commands bring the schema up to date first (`init_db`), as `set-robot-opera
 - the database is not local: a SQLite file, or a server on `127.0.0.1` / `localhost` with no
   host override (the demo seed's check, `app.services.demo.database_target`);
 - the process is not in `RPA_CONSOLE_PROCESSES` (it prints the line to add);
-- no open robot step fits, or the account has no robot operator.
+- no open robot step fits (the message says so), the only fitting step already has a run in
+  flight (the message names the run), or the account has no robot operator.
 
 ## Runbook (everything on the robot PC)
 1. `.env`: `APP_ENV=development`, `DATABASE_URL` on `127.0.0.1`, `RPA_PROVIDER_DEFAULT=mock`

@@ -110,7 +110,11 @@ def test_a_person_step_is_needs_human_with_its_assignee_and_due_time(
     task = advance(session, case, until="request_documents")
     stage = _stages(api_client, case)["documents"]
     assert stage["status"] == "needs_human" and stage["due_at"] is not None
-    assert stage["assignee"] == session.get(User, task.assignee_id).display_name or "manager"
+    holder = session.get(User, task.assignee_id)
+    holder.display_name = "مدير التراخيص"
+    session.commit()
+    stage = _stages(api_client, case)["documents"]
+    assert stage["assignee"] == "مدير التراخيص"
     assert [(p["kind"], p["state"]) for p in stage["proof"]] == [
         ("lease_contract", "missing"), ("cd_certificate", "missing")]
     mine = api_client.get("/api/v1/me/tasks", headers=auth(MANAGER)).json()
@@ -242,14 +246,14 @@ def test_v3_and_v4_cases_have_no_stages_and_close_without_proof(
 
 def test_a_v3_robot_result_is_accepted_as_before(session: Session, branch: Branch) -> None:
     """The proof values are demanded of a staged step's robot only."""
-    from app.services import stage_proof
+    from app.services import stage_gate, stage_proof
     v5_ready(session)                                       # robots exist; version stays 3
     case = _plain_case(session, branch, 3)
     step(session, case)
     task = tasks(session, case)["submit_renewal"]
     run = add_run(session, task, "submit_renewal", {"request_number": ""}, shot=False)
     assert stage_proof.result_problems(run, {"request_number": ""}) == []
-    stage_proof.require(session, task, None)                # never refuses a v3 step
+    stage_gate.require(session, task, None)                 # never refuses a v3 step
 
 
 # --- Scope: another tenant, another branch ----------------------------------------------

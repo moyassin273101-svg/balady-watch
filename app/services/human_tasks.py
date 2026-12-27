@@ -11,13 +11,13 @@
   reason (owner, 2026-12-08); they close it with their own reason.
 Every change is written to audit_log and queued for the live stream. Commits.
 """
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Asset, Case, Task
-from app.services import audit, stage_proof
+from app.services import audit, stage_gate
 from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -103,7 +103,7 @@ OWN_ACTION_AR: dict[str, str] = {
 
 def complete_task(session: Session, principal: Principal, task_id: int, note: str | None,
                   evidence_file_id: int | None, now: datetime | None = None,
-                  outcome: str | None = None) -> Task:
+                  outcome: str | None = None, new_expiry: date | None = None) -> Task:
     """"تم" on a person's task (see the module docstring). A step with outcomes needs one
     (outcomes.validate_outcome), and then a note saying why."""
     at = now or utc_now()
@@ -112,7 +112,7 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
         raise HandoffError(OWN_ACTION_AR[str(task.step.key)], 409)
     if is_handoff(task):
         return close_handoff(session, principal, task_id, note or "", evidence_file_id, at,
-                             outcome=outcome)
+                             outcome=outcome, new_expiry=new_expiry)
     if task.step.type != "human":
         raise HandoffError("هذه الخطوة ليست مهمة بشرية — يُتخذ قرار الاعتماد من زر القرار")
     if task.state not in WORK_STATES:
@@ -121,7 +121,7 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
     chosen = validate_outcome(task.step, outcome)
     text = _note(note, required=chosen is not None)
     file_id = check_evidence(session, task, evidence_file_id)
-    stage_proof.require(session, task, file_id)   # a staged step: never done without proof
+    stage_gate.require(session, task, file_id, at, new_expiry)   # staged: needs its proof
     before = {"state": task.state}
     checked = bool(task.step.check_strategy)
     task.state = "submitted" if checked else "done"

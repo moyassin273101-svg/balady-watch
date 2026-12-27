@@ -4,25 +4,29 @@ Before the step engine starts a step of a later stage, or closes the case, hold(
 every finished stage before it. A stage whose proof is missing is not left behind: the
 stage's last task goes back to a person (the licensing manager) with what is missing, and
 the engine waits. The entry points already refuse a finish without proof
-(stage_proof.require, result_problems); this is the net under them.
+(require() here for a person, stage_proof.result_problems for a robot); this is the net
+under them.
 
 When every stage is proven and no step is left, archive() writes the archive record
 (`case.archive` in audit_log: the proofs of every stage, ids only), which is stage 12's
 own proof. Cases of v3/v4 (no stages) and cases an outcome ended pass through untouched.
 """
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Case, Task, TemplateStep
 from app.services import audit, stage_proof
 from app.services.agent_steps import record_agent_step
-from app.services.handoff import REVIEW_ROLES, hand_to_human
-from app.timeutil import as_utc
+from app.services.handoff import REVIEW_ROLES, HandoffError, hand_to_human, is_handoff
+from app.timeutil import as_utc, utc_now
 
 GATE_TOOL = "stage_gate"
 FINISHED: tuple[str, ...] = ("done", "skipped")
+EXPIRY_AR = "تاريخ الانتهاء الجديد يُسجَّل عند إغلاق خطوة تنزيل الرخصة يدويًا فقط"
+EXPIRY_PAST_AR = "تاريخ الانتهاء الجديد يجب أن يكون بعد تاريخ اليوم"
 HOLD_AR = "المرحلة {no} لم تكتمل بإثباتها. الناقص: {items}. تلزم مراجعة الخطوة وإرفاق الإثبات"
 
 
@@ -90,11 +94,30 @@ def _summary(item: dict[str, Any]) -> dict[str, Any]:
             "robot_run_id": item["robot_run_id"]}
 
 
-def archive(session: Session, case: Case, at: datetime) -> bool:
-    """The archive record of a staged case whose stages are all proven (hold() passed).
-    Written once; False for v3/v4 cases and cases an outcome ended. Flushes."""
+def archive_on_close(session: Session, task: Task, at: datetime) -> bool:
+    """A person closes the stage-12 step: with every other stage finished and proven, the
+    archive record is written now, in the same transaction, so the step's own proof exists
+    when it is checked. True when the record exists afterwards. Flushes."""
+    case = task.case
     if not stage_proof.is_staged(case) or case.outcome is not None:
         return False
+    ev = stage_proof.load(session, case)
+    for no, steps in stage_steps(case).items():
+        if no != int(task.step.stage) and _lacking(ev, steps, closing=True) != []:
+            return False
+    archive(session, case, at)
+    return True
+
+
+def archive(session: Session, case: Case, at: datetime) -> bool:
+    """The archive record of a staged case whose stages are all proven (hold() passed).
+    Written once: the case row is locked and the record looked up again, so a second
+    caller (a retried engine pass, a person's close) finds it. False when it exists, for
+    v3/v4 cases and for cases an outcome ended. Flushes."""
+    if not stage_proof.is_staged(case) or case.outcome is not None:
+        return False
+    session.execute(select(Case.id).where(Case.tenant_id == case.tenant_id,
+                                          Case.id == case.id).with_for_update())
     ev = stage_proof.load(session, case)
     if ev.archive is not None:
         return False
@@ -107,3 +130,43 @@ def archive(session: Session, case: Case, at: datetime) -> bool:
                                  "archived_at": as_utc(at).isoformat()})
     session.flush()
     return True
+
+
+def _given_expiry(task: Task, new_expiry: date | None, at: datetime) -> str | None:
+    """The expiry date a person gives with a by-hand close (422 where it has no place)."""
+    if new_expiry is None:
+        return None
+    if not is_handoff(task) or "new_expiry" not in (task.step.proof or ()):
+        raise HandoffError(EXPIRY_AR, 422)
+    if new_expiry <= at.date():
+        raise HandoffError(EXPIRY_PAST_AR, 422)
+    return new_expiry.isoformat()
+
+
+def require(session: Session, task: Task, evidence_file_id: int | None,
+            at: datetime | None = None, new_expiry: date | None = None) -> str | None:
+    """Refuse (409, code proof_missing) a person finishing a staged step without its proof.
+    Steps of v3/v4 (no stage) are never refused here. Returns the new expiry date the
+    person gave (ISO), for the caller to store with the decision. The stage-12 step is the
+    one whose proof the platform writes: with everything else proven, the archive record
+    is written here, in the caller's transaction (archive(), once per case)."""
+    step, when = task.step, at or utc_now()
+    given = _given_expiry(task, new_expiry, when)
+    if step.stage is None or not step.proof:
+        return given
+    ev = stage_proof.load(session, task.case)
+    ev.latest[int(step.id)] = task
+    ev.expiry = given or ev.expiry
+    closing = is_handoff(task)
+    lacking = [k for k in stage_proof.missing(
+        stage_proof.step_items(ev, step, evidence_file_id, closing=closing))
+               if not (closing and k in stage_proof.DECISION_KINDS)]
+    if lacking == [stage_proof.ARCHIVE_KIND] and archive_on_close(session, task, when):
+        lacking = []
+    if not lacking:
+        return given
+    names = "، ".join(stage_proof.LABELS_AR[k] for k in lacking)
+    robot_only = all(k in stage_proof.ROBOT_ONLY_KINDS for k in lacking)
+    text = stage_proof.ROBOT_ONLY_AR if robot_only else stage_proof.MISSING_AR
+    raise HandoffError(text.format(step=step.name, items=names), 409,
+                       stage_proof.PROOF_MISSING)

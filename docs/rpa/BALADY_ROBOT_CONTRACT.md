@@ -254,6 +254,14 @@ or `{"status": "failed", "output": {}, "error_code": "NAFATH_TIMEOUT", "error_me
 "contract_version": "3", "robot_version": "1.4.0"}`. A `contract_version` other than the
 platform's fails the run with `ROBOT_CONTRACT_MISMATCH` (§0).
 
+The callback is idempotent for the result **as the platform stored it**: the same result
+sent again is acknowledged (204), a different one is 409. A `done` result the platform
+could not accept (an output key of §4 missing, or in a staged case a proof value or the
+screenshot missing) is acknowledged once and stored as `failed` / `SYSTEM_ERROR`; the
+same `done` sent again is then a different result and answers **409**. This is intended:
+the run is over and the robot must not retry that callback; the 409 changes nothing. The
+next attempt is a new run.
+
 ## 6. Error codes
 
 Business exceptions are thrown as `BusinessRuleException` with the message
@@ -276,7 +284,7 @@ and message.
 | `LOCK_TIMEOUT` | set by the platform, not the robot: run not started / no callback in time | release the account, agent decides |
 | `TAB_CLOSED` | set by the platform: the launching tab closed (beacon) or stopped sending heartbeats | release the account; agent runs `check_status` before any new submission |
 | `ROBOT_CONTRACT_MISMATCH` | set by the platform: the result's `contract_version` (`out_ContractVersion`) is not the platform's (§0) | output not stored, the agent does not act; task to the licensing manager; update the robot |
-| `PORTAL_REFUSED_FILE` | `attach_documents` (reserved, v5): the portal refused one of the files; message = which file and the portal's text | human task: a new file for that document |
+| `PORTAL_REFUSED_FILE` | `attach_documents` (reserved, v5): the portal refused one of the files; message = which file and the portal's text | a failed run like any other: after 3 failed runs the step is handed to the licensing manager, who replaces the file and attaches it by hand (a task asking for the replacement file is not built) |
 
 ## 7. REFramework edits, step by step (UiPath Studio)
 

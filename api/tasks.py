@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from sqlalchemy.orm import Session
 
 from app.models import Task
-from app.services import documents, human_tasks, masar_branch, portal_submission, task_links
+from app.services import (
+    documents,
+    human_tasks,
+    masar_branch,
+    portal_submission,
+    proof_recheck,
+    task_links,
+)
 from app.services.access import Principal
 from app.services.cases import task_view
 from app.services.handoff import HandoffError
@@ -66,7 +73,26 @@ def complete_task(task_id: DbId, body: TaskComplete,
     step has no check; a handed-off task is closed as a human decision (note required)."""
     try:
         task = human_tasks.complete_task(db, principal, task_id, body.note,
-                                         body.evidence_file_id, outcome=body.outcome)
+                                         body.evidence_file_id, outcome=body.outcome,
+                                         new_expiry=body.new_expiry_date)
+    except HandoffError as e:
+        raise _fail(db, e.status, e.message, e.code) from None
+    return _out(db, principal, task)
+
+
+@router.post("/tasks/{task_id}/proof-recheck", response_model=TaskOut,
+             responses={403: {"description": "Not the caller's task"},
+                        404: {"description": "Unknown task or out of branch scope"},
+                        409: {"description": "Not a handed-off step that waits for a robot's "
+                                             "reading, the reading is already stored, or a "
+                                             "closed case"}})
+def recheck_proof(task_id: DbId,
+                  principal: Principal = Depends(require("tasks", "complete")),
+                  db: Session = Depends(get_db)) -> dict:
+    """Renewal v5: give a handed-off step whose proof only the robot can read (the Nafath
+    reading) back to the agent, which asks the robot to read the portal again."""
+    try:
+        task = proof_recheck.recheck(db, principal, task_id)
     except HandoffError as e:
         raise _fail(db, e.status, e.message, e.code) from None
     return _out(db, principal, task)

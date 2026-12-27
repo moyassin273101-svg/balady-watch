@@ -229,6 +229,7 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/tasks/{task_id}/masar-reply"): "masar.reply",
     ("POST", "/tasks/{task_id}/portal-submission"): "case.portal_submission, "
                                                     "task.human_decision",
+    ("POST", "/tasks/{task_id}/proof-recheck"): "task.proof_recheck",
     ("POST", "/tasks/{task_id}/closure-decision"): "case.closure_decision",
     ("POST", "/task-links/resolve"): "task_link.use",
     ("POST", "/documents"): "document.upload",

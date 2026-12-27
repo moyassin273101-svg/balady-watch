@@ -217,9 +217,11 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     item = _case_item(c, [t for t in tasks if t.state in OPEN_TASK_STATES], day, at)
     from app.services import stages  # as robot_views below: they import this module
     from app.services.robot_views import case_documents
+    views = stages.stage_views(session, c, tasks)
+    brief = stages.detail_brief(item["stage"], views)
     return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id),
-            "stages": stages.stage_views(session, c, tasks),
-            "stage_total": stages.stage_total(c), "current_stage": item["stage"]}
+            "stages": views, "stage_total": stages.stage_total(c),
+            "stage": brief, "current_stage": brief}
 
 
 def case_brief(session: Session, c: Case, now: datetime | None = None,

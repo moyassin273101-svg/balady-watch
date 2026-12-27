@@ -5,7 +5,7 @@ The human task of a hand-off is the checked task itself (docs/DECISIONS.md 2026-
 person (the assignee with tasks:complete, or tasks:complete_escalated) closes it with close_handoff(): a note is mandatory, the evidence too when the step
 needs it, and the decision is written to agent_steps and audit_log under the person's name."""
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -89,8 +89,8 @@ def is_handoff(task: Task) -> bool:
 
 
 def handed_task(session: Session, principal: Principal, task_id: int) -> Task:
-    """The handed-off task the caller may close: 404 out of scope, 409 not a hand-off,
-    403 neither its assignee nor a manager of an escalated one."""
+    """The handed-off task the caller may close, its rows locked: 404 out of scope, 409 not
+    a hand-off (any more), 403 neither its assignee nor a manager of an escalated one."""
     tid = principal.tenant_id
     task = session.scalars(
         select(Task).join(Case, Task.case_id == Case.id).join(Asset, Case.asset_id == Asset.id)
@@ -99,6 +99,13 @@ def handed_task(session: Session, principal: Principal, task_id: int) -> Task:
     branch_id = task.case.asset.branch_id if task is not None else None
     if task is None or not principal.can("cases", "read", branch_id):
         raise HandoffError("هذه المهمة غير موجودة", 404)
+    # The case and task rows locked and read again: one decision per hand-off, and none on
+    # a case that a cancellation or a closure ended first.
+    fresh = {"populate_existing": True}
+    session.scalars(select(Case).where(Case.tenant_id == tid, Case.id == task.case_id)
+                    .with_for_update().execution_options(**fresh)).one()
+    task = session.scalars(select(Task).where(Task.tenant_id == tid, Task.id == task.id)
+                           .with_for_update().execution_options(**fresh)).one()
     if not is_handoff(task) or task.case.state not in ACTIVE_CASE_STATES:
         raise HandoffError("هذه المهمة غير محوّلة إلى شخص")
     mine = (task.assignee_id == principal.user_id
@@ -126,11 +133,12 @@ def check_evidence(session: Session, task: Task, evidence_file_id: int | None) -
 
 def close_handoff(session: Session, principal: Principal, task_id: int, note: str,
                   evidence_file_id: int | None = None, now: datetime | None = None,
-                  outcome: str | None = None) -> Task:
+                  outcome: str | None = None, new_expiry: date | None = None) -> Task:
     """A person closes a handed-off task: a human decision instead of the agent's. The note
     (the reason) is mandatory, and the evidence when the step requires it; a step with
-    outcomes needs one. Writes the decision to agent_steps (live) and audit_log with the
-    person's name. Commits."""
+    outcomes needs one. `new_expiry`: the license's new expiry date, on a staged license
+    download closed by hand. Writes the decision to agent_steps (live) and audit_log with
+    the person's name. Commits."""
     from app.services.outcomes import validate_outcome  # outcomes imports this module
     at = now or utc_now()
     task = handed_task(session, principal, task_id)
@@ -141,23 +149,26 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     if len(reason) > MAX_NOTE:
         raise HandoffError("الملاحظة أطول من الحد المسموح", 422)
     file_id = check_evidence(session, task, evidence_file_id)
-    from app.services.stage_proof import require  # stage_proof imports this module
-    require(session, task, file_id)               # a staged step: never done without proof
+    from app.services.stage_gate import require  # stage_gate imports this module
+    expiry = require(session, task, file_id, at, new_expiry)   # staged: never without proof
     before = {"state": task.state, "check_result": task.check_result}
     # Shown to every viewer of the case: a name, never the email address.
     name = (principal.display_name or "").strip() or f"مستخدم رقم {principal.user_id}"
     task.state, task.note, task.evidence_file_id = "done", reason, file_id
     task.outcome = chosen  # type: ignore[assignment]  # untyped Column (mypy baseline)
     task.completed_by, task.completed_at = principal.user_id, at
+    given = {"new_expiry_date": expiry} if expiry else {}   # renewal.new_expiry reads it
     task.check_result = {"ok": True, "reason": reason, "handoff": True, "decided_by": "human",
-                         "decided_by_user_id": principal.user_id, "decided_by_name": name}
+                         "decided_by_user_id": principal.user_id, "decided_by_name": name,
+                         **given}
     set_case_state(session, task.case, "in_progress")
     touch(session, task)
     renewal_status.mark_submitted(session, task, at)       # a person submitted it by hand
     audit.record(session, task.tenant_id, audit.Actor(principal.email, principal.user_id),
                  "task.human_decision", "task", task.id, before=before,
                  after={"state": "done", "note": reason, "evidence_file_id": file_id,
-                        "instead_of": "agent", "outcome": chosen})
+                        "instead_of": "agent", "outcome": chosen,
+                        "new_expiry_date": expiry})
     record_agent_step(
         session, task.tenant_id, task.case_id, tool=HUMAN_TOOL, decision="approved",
         summary_ar=f"قرار بشري بدل الوكيل — {name}: {reason[:200]}", confidence=1.0,

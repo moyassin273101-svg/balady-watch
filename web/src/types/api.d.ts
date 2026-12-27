@@ -1615,6 +1615,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/proof-recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Proof
+         * @description Renewal v5: give a handed-off step whose proof only the robot can read (the Nafath
+         *     reading) back to the agent, which asks the robot to read the portal again.
+         */
+        post: operations["recheck_proof_tasks__task_id__proof_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/robot-run": {
         parameters: {
             query?: never;
@@ -4460,6 +4481,11 @@ export interface components {
              * @description A document of the same case (POST /documents); required when the step requires_evidence
              */
             evidence_file_id?: number | null;
+            /**
+             * New Expiry Date
+             * @description Renewal v5, closing a handed-off license download by hand: the new expiry date printed on the license (after today). Without it the step is refused (409 `proof_missing`) unless the robot already read the date; on any other task 422
+             */
+            new_expiry_date?: string | null;
             /**
              * Note
              * @description Optional; mandatory (the reason) when closing a handed-off task
@@ -11548,6 +11574,93 @@ export interface operations {
                 };
             };
             /** @description Not a staged case's submission step handed to a person, or a closed case */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    recheck_proof_tasks__task_id__proof_recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not the caller's task */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unknown task or out of branch scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not a handed-off step that waits for a robot's reading, the reading is already stored, or a closed case */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -17,13 +17,27 @@ ENGINE_TOOL = "workflow"
 GREGORIAN_FROM = 1900          # an earlier year is a Hijri date the platform does not convert
 
 
+def _by_hand(case: Case) -> str:
+    """The date a person gave when they closed the license download by hand (renewal v5:
+    handoff.close_handoff stores it with the decision); "" when there is none."""
+    for task in sorted(case.tasks, key=lambda t: t.id, reverse=True):
+        result = dict(task.check_result or {})
+        if task.state == "done" and result.get("decided_by") == "human":
+            given = str(result.get("new_expiry_date") or "").strip()
+            if given:
+                return given
+    return ""
+
+
 def new_expiry(session: Session, case: Case) -> tuple[date | None, str | None]:
-    """The parsed new expiry of the case's latest done download run, and the raw text."""
+    """The parsed new expiry and the raw text: the date a person gave with a by-hand close
+    of the download, else the one of the case's latest done download run."""
     run = session.scalars(select(RobotRun).where(
         RobotRun.tenant_id == case.tenant_id, RobotRun.case_id == case.id,
         RobotRun.action == "download_license", RobotRun.status == "done")
         .order_by(RobotRun.id.desc())).first()
-    raw = ((run.result_json or {}).get("new_expiry_date") or "").strip() if run else ""
+    raw = _by_hand(case) or (
+        ((run.result_json or {}).get("new_expiry_date") or "").strip() if run else "")
     if not raw:
         return None, None
     try:

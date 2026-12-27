@@ -5,7 +5,8 @@ app.templates.PROOF_KINDS). Every kind is read here from data the platform alrea
 (the Masar request, the case's documents, the robot's runs, the task's decision, the audit
 log); nothing is a URL and nothing is copied. One rule, three callers:
 
-- a person's «تم» or hand-off decision is refused without the step's proof (require);
+- a person's «تم» or hand-off decision is refused without the step's proof
+  (app.services.stage_gate.require);
 - a robot result without its proof values fails the run (result_problems);
 - the engine never goes past a stage whose proof is missing (app.services.stage_gate).
 
@@ -20,7 +21,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import AuditLog, Case, Document, MasarRequest, RobotRun, Task, TemplateStep, User
-from app.services.handoff import HandoffError, is_handoff
 from app.services.renewal import new_expiry
 
 PROOF_MISSING = "proof_missing"                  # ErrorOut.code of the 409
@@ -48,6 +48,10 @@ ROBOT_ONLY_KINDS: tuple[str, ...] = ("nafath_reading",)
 # Proof that is the person's decision itself: closing the hand-off (a rejected approval the
 # licensing manager settles, with the mandatory reason) is that decision.
 DECISION_KINDS: tuple[str, ...] = ("fee_decision",)
+# Proof a file never stands for: a person who finishes the step by hand gives the value
+# itself (the new expiry date), or the step is not done.
+VALUE_KINDS: tuple[str, ...] = ("new_expiry",)
+ARCHIVE_KIND = "archive_record"                  # written by the platform, never by a person
 # Result values a staged step's robot must send (non-empty), and the actions whose run
 # must carry a screenshot.
 RESULT_PROOF: dict[str, tuple[str, ...]] = {
@@ -242,7 +246,8 @@ def step_items(ev: Evidence, step: TemplateStep, pending: int | None = None,
     items = []
     for kind in list(step.proof or ()):
         found = read(ev, kind, task, pending)
-        if found is None and manual is not None and kind not in ROBOT_ONLY_KINDS:
+        if (found is None and manual is not None
+                and kind not in ROBOT_ONLY_KINDS + VALUE_KINDS):
             found = {**manual, "kind": kind, "label_ar": LABELS_AR[kind]}
         items.append(found or _item(kind, state="missing"))
     return items
@@ -250,24 +255,6 @@ def step_items(ev: Evidence, step: TemplateStep, pending: int | None = None,
 
 def missing(items: list[dict[str, Any]]) -> list[str]:
     return [i["kind"] for i in items if i["state"] == "missing"]
-
-
-def require(session: Session, task: Task, evidence_file_id: int | None) -> None:
-    """Refuse (409, code proof_missing) a person finishing a staged step without its proof.
-    Steps of v3/v4 (no stage) are never refused here."""
-    step = task.step
-    if step.stage is None or not step.proof:
-        return
-    ev = load(session, task.case)
-    ev.latest[step.id] = task
-    closing = is_handoff(task)
-    lacking = [k for k in missing(step_items(ev, step, evidence_file_id, closing=closing))
-               if not (closing and k in DECISION_KINDS)]
-    if not lacking:
-        return
-    names = "، ".join(LABELS_AR[k] for k in lacking)
-    text = ROBOT_ONLY_AR if all(k in ROBOT_ONLY_KINDS for k in lacking) else MISSING_AR
-    raise HandoffError(text.format(step=step.name, items=names), 409, PROOF_MISSING)
 
 
 def result_problems(run: RobotRun, output: dict[str, str]) -> list[str]:

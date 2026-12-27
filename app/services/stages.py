@@ -44,14 +44,15 @@ def stage_total(case: Case) -> int | None:
     return len(stage_steps(case)) or None
 
 
-def _dead_end(task: Task) -> bool:
-    """Handed to a person, but its proof is a reading only the robot can give."""
-    return is_handoff(task) and any(k in stage_proof.ROBOT_ONLY_KINDS
-                                    for k in (task.step.proof or ()))
+def _dead_end(task: Task, lacking: list[str] | None) -> bool:
+    """Handed to a person, but its proof is a reading only the robot can give and it is
+    not stored. `lacking`: the stage's missing proof kinds; None = not read (lists)."""
+    kinds = [k for k in list(task.step.proof or ()) if k in stage_proof.ROBOT_ONLY_KINDS]
+    return is_handoff(task) and any(lacking is None or k in lacking for k in kinds)
 
 
-def _open_status(open_: list[Task]) -> str:
-    if any(_dead_end(t) for t in open_):
+def _open_status(open_: list[Task], lacking: list[str] | None = None) -> str:
+    if any(_dead_end(t, lacking) for t in open_):
         return "blocked"
     if any(t.state in ACTIONABLE_TASK_STATES for t in open_):
         return "needs_human"
@@ -65,7 +66,7 @@ def _status(case: Case, tasks: list[Task | None], lacking: list[str]) -> str:
         return "not_applicable" if ended else "not_started"
     open_ = [t for t in live if t.state in OPEN_TASK_STATES]
     if open_:
-        return _open_status(open_)
+        return _open_status(open_, lacking)
     if len(live) < len(tasks) or any(t.state not in FINISHED for t in live):
         return "running"                            # between two steps of the stage
     if not lacking:
@@ -141,3 +142,10 @@ def current_stage(case: Case, open_tasks: list[Task]) -> dict[str, Any] | None:
     mine = [t for t in live if t.step.stage == no]
     return {"no": no, "display_no": list(by_stage).index(no) + 1, "key": definition.key,
             "name_ar": definition.name, "status": _open_status(mine)}
+
+
+def detail_brief(brief: dict[str, Any] | None,
+                 views: list[dict[str, Any]] | None) -> dict[str, Any] | None:
+    """The case header's stage with the status of the full view (which read the proof)."""
+    view = next((v for v in views or () if brief and v["no"] == brief["no"]), None)
+    return {**brief, "status": view["status"]} if brief and view else brief

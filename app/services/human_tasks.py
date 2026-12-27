@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ACTIVE_CASE_STATES, Asset, Case, Task
-from app.services import audit
+from app.services import audit, stage_proof
 from app.services.access import Principal
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -121,6 +121,7 @@ def complete_task(session: Session, principal: Principal, task_id: int, note: st
     chosen = validate_outcome(task.step, outcome)
     text = _note(note, required=chosen is not None)
     file_id = check_evidence(session, task, evidence_file_id)
+    stage_proof.require(session, task, file_id)   # a staged step: never done without proof
     before = {"state": task.state}
     checked = bool(task.step.check_strategy)
     task.state = "submitted" if checked else "done"

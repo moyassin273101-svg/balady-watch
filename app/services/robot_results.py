@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models import LOCK_STATUSES, RobotRun
-from app.services import audit
+from app.services import audit, stage_proof
 from app.services.robot_errors import RobotError
 from app.services.robots import finish_run, touch_run
 from app.timeutil import utc_now
@@ -88,6 +88,8 @@ def record_result(session: Session, run: RobotRun, body: dict[str, Any],
     if contract is None:
         log.warning("robot run %s: no out_ContractVersion (robot %s)", run.id, robot or "?")
     missing = [k for k in OUTPUT_KEYS[run.action] if k not in output] if status == "done" else []
+    if status == "done" and not missing:   # a staged step: no done without its proof values
+        missing = stage_proof.result_problems(run, output)
     run.result_json = output
     if missing:          # a "done" without the contract's keys cannot be checked: fail it
         log.warning("robot run %s: output without %s", run.id, ", ".join(missing))

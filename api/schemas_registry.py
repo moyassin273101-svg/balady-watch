@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 RobotAction = Literal["submit_renewal", "check_status", "verify_payment", "download_license",
                       "lift_suspension", "reissue_license", "masar_open_request",
-                      "masar_read_reply"]
+                      "masar_read_reply",
+                      "read_nafath_status", "attach_documents"]
 
 
 class RobotDefinitionOut(BaseModel):

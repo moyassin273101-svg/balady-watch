@@ -33,7 +33,17 @@ from app.models import (
     Task,
     TemplateStep,
 )
-from app.services import audit, expiry_missing, masar_wait, nafath, notify, outcomes, renewal, sla
+from app.services import (
+    audit,
+    expiry_missing,
+    masar_wait,
+    nafath,
+    notify,
+    outcomes,
+    renewal,
+    sla,
+    stage_gate,
+)
 from app.services.agent_checks import CheckError, checkable_task
 from app.services.agent_steps import record_agent_step
 from app.services.assignment import default_assignee
@@ -234,7 +244,12 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
             session.commit()
             return Next("wait")
         step = next_step(case)
+        held = stage_gate.hold(session, case, step, at)    # v5: no stage left unproven
+        if held is not None:
+            session.commit()
+            return Next("wait", held.id)
         if step is None:
+            stage_gate.archive(session, case, at)
             close_case(session, case, at)
             session.commit()
             return Next("closed")

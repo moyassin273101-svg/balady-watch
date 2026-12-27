@@ -31,6 +31,7 @@ ROBOT_ACTIONS: tuple[str, ...] = (
     "submit_renewal", "check_status", "verify_payment", "download_license",
     "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
     "masar_open_request", "masar_read_reply",   # daily batch robots (renewal v4 §c)
+    "read_nafath_status", "attach_documents",   # renewal v5; no robot implements them yet
 )
 ROBOT_MODES: tuple[str, ...] = ("attended", "unattended", "batch")
 ROBOT_PROVIDERS: tuple[str, ...] = ("uipath", "mock")

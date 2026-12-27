@@ -15,7 +15,8 @@ from app.timeutil import utc_now
 
 MAX_BYTES = 10 * 1024 * 1024
 # What a person may upload; robot files (license_pdf, ...) are written by the RPA Bridge only.
-PERSON_KINDS: tuple[str, ...] = ("evidence", "lease_contract", "payment_receipt", "other")
+PERSON_KINDS: tuple[str, ...] = ("evidence", "lease_contract", "payment_receipt", "other",
+                                 "portal_screenshot", "cd_certificate")    # renewal v5
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 

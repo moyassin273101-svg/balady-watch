@@ -79,6 +79,8 @@ def test_the_demo_cases_are_at_their_stages(session: Session, now: datetime | No
     officer = session.scalars(select(User).where(User.email == demo.OFFICER)).one()
     assert officer.display_name == demo.NAMES[demo.OFFICER]
 
+V5_ONLY = ("read_nafath_status", "attach_documents")
+
 
 def test_the_robot_operator_has_a_run_button_right_after_seeding(session: Session) -> None:
     """Demo blocker 2026-12-15: the operator signed in and found nothing to run."""
@@ -87,7 +89,8 @@ def test_the_robot_operator_has_a_run_button_right_after_seeding(session: Sessio
     assert (waiting.step.key, waiting.step.type, waiting.state) == (
         "submit_renewal", "robot", "pending")
     robots = session.scalars(select(RobotDefinition).where(           # the renewal's four
-        RobotDefinition.key.not_in([link[2] for link in demo.SITUATION_LINKS]))).all()
+        RobotDefinition.key.not_in([link[2] for link in demo.SITUATION_LINKS]),
+        RobotDefinition.action.not_in(V5_ONLY))).all()    # v5's two are seeded inactive
     assert len(robots) == 4 and all(r.is_active and r.provider == "mock" and
                                     r.uipath_process_name == "Balady_License" for r in robots)
     operator = session.scalars(select(User).where(

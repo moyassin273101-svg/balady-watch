@@ -151,7 +151,7 @@ def launch_body(session: Session, run: RobotRun, callback_token: str,
         RobotRun.status == "done", RobotRun.action == "submit_renewal")
         .order_by(RobotRun.id.desc())).first()
     request_number = ((earlier.result_json or {}).get("request_number", "")
-                      if earlier else "")
+                      if earlier else run.case.portal_request_no or "")
     inputs = build_input(
         run_id=run.id, case_ref=case_ref(run.case_id), action=run.action,
         branch_code=asset.branch.code, license_number=asset.number or "", cr_number="",

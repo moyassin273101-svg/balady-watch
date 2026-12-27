@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-exported
 from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
 from .schemas_common import MasarCandidate, MasarTaskFields, RobotRef, UtcDateTime  # noqa: F401
+from .schemas_stages import StageBrief, StageOut
 
 
 class LicenseOut(BaseModel):
@@ -177,6 +178,11 @@ class CaseItem(BaseModel):
     current_step: CurrentStep | None = Field(description="null when closed or cancelled")
     outcome: str | None = Field(None, description=(
         "Set when a step's outcome ended the case (no renewed license expected)"))
+    template_version: int | None = Field(None, description=(
+        "The version of the template the case opened with; 5 = a staged case"))
+    stage: StageBrief | None = Field(None, description=(
+        "The stage of the case's first open step; null for v3/v4, a closed case, or a "
+        "step outside the stages"))
 
 
 class TaskOut(MasarTaskFields):
@@ -202,6 +208,7 @@ class TaskOut(MasarTaskFields):
     outcomes: list[str] | None = Field(None, description=(
         "The outcomes this step is finished with (renewal v4 §b); null = no choice"))
     outcome: str | None = Field(None, description="The outcome the finished task reported")
+    stage_no: int | None = Field(None, description="The stage this step belongs to (v5)")
 
 
 class CaseDocument(BaseModel):
@@ -215,3 +222,7 @@ class CaseDocument(BaseModel):
 class CaseDetail(CaseItem):
     timeline: list[TaskOut] = Field(description="Every template step in seq order")
     documents: list[CaseDocument]
+    stages: list[StageOut] | None = Field(None, description=(
+        "Every stage in order (v5); null for a v3/v4 case, which keeps the step view"))
+    stage_total: int | None = Field(None, description="How many stages the template has")
+    current_stage: StageBrief | None = Field(None, description="Same as `stage`")

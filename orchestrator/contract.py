@@ -30,6 +30,8 @@ STEPS: tuple[RobotStep, ...] = (
     RobotStep(60, "fill_renewal_form", ("submit_renewal",), True),
     RobotStep(70, "submit_request", ("submit_renewal",), True),
     RobotStep(80, "read_bill", ("submit_renewal", "verify_payment"), True),
+    RobotStep(85, "read_nafath_status", ("read_nafath_status",), True),
+    RobotStep(88, "attach_documents", ("attach_documents",), True),
     RobotStep(90, "read_status", ("check_status",), True),
     RobotStep(100, "download_license", ("download_license",), True),
     RobotStep(110, "logout", (), False),
@@ -43,6 +45,7 @@ STEP_NAMES_AR: dict[str, str] = {
     "check_existing_request": "التحقق من وجود طلب سابق",
     "fill_renewal_form": "تعبئة نموذج التجديد", "submit_request": "تقديم الطلب",
     "read_bill": "قراءة فاتورة السداد", "read_status": "قراءة حالة الطلب",
+    "read_nafath_status": "قراءة حالة موافقة نفاذ", "attach_documents": "إرفاق المستندات",
     "download_license": "تنزيل الرخصة", "logout": "تسجيل الخروج",
 }
 
@@ -57,6 +60,9 @@ OUTPUT_KEYS: dict[str, tuple[str, ...]] = {
     # version bump comes with the first robot that implements them.
     "lift_suspension": ("request_number", "portal_status"),
     "reissue_license": ("request_number", "portal_status"),
+    # Renewal v5 (owner, 2026-12-23): reserved the same way, no version bump yet.
+    "read_nafath_status": ("request_number", "approved", "read_at"),
+    "attach_documents": ("request_number", "confirmation_number"),
 }
 
 # §6: error codes. TAB_CLOSED and LOCK_TIMEOUT are set by the platform, not the robot.
@@ -64,6 +70,7 @@ ERROR_CODES: tuple[str, ...] = (
     "INVALID_INPUT", "LOGIN_FAILED", "NAFATH_TIMEOUT", "LICENSE_NOT_FOUND", "NOT_ELIGIBLE",
     "REQUEST_NOT_FOUND", "UNEXPECTED_TERMS", "PORTAL_CHANGED", "PORTAL_UNAVAILABLE",
     "SYSTEM_ERROR", "LOCK_TIMEOUT", "TAB_CLOSED", "ROBOT_CONTRACT_MISMATCH",
+    "PORTAL_REFUSED_FILE",
 )
 PLATFORM_ERROR_CODES: tuple[str, ...] = ("LOCK_TIMEOUT", "TAB_CLOSED", "ROBOT_CONTRACT_MISMATCH")
 

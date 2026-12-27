@@ -43,6 +43,7 @@ ERROR_CODES: tuple[str, ...] = (
     "branch_code_taken",          # 409: the branch code is used (also by an inactive one)
     "branch_has_running_cases",   # 409: deactivating a branch with a running case
     "branch_inactive",            # 409: adding a license to a deactivated branch
+    "proof_missing",              # 409: a staged step (v5) is never done without its proof
 )
 
 
@@ -140,6 +141,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "robot_file": CALLBACK,
     "robot_result": CALLBACK,
     "complete_task": (404, 409),
+    "record_portal_submission": (403, 404, 409),
     "record_masar_reply": (403, 404, 409),
     "take_closure_decision": (403, 404, 409),
     "decide_task": (404, 409),

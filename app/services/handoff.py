@@ -30,9 +30,9 @@ MAX_NOTE = 2000
 class HandoffError(Exception):
     """A refused hand-off action: Arabic message and the HTTP status P2.5 answers with."""
 
-    def __init__(self, message: str, status: int = 409) -> None:
+    def __init__(self, message: str, status: int = 409, code: str | None = None) -> None:
         super().__init__(message)
-        self.message, self.status = message, status
+        self.message, self.status, self.code = message, status, code
 
 
 def set_case_state(session: Session, case: Case, state: str) -> None:
@@ -139,6 +139,8 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     if len(reason) > MAX_NOTE:
         raise HandoffError("الملاحظة أطول من الحد المسموح", 422)
     file_id = check_evidence(session, task, evidence_file_id)
+    from app.services.stage_proof import require  # stage_proof imports this module
+    require(session, task, file_id)               # a staged step: never done without proof
     before = {"state": task.state, "check_result": task.check_result}
     # Shown to every viewer of the case: a name, never the email address.
     name = (principal.display_name or "").strip() or f"مستخدم رقم {principal.user_id}"

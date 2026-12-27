@@ -15,13 +15,17 @@ class TemplateMismatchError(RuntimeError):
 def _step_fields(step: TemplateStep) -> tuple:
     return (step.seq, step.key, step.name, step.type, step.default_role, step.sla_minutes,
             bool(step.requires_evidence), step.check_strategy, step.outcomes,
-            step.next_by_outcome)
+            step.next_by_outcome, step.stage, step.proof)
 
 
 def _branching(s: StepDef) -> tuple[list[str] | None, dict[str, str] | None]:
     """The step's outcomes and targets as stored (JSON list and map; None when linear)."""
     return (list(s.outcomes) if s.outcomes is not None else None,
             dict(s.next_by_outcome) if s.next_by_outcome is not None else None)
+
+
+def _proof(s: StepDef) -> list[str] | None:
+    return list(s.proof) if s.proof else None
 
 
 def _deactivate_others(session: Session, tid: str, kind: str) -> None:
@@ -42,7 +46,7 @@ def ensure_template(session: Session, definition: TemplateDef,
            .filter_by(tenant_id=tid, kind=definition.kind, version=definition.version)
            .one_or_none())
     expected = [(s.seq, s.key, s.name, s.type, s.default_role, s.sla_minutes,
-                 s.requires_evidence, s.check_strategy, *_branching(s))
+                 s.requires_evidence, s.check_strategy, *_branching(s), s.stage, _proof(s))
                 for s in definition.steps]
     if tpl is not None:
         stored = [_step_fields(s) for s in sorted(tpl.steps, key=lambda s: s.seq)]
@@ -68,7 +72,7 @@ def ensure_template(session: Session, definition: TemplateDef,
                                  sla_minutes=s.sla_minutes,
                                  requires_evidence=s.requires_evidence,
                                  check_strategy=s.check_strategy, outcomes=outcomes,
-                                 next_by_outcome=targets))
+                                 next_by_outcome=targets, stage=s.stage, proof=_proof(s)))
     session.flush()
     session.refresh(tpl)
     return tpl

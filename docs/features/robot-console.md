@@ -91,7 +91,8 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   3 times, 5 s apart, then shown.
 - **Start failures** (Robot JS missing, the process not published on the PC, a refused
   name): shown in the error area; the run is left to the server's start timeout, and this
-  device does not reserve it again until «إعادة الفحص».
+  device does not reserve it again until «إعادة الفحص» (in the setup steps, and in the
+  allowed-processes card whenever Robot JS answers).
 - **Heartbeat:** every `heartbeat_seconds`, with `run_id` while a job runs. A 404 for the run
   (the server released it) is shown, and the page beats as idle from then on. **No heartbeat
   and no reserve while Robot JS does not reach the robot**, so the platform's offline alert
@@ -122,6 +123,8 @@ Web limits:
 - The event has no process name, so the allow-list is applied to the reservation's launch
   block, after `reserve`. A refused start cannot be given back: there is no release route,
   the start timeout frees it.
+- Leaving the page while a job runs stops the heartbeats, so the platform may report the
+  device offline although the job goes on; they resume, with the run, on return.
 - A job that never ends keeps the page busy. A reload forgets a running job (the page may
   then start the next run while the first still runs). No stop after a maximum run time.
 - Not tried on a robot PC yet (OPERATOR_CONSOLE.md §9): the consent prompt, a locked screen.

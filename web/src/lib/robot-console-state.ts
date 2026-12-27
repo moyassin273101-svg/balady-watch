@@ -34,7 +34,8 @@ export type RobotState = "checking" | RobotJsCheck["status"];
 export interface ConsoleSnapshot {
   phase: "loading" | "configError" | "ready";
   config: ConsoleConfig | null;
-  configError: string | null;
+  /** The failed config request: its HTTP status (403: no permission) and Arabic message. */
+  configError: { status: number; message: string } | null;
   connection: Connection;
   /** The stream stopped for good (session ended, refused): shown with a reconnect button. */
   streamError: string | null;

@@ -97,8 +97,12 @@ function Heartbeat({ state }: { state: ConsoleSnapshot }) {
   );
 }
 
-/** The server's allow-list, and which of its processes this PC does not have. */
-export function AllowedProcesses({ state }: { state: ConsoleSnapshot }) {
+/**
+ * The server's allow-list, and which of its processes this PC does not have. «إعادة الفحص»
+ * is here whenever Robot JS answers: a process published since then is found, and a run this
+ * device skipped may be taken again.
+ */
+export function AllowedProcesses({ state, onRecheck }: { state: ConsoleSnapshot; onRecheck: () => void }) {
   const t = useTranslate();
   const processes = state.config?.processes ?? [];
   return (
@@ -120,6 +124,19 @@ export function AllowedProcesses({ state }: { state: ConsoleSnapshot }) {
             </li>
           ))}
         </ul>
+      )}
+      {state.robot === "ok" && (
+        <>
+          <p className="text-sm text-muted">{t("robotConsole.allowed.recheckHint")}</p>
+          <button
+            type="button"
+            onClick={onRecheck}
+            className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-canvas"
+          >
+            <RotateCw className="size-4" aria-hidden />
+            {t("robotConsole.robot.recheck")}
+          </button>
+        </>
       )}
     </Card>
   );

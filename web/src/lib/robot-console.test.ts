@@ -88,7 +88,10 @@ describe("on load", () => {
     ctx.deps.getConfig.mockResolvedValueOnce({ ok: false, status: 403, message: "ليس لديك صلاحية" });
     ctx.robotConsole.start();
     await settle();
-    expect(ctx.robotConsole.getSnapshot()).toMatchObject({ phase: "configError", configError: "ليس لديك صلاحية" });
+    expect(ctx.robotConsole.getSnapshot()).toMatchObject({
+      phase: "configError",
+      configError: { status: 403, message: "ليس لديك صلاحية" },
+    });
     expect(ctx.deps.openStream).not.toHaveBeenCalled();
     ctx.robotConsole.restart();
     await settle();
@@ -167,6 +170,39 @@ describe("reserve on ready", () => {
     await settle();
     expect(closeStream).toHaveBeenCalled();
     expect(deps.reserve).not.toHaveBeenCalled();
+  });
+});
+
+describe("leaving the page and coming back", () => {
+  it("keeps the running job: nothing new is reserved until it ends", async () => {
+    const { robotConsole, deps, ready, jobs } = await started();
+    ready(7);
+    await settle();
+    robotConsole.stop();
+    robotConsole.start();
+    await settle();
+    expect(robotConsole.getSnapshot().current?.runId).toBe(7);
+    expect(deps.heartbeat).toHaveBeenLastCalledWith(7);
+    ready(8);
+    await settle();
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+
+    jobs.get(ALLOWED)?.(true);
+    await settle();
+    expect(deps.reserve).toHaveBeenLastCalledWith(8);
+  });
+
+  it("is not blocked by a reserve that never answered before the restart", async () => {
+    const { robotConsole, deps, ready } = await started();
+    deps.reserve.mockReturnValueOnce(new Promise(() => undefined));
+    ready(7);
+    await settle();
+    robotConsole.restart();
+    await settle();
+    ready(8);
+    await settle();
+    expect(deps.reserve).toHaveBeenLastCalledWith(8);
+    expect(robotConsole.getSnapshot().current?.runId).toBe(8);
   });
 });
 
@@ -252,6 +288,25 @@ describe("Robot JS not available", () => {
   });
 });
 
+describe("recheck while Robot JS answers", () => {
+  it("takes again a run skipped for a process that was not published", async () => {
+    const { robotConsole, deps, ready } = await started();
+    deps.robot.start.mockResolvedValueOnce({ outcome: "processMissing" });
+    ready(7);
+    await settle();
+    ready(7); // the server released it and the stream sends it again
+    await settle();
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+
+    robotConsole.recheck();
+    await settle();
+    ready(7);
+    await settle();
+    expect(deps.reserve).toHaveBeenCalledTimes(2);
+    expect(robotConsole.getSnapshot().current?.runId).toBe(7);
+  });
+});
+
 describe("heartbeat and connection", () => {
   it("beats at the config's interval, with the run while one executes", async () => {
     const { deps, ready } = await started({ heartbeat_seconds: 10 });
@@ -293,8 +348,11 @@ describe("heartbeat and connection", () => {
     await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS);
     expect(robotConsole.getSnapshot().connection).toBe("listening");
 
+    // Each failed attempt says "reconnecting" again: the delay counts from the first.
     stream.onStatus("reconnecting");
-    await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS);
+    await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS - 1000);
+    stream.onStatus("reconnecting");
+    await vi.advanceTimersByTimeAsync(1000);
     expect(robotConsole.getSnapshot()).toMatchObject({ connection: "offline", streamError: null });
   });
 

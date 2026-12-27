@@ -69,7 +69,7 @@ export class RobotConsole {
     this.stopBeats();
     for (const timer of this.timers) clearTimeout(timer);
     if (this.offlineTimer !== null) clearTimeout(this.offlineTimer);
-    [this.timers, this.offlineTimer, this.queue] = [[], null, []];
+    [this.timers, this.offlineTimer, this.queue, this.taking] = [[], null, [], null];
     this.attempts.clear();
     this.set({ connection: "connecting", streamError: null, waiting: 0 });
   }
@@ -80,9 +80,12 @@ export class RobotConsole {
     this.start();
   }
 
-  /** The «إعادة الفحص» button: ask Robot JS again; runs skipped before may be tried again. */
+  /**
+   * The «إعادة الفحص» button: ask Robot JS again (a process published since then is found);
+   * runs this device skipped may be taken again. Not while a run is being reserved or started.
+   */
   recheck(): void {
-    if (!this.stopped && this.snapshot.config) void this.checkRobot(this.cycle);
+    if (!this.stopped && this.snapshot.config && this.taking === null) void this.checkRobot(this.cycle);
   }
 
   dismissError(): void {
@@ -102,7 +105,9 @@ export class RobotConsole {
     this.set({ phase: "loading", configError: null });
     const config = await this.deps.getConfig();
     if (cycle !== this.cycle) return;
-    if (!config.ok) return this.set({ phase: "configError", configError: config.message });
+    if (!config.ok) {
+      return this.set({ phase: "configError", configError: { status: config.status, message: config.message } });
+    }
     this.set({ phase: "ready", config: config.value });
     this.closeStream = this.deps.openStream({
       onReady: (ready) => cycle === this.cycle && this.enqueue(ready),
@@ -125,15 +130,16 @@ export class RobotConsole {
   }
 
   private onStream(status: StreamStatus, message?: string): void {
+    if (status === "reconnecting") {
+      // The server ends the stream at the token's expiry: a quick reconnect is not an outage.
+      // Armed once per outage: each failed attempt says "reconnecting" again.
+      this.offlineTimer ??= setTimeout(() => this.set({ connection: "offline" }), OFFLINE_AFTER_MS);
+      return;
+    }
     if (this.offlineTimer !== null) clearTimeout(this.offlineTimer);
     this.offlineTimer = null;
     if (status === "live") return this.set({ connection: "listening", streamError: null });
     if (status === "connecting") return this.set({ connection: "connecting", streamError: null });
-    if (status === "reconnecting") {
-      // The server ends the stream at the token's expiry: a quick reconnect is not an outage.
-      this.offlineTimer = setTimeout(() => this.set({ connection: "offline" }), OFFLINE_AFTER_MS);
-      return;
-    }
     this.set({ connection: "offline", streamError: message ?? "" });
   }
 
@@ -157,7 +163,10 @@ export class RobotConsole {
     if (!next) return;
     this.taking = next.runId;
     this.set({ waiting: this.queue.length });
-    void this.take(next, config, this.cycle).finally(() => {
+    const cycle = this.cycle;
+    // A take of an older cycle (stopped meanwhile) must not free or feed the newer one.
+    void this.take(next, config, cycle).finally(() => {
+      if (cycle !== this.cycle) return;
       this.taking = null;
       this.pump();
     });

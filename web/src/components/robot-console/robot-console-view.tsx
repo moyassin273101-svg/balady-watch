@@ -28,7 +28,7 @@ export function RobotConsoleView() {
       </header>
       {state.phase === "loading" && <LoadingState label={t("robotConsole.loading")} />}
       {state.phase === "configError" && (
-        <ErrorState error={{ message: state.configError ?? undefined }} onRetry={() => robotConsole.restart()} />
+        <ErrorState error={state.configError} onRetry={() => robotConsole.restart()} />
       )}
       {state.phase === "ready" && state.config && (
         <div className="space-y-6">
@@ -41,7 +41,7 @@ export function RobotConsoleView() {
           {(state.robot === "missing" || state.robot === "failed") && (
             <SetupSteps status={state.robot} onRecheck={() => robotConsole.recheck()} />
           )}
-          <AllowedProcesses state={state} />
+          <AllowedProcesses state={state} onRecheck={() => robotConsole.recheck()} />
           <ConsoleHistory current={state.current} history={state.history} />
         </div>
       )}

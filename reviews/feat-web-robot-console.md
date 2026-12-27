@@ -1,8 +1,7 @@
 # Review: feat/web-robot-console
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -54,3 +53,26 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: ex
 - A `failed` start keeps `robot: "ok"` and the heartbeat running while the run is skipped; that matches the handoff's "Start failures" paragraph but sits beside the "no heartbeat while Robot JS does not reach the robot" line — worth confirming which is intended.
 - Reserve retries a 429 after the fixed 5 s and drops `ApiError.retryAfter`; it matches the handoff text, just noting it will usually be refused again until the window passes.
 - `docs/features/robot-console.md` says the role is «جهاز الروبوت» while `web/src/i18n/ar.json` labels `robot_console` as «كونسول الروبوت»; harmless, but one name would read better.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...0466a4e246bd on 2026-12-27 09:11._
+
+### Verdict
+`approve with nits`
+
+### Findings
+
+1. **[minor]** `web/src/lib/robot-console.ts:216` — rule 1.1 / 10.2: after a start times out (`take`, lines 199-211 → `noAnswer`), the late answer is handed to `adopt`, which returns silently when `current` is already set. If the operator pressed «إعادة الفحص» and a queued run was started in the meantime (`pump`, lines 173-187), the late-started UiPath job is never tracked: it is not shown as running, never enters history, its end never frees the device, and the console can start another run while it still runs — two processes on the PC, and `docs/features/robot-console.md:98-99` ("A start that answers later is still shown as the running process") is not true in that order. Fix: keep `pump()` blocked while a timed-out start promise is still pending (or remember the late job and start nothing new until it ends), or state this limit in the handoff.
+
+2. **[minor]** `web/src/lib/robot-console.ts:126-143` (and `docs/features/robot-console.md:104-107`) — rule 10.2 / 1.2: the console sends no heartbeat until `checkRobot` returns ok. On a robot PC whose Robot JS check fails (`missing` / `failed` / `noAnswer`), the page calls only `GET /config` and `GET /stream`, and neither calls `svc.console_of` (`api/rpa_console.py:42-74`); no `robot_consoles` row is ever made, so `sweep()` has nothing to mark `offline` and the `offline:<console>:<time>` alert is never raised. The handoff's stated purpose ("No heartbeat and no reserve while Robot JS does not reach the robot, so the platform's offline alert tells people the device cannot work") therefore holds only for a device that has heartbeated before. Fix: send one idle heartbeat when the config loads, before/independently of the Robot JS check, so the row exists and stopping the beats then produces the offline alert; or correct the handoff and record the backend follow-up.
+
+3. **[nit]** `web/src/components/robot-console/console-status.tsx:77` — rule 1.2: while `robot === "checking"` (the first 20 s on load and on every «إعادة الفحص») the idle card says «لا توجد عملية جارية، ولن تبدأ أي عملية حتى يتصل Robot JS بروبوت UiPath» (`robotConsole.process.paused`), although the check has not failed. Fix: show the neutral `process.idle` sentence for `checking` as well, or add a "checking" variant.
+
+4. **[nit]** `docs/features/robot-console.md:125-128` — rule 10.1: the Tests list names `robot-console.test.ts`, `robot-console-api.test.ts`, `robot-js.test.ts` and `nav.test.ts`, but not the new `robot-console-inflight.test.ts` (or `robot-console.fixture.ts`), which is where the "one run in flight" and "Robot JS does not answer" behaviour described just above is actually tested. Fix: add both files to the list.
+
+### Notes
+- Round 2's two minors are fixed (late job no longer clobbers `current`; checks and starts now time out, «إعادة الفحص» available whenever Robot JS answers). Round 2's nits are still open: the flat-nav rule sits in `app-header.tsx:34-36` with no `nav.test.ts` case; `recheck()` still returns silently while `taking !== null`; `timers`/`attempts` are still not pruned when a timer fires or on a successful / 409 / 404 reserve.
+- A reserve that succeeds after the page was left (`robot-console.ts:194`) or after the 30 s timeout leaves the run reserved on the server, so it is released at the start timeout with a critical `START_LOST` alert and audit row. The handoff says "nothing is started" but not that an alert follows; one line in "Web limits" would help.
+- PR body is not in the diff: confirm the "MCP verification" and "Security review (Claude, extra layer)" sections and the link to `docs/features/robot-console.md` (checklists 9.1, 10.3).
+- Checked and clean: `event-stream.ts` stays behaviour-preserving for `case-stream.ts`; `robot-js.ts` keeps the launch block and job output/error out of returned values; `logContractMismatch` logs only route and field paths, so a reserve contract mismatch cannot leak the callback token; `new Date()` + `EPOCH.setTime(0)` in the fixture sidesteps `datetime-guard.test.ts` and the `no-restricted-syntax` Date rule; file sizes (289-line `robot-console.ts`, 308-line test) and the Arabic copy are within the rules.

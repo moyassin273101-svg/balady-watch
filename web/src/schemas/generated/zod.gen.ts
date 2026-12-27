@@ -1764,6 +1764,7 @@ export const zLicenseDraftOut = z.object({
  */
 export const zTaskComplete = z.object({
     evidence_file_id: z.int().gte(1).lte(2147483647).nullish(),
+    new_expiry_date: z.iso.date().nullish(),
     note: z.string().max(2000).nullish(),
     outcome: z.string().max(32).regex(/^[a-z_]+$/).nullish()
 });
@@ -2867,6 +2868,15 @@ export const zRecordPortalSubmissionTasksTaskIdPortalSubmissionPostPath = z.obje
  * Successful Response
  */
 export const zRecordPortalSubmissionTasksTaskIdPortalSubmissionPostResponse = zTaskOut;
+
+export const zRecheckProofTasksTaskIdProofRecheckPostPath = z.object({
+    task_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zRecheckProofTasksTaskIdProofRecheckPostResponse = zTaskOut;
 
 export const zStartRobotRunTasksTaskIdRobotRunPostPath = z.object({
     task_id: z.int().gte(1).lte(2147483647)

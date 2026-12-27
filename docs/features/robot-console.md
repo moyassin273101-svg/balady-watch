@@ -101,7 +101,9 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   التشغيل رقم …») and starts nothing else, also when «إعادة الفحص» passes meanwhile. When
   the late answer comes, a started job becomes the running process of that run and is
   followed to its end (history, the device freed then); an answer that nothing started
-  lets the next run be taken. Every started job is tracked by its run id until it ends.
+  lets the next run be taken. A late answer also shows that Robot JS is reachable again:
+  the page checks it at once, so the heartbeats resume without «إعادة الفحص». Every started
+  job is tracked by its run id until it ends.
 - **One run in flight:** while a run is being reserved or started nothing else is reserved,
   also across a reconnect or leaving and reopening the page; a `run_ready` for that run is
   ignored. A reserve gives up after 30 s. If the page was left before the reserve came back,

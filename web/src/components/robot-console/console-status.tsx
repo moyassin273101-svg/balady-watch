@@ -74,10 +74,11 @@ function ProcessNow({ state }: { state: ConsoleSnapshot }) {
           </p>
           <p className="text-sm text-muted">{t("robotConsole.process.since", { time: riyadhTime(current.startedAt) })}</p>
         </>
+      ) : unanswered !== null ? (
+        <Line tone="bad">{t("robotConsole.process.unanswered", { run: unanswered })}</Line>
       ) : (
         <p className="text-sm">{t(`robotConsole.process.${idle}`)}</p>
       )}
-      {unanswered !== null && <Line tone="bad">{t("robotConsole.process.unanswered", { run: unanswered })}</Line>}
       {waiting > 0 && <p className="text-sm text-muted">{t("robotConsole.process.waiting", { count: waiting })}</p>}
     </>
   );

@@ -29,7 +29,7 @@ export function NewExpiryField({ value, min, issue, onChange }: NewExpiryFieldPr
         onChange={(e) => onChange(e.target.value)}
         className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
       />
-      <span className="mt-1 block text-xs text-muted">{t(issue ?? "tasks.newExpiryHint")}</span>
+      <span className="mt-1 block text-xs text-muted">{t(value === "" || issue === null ? "tasks.newExpiryHint" : issue)}</span>
     </label>
   );
 }

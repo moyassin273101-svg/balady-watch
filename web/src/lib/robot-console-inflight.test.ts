@@ -171,6 +171,25 @@ describe("Robot JS does not answer", () => {
     expect(robotConsole.getSnapshot()).toMatchObject({ unanswered: null, current: { runId: 8 } });
   });
 
+  it("is in work again after a late answer, with no recheck: the beats resume and the next run is taken", async () => {
+    const { robotConsole, deps, ready, jobs } = await started();
+    let answer: (start: RobotJsStart) => void = () => undefined;
+    deps.robot.start.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    ready(7);
+    await vi.advanceTimersByTimeAsync(config.start_seconds * 1000);
+    expect(robotConsole.getSnapshot().robot).toBe("noAnswer");
+    answer({ outcome: "started", finished: new Promise((resolve) => jobs.set("late", resolve)) });
+    await settle();
+    expect(robotConsole.getSnapshot()).toMatchObject({ robot: "ok", current: { runId: 7 } });
+    deps.heartbeat.mockClear();
+    await vi.advanceTimersByTimeAsync(config.heartbeat_seconds * 1000);
+    expect(deps.heartbeat).toHaveBeenLastCalledWith(7);
+    ready(8);
+    jobs.get("late")?.(true);
+    await settle();
+    expect(robotConsole.getSnapshot().current?.runId).toBe(8);
+  });
+
   it("still tracks a job whose start answered after the time limit", async () => {
     const { robotConsole, deps, ready } = await started();
     let answer: (start: RobotJsStart) => void = () => undefined;

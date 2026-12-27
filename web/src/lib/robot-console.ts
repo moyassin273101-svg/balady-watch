@@ -213,9 +213,10 @@ export class RobotConsole {
     this.set({ unanswered: runId });
     void starting.then((late) => {
       this.set({ unanswered: null });
-      if (late.outcome === "started") return this.adopt(run(), late.finished);
-      this.open.delete(runId);
-      this.pump();
+      if (late.outcome === "started") this.adopt(run(), late.finished);
+      else this.open.delete(runId);
+      // Robot JS answers again: the check says how, resumes the beats and takes the next run.
+      if (!this.stopped && this.taking === null) void this.checkRobot(this.cycle);
     });
   }
 

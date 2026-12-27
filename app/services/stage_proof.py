@@ -168,13 +168,16 @@ def _masar(ev: Evidence, kind: str) -> dict[str, Any] | None:
                  at=m.replied_at)
 
 
-def _submission(ev: Evidence, kind: str, task: Task | None) -> dict[str, Any] | None:
+def _submission(ev: Evidence, kind: str, task: Task | None,
+                evidence: int | None) -> dict[str, Any] | None:
     case, run = ev.case, ev.run("submit_renewal", task)
     if kind == "portal_request_no":
         if case.portal_request_no:
             return _item(kind, value=case.portal_request_no, at=case.portal_submitted_at)
         return _reading(kind, run, "request_number")
-    return _file(kind, ev.doc("portal_screenshot")) or _reading(kind, run, shot=True)
+    attached = ev.doc("portal_screenshot", doc_id=evidence) if evidence else None
+    return (_file(kind, attached or ev.doc("portal_screenshot"))     # the task's own first
+            or _reading(kind, run, shot=True))
 
 
 def _decision(kind: str, task: Task | None) -> dict[str, Any] | None:
@@ -193,7 +196,7 @@ def read(ev: Evidence, kind: str, task: Task | None,
     if kind in ("masar_request_no", "masar_reply"):
         return _masar(ev, kind)
     if kind in ("portal_request_no", "portal_screenshot"):
-        return _submission(ev, kind, task)
+        return _submission(ev, kind, task, evidence)
     if kind in ("lease_contract", "cd_certificate"):
         return _file(kind, ev.doc(kind))
     if kind == "payment_receipt":

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.models import Document, Task
 from app.services import audit
 from app.services.access import Principal
-from app.services.handoff import HandoffError, close_handoff, is_handoff
+from app.services.handoff import HandoffError, close_handoff, handed_task, is_handoff
 from app.services.human_tasks import locked_task
 from app.timeutil import as_utc, utc_now
 
@@ -28,8 +28,9 @@ NOTE_AR = "قُدِّم طلب التجديد في بلدي يدويًا"
 def record(session: Session, principal: Principal, task_id: int, portal_request_no: str,
            submitted_at: datetime, document_id: int, note: str | None = None,
            now: datetime | None = None) -> Task:
-    """404 out of scope, 403 not the caller's task, 409 another step / not handed to a
-    person / closed case, 422 a bad time or screenshot."""
+    """404 out of scope, 409 another step / not handed to a person / closed case, 403 not
+    the caller's task, 422 a bad time or screenshot. Nothing is written before the caller
+    is authorized."""
     at = now or utc_now()
     task = locked_task(session, principal, task_id)       # 404 scope, 409 closed; one at a time
     case = task.case
@@ -37,6 +38,7 @@ def record(session: Session, principal: Principal, task_id: int, portal_request_
         raise HandoffError(NOT_SUBMISSION_AR, 409)
     if not is_handoff(task):
         raise HandoffError(WITH_ROBOT_AR, 409)
+    handed_task(session, principal, task_id)              # 403 before anything is written
     when = submitted_at.astimezone(UTC).replace(tzinfo=None)
     if not case.opened_at <= when <= at:
         raise HandoffError(WHEN_AR, 422)
@@ -52,6 +54,5 @@ def record(session: Session, principal: Principal, task_id: int, portal_request_
                  "case.portal_submission", "case", case.id, before=before,
                  after={"portal_request_no": case.portal_request_no, "task_id": task.id,
                         "submitted_at": as_utc(when).isoformat(), "document_id": document_id})
-    # 403 when it is not the caller's task: nothing above is committed (the route rolls back)
     return close_handoff(session, principal, task_id, (note or "").strip() or NOTE_AR,
                          document_id, at)

@@ -227,6 +227,7 @@ def test_a_person_records_the_submission_with_its_number_and_screenshot(
     r = _complete(api_client, task, note="قدّمته بنفسي")   # «تم» alone proves nothing
     assert r.status_code == 409 and r.json()["code"] == "proof_missing"
     shot = add_doc(session, case, "portal_screenshot", task.assignee_id)
+    add_doc(session, case, "portal_screenshot", task.assignee_id)   # a newer, unattached one
     session.commit()
     r = _submission(api_client, task, document_id=shot.id)
     assert r.status_code == 200 and r.json()["state"] == "done", r.text
@@ -276,6 +277,9 @@ def test_the_submission_route_is_for_the_handed_submission_step_only(
     assert _submission(api_client, task, document_id=other.id).status_code == 422
     grant(ACCOUNTANT, "accountant")                           # tasks:complete, not theirs
     r = _submission(api_client, task, ACCOUNTANT, document_id=shot.id)
+    assert r.status_code == 403
+    r = _submission(api_client, task, ACCOUNTANT, document_id=other.id,
+                    submitted_at="2099-01-01T00:00:00Z")      # authorized before validated
     assert r.status_code == 403
     grant("viewer@deraah.test", "viewer")                     # no tasks:complete at all
     assert _submission(api_client, task, "viewer@deraah.test",

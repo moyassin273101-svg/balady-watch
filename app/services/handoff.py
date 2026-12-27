@@ -88,7 +88,9 @@ def is_handoff(task: Task) -> bool:
         "assigned", "escalated")
 
 
-def _handed_task(session: Session, principal: Principal, task_id: int) -> Task:
+def handed_task(session: Session, principal: Principal, task_id: int) -> Task:
+    """The handed-off task the caller may close: 404 out of scope, 409 not a hand-off,
+    403 neither its assignee nor a manager of an escalated one."""
     tid = principal.tenant_id
     task = session.scalars(
         select(Task).join(Case, Task.case_id == Case.id).join(Asset, Case.asset_id == Asset.id)
@@ -131,7 +133,7 @@ def close_handoff(session: Session, principal: Principal, task_id: int, note: st
     person's name. Commits."""
     from app.services.outcomes import validate_outcome  # outcomes imports this module
     at = now or utc_now()
-    task = _handed_task(session, principal, task_id)
+    task = handed_task(session, principal, task_id)
     chosen = validate_outcome(task.step, outcome)
     reason = (note or "").strip()
     if not reason:

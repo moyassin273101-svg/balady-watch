@@ -66,8 +66,8 @@ def hold(session: Session, case: Case, step: TemplateStep | None, at: datetime) 
 
 def _hand_back(session: Session, case: Case, no: int, steps: list[TemplateStep],
                lacking: list[str], ev: stage_proof.Evidence, at: datetime) -> Task:
-    owner = next(s for s in reversed(steps) if any(
-        k in lacking for k in (s.proof or ())))          # the step whose proof is missing
+    owner = next(s for s in reversed(steps) if any(     # the last step that itself lacks one
+        k in lacking for k in stage_proof.missing(stage_proof.step_items(ev, s))))
     task = ev.latest[owner.id]
     before = {"state": task.state}
     reason = HOLD_AR.format(no=no, items="، ".join(stage_proof.LABELS_AR[k] for k in lacking))

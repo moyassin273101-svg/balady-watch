@@ -1,7 +1,8 @@
 # Review: feat/backend-renewal-v5-stages
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.
 
 ## Round 1
 
@@ -18,3 +19,25 @@ None.
 - Safe migration `0031_renewal_stages`: the `downgrade()` implementation guards against accidental data loss by checking for existing staged template steps, manual submissions, and robot action rows before allowing column drops.
 - All newly added services (`stage_proof.py`, `stage_gate.py`, `stages.py`, `portal_submission.py`) and test modules strictly stay within the file size (<= 300 lines for code, <= 500 for tests) and function length (<= 60 lines) constraints.
 - Generated contract artifacts (`openapi.json`, `web/src/types/api.d.ts`, and `web/src/schemas/generated/zod.gen.ts`) were properly synchronized with the schema changes.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.) - origin/main...4c4588312a18 on 2026-12-27 10:12._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `app/services/portal_submission.py:49` — rule 1.3 (and AGENTS.md security rule 3): `record()` writes `case.portal_request_no`/`portal_submitted_at`, flushes and records `case.portal_submission` in the audit log *before* the authorization check inside `close_handoff()` (`_handed_task`: 409 not a hand-off, 403 not the assignee and not `tasks:complete_escalated`). Nothing is persisted today only because the route's `_fail()` calls `db.rollback()` (the comment at line 55 and `tests/test_renewal_v5_proof.py::test_the_submission_route_is_for_the_handed_submission_step_only` rely on it); any other caller (CLI, worker, a new route that forgets the rollback) could commit a submission made by someone not entitled to the task. Also, a caller who is not the assignee gets 422/409 from the time/screenshot checks instead of 403.
+   Fix: wrap the case write + audit + `close_handoff()` in `with session.begin_nested():` and re-raise `HandoffError` (savepoint rolled back in the service), or resolve/authorize the task first (`is_handoff` + assignee/manager check) and write only after it passes.
+
+2. **[nit]** `app/services/stage_gate.py:69` — rule 1.1: `_hand_back()` picks the owner task with `next(s for s in reversed(steps) if any(k in lacking for k in (s.proof or ())))`, i.e. the last step of the stage that *names* a missing kind, not the step that actually *lacks* it. Correct for the v5 template today (one proof-bearing step per stage; stage 4's `nafath_approval` has no proof), and `app/templates.py::stage_problems()` does not forbid two steps of one stage sharing a proof kind, so a future stage such as two steps both naming `portal_request_no` would hand back the already-proven task.
+   Fix: compute the missing kinds per step (`stage_proof.missing(stage_proof.step_items(ev, s))`) and choose the last step of the stage whose own missing list is non-empty (intersected with `lacking`).
+
+3. **[nit]** `app/services/stage_proof.py:177` — rule 1.1: for `portal_screenshot`, `_submission()` ignores `pending`/`task.evidence_file_id` and returns `ev.doc("portal_screenshot")`, the newest `portal_screenshot` document on the case. The proof is always present when the validated document exists, but `StageProof.document_id`/`by`/`at` can point at a different upload than the one attached to the task (`task.evidence_file_id`), unlike `payment_receipt`, which prefers the evidence document.
+   Fix: take `ev.doc(doc_id=evidence)` first when it has kind `portal_screenshot`, then fall back to the newest `portal_screenshot` document, then to the robot run's screenshot.
+
+### Notes
+- Reviewed the diff against `docs/REVIEW_CHECKLIST.md`, `docs/features/renewal-stages-design.md` and AGENTS.md: the three enforcement layers (`stage_proof.require`, `result_problems`, `stage_gate.hold`/`archive`), the route guard/error registry entries, the audit actions (`case.portal_submission`, `task.proof_missing`, `case.archive`), the `openapi.json` + `web/src/types/api.d.ts` + `web/src/schemas/generated/zod.gen.ts` regeneration and the `0031` migration (downgrade refuses with counts) are consistent and covered by tests.
+- Operational note (documented in `docs/features/renewal-v5-stages.md` §4/§8, worth restating in the PR): switching a tenant to v5 requires manually activating `balady_read_nafath` and `balady_attach_documents` (seeded inactive); until a UiPath process for `read_nafath_status` exists, stage 4 goes to `blocked` on a negative reading and cannot be closed by a person by design (`ROBOT_ONLY_KINDS`).
+- `0031` downgrade is impossible after `ensure_robot_setup()` has seeded the two v5 robot definitions (they count in `robots`); that is the documented behaviour of §8, not a defect.

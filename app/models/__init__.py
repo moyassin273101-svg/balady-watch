@@ -33,6 +33,7 @@ from app.models.masar import MASAR_STATES, MasarRequest
 from app.models.notify import NOTIFY_KINDS, NOTIFY_STATUSES, Notification
 from app.models.org import Branch, Company, Region
 from app.models.robot_clients import BATCH_ACTIONS, RobotClient
+from app.models.robot_consoles import RobotConsole
 from app.models.robots import (
     ACTIVE_RUN_STATUSES,
     LOCK_STATUSES,
@@ -62,6 +63,6 @@ __all__ = [
     "AGENT_DECISIONS", "EVENT_TYPES", "AgentStep", "CaseEvent",
     "NOTIFY_KINDS", "NOTIFY_STATUSES", "Notification",
     "DRAFT_TTL", "LicenseDraft", "LicenseImport", "MANUAL_STATUSES", "VERSIONED_EXCEPT",
-    "CaseTrigger", "CaseSetting", "BATCH_ACTIONS", "RobotClient", "JobRun",
+    "CaseTrigger", "CaseSetting", "BATCH_ACTIONS", "RobotClient", "JobRun", "RobotConsole",
     "Violation", "ViolationRun", "VIOLATION_STATUSES", "INVOICE_STATUSES", "MASAR_STATES", "MasarRequest",
 ]

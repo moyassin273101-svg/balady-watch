@@ -29,7 +29,7 @@ class RobotRunStarted(BaseModel):
     status: Literal["ready", "queued"]
     queue_position: int | None
     start_before: UtcDateTime | None
-    launch: RobotLaunch | None = Field(description="null while queued")
+    launch: RobotLaunch | None = Field(description="null while queued, or while a ready run waits for a robot console")
 
 
 class RobotRunStepOut(BaseModel):

@@ -67,8 +67,10 @@ LEAK = re.compile(r"Traceback \(most recent call last\)|File \"[^\"]+\.py\"|"
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
 # The live event stream (SSE) never ends by design: a TestClient would read it forever. Its
 # guard (401 without a token, 404 for another tenant's case) is checked by the two
-# deterministic tests below, which never open the stream. Not a finding.
-STREAMS = r"/events/stream$"
+# deterministic tests below, which never open the stream. Not a finding. The robot console's
+# stream (/rpa/console/stream) is the same kind: its guard is in the route x role matrix and
+# tests/test_robot_console.py.
+STREAMS = r"/(?:events|console)/stream$"
 schema = schemathesis.openapi.from_path(str(OPENAPI)).exclude(path_regex=STREAMS)
 TEST_SECONDS = 60       # one generated test (every example of one operation)
 

@@ -80,7 +80,8 @@ class Asset(TenantScoped, Base):
 License = Asset
 
 
-ALERT_KINDS: tuple[str, ...] = ("license", "violation", "violations_summary", "daily_job")
+ALERT_KINDS: tuple[str, ...] = ("license", "violation", "violations_summary", "daily_job",
+                                 "robot_console")
 
 
 class Alert(TenantScoped, Base):
@@ -90,12 +91,17 @@ class Alert(TenantScoped, Base):
     __tablename__ = "alerts"
     __table_args__ = (
         CheckConstraint("asset_id IS NOT NULL OR violation_id IS NOT NULL "
-                        "OR kind IN ('violations_summary', 'daily_job')",
+                        "OR kind IN ('violations_summary', 'daily_job', 'robot_console')",
                         name="ck_alerts_target"),
         # One "daily job is late" alert per tenant and day (topic = the day), in the DB.
         Index("uq_alerts_daily_job_topic", "tenant_id", "topic", unique=True,
               sqlite_where=text("kind = 'daily_job'"),
               postgresql_where=text("kind = 'daily_job'")),
+        # Robot console alerts (a reserved run that never started, a silent device): one per
+        # topic (`start:<run>:<n>`, `offline:<console>:<time>`), in the DB.
+        Index("uq_alerts_robot_console_topic", "tenant_id", "topic", unique=True,
+              sqlite_where=text("kind = 'robot_console'"),
+              postgresql_where=text("kind = 'robot_console'")),
         # One "new" and one "deadline" alert per violation, in the DB (not only in code).
         UniqueConstraint("violation_id", "topic", name="uq_alerts_violation_id_topic"),
     )
@@ -103,7 +109,7 @@ class Alert(TenantScoped, Base):
     kind = Column(String(32), nullable=False, default="license", server_default="license")
     asset_id = Column(Integer, ForeignKey("assets.id"))
     violation_id = Column(Integer, ForeignKey("violations.id"), index=True)
-    topic = Column(String(16))      # a violation alert's topic: new / deadline / review
+    topic = Column(String(64))      # a violation alert's topic: new / deadline / review
     level = Column(String, nullable=False)         # info / warn / escalate / critical
     message = Column(Text, nullable=False)
     created_at = Column(DateTime, default=utc_now)

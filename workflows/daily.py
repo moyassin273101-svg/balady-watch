@@ -29,6 +29,7 @@ from temporalio.common import RetryPolicy
 with workflow.unsafe.imports_passed_through():
     from app.db import SessionLocal
     from app.services import daily_job
+    from app.services import robot_console as robot_sweep
     from workflows import settings
 
 log = logging.getLogger(__name__)
@@ -66,8 +67,9 @@ def schedule() -> Schedule:
                               catchup_window=timedelta(hours=catchup)))
 
 
-async def stale_loop(stop: asyncio.Event, seconds: int = 3600) -> None:
-    """Hourly in the worker: raise the late-job alert when the schedule stopped firing (a
+async def stale_loop(stop: asyncio.Event, seconds: int = 300) -> None:
+    """Every 5 minutes in the worker: the robot sweep (silent consoles, reservations never
+    started), and the late-job alert when the schedule stopped firing (a
     deleted or paused schedule, a failing activity). A stopped worker is shown by GET
     /api/v1/system/daily-job (`stale`) and by the check button, which run the same test."""
     while not stop.is_set():
@@ -84,6 +86,7 @@ async def stale_loop(stop: asyncio.Event, seconds: int = 3600) -> None:
 def _check_stale() -> None:
     with SessionLocal() as session:
         daily_job.check_stale(session)
+        robot_sweep.sweep_all(session)      # a silent robot console calls nothing itself
 
 
 async def schedule_loop(client: Client, stop: asyncio.Event, first: int = 30,

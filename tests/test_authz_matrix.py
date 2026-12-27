@@ -41,8 +41,12 @@ class MatrixVerifier(FakeVerifier):
 
 
 @pytest.fixture
-def matrix(api_client: TestClient, session: Session, grant) -> Iterator[TestClient]:  # noqa: ANN001
-    """One global grant per role, a user with no role, and an inactive admin."""
+def matrix(api_client: TestClient, session: Session, grant,  # noqa: ANN001
+           monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """One global grant per role, a user with no role, and an inactive admin. An allowed
+    caller of an open-ended stream (/rpa/console/stream) gets a stream that ends at once:
+    the guard's answer is what is checked, not the stream."""
+    monkeypatch.setenv("SSE_MAX_SECONDS", "0")
     for role in ROLES:
         grant(role_user(role), role)
     grant(INACTIVE, "admin")

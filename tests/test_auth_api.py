@@ -206,7 +206,7 @@ def test_region_scoped_admin_is_not_an_admin(api_client: TestClient, world: dict
 
 def test_roles_catalog(api_client: TestClient, world: dict[str, int]) -> None:
     rows = api_client.get("/admin/roles", headers=auth(ADMIN)).json()
-    assert len(rows) == 9                 # P2.2 added robot_operator
+    assert len(rows) == 10                # P2.2 robot_operator, robot console robot_console
     officer = next(r for r in rows if r["key"] == "branch_officer")
     assert officer["name"] == "مسؤول فرع" and "assets:create" in officer["permissions"]
 

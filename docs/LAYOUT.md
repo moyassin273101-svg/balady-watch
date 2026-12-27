@@ -75,9 +75,11 @@ app/
     assignment.py    default_assignee(): role holder for a branch, narrowest scope first
     handoff.py       hand_to_human(), close_handoff(): a person closes a hand-off (note
                      mandatory; agent_steps + audit_log as a human decision)
-    stage_proof.py   renewal v5: a staged step's proof read from stored data; require()
-                     (409 proof_missing), result_problems() (a robot result without proof)
+    stage_proof.py   renewal v5: a staged step's proof read from stored data;
+                     result_problems() (a robot result without proof)
     stage_gate.py    hold(): the engine never passes a stage without proof; archive()
+                     (once per case); require(): a person's finish needs the proof
+    proof_recheck.py recheck(): a step waiting for the robot's reading goes back to it
     stages.py        stage_views(), current_stage(): CaseDetail.stages / CaseItem.stage
     portal_submission.py  record(): stage 3 by hand (request number + screenshot)
     robot_guards.py  check_status before a new submit_renewal; 3 failed runs escalate

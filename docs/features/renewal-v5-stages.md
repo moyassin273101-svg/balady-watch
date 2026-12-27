@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | backend only (web: plan in `web/docs/renewal-stages-ui-plan.md`) |
-| Last updated | 2026-12-27, PR `feat/backend-renewal-v5-stages` |
+| Last updated | 2026-12-27, PR #164; follow-ups PR `fix/backend-renewal-v5-followups` |
 | Owners | backend: backend session · web: frontend session |
 | Design | [`renewal-stages-design.md`](renewal-stages-design.md) (owner answers 2026-12-23); `docs/rpa/OPERATOR_CONSOLE.md`; `web/docs/renewal-stages-ui-plan.md` |
 
@@ -60,6 +60,8 @@ From `app/authz.py` POLICY; nothing new was added.
 | task lists and the case timeline | unchanged | - | `TaskOut` | new: `stage_no` |
 | `POST /api/v1/tasks/{task_id}/complete`, hand-off decisions | unchanged | unchanged | unchanged | new refusal: 409 `code: proof_missing` |
 | `POST /api/v1/tasks/{task_id}/portal-submission` | `require("tasks","complete")` | `PortalSubmissionIn` (`portal_request_no`, `submitted_at`, `document_id`, `note`) | `TaskOut` | stage 3 by hand, on a handed-off `submit_renewal` task of a staged case |
+| `POST /api/v1/tasks/{task_id}/complete` | unchanged | `TaskComplete.new_expiry_date` (new, optional) | `TaskOut` | closing a handed-off `download_license` by hand: the new expiry date (after today); 422 on any other task |
+| `POST /api/v1/tasks/{task_id}/proof-recheck` | `require("tasks","complete")`, then the hand-off's assignee or `tasks:complete_escalated` | - | `TaskOut` | a handed-off step whose missing proof only the robot can read (Nafath) goes back to the agent as `pending`; 409 when the reading is stored, not a hand-off, another kind of step |
 | `PUT /api/v1/admin/renewal-versions/{kind}` | unchanged | `{"version": 5}` | unchanged | 409 with the Arabic list of what is missing |
 
 `StageOut`: `no`, `display_no`, `key`, `name_ar`, `status`, `proof[]` (`StageProof`),
@@ -99,6 +101,21 @@ Three layers enforce the rule: a person's finish (`stage_proof.require` in
 (`stage_proof.result_problems` in `robot_results`: the run fails), and the engine
 (`stage_gate.hold` before a later stage starts or the case closes).
 
+Follow-ups (findings on PR #164):
+- **Stage 12 by a person.** When the agent hands `close_case` to a person, their close
+  writes the archive record in the same transaction if every other stage is proven
+  (`stage_gate.archive_on_close`); `archive()` locks the case row and writes once.
+- **Stage 11 by hand.** A file never stands for `new_expiry` (`stage_proof.VALUE_KINDS`):
+  the person gives `new_expiry_date`, it is stored with the decision
+  (`tasks.check_result`), `renewal.new_expiry` prefers it, and the asset takes it when
+  the case closes (`asset.renewed`).
+- **Stage 4.** `blocked` only while the robot's reading is missing; with it stored the
+  person closes the task (`needs_human`). `proof_recheck.recheck` is the way back to the
+  robot (`task.proof_recheck`). In lists (`CaseItem.stage`) the status is computed from
+  open tasks alone and may say `blocked` where the case detail says `needs_human`.
+- **Robot callback.** A `done` result refused for missing proof is stored `failed`; the
+  same callback sent again is 409, by design (contract §5.3).
+
 Robot contract: reserved actions, `ROBOT_CONTRACT_VERSION` stays 3
 (`docs/rpa/BALADY_ROBOT_CONTRACT.md` §0, §2, §4). The Balady request number is the existing
 `request_number` output of `submit_renewal`.
@@ -115,6 +132,7 @@ web: to be filled by the frontend session (plan: `web/docs/renewal-stages-ui-pla
 | Another tenant and another branch: 404 | `tests/test_renewal_v5_stages.py::test_another_tenants_v5_case_is_a_404`, `::test_a_v5_case_outside_the_branch_scope_is_a_404` |
 | «تم» without proof 409; by-hand evidence; robot-only Nafath reading; the engine's gate; robot results; stage 3 by hand (403 / 409 / 422) | `tests/test_renewal_v5_proof.py` |
 | Switch: default 3, v4 works, v5 409 with the list, new cases only, other tenant | `tests/test_renewal_v5_switch.py`, `tests/test_renewal_switch.py` |
+| Handed-off `close_case` + archive once; by-hand download needs the date and renews the asset; Nafath status and recheck (403 / 404 / 409); repeated refused result 409 | `tests/test_renewal_v5_followups.py` |
 | Migration up and down, the refused downgrade | `tests/test_migrations.py::test_0031_downgrade_refuses_while_a_staged_template_is_stored` |
 | Route guard, audit, error codes, OpenAPI | `tests/test_route_guards.py`, `tests/test_audit_api.py`, `tests/test_api_errors.py`, `tests/test_openapi_export.py` |
 
@@ -132,7 +150,8 @@ web: to be filled by the frontend session (plan: `web/docs/renewal-stages-ui-pla
 - Stage keys: the design names none; 8 come from the UI plan, and `submit`, `fees`,
   `payment`, `payment_check` were added here. The owner may rename them before the web uses
   them.
-- After a negative Nafath reading the stage stays `blocked`: there is no re-read action yet.
+- A new Nafath reading after `proof-recheck` needs an active `read_nafath_status` robot; no
+  UiPath process implements that action yet.
 - `request_documents` (stage 5) is a human step; the automatic skip when valid documents are
   already stored is not built. `attach_documents` gets no input beyond the standard one.
 - Not built: the 5-day deadline, upload links, the needs-action page, the operator console,

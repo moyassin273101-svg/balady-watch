@@ -17,15 +17,16 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Case, Task, TemplateStep
+from app.models import ACTIVE_CASE_STATES, Case, Task, TemplateStep
 from app.services import audit, stage_proof
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import REVIEW_ROLES, HandoffError, hand_to_human, is_handoff
-from app.timeutil import as_utc, utc_now
+from app.timeutil import as_utc, riyadh_today, utc_now
 
 GATE_TOOL = "stage_gate"
 FINISHED: tuple[str, ...] = ("done", "skipped")
 EXPIRY_AR = "تاريخ الانتهاء الجديد يُسجَّل عند إغلاق خطوة تنزيل الرخصة يدويًا فقط"
+ENDED_AR = "هذه الحالة مغلقة"
 EXPIRY_PAST_AR = "تاريخ الانتهاء الجديد يجب أن يكون بعد تاريخ اليوم"
 HOLD_AR = "المرحلة {no} لم تكتمل بإثباتها. الناقص: {items}. تلزم مراجعة الخطوة وإرفاق الإثبات"
 
@@ -97,7 +98,8 @@ def _summary(item: dict[str, Any]) -> dict[str, Any]:
 def archive_on_close(session: Session, task: Task, at: datetime) -> bool:
     """A person closes the stage-12 step: with every other stage finished and proven, the
     archive record is written now, in the same transaction, so the step's own proof exists
-    when it is checked. True when the record exists afterwards. Flushes."""
+    when it is checked. True when the record exists afterwards; 409 when the case ended
+    (a cancellation that committed first) while this close waited for its row. Flushes."""
     case = task.case
     if not stage_proof.is_staged(case) or case.outcome is not None:
         return False
@@ -106,18 +108,23 @@ def archive_on_close(session: Session, task: Task, at: datetime) -> bool:
         if no != int(task.step.stage) and _lacking(ev, steps, closing=True) != []:
             return False
     archive(session, case, at)
-    return True
+    if case.state not in ACTIVE_CASE_STATES:
+        raise HandoffError(ENDED_AR)
+    return stage_proof.load(session, case).archive is not None
 
 
 def archive(session: Session, case: Case, at: datetime) -> bool:
     """The archive record of a staged case whose stages are all proven (hold() passed).
     Written once: the case row is locked and the record looked up again, so a second
     caller (a retried engine pass, a person's close) finds it. False when it exists, for
-    v3/v4 cases and for cases an outcome ended. Flushes."""
+    v3/v4 cases and for cases an outcome ended. The locked row is read again: a case that
+    was cancelled or closed while this call waited is not archived. Flushes."""
     if not stage_proof.is_staged(case) or case.outcome is not None:
         return False
-    session.execute(select(Case.id).where(Case.tenant_id == case.tenant_id,
-                                          Case.id == case.id).with_for_update())
+    session.scalars(select(Case).where(Case.tenant_id == case.tenant_id, Case.id == case.id)
+                    .with_for_update().execution_options(populate_existing=True)).one()
+    if case.outcome is not None or case.state not in ACTIVE_CASE_STATES:
+        return False
     ev = stage_proof.load(session, case)
     if ev.archive is not None:
         return False
@@ -138,7 +145,7 @@ def _given_expiry(task: Task, new_expiry: date | None, at: datetime) -> str | No
         return None
     if not is_handoff(task) or "new_expiry" not in (task.step.proof or ()):
         raise HandoffError(EXPIRY_AR, 422)
-    if new_expiry <= at.date():
+    if new_expiry <= riyadh_today(at):
         raise HandoffError(EXPIRY_PAST_AR, 422)
     return new_expiry.isoformat()
 

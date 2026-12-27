@@ -60,7 +60,7 @@ From `app/authz.py` POLICY; nothing new was added.
 | task lists and the case timeline | unchanged | - | `TaskOut` | new: `stage_no` |
 | `POST /api/v1/tasks/{task_id}/complete`, hand-off decisions | unchanged | unchanged | unchanged | new refusal: 409 `code: proof_missing` |
 | `POST /api/v1/tasks/{task_id}/portal-submission` | `require("tasks","complete")` | `PortalSubmissionIn` (`portal_request_no`, `submitted_at`, `document_id`, `note`) | `TaskOut` | stage 3 by hand, on a handed-off `submit_renewal` task of a staged case |
-| `POST /api/v1/tasks/{task_id}/complete` | unchanged | `TaskComplete.new_expiry_date` (new, optional) | `TaskOut` | closing a handed-off `download_license` by hand: the new expiry date (after today); 422 on any other task |
+| `POST /api/v1/tasks/{task_id}/complete` | unchanged | `TaskComplete.new_expiry_date` (new, optional) | `TaskOut` | closing a handed-off `download_license` by hand: the new expiry date (after today, the Riyadh day); 422 on any other task |
 | `POST /api/v1/tasks/{task_id}/proof-recheck` | `require("tasks","complete")`, then the hand-off's assignee or `tasks:complete_escalated` | - | `TaskOut` | a handed-off step whose missing proof only the robot can read (Nafath) goes back to the agent as `pending` and a new run of the step's robot is queued in the same transaction (also after three failed runs); 409 when the reading is stored, not a hand-off, another kind of step, or no active robot can read it (nothing changes) |
 | `PUT /api/v1/admin/renewal-versions/{kind}` | unchanged | `{"version": 5}` | unchanged | 409 with the Arabic list of what is missing |
 
@@ -104,7 +104,8 @@ Three layers enforce the rule: a person's finish (`stage_proof.require` in
 Follow-ups (findings on PR #164):
 - **Stage 12 by a person.** When the agent hands `close_case` to a person, their close
   writes the archive record in the same transaction if every other stage is proven
-  (`stage_gate.archive_on_close`); `archive()` locks the case row and writes once.
+  (`stage_gate.archive_on_close`); `archive()` locks the case row, reads it again and writes once; a case
+  cancelled or closed meanwhile is not archived and the close is refused (409).
 - **Stage 11 by hand.** A file never stands for `new_expiry` (`stage_proof.VALUE_KINDS`):
   the person gives `new_expiry_date`, it is stored with the decision
   (`tasks.check_result`), `renewal.new_expiry` prefers it, and the asset takes it when
@@ -132,7 +133,7 @@ web: to be filled by the frontend session (plan: `web/docs/renewal-stages-ui-pla
 | Another tenant and another branch: 404 | `tests/test_renewal_v5_stages.py::test_another_tenants_v5_case_is_a_404`, `::test_a_v5_case_outside_the_branch_scope_is_a_404` |
 | «تم» without proof 409; by-hand evidence; robot-only Nafath reading; the engine's gate; robot results; stage 3 by hand (403 / 409 / 422) | `tests/test_renewal_v5_proof.py` |
 | Switch: default 3, v4 works, v5 409 with the list, new cases only, other tenant | `tests/test_renewal_v5_switch.py`, `tests/test_renewal_switch.py` |
-| Handed-off `close_case` + archive once; by-hand download needs the date and renews the asset; Nafath status and recheck (403 / 404 / 409); repeated refused result 409 | `tests/test_renewal_v5_followups.py` |
+| Handed-off `close_case` + archive once, none for a case cancelled meanwhile; by-hand download needs the date and renews the asset; Nafath status and recheck (403 / 404 / 409); repeated refused result 409 | `tests/test_renewal_v5_followups.py` |
 | Migration up and down, the refused downgrade | `tests/test_migrations.py::test_0031_downgrade_refuses_while_a_staged_template_is_stored` |
 | Route guard, audit, error codes, OpenAPI | `tests/test_route_guards.py`, `tests/test_audit_api.py`, `tests/test_api_errors.py`, `tests/test_openapi_export.py` |
 

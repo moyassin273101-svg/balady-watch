@@ -3,13 +3,15 @@ its archive record written in the same transaction, once; a license download clo
 hand needs the new expiry date and the asset takes it; a Nafath step waiting for the
 robot's reading can be given back to the robot; a robot's repeated refused result is 409.
 No network."""
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.models import (
+    ACTIVE_CASE_STATES,
     AgentStep,
     AuditLog,
     Branch,
@@ -20,7 +22,7 @@ from app.models import (
     Task,
 )
 from app.services import agent_checks, robot_results, stage_gate
-from app.services.handoff import hand_to_human
+from app.services.handoff import HandoffError, hand_to_human
 from app.services.robot_errors import RobotError
 from tests.conftest import auth
 from tests.v5 import (
@@ -95,6 +97,21 @@ def test_the_close_step_is_refused_and_nothing_is_archived_over_an_unproven_stag
     assert _archives(session) == 0 and task.state != "done"
 
 
+def test_a_case_cancelled_while_the_close_waited_is_not_archived(
+        session: Session, case: Case) -> None:
+    task = advance(session, case, until="close_case")
+    hand_to_human(session, task, "ثقة الوكيل منخفضة", 0.4, T0)
+    session.commit()
+    assert case.state in ACTIVE_CASE_STATES
+    # Another transaction cancelled the case after this one had loaded it.
+    session.execute(update(Case).where(Case.id == case.id).values(state="cancelled")
+                    .execution_options(synchronize_session=False))
+    with pytest.raises(HandoffError) as refused:
+        stage_gate.require(session, task, None, T0)
+    assert refused.value.status == 409 and refused.value.code is None
+    assert _archives(session) == 0 and stage_gate.archive(session, case, T0) is False
+
+
 # --- 2. the license downloaded by hand ------------------------------------------------------
 
 
@@ -121,6 +138,15 @@ def test_a_download_closed_by_hand_needs_the_new_expiry_date(
         assert r.status_code == 422, r.text
     session.expire_all()
     assert task.state != "done"
+
+
+def test_today_for_the_new_expiry_is_the_riyadh_day(session: Session, case: Case) -> None:
+    task, file_id = _handed_download(session, case)
+    late = datetime(2026, 12, 27, 21, 30)                     # already 28 December in Riyadh
+    with pytest.raises(HandoffError) as refused:
+        stage_gate.require(session, task, file_id, late, date(2026, 12, 28))
+    assert refused.value.status == 422
+    assert stage_gate.require(session, task, file_id, late, date(2026, 12, 29)) == "2026-12-29"
 
 
 def test_the_date_given_by_hand_proves_the_stage_and_renews_the_asset(

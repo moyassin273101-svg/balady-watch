@@ -99,10 +99,13 @@ def task_runs(session: Session, task: Task) -> list[RobotRun]:
         .order_by(RobotRun.id.desc())).all())
 
 
-def request_agent_run(session: Session, task: Task, now: datetime | None = None) -> RobotRun:
+def request_agent_run(session: Session, task: Task, now: datetime | None = None,
+                      by: audit.Actor | None = None) -> RobotRun:
     """Queue the robot of the task's own step (the agent cannot choose another robot or
     action). Returns the unfinished run when there is one. The run waits for the account
-    lock and for the robot operator like any other (attended, DESIGN §8). Flushes."""
+    lock and for the robot operator like any other (attended, DESIGN §8). `by`: a person
+    asked for a new reading (proof_recheck): the run is theirs, and it is queued even
+    after the failed-run limit, which stops the agent, never a person. Flushes."""
     at = now or utc_now()
     tid = task.tenant_id
     if not is_agent_step(task):
@@ -118,7 +121,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     active = next((r for r in runs if r.status in ACTIVE_RUN_STATUSES), None)
     if active is not None:
         return active
-    if failed_runs(runs) >= MAX_FAILED_RUNS:
+    if by is None and failed_runs(runs) >= MAX_FAILED_RUNS:
         raise CheckError("فشل الروبوت في هذه المهمة أكثر من الحد المسموح")
     try:
         account = robots.account_by_key(session, tid, definition.account_key)
@@ -127,7 +130,8 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
     run = RobotRun(tenant_id=tid, case_id=task.case_id, task_id=task.id,
                    robot_definition_id=definition.id, portal_account_id=account.id,
                    action=definition.action, mode=definition.mode,
-                   provider=definition.provider, requested_by=None, status="queued",
+                   provider=definition.provider, status="queued",
+                   requested_by=by.user_id if by is not None else None,
                    created_at=at)
     try:
         with session.begin_nested():
@@ -137,7 +141,7 @@ def request_agent_run(session: Session, task: Task, now: datetime | None = None)
         raise CheckError("يوجد تشغيل جارٍ بالفعل لهذه المهمة") from e
     robots.acquire(session, run, at)
     robots.emit_run(session, run)
-    robots.audit_run(session, run, audit.AGENT, "start")
+    robots.audit_run(session, run, by or audit.AGENT, "start")
     return run
 
 

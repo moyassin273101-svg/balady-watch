@@ -61,7 +61,7 @@ From `app/authz.py` POLICY; nothing new was added.
 | `POST /api/v1/tasks/{task_id}/complete`, hand-off decisions | unchanged | unchanged | unchanged | new refusal: 409 `code: proof_missing` |
 | `POST /api/v1/tasks/{task_id}/portal-submission` | `require("tasks","complete")` | `PortalSubmissionIn` (`portal_request_no`, `submitted_at`, `document_id`, `note`) | `TaskOut` | stage 3 by hand, on a handed-off `submit_renewal` task of a staged case |
 | `POST /api/v1/tasks/{task_id}/complete` | unchanged | `TaskComplete.new_expiry_date` (new, optional) | `TaskOut` | closing a handed-off `download_license` by hand: the new expiry date (after today); 422 on any other task |
-| `POST /api/v1/tasks/{task_id}/proof-recheck` | `require("tasks","complete")`, then the hand-off's assignee or `tasks:complete_escalated` | - | `TaskOut` | a handed-off step whose missing proof only the robot can read (Nafath) goes back to the agent as `pending`; 409 when the reading is stored, not a hand-off, another kind of step |
+| `POST /api/v1/tasks/{task_id}/proof-recheck` | `require("tasks","complete")`, then the hand-off's assignee or `tasks:complete_escalated` | - | `TaskOut` | a handed-off step whose missing proof only the robot can read (Nafath) goes back to the agent as `pending` and a new run of the step's robot is queued in the same transaction (also after three failed runs); 409 when the reading is stored, not a hand-off, another kind of step, or no active robot can read it (nothing changes) |
 | `PUT /api/v1/admin/renewal-versions/{kind}` | unchanged | `{"version": 5}` | unchanged | 409 with the Arabic list of what is missing |
 
 `StageOut`: `no`, `display_no`, `key`, `name_ar`, `status`, `proof[]` (`StageProof`),
@@ -111,7 +111,7 @@ Follow-ups (findings on PR #164):
   the case closes (`asset.renewed`).
 - **Stage 4.** `blocked` only while the robot's reading is missing; with it stored the
   person closes the task (`needs_human`). `proof_recheck.recheck` is the way back to the
-  robot (`task.proof_recheck`). In lists (`CaseItem.stage`) the status is computed from
+  robot (`task.proof_recheck`, with the id of the run it queued). In lists (`CaseItem.stage`) the status is computed from
   open tasks alone and may say `blocked` where the case detail says `needs_human`.
 - **Robot callback.** A `done` result refused for missing proof is stored `failed`; the
   same callback sent again is 409, by design (contract §5.3).

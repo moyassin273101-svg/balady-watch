@@ -9,8 +9,17 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import AgentStep, AuditLog, Branch, Case, RobotRun, Task
-from app.services import robot_results, stage_gate
+from app.models import (
+    AgentStep,
+    AuditLog,
+    Branch,
+    Case,
+    RobotDefinition,
+    RobotRun,
+    RobotRunStep,
+    Task,
+)
+from app.services import agent_checks, robot_results, stage_gate
 from app.services.handoff import hand_to_human
 from app.services.robot_errors import RobotError
 from tests.conftest import auth
@@ -154,6 +163,20 @@ def test_the_expiry_date_has_no_place_on_another_task(
 # --- 4. the Nafath reading: status and the way back to the robot ----------------------------
 
 
+def _queued_reading(session: Session, task: Task) -> RobotRun:
+    session.expire_all()
+    return session.query(RobotRun).filter(
+        RobotRun.task_id == task.id, RobotRun.action == "read_nafath_status",
+        RobotRun.status.in_(("queued", "ready"))).one()
+
+
+def _finish_run(session: Session, run: RobotRun, result: dict[str, str]) -> None:
+    run.status, run.result_json, run.finished_at = "done", result, T0
+    session.add(RobotRunStep(tenant_id=run.tenant_id, run_id=run.id, seq=10,
+                             name="open_portal", status="success", screenshot_key="k/s"))
+    session.commit()
+
+
 def _recheck(api_client: TestClient, task: Task, email: str = MANAGER):  # noqa: ANN202
     return api_client.post(f"/api/v1/tasks/{task.id}/proof-recheck", headers=auth(email))
 
@@ -197,11 +220,39 @@ def test_a_blocked_nafath_step_goes_back_to_the_robot_and_is_proven_by_a_new_rea
     assert session.query(AgentStep).filter_by(tool="proof_recheck").count() == 1
     assert _stage(api_client, case, "nafath")["status"] == "running"
     assert _recheck(api_client, task).status_code == 409      # no longer a hand-off
-    add_run(session, task, "read_nafath_status", {"approved": "true", "read_at": "y"})
+    new = _queued_reading(session, task)                      # the robot reads again
+    assert new.requested_by is not None and row.after["robot_run_id"] == new.id
+    assert agent_checks.request_agent_run(session, task, T0).id == new.id   # the agent waits
+    _finish_run(session, new, {"approved": "true", "read_at": "y"})
     finish(session, task, proof=False)                        # the agent passes the check
     step(session, case)
     assert _stage(api_client, case, "nafath")["status"] == "done_with_proof"
     assert current(session, case).step.key == "request_documents"
+
+
+def test_a_recheck_reads_again_after_three_failed_runs_and_needs_an_active_robot(
+        api_client: TestClient, session: Session, case: Case) -> None:
+    task = advance(session, case, until="nafath_verify")
+    for _ in range(3):
+        failed = add_run(session, task, "read_nafath_status", {})
+        failed.status, failed.error_code = "failed", "SYSTEM_ERROR"
+    hand_to_human(session, task, "فشل الروبوت ثلاث مرات", 1.0, T0)
+    session.commit()
+    with pytest.raises(agent_checks.CheckError):              # the agent itself is stopped
+        agent_checks.request_agent_run(session, task, T0)
+    session.rollback()
+    robot = session.query(RobotDefinition).filter_by(action="read_nafath_status").one()
+    robot.is_active = False
+    session.commit()
+    r = _recheck(api_client, task)                            # nobody could read it
+    assert r.status_code == 409, r.text
+    session.expire_all()
+    assert task.state != "pending" and (task.check_result or {}).get("handoff") is True
+    assert session.query(AuditLog).filter_by(action="task.proof_recheck").count() == 0
+    robot.is_active = True
+    session.commit()
+    assert _recheck(api_client, task).status_code == 200
+    assert _queued_reading(session, task).status in ("queued", "ready")
 
 
 def test_the_recheck_is_for_a_robot_only_proof_and_stays_in_scope(

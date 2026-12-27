@@ -30,6 +30,8 @@ python cli.py intake-cleanup         # daily: unconfirmed uploads and previews p
 python cli.py add-license cert.pdf --branch RYD-001
 python cli.py create-admin admin@deraah.test   # first admin (roles live in the platform DB)
 python cli.py set-robot-operator you@deraah.test   # robot_operator role + balady_main operator/Nafath owner
+python cli.py set-console-operator robot.pc1@deraah.test   # robot_console role for the robot PC's device user
+python cli.py console-test-run --process Balady_License   # dev only, local DB: one ready run for the console (docs/features/robot-console-test.md)
 python cli.py test-llm               # check the configured LLM provider
 python cli.py agent-check 12         # run the Renewal Agent on task 12 (real LLM call)
 python cli.py export-openapi         # regenerate openapi.json after any API change

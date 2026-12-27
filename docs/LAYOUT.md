@@ -63,6 +63,8 @@ app/
     robot_definitions.py  which robot serves a step, robot steps of the templates, versions
     robot_registry.py     admin-managed robot definitions (seed only missing, audited),
                      set_robot_operator() for the CLI
+    console_harness.py    the robot console's local test harness: set_console_operator(),
+                     create_test_run() (development, local database only)
     robot_views.py   robot read models: run item, case runs, account queue, diagnostics,
                      case documents, a task's robot / can_run_robot
     storage.py       S3 (screenshots, documents); MemoryStorage in tests
@@ -202,7 +204,8 @@ openapi.json         generated API contract consumed by web/
 cli.py               Typer CLI (init, seed, import, status, check, add-license, create-admin,
                      set-robot-operator, agent-check, worker, export-openapi); cli_demo.py:
                      demo-users, demo-seed, demo-run (docs/DEMO_SCRIPT.md); cli_intake.py:
-                     intake-cleanup (daily)
+                     intake-cleanup (daily); cli_console.py: set-console-operator,
+                     console-test-run (docs/features/robot-console-test.md)
 ```
 alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 regions/assets → 0004 legacy
                      → 0005 users/roles/audit → 0006 user_roles unique → 0007 cases

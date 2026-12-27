@@ -43,6 +43,7 @@ pick a feature up without reading its whole history.
 | Balady violations: the daily snapshot robot, alerts, list and summary | [`violations.md`](violations.md) | backend; web screen not built | `POST /api/v1/rpa/batch/balady_violations/snapshot`, `GET /api/v1/violations`, `GET /api/v1/violations/summary` | 2026-12-24 |
 | Balady renewal v5: 12 stages with a status and a proof each, per-tenant switch, stage 3 by hand | [`renewal-v5-stages.md`](renewal-v5-stages.md) | backend; web screens not built | `GET /api/v1/cases/{case_id}` (`stages`, `stage_total`, `current_stage`), `GET /api/v1/cases` (`stage`), `POST /api/v1/tasks/{task_id}/portal-submission`, `POST /api/v1/tasks/{task_id}/proof-recheck`, `PUT /api/v1/admin/renewal-versions/{kind}` (5) | 2026-12-27 |
 | Robot console MVP: one robot PC picks up ready runs and starts them | [`robot-console.md`](robot-console.md) | backend; `/robot-console` (web); admin screen not built | `GET /api/v1/rpa/console/config`, `GET /api/v1/rpa/console/stream`, `POST /api/v1/rpa/console/runs/{run_id}/reserve`, `POST /api/v1/rpa/console/heartbeat` | 2026-12-27 |
+| Robot console local test: the device role and one ready run from the CLI (development only) | [`robot-console-test.md`](robot-console-test.md) | CLI `set-console-operator`, `console-test-run` | none (no API change) | 2026-12-27 |
 
 Features built before this rule (2026-12-13) get their file the next time a PR changes them:
 cases list, assets and dashboard summary, my tasks and approvals, document upload, robot

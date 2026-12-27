@@ -10,6 +10,7 @@ from app.models import BATCH_ACTIONS, SessionLocal
 from app.services import audit
 from app.services import robot_clients as svc
 from app.tenancy import current_tenant
+from cli_console import register as register_console
 from cli_renewal import register as register_renewal
 
 ACTIONS_HELP = "Batch action, repeat for several: " + ", ".join(BATCH_ACTIONS)
@@ -29,6 +30,7 @@ def _fail(con: Console, e: svc.RobotClientError) -> None:
 
 def register(cli: typer.Typer, con: Console) -> None:
     register_renewal(cli, con)          # renewal-version (cli.py is at its size limit)
+    register_console(cli, con)          # set-console-operator, console-test-run
 
     @cli.command("robot-client-create")
     def create(key: str, name: str = typer.Option(..., help="Arabic display name"),

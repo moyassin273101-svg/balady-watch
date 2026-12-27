@@ -30,8 +30,10 @@ interface AppHeaderProps {
  */
 export function AppHeader({ items, pathname, displayName, roleNames, onLogout }: AppHeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const bar = items.filter((item) => !item.more);
-  const more = items.filter((item) => item.more);
+  // A user whose only links sit under «المزيد» (the robot PC's console) gets them in the bar.
+  const flat = items.every((item) => item.more);
+  const bar = flat ? items : items.filter((item) => !item.more);
+  const more = flat ? [] : items.filter((item) => item.more);
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface">

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { apiTime, formatDate, formatDateTime, parseApiDate, parseApiDateTime } from "./datetime";
+import { apiTime, formatDate, formatDateTime, parseApiDate, parseApiDateTime, riyadhTime } from "./datetime";
 
 // A device far from Riyadh: results must not depend on the device's time zone.
 const deviceTz = process.env.TZ;
@@ -91,5 +91,12 @@ describe("formatDate", () => {
 
   it("shows a dash for an invalid value", () => {
     expect(formatDate("2026-02-30")).toBe("—");
+  });
+});
+
+describe("riyadhTime", () => {
+  it("gives the Riyadh clock with seconds, whatever the device's time zone", () => {
+    expect(riyadhTime(new Date(Date.UTC(2026, 11, 27, 5, 38, 9)))).toBe("08:38:09");
+    expect(riyadhTime(new Date(Date.UTC(2026, 11, 27, 21, 0, 0)))).toBe("00:00:00");
   });
 });

@@ -119,6 +119,27 @@ describe("launchWithRobotJs", () => {
   });
 });
 
+describe("startWithRobotJs", () => {
+  it("says how the job ended, without its output or its error", async () => {
+    const { startWithRobotJs } = await freshModule();
+    sdk.startJob.mockResolvedValueOnce({ out_Token: TOKEN });
+    const good = await startWithRobotJs(launch);
+    expect(good.outcome).toBe("started");
+    await expect(good.outcome === "started" && good.finished).resolves.toBe(true);
+
+    sdk.startJob.mockRejectedValueOnce(new Error(`faulted ${TOKEN}`));
+    const bad = await startWithRobotJs(launch);
+    await expect(bad.outcome === "started" && bad.finished).resolves.toBe(false);
+  });
+
+  it("starts nothing when the process is not on this PC", async () => {
+    sdk.getProcesses.mockResolvedValue([]);
+    const { startWithRobotJs } = await freshModule();
+    await expect(startWithRobotJs(launch)).resolves.toEqual({ outcome: "processMissing" });
+    expect(sdk.startJob).not.toHaveBeenCalled();
+  });
+});
+
 describe("checkRobotJs", () => {
   it("lists the local process names", async () => {
     const { checkRobotJs } = await freshModule();

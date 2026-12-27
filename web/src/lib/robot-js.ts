@@ -58,21 +58,40 @@ export async function checkRobotJs(): Promise<RobotJsCheck> {
   return Array.isArray(result) ? { status: "ok", names: result } : { status: result, names: [] };
 }
 
+/** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
+export type RobotJsStart =
+  | { outcome: "started"; finished: Promise<boolean> }
+  | { outcome: Exclude<RobotJsOutcome, "started"> };
+
 /**
- * Start the launch block's process on the local attended robot. The job is not awaited:
- * it ends when the robot finishes, and the robot reports through the platform callbacks.
+ * Start the launch block's process on the local attended robot (`createJob` + `startJob`,
+ * @uipath/robot 1.3.3). `startJob`'s promise settles when the job ends: `finished` carries
+ * that, and never the job's output or its error (they may hold the run's token).
  */
-export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOutcome> {
+export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStart> {
   const sdk = await loadRobotJs();
-  if (!sdk) return "missing";
-  return withMissingComponents(async () => {
+  if (!sdk) return { outcome: "missing" };
+  const result = await withMissingComponents(async () => {
     sdk.init();
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
-    if (!process) return "processMissing";
+    if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
-    void sdk.startJob(job).catch(() => undefined);
-    return "started";
+    return {
+      finished: sdk.startJob(job).then(
+        () => true,
+        () => false,
+      ),
+    };
   });
+  return typeof result === "string" ? { outcome: result } : { outcome: "started", finished: result.finished };
+}
+
+/**
+ * Start the process without waiting for the job: it ends when the robot finishes, and the
+ * robot reports through the platform callbacks.
+ */
+export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOutcome> {
+  return (await startWithRobotJs(launch)).outcome;
 }
 
 /** Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error. */

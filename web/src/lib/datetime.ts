@@ -135,6 +135,20 @@ export function riyadhClock(now: Date): string {
   return `${parts.hour}:${parts.minute}`;
 }
 
+const riyadhTimeFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: RIYADH,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/** The time in Riyadh as "HH:MM:SS" (24 hours), for a moment the screen itself recorded. */
+export function riyadhTime(at: Date): string {
+  const parts = Object.fromEntries(riyadhTimeFmt.formatToParts(at).map((p) => [p.type, p.value]));
+  return `${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
 /** Riyadh has no daylight saving: always UTC+03:00. */
 export const RIYADH_OFFSET = "+03:00";
 

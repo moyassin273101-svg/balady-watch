@@ -20,6 +20,7 @@ export const PAGE_TITLE_KEYS = {
   "/branches/[id]": "pageTitles.branch",
   "/branches/import": "masterImport.title",
   "/robots": "nav.robots",
+  "/robot-console": "nav.robotConsole",
   "/calendar": "nav.calendar",
   "/reports": "nav.reports",
   "/audit": "nav.audit",

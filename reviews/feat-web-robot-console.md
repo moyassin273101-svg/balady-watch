@@ -1,8 +1,8 @@
 # Review: feat/web-robot-console
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.
+**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.
 
 ## Round 1
 
@@ -29,3 +29,28 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: ex
 - On desktop, «كونسول الروبوت» sits under «المزيد»; for the `robot_console` user it is their only link, so the bar shows just «المزيد» (mobile shows it in the menu).
 - The generated contract already has the console schemas (`zConsoleConfig`, `zConsoleReservation`, `zGetConfigRpaConsoleConfigGetResponse`, `zHeartbeatRpaConsoleHeartbeatPostBody`, …), so the new `api-contract.ts` entries resolve.
 - The `event-stream.ts` extraction looks behaviour-preserving for `case-stream.ts`; `robot-js.ts` keeps the token out of returned values and errors.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.) - origin/main...fb68ace106b7 on 2026-12-27 08:46._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** `web/src/lib/robot-console.ts:192` — rule 1.1: `take()` sets `current` and registers `jobEnded` without checking that the take still owns the live job. If the page is left and re-entered (or «إعادة الاتصال» is pressed via `restart()`) while `reserve` or `robot.start` is in flight, the old take's start resolves into the new cycle: it overwrites `current` (clobbering a job the new cycle already started) and its `jobEnded` (`:222-233`) later clears `current` and calls `pump()`, so the console reports the wrong running process and can reserve/start another run while the newer one still runs. Fix: after `robot.start`, only `set({ current: run })` when there is no `current` (or tag the job and keep the older one out of `current`); in `jobEnded`, clear `current` only when `this.snapshot.current?.runId === run.runId`; add a test where a stopped cycle's `robot.start` settles after a restart.
+
+2. **[minor]** `web/src/lib/robot-js.ts:51` (and `web/src/lib/robot-console.ts:121`) — rule 1.1: `checkRobotJs`/`startWithRobotJs` race the SDK call only against the `missing-components` event; neither has a timeout, and `checkRobot` puts the page in `robot: "checking"` for the duration. If the SDK call never settles (e.g. the local robot waits on the consent prompt, the case `docs/features/robot-console.md:130` says was never tried), the page stays on «جارٍ فحص الاتصال…» forever: «إعادة الفحص» is only rendered when `robot` is `ok` (AllowedProcesses) or `missing`/`failed` (SetupSteps), so there is no control and queued ready runs never start. Fix: add a timeout in `withMissingComponents`/`checkRobot` (map to `"failed"`), and/or render the recheck control while `robot === "checking"`.
+
+3. **[minor]** `web/src/components/layout/app-header.tsx:34` — rule 8.1: the new visibility rule ("when every allowed link sits under «المزيد», show them in the bar") is new user-visible behaviour with no test, and it lives in a 2-line branch inside the component, unlike the rest of the navigation rules. Fix: move it into `nav.ts` (e.g. `splitNavItems(items): { bar, more }`) and add a `nav.test.ts` case for `["rpa_console:listen"]` (bar has `/robot-console`, `more` empty) and for `[]`.
+
+4. **[nit]** `web/src/lib/robot-console.ts:88` — rule 1.2: `AllowedProcesses` (`web/src/components/robot-console/console-status.tsx:128`) renders «إعادة الفحص» whenever `robot === "ok"`, but `recheck()` returns silently while a run is being reserved or started (`taking !== null`): the click does nothing and says nothing. Fix: expose the "taking" state so the button is disabled/hidden (or let the recheck run once the take ends).
+
+5. **[nit]** `web/src/lib/robot-console.ts:70` — rule 1.1: `timers` never drops a timeout that has fired, and `attempts` keeps an entry for a run whose transient reserve failure was followed by success or by 409/404 (`reserveFailed` only deletes on the final failure, `:214`). On a robot PC left open for days both grow with every failed reserve. Fix: remove the timer from `timers` when its callback runs (the `cycle` check already guards it) and delete the `attempts` entry in the `take` success path and before the 409/404 return.
+
+### Notes
+- Round 1's findings all appear addressed: recheck available whenever Robot JS answers, offline timer armed once per outage, `configError.status` passed to `ErrorState` (403 → `NoPermissionState`), `taking` released in `stop()`, `riyadhTime` and the stop/start "job kept on return" tests added.
+- The PR body is not in the diff: confirm the "MCP verification" and "Security review (Claude, extra layer)" sections exist and that the feature file is linked (checklists 9.1, 10.3).
+- A `failed` start keeps `robot: "ok"` and the heartbeat running while the run is skipped; that matches the handoff's "Start failures" paragraph but sits beside the "no heartbeat while Robot JS does not reach the robot" line — worth confirming which is intended.
+- Reserve retries a 429 after the fixed 5 s and drops `ApiError.retryAfter`; it matches the handoff text, just noting it will usually be refused again until the window passes.
+- `docs/features/robot-console.md` says the role is «جهاز الروبوت» while `web/src/i18n/ar.json` labels `robot_console` as «كونسول الروبوت»; harmless, but one name would read better.

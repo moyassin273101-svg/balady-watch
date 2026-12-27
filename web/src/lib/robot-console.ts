@@ -8,6 +8,9 @@ import {
   OFFLINE_AFTER_MS,
   RESERVE_ATTEMPTS,
   RESERVE_RETRY_MS,
+  RESERVE_TIMEOUT_MS,
+  ROBOT_ANSWER_MS,
+  within,
   type ConsoleDeps,
   type ConsoleError,
   type ConsoleHistoryItem,
@@ -39,6 +42,8 @@ export class RobotConsole {
   private stopped = true;
   /** Bumped by start() and stop(): what an older cycle was waiting for is dropped. */
   private cycle = 0;
+  /** Robot JS checks asked so far: an answer to an older one is dropped. */
+  private checks = 0;
   private closeStream: (() => void) | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private beatTimer: ReturnType<typeof setInterval> | null = null;
@@ -69,7 +74,9 @@ export class RobotConsole {
     this.stopBeats();
     for (const timer of this.timers) clearTimeout(timer);
     if (this.offlineTimer !== null) clearTimeout(this.offlineTimer);
-    [this.timers, this.offlineTimer, this.queue, this.taking] = [[], null, [], null];
+    // `taking` stays: a reserve or a start in flight still ends (each has a time limit), and
+    // until then nothing else is reserved, also after the page is opened again.
+    [this.timers, this.offlineTimer, this.queue] = [[], null, []];
     this.attempts.clear();
     this.set({ connection: "connecting", streamError: null, waiting: 0 });
   }
@@ -117,9 +124,16 @@ export class RobotConsole {
   }
 
   private async checkRobot(cycle: number): Promise<void> {
+    const asked = ++this.checks;
     this.set({ robot: "checking" });
-    const check = await this.deps.robot.check().catch((): RobotJsCheck => ({ status: "failed", names: [] }));
-    if (cycle !== this.cycle) return;
+    const answer = this.deps.robot.check().catch((): RobotJsCheck => ({ status: "failed", names: [] }));
+    // Robot JS may never answer (it waits for the consent): the page must not wait with it.
+    const check = await within(answer, ROBOT_ANSWER_MS, null);
+    if (cycle !== this.cycle || asked !== this.checks) return;
+    if (!check) {
+      this.stopBeats();
+      return this.set({ robot: "noAnswer", notInstalled: [] });
+    }
     const allowed = this.snapshot.config?.processes ?? [];
     const ok = check.status === "ok";
     this.set({ robot: check.status, notInstalled: ok ? allowed.filter((name) => !check.names.includes(name)) : [] });
@@ -163,35 +177,47 @@ export class RobotConsole {
     if (!next) return;
     this.taking = next.runId;
     this.set({ waiting: this.queue.length });
-    const cycle = this.cycle;
-    // A take of an older cycle (stopped meanwhile) must not free or feed the newer one.
-    void this.take(next, config, cycle).finally(() => {
-      if (cycle !== this.cycle) return;
+    // One run in flight, whatever happens to the page meanwhile (left, opened again,
+    // reconnected): its events are ignored and nothing else is reserved until it settles.
+    const settled = this.take(next, config).catch(() => undefined);
+    void settled.finally(() => {
       this.taking = null;
       this.pump();
     });
   }
 
-  private async take(ready: RunReady, config: ConsoleConfig, cycle: number): Promise<void> {
-    const reserved = await this.deps.reserve(ready.runId);
-    if (cycle !== this.cycle) return;
-    if (!reserved.ok) return this.reserveFailed(ready, reserved.status, reserved.message, cycle);
+  private async take(ready: RunReady, config: ConsoleConfig): Promise<void> {
+    const noAnswer = { ok: false as const, status: 0, message: "" };
+    const reserved = await within(this.deps.reserve(ready.runId), RESERVE_TIMEOUT_MS, noAnswer);
+    if (!reserved.ok) return this.reserveFailed(ready, reserved.status, reserved.message);
+    // The page was left meanwhile: nothing is started; the server releases the reservation.
+    if (this.stopped) return;
     const { launch } = reserved.value;
     const process = launch.process_name;
     if (!isAllowedLaunch(config, launch)) return this.skip(ready.runId, { key: "notAllowed", process });
-    const started = await this.deps.robot.start(launch).catch((): RobotJsStart => ({ outcome: "failed" }));
-    if (started.outcome !== "started") {
-      if (started.outcome === "missing") {
-        this.set({ robot: "missing" });
-        this.stopBeats();
-      }
-      return this.skip(ready.runId, { key: started.outcome, process });
+    const run = (): ConsoleRun => ({ ...ready, processName: process, startedAt: this.now() });
+    const starting = this.deps.robot.start(launch).catch((): RobotJsStart => ({ outcome: "failed" }));
+    const limit = Math.max(config.start_seconds, 1) * 1000; // the server releases the run then
+    const started = await within<RobotJsStart | { outcome: "noAnswer" }>(starting, limit, { outcome: "noAnswer" });
+    if (started.outcome === "started") return this.adopt(run(), started.finished);
+    // A start answered late (the consent given at last) is still a job on this PC.
+    if (started.outcome === "noAnswer") {
+      void starting.then((late) => late.outcome === "started" && this.adopt(run(), late.finished));
     }
-    const run: ConsoleRun = { ...ready, processName: process, startedAt: this.now() };
+    if (started.outcome === "missing" || started.outcome === "noAnswer") {
+      this.set({ robot: started.outcome });
+      this.stopBeats();
+    }
+    this.skip(ready.runId, { key: started.outcome, process });
+  }
+
+  /** A job started on this PC becomes the one running process (never a second one). */
+  private adopt(run: ConsoleRun, finished: Promise<boolean>): void {
+    if (this.snapshot.current) return;
     this.released = false;
     this.set({ current: run });
-    void started.finished.then((ok) => this.jobEnded(run, ok));
-    if (cycle === this.cycle) void this.beat(cycle);
+    void finished.then((ok) => this.jobEnded(run, ok));
+    if (!this.stopped) void this.beat(this.cycle);
   }
 
   /** The reservation is the server's to release (start timeout); this device leaves the run. */
@@ -200,9 +226,10 @@ export class RobotConsole {
     this.set({ error: { ...error, run: runId } });
   }
 
-  private reserveFailed(ready: RunReady, status: number, message: string, cycle: number): void {
+  private reserveFailed(ready: RunReady, status: number, message: string): void {
     // 409 / 404: another device or the operator's browser took it, or it is gone. Not an error.
-    if (status === 409 || status === 404) return;
+    if (status === 409 || status === 404 || this.stopped) return;
+    const cycle = this.cycle;
     const tried = (this.attempts.get(ready.runId) ?? 0) + 1;
     const transient = status === 0 || status === 429 || status >= 500;
     if (transient && tried < RESERVE_ATTEMPTS) {
@@ -222,7 +249,8 @@ export class RobotConsole {
   private jobEnded(run: ConsoleRun, ok: boolean): void {
     const item: ConsoleHistoryItem = { ...run, endedAt: this.now(), outcome: ok ? "finished" : "faulted" };
     const patch: Partial<ConsoleSnapshot> = {
-      current: null,
+      // Only the job the page shows is cleared: an older one ending must not free the PC.
+      current: this.snapshot.current?.runId === run.runId ? null : this.snapshot.current,
       history: [item, ...this.snapshot.history].slice(0, HISTORY_LIMIT),
     };
     if (!ok) patch.error = { key: "faulted", run: run.runId, process: run.processName };

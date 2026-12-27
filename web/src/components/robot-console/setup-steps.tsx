@@ -6,7 +6,7 @@ import { RotateCw } from "lucide-react";
 const STEPS = ["assistant", "addon", "consent", "processes"] as const;
 
 /** Shown when Robot JS does not reach the local robot: what to install, in order. */
-export function SetupSteps({ status, onRecheck }: { status: "missing" | "failed"; onRecheck: () => void }) {
+export function SetupSteps({ status, onRecheck }: { status: "missing" | "failed" | "noAnswer"; onRecheck: () => void }) {
   const t = useTranslate();
   return (
     <section

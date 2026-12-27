@@ -38,7 +38,7 @@ export function RobotConsoleView() {
           </p>
           <ConsoleErrorArea error={state.error} onDismiss={() => robotConsole.dismissError()} />
           <ConsoleStatus state={state} onReconnect={() => robotConsole.restart()} />
-          {(state.robot === "missing" || state.robot === "failed") && (
+          {state.robot !== "ok" && state.robot !== "checking" && (
             <SetupSteps status={state.robot} onRecheck={() => robotConsole.recheck()} />
           )}
           <AllowedProcesses state={state} onRecheck={() => robotConsole.recheck()} />

@@ -24,7 +24,7 @@ function Line({ tone, children }: { tone: Tone; children: ReactNode }) {
 }
 
 const CONNECTION_TONE = { listening: "ok", offline: "bad", connecting: "busy" } as const;
-const ROBOT_TONE = { ok: "ok", missing: "bad", failed: "bad", checking: "busy" } as const;
+const ROBOT_TONE = { ok: "ok", missing: "bad", failed: "bad", noAnswer: "bad", checking: "busy" } as const;
 
 /** The four things the operator checks at a glance: connection, robot, process, heartbeat. */
 export function ConsoleStatus({ state, onReconnect }: { state: ConsoleSnapshot; onReconnect: () => void }) {

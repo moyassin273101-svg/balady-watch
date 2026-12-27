@@ -93,6 +93,14 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   name): shown in the error area; the run is left to the server's start timeout, and this
   device does not reserve it again until «إعادة الفحص» (in the setup steps, and in the
   allowed-processes card whenever Robot JS answers).
+- **Robot JS does not answer** (it may wait for the operator's consent): a check gives up
+  after 20 s and a start after `start_seconds`; the page shows «لم يُجب روبوت UiPath…» with
+  the setup steps and «إعادة الفحص», and reserves nothing. A start that answers later is
+  still shown as the running process.
+- **One run in flight:** while a run is being reserved or started nothing else is reserved,
+  also across a reconnect or leaving and reopening the page; a `run_ready` for that run is
+  ignored. A reserve gives up after 30 s. If the page was left before the reserve came back,
+  nothing is started.
 - **Heartbeat:** every `heartbeat_seconds`, with `run_id` while a job runs. A 404 for the run
   (the server released it) is shown, and the page beats as idle from then on. **No heartbeat
   and no reserve while Robot JS does not reach the robot**, so the platform's offline alert
@@ -104,7 +112,7 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
 | Config failed | the API's Arabic message with «إعادة المحاولة» (403: the shared no-permission state) |
 | Listening | «متصل: يستمع للتشغيلات الجاهزة» |
 | Offline | «غير متصل: تُعاد محاولة الاتصال تلقائيًا» after 5 s without the stream (the server ends it at the token's expiry; a quick reconnect is not shown); a stream refused for good shows the message and «إعادة الاتصال» |
-| Robot JS missing / refused | numbered setup steps (Assistant, the Robot JavaScript add-on, the consent, the processes) and «إعادة الفحص» |
+| Robot JS missing / refused / no answer | numbered setup steps (Assistant, the Robot JavaScript add-on, the consent, the processes) and «إعادة الفحص» |
 | No allowed process | «لم تُحدَّد لهذا الجهاز أي عملية مسموح بها…» |
 | Running | the process name, the run number, the start time; waiting runs counted |
 | Empty history | «لم تبدأ أي عملية منذ فتح هذه الصفحة.» |

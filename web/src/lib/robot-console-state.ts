@@ -22,14 +22,15 @@ export interface ConsoleHistoryItem extends ConsoleRun {
 
 /** i18n key under `robotConsole.error`, its values, and the API's own Arabic text if any. */
 export interface ConsoleError {
-  key: "missing" | "processMissing" | "failed" | "notAllowed" | "reserve" | "faulted" | "released";
+  key: "missing" | "noAnswer" | "processMissing" | "failed" | "notAllowed" | "reserve" | "faulted" | "released";
   run: number;
   process?: string;
   detail?: string;
 }
 
 export type Connection = "connecting" | "listening" | "offline";
-export type RobotState = "checking" | RobotJsCheck["status"];
+/** "noAnswer": Robot JS did not answer in time (often: it waits for the operator's consent). */
+export type RobotState = "checking" | "noAnswer" | RobotJsCheck["status"];
 
 export interface ConsoleSnapshot {
   phase: "loading" | "configError" | "ready";
@@ -68,6 +69,9 @@ export const RESERVE_RETRY_MS = 5000;
 export const RESERVE_ATTEMPTS = 3;
 /** A dropped stream reconnects on its own: "offline" is shown only if it lasts this long. */
 export const OFFLINE_AFTER_MS = 5000;
+/** Robot JS is given this long to answer a check; a reserve this long to come back. */
+export const ROBOT_ANSWER_MS = 20_000;
+export const RESERVE_TIMEOUT_MS = 30_000;
 export const DEFAULT_HEARTBEAT_SECONDS = 30;
 
 export const INITIAL_SNAPSHOT: ConsoleSnapshot = {
@@ -89,4 +93,13 @@ export const INITIAL_SNAPSHOT: ConsoleSnapshot = {
 /** The allow-list: a UiPath launch whose process the server's config names. */
 export function isAllowedLaunch(config: Pick<ConsoleConfig, "processes">, launch: RobotLaunch): boolean {
   return launch.provider === "uipath" && config.processes.includes(launch.process_name);
+}
+
+/** `promise`'s value, or `fallback` if it has not settled after `ms` (its late value is the caller's). */
+export function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    const done = (): void => clearTimeout(timer);
+    promise.then(resolve, reject).finally(done);
+  });
 }

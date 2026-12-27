@@ -1,73 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RobotConsole } from "./robot-console";
-import {
-  isAllowedLaunch,
-  OFFLINE_AFTER_MS,
-  RESERVE_ATTEMPTS,
-  RESERVE_RETRY_MS,
-  type ApiResult,
-  type ConsoleDeps,
-} from "./robot-console-state";
-import type { RobotJsCheck, RobotJsStart } from "./robot-js";
-import type { ConsoleConfig, ConsoleReservation, RobotLaunch } from "@/types";
-
-const ALLOWED = "Balady_License";
-const config: ConsoleConfig = { processes: [ALLOWED], heartbeat_seconds: 30, start_seconds: 120 };
-
-function launch(overrides: Partial<RobotLaunch> = {}): RobotLaunch {
-  return {
-    provider: "uipath",
-    mode: "attended",
-    process_name: ALLOWED,
-    launch_token: "launch-SECRET",
-    heartbeat_seconds: 15,
-    input_arguments: { in_BW_Input: '{"callback_token":"cb-SECRET"}' },
-    ...overrides,
-  };
-}
-
-function reservation(runId: number, overrides: Partial<RobotLaunch> = {}): ApiResult<ConsoleReservation> {
-  const value = { run_id: runId, action: "renew", reserved_at: "2026-12-27T09:00:00Z", launch: launch(overrides) };
-  return { ok: true, value };
-}
-
-/** A fake platform and a fake Robot JS; `jobs` ends the job of a started run. */
-function setup(overrides: Partial<ConsoleConfig> = {}) {
-  const jobs = new Map<string, (ok: boolean) => void>();
-  const stream: Parameters<ConsoleDeps["openStream"]>[0] = { onReady: () => undefined, onStatus: () => undefined };
-  const closeStream = vi.fn();
-  const deps = {
-    getConfig: vi.fn(async (): Promise<ApiResult<ConsoleConfig>> => ({ ok: true, value: { ...config, ...overrides } })),
-    reserve: vi.fn(async (runId: number): Promise<ApiResult<ConsoleReservation>> => reservation(runId)),
-    heartbeat: vi.fn<ConsoleDeps["heartbeat"]>(async () => "ok"),
-    openStream: vi.fn((handlers: typeof stream) => {
-      Object.assign(stream, handlers);
-      return closeStream;
-    }),
-    robot: {
-      check: vi.fn(async (): Promise<RobotJsCheck> => ({ status: "ok", names: [ALLOWED] })),
-      start: vi.fn(async (l: RobotLaunch): Promise<RobotJsStart> => ({
-        outcome: "started",
-        finished: new Promise<boolean>((resolve) => jobs.set(l.process_name, resolve)),
-      })),
-    },
-    now: () => new Date(0),
-  } satisfies ConsoleDeps;
-  const robotConsole = new RobotConsole(deps);
-  const ready = (runId: number): void => stream.onReady({ runId, action: "renew" });
-  return { robotConsole, deps, stream, closeStream, ready, jobs };
-}
-
-/** Let every pending promise settle (no timer is advanced). */
-const settle = async (): Promise<void> => void (await vi.advanceTimersByTimeAsync(0));
-
-async function started(overrides: Partial<ConsoleConfig> = {}) {
-  const ctx = setup(overrides);
-  ctx.robotConsole.start();
-  await settle();
-  return ctx;
-}
+import { ALLOWED, config, launch, reservation, settle, setup, started } from "./robot-console.fixture";
+import { isAllowedLaunch, OFFLINE_AFTER_MS, RESERVE_ATTEMPTS, RESERVE_RETRY_MS, RESERVE_TIMEOUT_MS } from "./robot-console-state";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -192,7 +126,7 @@ describe("leaving the page and coming back", () => {
     expect(deps.reserve).toHaveBeenLastCalledWith(8);
   });
 
-  it("is not blocked by a reserve that never answered before the restart", async () => {
+  it("is freed by the reserve's time limit when a reserve never answers", async () => {
     const { robotConsole, deps, ready } = await started();
     deps.reserve.mockReturnValueOnce(new Promise(() => undefined));
     ready(7);
@@ -201,6 +135,9 @@ describe("leaving the page and coming back", () => {
     await settle();
     ready(8);
     await settle();
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(RESERVE_TIMEOUT_MS);
     expect(deps.reserve).toHaveBeenLastCalledWith(8);
     expect(robotConsole.getSnapshot().current?.runId).toBe(8);
   });

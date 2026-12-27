@@ -7,6 +7,7 @@ import { canPermission } from "@/lib/permissions";
  *
  * The permission is the one the page's first API call needs (api/*.py):
  * - /admin and /audit: `require_global("users", "manage")` / `("audit", "read")`.
+ * - /robot-console: `require_global("rpa_console", "listen")`, the robot PC's own role.
  * - /reports has no endpoint and no role holds `reports:read`, so only `*:*` sees it.
  */
 const PAGE_PERMISSIONS: readonly (readonly [string, string | null])[] = [
@@ -14,6 +15,7 @@ const PAGE_PERMISSIONS: readonly (readonly [string, string | null])[] = [
   ["/tasks/open", null], // email links: the token decides, for any signed-in user
   ["/tasks", "tasks:read"],
   ["/robots", "robots:diagnose"],
+  ["/robot-console", "rpa_console:listen"],
   ["/admin/robots", "robots:manage"],
   ["/admin/robot-clients", "robots:manage"],
   ["/admin/case-triggers", "case_triggers:manage"],

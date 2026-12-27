@@ -55,6 +55,13 @@ export const ROUTES: Record<string, Route> = {
   "POST /robot-runs/{run_id}/cancel": { response: null },
   "POST /robot-runs/{run_id}/heartbeat": { response: null },
   "GET /robots/diagnostics": { response: gen.zGetRobotDiagnosticsRobotsDiagnosticsGetResponse },
+  // The robot PC's console (docs/features/robot-console.md). The stream is lib/robot-console-api.ts.
+  "GET /rpa/console/config": { response: gen.zGetConfigRpaConsoleConfigGetResponse },
+  "POST /rpa/console/runs/{run_id}/reserve": { response: gen.zReserveRpaConsoleRunsRunIdReservePostResponse },
+  "POST /rpa/console/heartbeat": {
+    response: gen.zHeartbeatRpaConsoleHeartbeatPostResponse,
+    body: gen.zHeartbeatRpaConsoleHeartbeatPostBody,
+  },
   "GET /admin/robot-definitions": { response: gen.zListRobotDefinitionsAdminRobotDefinitionsGetResponse },
   "POST /admin/robot-definitions": {
     response: gen.zCreateRobotDefinitionAdminRobotDefinitionsPostResponse,

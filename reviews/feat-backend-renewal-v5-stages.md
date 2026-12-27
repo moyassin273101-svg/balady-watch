@@ -1,6 +1,6 @@
 # Review: feat/backend-renewal-v5-stages
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: gemini (gemini/gemini-3.8-flash)  
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: gemini (gemini/gemini-3.8-flash); round 4: gemini (gemini/gemini-3.8-flash)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -56,3 +56,21 @@ None.
 - Downgrade safety on migration `0031_renewal_stages` enforces data integrity by halting if staged steps, manual Balady submissions, or stage-specific robot actions exist.
 - Endpoint security on `POST /api/v1/tasks/{task_id}/portal-submission` strictly validates authorization, branch scope, task lock, handoff state, and screenshot association before persisting data.
 - API contract outputs (`openapi.json`, `web/src/types/api.d.ts`, and `web/src/schemas/generated/zod.gen.ts`) are synchronized and up to date with no manual edits to forbidden frontend files.
+
+**Extra round (owner decision 2026-12-27):** round 4 of feat/backend-renewal-v5-stages, reviewer gemini - the CI type check (mypy baseline) was red after round 3; the owner approved a fourth and final round to push the type-only fix e5fe720 (casts and annotations, no behavior change)
+
+## Round 4
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...e5fe720d0a4e on 2026-12-27 11:28._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+* Strict three-tier enforcement of the "no stage done without proof" invariant across human task submissions/handoffs (`stage_proof.require`), robot result callbacks (`stage_proof.result_problems`), and the workflow engine gate (`stage_gate.hold`).
+* Stages are modeled cleanly as an aggregation/view layer over template steps without introducing a secondary workflow engine.
+* The API contract (`openapi.json`) and generated web artifacts (`web/src/types/api.d.ts` and `web/src/schemas/generated/zod.gen.ts`) were regenerated and stay strictly synchronized.
+* Regression tests verify that legacy v3 and v4 cases remain unaffected and close without requiring stage proof data.

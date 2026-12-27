@@ -45,6 +45,9 @@ LABELS_AR: dict[str, str] = {
 BY_HAND_STEPS: tuple[str, ...] = ("attach_documents", "verify_payment", "track_request",
                                   "download_license")
 ROBOT_ONLY_KINDS: tuple[str, ...] = ("nafath_reading",)
+# Proof that is the person's decision itself: closing the hand-off (a rejected approval the
+# licensing manager settles, with the mandatory reason) is that decision.
+DECISION_KINDS: tuple[str, ...] = ("fee_decision",)
 # Result values a staged step's robot must send (non-empty), and the actions whose run
 # must carry a screenshot.
 RESULT_PROOF: dict[str, tuple[str, ...]] = {
@@ -250,7 +253,9 @@ def require(session: Session, task: Task, evidence_file_id: int | None) -> None:
         return
     ev = load(session, task.case)
     ev.latest[step.id] = task
-    lacking = missing(step_items(ev, step, evidence_file_id, closing=is_handoff(task)))
+    closing = is_handoff(task)
+    lacking = [k for k in missing(step_items(ev, step, evidence_file_id, closing=closing))
+               if not (closing and k in DECISION_KINDS)]
     if not lacking:
         return
     names = "، ".join(LABELS_AR[k] for k in lacking)

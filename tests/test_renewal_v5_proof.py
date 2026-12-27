@@ -121,6 +121,22 @@ def test_the_robots_nafath_reading_is_never_replaced_by_a_person(
     assert task.state != "done" and "request_documents" not in tasks(session, case)
 
 
+def test_a_rejected_fee_approval_is_settled_by_the_manager(api_client: TestClient,
+                                                          session: Session, case: Case) -> None:
+    task = advance(session, case, until="approve_fees")
+    r = api_client.post(f"/api/v1/tasks/{task.id}/decide", headers=auth(MANAGER),
+                        json={"decision": "reject", "note": "المبلغ غير مطابق"})
+    assert r.status_code == 200 and r.json()["state"] == "escalated", r.text
+    assert _stage(api_client, case, "fees")["status"] == "needs_human"
+    r = _complete(api_client, task, note="رُوجع المبلغ مع المالية ويُعتمد")
+    assert r.status_code == 200 and r.json()["state"] == "done", r.text
+    stage = _stage(api_client, case, "fees")
+    assert stage["status"] == "done_with_proof"
+    assert stage["proof"][0]["value"] == "decided_by_manager"
+    step(session, case)
+    assert current(session, case).step.key == "pay_sadad"
+
+
 # --- The engine's gate --------------------------------------------------------------------
 
 

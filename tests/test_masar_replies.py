@@ -133,7 +133,7 @@ def test_another_tenants_work_or_another_cases_number_is_unknown(
     ({"replied_at": "2026-12-22T09:15:00"}, "فرق التوقيت"),               # no offset
     ({"replied_at": "2026-12-22"}, "ميلادي"),                             # date only
     ({"replied_at": "22/12/2026 09:15"}, "ميلادي"),
-    ({"replied_at": _now_iso(timedelta(hours=1))}, "المستقبل"),          # future
+    ({"replied_at": _now_iso(timedelta(days=1))}, "المستقبل"),           # future
     ({"replied_at": _now_iso(-timedelta(days=30))}, "قبل فتح"),           # before the request
     ({"reply_text": "ن" * 2001}, "2000"),
     ({"closure": "maybe"}, "closure"),

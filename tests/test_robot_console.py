@@ -40,6 +40,13 @@ def allow(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def wall_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A route reads the real clock while `ready` is dated at import time: in a suite that
+    runs longer than the start timeout the run would expire before the test reaches it."""
+    monkeypatch.setenv("RPA_START_TIMEOUT_MINUTES", "100000")
+
+
+@pytest.fixture
 def ready(session: Session, world: dict, grant) -> RobotRun:  # noqa: F811, ANN001
     grant(DEVICE, "robot_console")
     grant(OTHER, "robot_console")
@@ -70,7 +77,8 @@ def test_ready_runs_lists_only_allowed_unreserved_runs(
 
 
 def test_reserve_returns_the_runs_own_launch_block_once(
-        api_client: TestClient, session: Session, ready: RobotRun) -> None:
+        api_client: TestClient, session: Session, wall_clock: None,
+        ready: RobotRun) -> None:
     url = f"/api/v1/rpa/console/runs/{ready.id}/reserve"
     first = api_client.post(url, headers=auth(DEVICE))
     assert first.status_code == 200, first.text
@@ -146,7 +154,7 @@ def test_reserved_and_not_started_is_released_with_an_alert(session: Session,
 
 
 def test_the_first_callback_starts_a_reserved_run(api_client: TestClient, session: Session,
-                                                  ready: RobotRun) -> None:
+                                                  wall_clock: None, ready: RobotRun) -> None:
     body = api_client.post(f"/api/v1/rpa/console/runs/{ready.id}/reserve",
                            headers=auth(DEVICE)).json()
     token = json.loads(body["launch"]["input_arguments"]["in_BW_Input"])["callback_token"]

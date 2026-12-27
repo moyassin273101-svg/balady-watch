@@ -5,7 +5,7 @@ Robot actions and steps follow docs/rpa/BALADY_ROBOT_CONTRACT.md.
 from dataclasses import replace
 
 from app.portals.base import AccountSpec, ExtractionSpec, PortalAdapter, RobotSpec
-from app.templates import CANCELLED, DAY, END, SUSPENDED, StepDef, TemplateDef
+from app.templates import CANCELLED, DAY, END, SUSPENDED, StageDef, StepDef, TemplateDef
 
 # DESIGN §3 "تجديد رخصة بلدي". Robot steps match docs/rpa/BALADY_ROBOT_CONTRACT.md actions.
 # v3 (owner, 2026-12-17): the robot submits the renewal first. The old first two steps (the
@@ -62,6 +62,60 @@ BALADY_RENEWAL_V4 = TemplateDef(
     ),
 )
 
+# v5 (docs/features/renewal-stages-design.md, owner 2026-12-23): the renewal as 12 fixed
+# stages, each finished only with its proof. v4's steps with their stage and proof, plus
+# the robot's reading of the Nafath approval (stage 4), the two documents (stage 5) and
+# their attachment on Balady (stage 6). The closure decision has no stage: it ends the case.
+# Stage 5 is a person's step until the upload links exist (design §5, a later PR).
+NAFATH_VERIFY, REQUEST_DOCUMENTS, ATTACH_DOCUMENTS = (
+    "nafath_verify", "request_documents", "attach_documents")
+BALADY_STAGES = (
+    StageDef(1, "masar_request", "طلب إخلاء الطرف من مسار"),
+    StageDef(2, "masar_reply", "رد مسار"),
+    StageDef(3, "submit", "تقديم طلب التجديد في بلدي"),
+    StageDef(4, "nafath", "موافقة نفاذ"),
+    StageDef(5, "documents", "طلب المستندات"),
+    StageDef(6, "attach", "إرفاق المستندات في بلدي"),
+    StageDef(7, "fees", "اعتماد الرسوم"),
+    StageDef(8, "payment", "السداد عبر سداد"),
+    StageDef(9, "payment_check", "التحقق من السداد"),
+    StageDef(10, "tracking", "متابعة حتى الإصدار"),
+    StageDef(11, "license", "تنزيل الرخصة وتحديث الانتهاء"),
+    StageDef(12, "archive", "الإغلاق والأرشفة"),
+)
+_V4 = {s.key: s for s in BALADY_RENEWAL_V4.steps}
+BALADY_RENEWAL_V5 = TemplateDef(
+    kind="balady_renewal",
+    asset_kind="balady",
+    name="تجديد رخصة بلدي (مراحل ثابتة بإثبات)",
+    version=5,
+    stages=BALADY_STAGES,
+    switch_robot_steps=("submit_renewal",),
+    steps=(
+        replace(_V4[MASAR_REQUEST], stage=1, proof=("masar_request_no",)),
+        replace(_V4[MASAR_REPLY], stage=2, proof=("masar_reply",)),
+        _V4[CLOSURE_DECISION],
+        replace(_V4["submit_renewal"], stage=3,
+                proof=("portal_request_no", "portal_screenshot")),
+        replace(_V4["nafath_approval"], stage=4),
+        StepDef(6, NAFATH_VERIFY, "تحقق الروبوت من موافقة نفاذ في بلدي", "agent_check",
+                sla_minutes=DAY, check_strategy="robot_read_nafath", stage=4,
+                proof=("nafath_reading",)),
+        StepDef(7, REQUEST_DOCUMENTS, "طلب المستندات: عقد الإيجار وشهادة الدفاع المدني",
+                "human", default_role="licensing_manager", sla_minutes=5 * DAY, stage=5,
+                proof=("lease_contract", "cd_certificate")),
+        StepDef(8, ATTACH_DOCUMENTS, "إرفاق المستندات في بلدي", "robot", sla_minutes=DAY,
+                stage=6, proof=("attach_confirmation",)),
+        replace(_V4["approve_fees"], seq=9, stage=7, proof=("fee_decision",)),
+        replace(_V4["pay_sadad"], seq=10, stage=8, proof=("payment_receipt",)),
+        replace(_V4["verify_payment"], seq=11, stage=9, proof=("payment_status",)),
+        replace(_V4["track_request"], seq=12, stage=10, proof=("issued_status",)),
+        replace(_V4["download_license"], seq=13, stage=11,
+                proof=("license_file", "new_expiry")),
+        replace(_V4["close_case"], seq=14, stage=12, proof=("archive_record",)),
+    ),
+)
+
 # The other situations of a Balady license (owner, 2026-12-14). One robot step named after
 # its contract action, then a person's step: with no robot linked (or a disabled one) the
 # robot step is skipped with a note and the person does the work.
@@ -96,7 +150,7 @@ ADAPTER = PortalAdapter(
     asset_kind="balady",
     asset_label_ar="بلدي",
     template=BALADY_RENEWAL,
-    template_versions=(BALADY_RENEWAL_V4,),
+    template_versions=(BALADY_RENEWAL_V4, BALADY_RENEWAL_V5),
     account=AccountSpec(key="balady_main", name_ar="حساب بلدي الرئيسي",
                         credential_asset="BW_Portal_balady_main"),
     # Masar (Microsoft account, §j.3): never created by setup; the admin adds it before v4.
@@ -117,6 +171,11 @@ ADAPTER = PortalAdapter(
                   MASAR_REQUEST, MASAR_PROCESS, account_key="masar_main", mode="batch"),
         RobotSpec("masar_read_reply", "روبوت قراءة إفادة الإخلاء", "masar_read_reply",
                   MASAR_REPLY, MASAR_PROCESS, account_key="masar_main", mode="batch"),
+        # v5: in the contract, no UiPath process implements them yet (seeded inactive).
+        RobotSpec("balady_read_nafath", "روبوت قراءة موافقة نفاذ", "read_nafath_status",
+                  NAFATH_VERIFY, PROCESS, seed_active=False),
+        RobotSpec("balady_attach_documents", "روبوت إرفاق المستندات", "attach_documents",
+                  ATTACH_DOCUMENTS, PROCESS, seed_active=False),
     ),
     extraction=ExtractionSpec(
         document_name_ar="رخصة بلدية (رخصة نشاط تجاري من الأمانة/البلدية)",

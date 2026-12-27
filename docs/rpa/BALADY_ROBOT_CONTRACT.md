@@ -26,6 +26,13 @@
   existing actions, so the version stays **3**; the bump ships with the first robot PR for
   them. Until then the platform never sends them unless an admin links a robot to those
   steps, and the case's person step carries the work.
+- **Reserved actions of renewal v5 (owner, 2026-12-23,
+  `docs/features/renewal-stages-design.md` §7):** `read_nafath_status` and
+  `attach_documents` (§2, §4, steps 85 and 88, error `PORTAL_REFUSED_FILE`) are reserved
+  the same way: no robot implements them yet, no argument of an existing action changes,
+  the version stays **3**. Their robot definitions are seeded **inactive**; a tenant cannot
+  switch to v5 before an admin activates them. The input of `attach_documents` (the two
+  files to attach) is not defined yet: it comes with the first robot PR and the bump.
 - The platform sends its version in the input (`contract_version`, §3). The robot checks it
   (`INVALID_INPUT` on another major) and **echoes the version it implements** as
   `out_ContractVersion`, with its own version as `out_RobotVersion` (the version of the
@@ -119,6 +126,8 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
 | `download_license` | 9 | log in, download the issued license PDF, read the new expiry date | any change |
 | `lift_suspension` | (suspended license) | **not implemented by the robot yet**: log in, open the suspended license, submit the request to lift the suspension | payment |
 | `reissue_license` | (cancelled license) | **not implemented by the robot yet**: log in, submit the request to issue the license again | payment |
+| `read_nafath_status` | v5 stage 4 | **not implemented by the robot yet**: log in, open the request, read whether its Nafath approval was received | any change |
+| `attach_documents` | v5 stage 6 | **not implemented by the robot yet**: log in, open the request, attach the lease contract and the Civil Defense certificate | payment |
 
 **Safety (DESIGN §10):** the robot never pays, never deletes or cancels anything on the
 portal. The renewal form has **no pledges**, so the robot never ticks a terms/pledge
@@ -165,6 +174,16 @@ All values are strings:
 | `download_license` | `license_number`, `new_expiry_date` (as shown, Hijri or Gregorian), `file_id` (from the files callback) |
 | `lift_suspension` | `request_number`, `portal_status` (not implemented by the robot yet) |
 | `reissue_license` | `request_number`, `portal_status` (not implemented by the robot yet) |
+| `read_nafath_status` | `request_number`, `approved` (`"true"`/`"false"`), `read_at` (as shown) (not implemented by the robot yet) |
+| `attach_documents` | `request_number`, `confirmation_number` (may be empty) (not implemented by the robot yet) |
+
+**Proof in a staged case (renewal v5):** a `done` result of the step's own robot must carry
+a non-empty `request_number` (`submit_renewal`), `paid` (`verify_payment`), `status`
+(`check_status`), `file_id` (`download_license`), `approved` and `read_at`
+(`read_nafath_status`), and the run of `submit_renewal`, `read_nafath_status` and
+`attach_documents` at least one screenshot (§5.1). Without them the platform fails the run
+(`SYSTEM_ERROR`, the missing values named): no stage is done without proof. Cases of the
+older templates are not affected.
 
 **Versions (every result, `done` or `failed`, §0):** the process output arguments
 **`out_ContractVersion`** (String, the contract version the robot implements, `"3"`) and
@@ -210,6 +229,8 @@ Fixed step names and `seq` (the live panel and the mock use exactly these):
 | 60 | `fill_renewal_form` | `submit_renewal` | yes |
 | 70 | `submit_request` | `submit_renewal` | yes |
 | 80 | `read_bill` | `submit_renewal`, `verify_payment` | yes |
+| 85 | `read_nafath_status` | `read_nafath_status` | yes |
+| 88 | `attach_documents` | `attach_documents` | yes |
 | 90 | `read_status` | `check_status` | yes |
 | 100 | `download_license` | `download_license` | yes |
 | 110 | `logout` | all | no |
@@ -255,6 +276,7 @@ and message.
 | `LOCK_TIMEOUT` | set by the platform, not the robot: run not started / no callback in time | release the account, agent decides |
 | `TAB_CLOSED` | set by the platform: the launching tab closed (beacon) or stopped sending heartbeats | release the account; agent runs `check_status` before any new submission |
 | `ROBOT_CONTRACT_MISMATCH` | set by the platform: the result's `contract_version` (`out_ContractVersion`) is not the platform's (§0) | output not stored, the agent does not act; task to the licensing manager; update the robot |
+| `PORTAL_REFUSED_FILE` | `attach_documents` (reserved, v5): the portal refused one of the files; message = which file and the portal's text | human task: a new file for that document |
 
 ## 7. REFramework edits, step by step (UiPath Studio)
 

@@ -973,42 +973,6 @@ export const zCurrentStep = z.object({
 });
 
 /**
- * CaseItem
- */
-export const zCaseItem = z.object({
-    asset_id: z.int(),
-    asset_kind: z.string(),
-    asset_number: z.string().nullable(),
-    branch_code: z.string(),
-    branch_id: z.int(),
-    branch_name: z.string(),
-    closed_at: z.iso.datetime({ offset: true, local: true }).nullable(),
-    current_step: zCurrentStep.nullable(),
-    days_left: z.int(),
-    expiry_date: z.iso.date(),
-    id: z.int(),
-    opened_at: z.iso.datetime({ offset: true, local: true }),
-    outcome: z.string().nullish(),
-    ref: z.string(),
-    region_code: z.string().nullable(),
-    state: z.enum([
-        'open',
-        'in_progress',
-        'waiting_human',
-        'escalated',
-        'closed',
-        'cancelled'
-    ]),
-    template_id: z.int(),
-    template_kind: z.string(),
-    trigger: z.enum([
-        'expiring',
-        'suspended',
-        'cancelled'
-    ]).optional().default('expiring')
-});
-
-/**
  * CaseStateEvent
  *
  * `case` event of the case stream.
@@ -1078,6 +1042,18 @@ export const zPortalAccountOut = z.object({
 export const zPortalAccountPeople = z.object({
     nafath_owner_user_id: z.int().gte(1).lte(2147483647).nullable(),
     robot_operator_user_id: z.int().gte(1).lte(2147483647).nullable()
+});
+
+/**
+ * PortalSubmissionIn
+ *
+ * Stage 3 by hand: the request a person submitted on Balady themselves.
+ */
+export const zPortalSubmissionIn = z.object({
+    document_id: z.int().gte(1).lte(2147483647),
+    note: z.string().max(2000).nullish(),
+    portal_request_no: z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9\/_-]*$/),
+    submitted_at: z.iso.datetime({ offset: true, local: true })
 });
 
 /**
@@ -1192,7 +1168,9 @@ export const zRobotDefinitionCreate = z.object({
         'lift_suspension',
         'reissue_license',
         'masar_open_request',
-        'masar_read_reply'
+        'masar_read_reply',
+        'read_nafath_status',
+        'attach_documents'
     ]).nullish(),
     display_name_ar: z.string().min(1).max(200),
     is_active: z.boolean().optional().default(true),
@@ -1216,7 +1194,9 @@ export const zRobotDefinitionOut = z.object({
         'lift_suspension',
         'reissue_license',
         'masar_open_request',
-        'masar_read_reply'
+        'masar_read_reply',
+        'read_nafath_status',
+        'attach_documents'
     ]),
     contract_warning: z.string().nullable(),
     display_name_ar: z.string(),
@@ -1308,6 +1288,7 @@ export const zMyTaskOut = z.object({
     seq: z.int(),
     sla_ratio: z.number().nullable(),
     sla_stage: z.int().gte(0).lte(3).nullable(),
+    stage_no: z.int().nullish(),
     state: z.enum([
         'pending',
         'assigned',
@@ -1499,7 +1480,9 @@ export const zRobotStepOut = z.object({
         'lift_suspension',
         'reissue_license',
         'masar_open_request',
-        'masar_read_reply'
+        'masar_read_reply',
+        'read_nafath_status',
+        'attach_documents'
     ]).nullable(),
     step_key: z.string(),
     step_name_ar: z.string(),
@@ -1605,6 +1588,134 @@ export const zSnapshotOut = z.object({
 });
 
 /**
+ * StageBrief
+ *
+ * A case's current stage (lists, the case header).
+ */
+export const zStageBrief = z.object({
+    display_no: z.int(),
+    key: z.string(),
+    name_ar: z.string(),
+    no: z.int(),
+    status: z.enum([
+        'not_started',
+        'running',
+        'needs_human',
+        'done_with_proof',
+        'blocked',
+        'not_applicable'
+    ])
+});
+
+/**
+ * CaseItem
+ */
+export const zCaseItem = z.object({
+    asset_id: z.int(),
+    asset_kind: z.string(),
+    asset_number: z.string().nullable(),
+    branch_code: z.string(),
+    branch_id: z.int(),
+    branch_name: z.string(),
+    closed_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    current_step: zCurrentStep.nullable(),
+    days_left: z.int(),
+    expiry_date: z.iso.date(),
+    id: z.int(),
+    opened_at: z.iso.datetime({ offset: true, local: true }),
+    outcome: z.string().nullish(),
+    ref: z.string(),
+    region_code: z.string().nullable(),
+    stage: zStageBrief.nullish(),
+    state: z.enum([
+        'open',
+        'in_progress',
+        'waiting_human',
+        'escalated',
+        'closed',
+        'cancelled'
+    ]),
+    template_id: z.int(),
+    template_kind: z.string(),
+    template_version: z.int().nullish(),
+    trigger: z.enum([
+        'expiring',
+        'suspended',
+        'cancelled'
+    ]).optional().default('expiring')
+});
+
+/**
+ * StageDoneBy
+ */
+export const zStageDoneBy = z.object({
+    kind: z.enum([
+        'person',
+        'robot',
+        'system'
+    ]),
+    name: z.string()
+});
+
+/**
+ * StageProof
+ */
+export const zStageProof = z.object({
+    at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    by: z.string().nullable(),
+    content_type: z.string().nullable(),
+    document_id: z.int().nullable(),
+    filename: z.string().nullable(),
+    kind: z.enum([
+        'masar_request_no',
+        'masar_reply',
+        'portal_request_no',
+        'portal_screenshot',
+        'nafath_reading',
+        'lease_contract',
+        'cd_certificate',
+        'attach_confirmation',
+        'fee_decision',
+        'payment_receipt',
+        'payment_status',
+        'issued_status',
+        'license_file',
+        'new_expiry',
+        'archive_record'
+    ]),
+    label_ar: z.string(),
+    reason: z.string().nullable(),
+    robot_run_id: z.int().nullable(),
+    state: z.enum(['present', 'missing']),
+    value: z.string().nullable()
+});
+
+/**
+ * StageOut
+ */
+export const zStageOut = z.object({
+    assignee: z.string().nullable(),
+    deadline_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    display_no: z.int(),
+    done_by: zStageDoneBy.nullable(),
+    due_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    finished_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    key: z.string(),
+    name_ar: z.string(),
+    no: z.int(),
+    proof: z.array(zStageProof),
+    started_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    status: z.enum([
+        'not_started',
+        'running',
+        'needs_human',
+        'done_with_proof',
+        'blocked',
+        'not_applicable'
+    ])
+});
+
+/**
  * StatusPreviewOut
  */
 export const zStatusPreviewOut = z.object({
@@ -1703,6 +1814,7 @@ export const zTaskOut = z.object({
     return_reason: z.string().nullable(),
     robot: zRobotRef.nullable(),
     seq: z.int(),
+    stage_no: z.int().nullish(),
     state: z.enum([
         'pending',
         'assigned',
@@ -1738,6 +1850,7 @@ export const zCaseDetail = z.object({
     branch_id: z.int(),
     branch_name: z.string(),
     closed_at: z.iso.datetime({ offset: true, local: true }).nullable(),
+    current_stage: zStageBrief.nullish(),
     current_step: zCurrentStep.nullable(),
     days_left: z.int(),
     documents: z.array(zCaseDocument),
@@ -1747,6 +1860,9 @@ export const zCaseDetail = z.object({
     outcome: z.string().nullish(),
     ref: z.string(),
     region_code: z.string().nullable(),
+    stage: zStageBrief.nullish(),
+    stage_total: z.int().nullish(),
+    stages: z.array(zStageOut).nullish(),
     state: z.enum([
         'open',
         'in_progress',
@@ -1757,6 +1873,7 @@ export const zCaseDetail = z.object({
     ]),
     template_id: z.int(),
     template_kind: z.string(),
+    template_version: z.int().nullish(),
     timeline: z.array(zTaskOut),
     trigger: z.enum([
         'expiring',
@@ -2739,6 +2856,17 @@ export const zRecordMasarReplyTasksTaskIdMasarReplyPostPath = z.object({
  * Successful Response
  */
 export const zRecordMasarReplyTasksTaskIdMasarReplyPostResponse = zMasarReplyOut;
+
+export const zRecordPortalSubmissionTasksTaskIdPortalSubmissionPostBody = zPortalSubmissionIn;
+
+export const zRecordPortalSubmissionTasksTaskIdPortalSubmissionPostPath = z.object({
+    task_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zRecordPortalSubmissionTasksTaskIdPortalSubmissionPostResponse = zTaskOut;
 
 export const zStartRobotRunTasksTaskIdRobotRunPostPath = z.object({
     task_id: z.int().gte(1).lte(2147483647)

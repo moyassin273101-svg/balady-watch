@@ -5,12 +5,13 @@ app.portals.registry and never names a portal. See docs/ADDING_A_PORTAL.md.
 import re
 from dataclasses import dataclass, field
 
-from app.templates import EXPIRING, TRIGGERS, TemplateDef, outcome_problems
+from app.templates import EXPIRING, TRIGGERS, TemplateDef, outcome_problems, stage_problems
 
 ROBOT_ACTIONS: tuple[str, ...] = (       # same list as app.models.robots (DB constraint)
     "submit_renewal", "check_status", "verify_payment", "download_license",
     "lift_suspension", "reissue_license",   # in the contract, no robot implements them yet
     "masar_open_request", "masar_read_reply",   # batch robots (MASAR_ROBOT_CONTRACT.md)
+    "read_nafath_status", "attach_documents",   # renewal v5; no robot implements them yet
 )
 ROBOT_MODES: tuple[str, ...] = ("attended", "batch")   # within app.models.robots' list
 _KEY = re.compile(r"^[a-z][a-z0-9_]{1,62}$")
@@ -36,6 +37,9 @@ class RobotSpec:
     process_name: str                # UiPath process (attended: started by Robot JS)
     account_key: str | None = None   # one of the adapter's accounts; None = its `account`
     mode: str = "attended"           # one of ROBOT_MODES (batch: pulls its work, §c)
+    # False: seeded inactive (no UiPath process implements the action yet); an admin
+    # activates it when the robot is delivered.
+    seed_active: bool = True
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,12 @@ class PortalAdapter:
             keys, seqs = [s.key for s in t.steps], [s.seq for s in t.steps]
             if len(set(keys)) != len(keys) or len(set(seqs)) != len(seqs):
                 out.append(f"template {t.kind} v{t.version} repeats a step key or seq")
-            out += [f"template {t.kind} v{t.version}: {p}" for p in outcome_problems(t.steps)]
+            out += [f"template {t.kind} v{t.version}: {p}"
+                    for p in outcome_problems(t.steps) + stage_problems(t.steps, t.stages)]
+            unknown = [k for k in t.switch_robot_steps if k not in keys]
+            if unknown:
+                out.append(f"template {t.kind} v{t.version}: switch_robot_steps names "
+                           f"{', '.join(unknown)}")
         keys = [a.key for a in self.accounts]
         if len(set(keys)) != len(keys):
             out.append("account keys repeat")

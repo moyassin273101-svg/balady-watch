@@ -330,3 +330,26 @@ def test_0030_downgrade_refuses_while_consoles_exist(sqlite_engine: Engine) -> N
     with sqlite_engine.begin() as c:
         c.execute(text("DELETE FROM robot_consoles"))
         command.downgrade(alembic_config(c), "0029_job_runs")
+
+
+def test_0031_downgrade_refuses_while_a_staged_template_is_stored(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0031_renewal_stages")
+        c.execute(text("INSERT INTO workflow_templates (tenant_id, kind, asset_kind, name, "
+                       "version, is_active, created_at) VALUES ('deraah', 'balady_renewal', "
+                       "'balady', 'x', 5, 1, '2026-12-27')"))
+        tid = c.execute(text("SELECT id FROM workflow_templates")).scalar_one()
+        c.execute(text("INSERT INTO template_steps (tenant_id, template_id, seq, key, name, "
+                       "type, requires_evidence, stage, proof) VALUES ('deraah', "
+                       f"{tid}, 1, 'submit_renewal', 'x', 'robot', 0, 3, "
+                       "'[\"portal_request_no\"]')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="1 staged template"):
+        command.downgrade(alembic_config(c), "0030_robot_consoles")
+    with sqlite_engine.begin() as c:
+        cols = {col["name"] for col in inspect(c).get_columns("template_steps")}
+        assert {"stage", "proof"} <= cols                       # nothing was changed
+        c.execute(text("UPDATE template_steps SET stage = NULL, proof = NULL"))
+        command.downgrade(alembic_config(c), "0030_robot_consoles")
+        assert "stage" not in {col["name"] for col in inspect(c).get_columns("template_steps")}
+        assert "portal_request_no" not in {col["name"]
+                                           for col in inspect(c).get_columns("cases")}

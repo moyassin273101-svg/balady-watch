@@ -87,6 +87,10 @@ def _robot(facts: dict[str, Any]) -> dict[str, Any]:
     if action == "download_license" and result.get("new_expiry_date"):
         return _verdict("approved", f"نُزِّلت الرخصة الجديدة، وتاريخ انتهائها "
                                     f"{result['new_expiry_date']}.")
+    if action == "read_nafath_status" and result.get("approved") == "true":
+        return _verdict("approved", "قرأ الروبوت موافقة نفاذ على الطلب في بلدي.")
+    if action == "attach_documents":
+        return _verdict("approved", "أرفق الروبوت المستندات بالطلب في بلدي.")
     return _verdict("rejected", f"نتيجة الروبوت لا تؤكد إتمام الخطوة ({action}).")
 
 

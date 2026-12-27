@@ -89,6 +89,8 @@ class TemplateStep(TenantScoped, Base):
     check_strategy = Column(String(64))                  # how agent_check verifies
     outcomes = Column(JSON)                              # list[str]; NULL = no branching
     next_by_outcome = Column(JSON)                       # {outcome: step key | "end"}
+    stage = Column(Integer)                              # stage number; NULL = no stage
+    proof = Column(JSON)                                 # list[str] of proof kinds; NULL = none
     template = relationship("WorkflowTemplate", back_populates="steps")
 
 
@@ -116,6 +118,9 @@ class Case(TenantScoped, Base):
     closed_at = Column(DateTime)
     # Set when a step's outcome ended the case (renewal-v4 §b): no renewed license expected.
     outcome = Column(String(32))
+    # Stage 3's proof entered by hand (renewal stages design §7); the robot's is in its run.
+    portal_request_no = Column(String(64))
+    portal_submitted_at = Column(DateTime)
     asset = relationship("Asset")
     template = relationship("WorkflowTemplate")
     tasks = relationship("Task", back_populates="case", order_by="Task.id")

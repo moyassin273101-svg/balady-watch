@@ -69,7 +69,7 @@ def task_view(task: Task) -> dict[str, Any]:
         "attempts": task.attempts,
         "robot": None, "can_run_robot": False,     # P2.2 (robot definitions)
         "outcomes": task.step.outcomes, "outcome": task.outcome,
-        **_masar_fields(task),
+        "stage_no": task.step.stage, **_masar_fields(task),
     }
 
 
@@ -87,7 +87,7 @@ def _upcoming_view(step: TemplateStep) -> dict[str, Any]:
         "check_result": None, "return_reason": None, "attempts": 0,
         "robot": None, "can_run_robot": False, "outcomes": step.outcomes, "outcome": None,
         "waiting_ar": None, "waiting_for": None, "masar_branch_candidates": None,
-        "masar_request_open": None,
+        "masar_request_open": None, "stage_no": step.stage,
     }
 
 
@@ -97,6 +97,7 @@ def _current_task(tasks: list[Task]) -> Task | None:
 
 
 def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> dict[str, Any]:
+    from app.services import stages  # stages -> handoff -> notify import this module
     asset, branch = c.asset, c.asset.branch
     current = None if c.state in ("closed", "cancelled") else _current_task(open_tasks)
     return {
@@ -104,6 +105,7 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
         "asset_number": asset.number, "branch_id": branch.id, "branch_code": branch.code,
         "branch_name": branch.name, "region_code": branch.region.code if branch.region else None,
         "template_id": c.template_id, "template_kind": c.template.kind,
+        "template_version": c.template.version, "stage": stages.current_stage(c, open_tasks),
         "trigger": c.trigger, "state": c.state, "outcome": c.outcome,
         "opened_at": c.opened_at, "closed_at": c.closed_at, "expiry_date": asset.expiry_date,
         "days_left": asset.days_left(today),
@@ -213,8 +215,11 @@ def get_case(session: Session, case_id: int, branch_ids: Collection[int] | None,
     timeline = [task_view(latest[step.id]) if step.id in latest else _upcoming_view(step)
                 for step in sorted(c.template.steps, key=lambda s: s.seq)]
     item = _case_item(c, [t for t in tasks if t.state in OPEN_TASK_STATES], day, at)
-    from app.services.robot_views import case_documents  # it imports this module
-    return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id)}
+    from app.services import stages  # as robot_views below: they import this module
+    from app.services.robot_views import case_documents
+    return {**item, "timeline": timeline, "documents": case_documents(session, tid, c.id),
+            "stages": stages.stage_views(session, c, tasks),
+            "stage_total": stages.stage_total(c), "current_stage": item["stage"]}
 
 
 def case_brief(session: Session, c: Case, now: datetime | None = None,

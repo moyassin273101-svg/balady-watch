@@ -85,6 +85,7 @@ class MockRobot:
             "paid": "true", "paid_at": day.isoformat(),
             "license_number": inputs.get("license_number", ""),
             "new_expiry_date": (day + timedelta(days=365)).isoformat(),
+            "approved": "true", "read_at": day.isoformat(), "confirmation_number": "",
         }
         if action == "download_license":
             values["file_id"] = str(cb.file("license_pdf", "license.pdf", "application/pdf",

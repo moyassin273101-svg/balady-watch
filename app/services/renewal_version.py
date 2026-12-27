@@ -8,7 +8,8 @@ switch never moves an open case, and switching back affects new cases only.
 
 A version whose robots run on an account the adapter does not create (Masar) can be chosen
 only when the tenant has that account and an active robot on each of its steps (409 with
-what is missing).
+what is missing). A staged version (v5) also needs the robots of the default steps it names
+(`switch_robot_steps`: the Balady submission).
 """
 from dataclasses import dataclass
 
@@ -85,7 +86,8 @@ def missing(session: Session, tid: str, adapter: PortalAdapter, version: int) ->
     for r in adapter.robots:
         step = next((s for s in (template.steps if template else ()) if s.key == r.step_key),
                     None)
-        if step is None or step.key in default_steps:
+        if step is None or template is None or (step.key in default_steps
+                            and step.key not in template.switch_robot_steps):
             continue
         key = adapter.account_of(r)
         if key not in accounts:

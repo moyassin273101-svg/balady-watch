@@ -49,7 +49,7 @@ def admin(grant) -> str:  # noqa: ANN001
 def test_v3_by_default(api_client: TestClient, admin: str) -> None:
     r = api_client.get(URL, headers=auth(admin))
     assert r.status_code == 200
-    assert r.json() == [{"template_kind": "balady_renewal", "version": 3, "versions": [3, 4],
+    assert r.json() == [{"template_kind": "balady_renewal", "version": 3, "versions": [3, 4, 5],
                          "default": 3, "updated_at": None}]
 
 
@@ -76,7 +76,7 @@ def test_v4_is_refused_without_the_masar_account_and_robots(
 
 
 @pytest.mark.parametrize(("path", "body", "status"), [
-    ("balady_renewal", {"version": 5}, 422),
+    ("balady_renewal", {"version": 6}, 422),
     ("balady_renewal", {"version": 4, "tenant_id": "other"}, 422),     # extra field
     ("balady_suspension_lift", {"version": 1}, 404),                   # one version only
     ("nothing_here", {"version": 3}, 404),

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from sqlalchemy.orm import Session
 
 from app.models import Task
-from app.services import documents, human_tasks, masar_branch, task_links
+from app.services import documents, human_tasks, masar_branch, portal_submission, task_links
 from app.services.access import Principal
 from app.services.cases import task_view
 from app.services.handoff import HandoffError
@@ -17,9 +17,11 @@ from app.services.tasks import my_tasks
 from .audit_denied import audit_target
 from .cases import TOTAL_HEADER, Limit, Offset
 from .deps import get_db, get_principal, require
+from .errors import refusal
 from .schemas import TaskOut
 from .schemas_common import DbId
 from .schemas_live import MyTaskOut
+from .schemas_stages import PortalSubmissionIn
 from .schemas_tasks import (
     DocumentOut,
     MasarBranchConfirm,
@@ -51,9 +53,9 @@ def _out(db: Session, principal: Principal, task: Task) -> dict:
     return annotate_task(db, principal, task.case, task_view(task))
 
 
-def _fail(db: Session, status: int, message: str) -> HTTPException:
+def _fail(db: Session, status: int, message: str, code: str | None = None) -> HTTPException:
     db.rollback()
-    return HTTPException(status, detail=message)
+    return refusal(status, message, code)
 
 
 @router.post("/tasks/{task_id}/complete", response_model=TaskOut)
@@ -66,7 +68,27 @@ def complete_task(task_id: DbId, body: TaskComplete,
         task = human_tasks.complete_task(db, principal, task_id, body.note,
                                          body.evidence_file_id, outcome=body.outcome)
     except HandoffError as e:
-        raise _fail(db, e.status, e.message) from None
+        raise _fail(db, e.status, e.message, e.code) from None
+    return _out(db, principal, task)
+
+
+@router.post("/tasks/{task_id}/portal-submission", response_model=TaskOut,
+             responses={403: {"description": "Not the caller's task"},
+                        404: {"description": "Unknown task or out of branch scope"},
+                        409: {"description": "Not a staged case's submission step handed to "
+                                             "a person, or a closed case"},
+                        422: {"description": "A bad time, or not a portal screenshot of the "
+                                             "same case"}})
+def record_portal_submission(task_id: DbId, body: PortalSubmissionIn,
+                             principal: Principal = Depends(require("tasks", "complete")),
+                             db: Session = Depends(get_db)) -> dict:
+    """Stage 3 by hand (v5): the Balady request number and its screenshot, when the robot
+    is off or failed. Closes the hand-off as the person's decision (audited)."""
+    try:
+        task = portal_submission.record(db, principal, task_id, body.portal_request_no,
+                                        body.submitted_at, body.document_id, body.note)
+    except HandoffError as e:
+        raise _fail(db, e.status, e.message, e.code) from None
     return _out(db, principal, task)
 
 

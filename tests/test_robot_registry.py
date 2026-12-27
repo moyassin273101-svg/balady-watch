@@ -69,6 +69,8 @@ def test_robot_steps_list_the_steps_a_robot_can_serve(api_client: TestClient,
         ("download_license", "robot", "download_license"),
         ("masar_clearance_request", "robot", "masar_open_request"),     # v4's own steps
         ("masar_clearance_reply", "robot", "masar_read_reply"),
+        ("nafath_verify", "agent_check", "read_nafath_status"),          # v5's own steps
+        ("attach_documents", "robot", "attach_documents"),
         ("lift_suspension", "robot", "lift_suspension"),      # the situation templates
         ("reissue_license", "robot", "reissue_license")]
     assert {(s["template_kind"], s["account_key"]) for s in steps} == {
@@ -165,7 +167,10 @@ def test_seeding_never_overwrites_an_admin_edit(api_client: TestClient, session:
     session.commit()
     d = session.query(RobotDefinition).filter_by(tenant_id=T, key="balady_verify_payment").one()
     assert (d.uipath_process_name, d.is_active) == ("Pay_v2", False)
-    assert session.query(RobotDefinition).filter_by(tenant_id=T).count() == 4
+    rows = session.query(RobotDefinition).filter_by(tenant_id=T).all()
+    assert len(rows) == 6                       # the renewal's four and v5's two
+    assert sorted(d.key for d in rows if not d.is_active) == [     # v5's: seeded inactive
+        "balady_attach_documents", "balady_read_nafath", "balady_verify_payment"]
 
 
 def test_the_run_launches_the_process_the_admin_set(api_client: TestClient, session: Session,

@@ -191,7 +191,7 @@ def ensure_robot_setup(session: Session, tenant_id: str | None = None) -> list[P
                                 uipath_process_name=r.process_name, action=r.action,
                                 step_key=r.step_key, account_key=key, mode=r.mode,
                                 provider=provider if provider in ("mock", "uipath") else "mock",
-                                is_active=not busy)
+                                is_active=not busy and r.seed_active)
             session.add(d)
             existing.append(d)
     session.flush()

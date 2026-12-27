@@ -26,6 +26,12 @@ class StepDef:
     # jumps to, or END to close the case. Both None = linear, as every step before v4.
     outcomes: tuple[str, ...] | None = None
     next_by_outcome: tuple[tuple[str, str], ...] | None = None
+    # Stages (docs/features/renewal-stages-design.md §2). `stage`: the numbered milestone
+    # this step belongs to (None = no stage: every template before v5, the closure decision).
+    # `proof`: what must be stored before the step counts as finished (PROOF_KINDS); None =
+    # the step needs none of its own.
+    stage: int | None = None
+    proof: tuple[str, ...] | None = None
 
 
 # The target of next_by_outcome that closes the case (every step left is skipped).
@@ -70,6 +76,52 @@ def outcome_problems(steps: tuple["StepDef", ...]) -> list[str]:
     return problems
 
 
+# What a step's proof can be (app.services.stage_proof reads each kind from stored data).
+PROOF_KINDS: tuple[str, ...] = (
+    "masar_request_no", "masar_reply", "portal_request_no", "portal_screenshot",
+    "nafath_reading", "lease_contract", "cd_certificate", "attach_confirmation",
+    "fee_decision", "payment_receipt", "payment_status", "issued_status", "license_file",
+    "new_expiry", "archive_record",
+)
+
+
+@dataclass(frozen=True)
+class StageDef:
+    """A fixed, numbered milestone of a staged template: a view over its steps."""
+    no: int
+    key: str                       # stable id the UI addresses the stage by
+    name: str                      # Arabic label
+
+
+def stage_problems(steps: tuple[StepDef, ...], stages: tuple[StageDef, ...]) -> list[str]:
+    """What is wrong with a template's stages: numbers 1..n without gaps, unique keys, every
+    stage has a step, steps name a known stage in a non-decreasing order, known proof kinds."""
+    problems: list[str] = []
+    numbers = [g.no for g in stages]
+    if numbers != list(range(1, len(stages) + 1)):
+        problems.append("stages must be numbered 1..n in order")
+    if len({g.key for g in stages}) != len(stages):
+        problems.append("stage keys repeat")
+    seen = 0
+    for s in sorted(steps, key=lambda s: s.seq):
+        unknown = [k for k in (s.proof or ()) if k not in PROOF_KINDS]
+        if unknown:
+            problems.append(f"step {s.key}: unknown proof kind(s) {', '.join(unknown)}")
+        if s.stage is None:
+            if s.proof:
+                problems.append(f"step {s.key}: a proof needs a stage")
+            continue
+        if s.stage not in numbers:
+            problems.append(f"step {s.key}: no stage {s.stage}")
+        elif s.stage < seen:
+            problems.append(f"step {s.key}: stage {s.stage} comes after stage {seen}")
+        seen = max(seen, s.stage)
+    empty = [g.key for g in stages if all(s.stage != g.no for s in steps)]
+    if empty:
+        problems.append(f"stage(s) without a step: {', '.join(empty)}")
+    return problems
+
+
 # The license situations that can open a case (owner, 2026-12-14). The list is code: an
 # admin links each situation of a kind to a template and a robot (case_triggers), and cannot
 # invent a situation.
@@ -89,6 +141,10 @@ class TemplateDef:
     version: int
     steps: tuple[StepDef, ...]
     trigger: str = EXPIRING        # the situation this template handles (one of TRIGGERS)
+    # A staged template (v5): its milestones, and the steps of the default version whose
+    # robots a tenant must also have before it may switch to this version.
+    stages: tuple[StageDef, ...] = ()
+    switch_robot_steps: tuple[str, ...] = ()
 
 
 # A case opens when an asset of a kind with a template has this many days left or fewer.

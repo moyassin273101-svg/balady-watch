@@ -1594,6 +1594,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/portal-submission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Portal Submission
+         * @description Stage 3 by hand (v5): the Balady request number and its screenshot, when the robot
+         *     is off or failed. Closes the hand-off as the person's decision (audited).
+         */
+        post: operations["record_portal_submission_tasks__task_id__portal_submission_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/robot-run": {
         parameters: {
             query?: never;
@@ -2398,6 +2419,8 @@ export interface components {
             branch_name: string;
             /** Closed At */
             closed_at: string | null;
+            /** @description Same as `stage` */
+            current_stage?: components["schemas"]["StageBrief"] | null;
             /** @description null when closed or cancelled */
             current_step: components["schemas"]["CurrentStep"] | null;
             /** Days Left */
@@ -2428,6 +2451,18 @@ export interface components {
             ref: string;
             /** Region Code */
             region_code: string | null;
+            /** @description The stage of the case's first open step; null for v3/v4, a closed case, or a step outside the stages */
+            stage?: components["schemas"]["StageBrief"] | null;
+            /**
+             * Stage Total
+             * @description How many stages the template has
+             */
+            stage_total?: number | null;
+            /**
+             * Stages
+             * @description Every stage in order (v5); null for a v3/v4 case, which keeps the step view
+             */
+            stages?: components["schemas"]["StageOut"][] | null;
             /**
              * State
              * @enum {string}
@@ -2437,6 +2472,11 @@ export interface components {
             template_id: number;
             /** Template Kind */
             template_kind: string;
+            /**
+             * Template Version
+             * @description The version of the template the case opened with; 5 = a staged case
+             */
+            template_version?: number | null;
             /**
              * Timeline
              * @description Every template step in seq order
@@ -2509,6 +2549,8 @@ export interface components {
             ref: string;
             /** Region Code */
             region_code: string | null;
+            /** @description The stage of the case's first open step; null for v3/v4, a closed case, or a step outside the stages */
+            stage?: components["schemas"]["StageBrief"] | null;
             /**
              * State
              * @enum {string}
@@ -2518,6 +2560,11 @@ export interface components {
             template_id: number;
             /** Template Kind */
             template_kind: string;
+            /**
+             * Template Version
+             * @description The version of the template the case opened with; 5 = a staged case
+             */
+            template_version?: number | null;
             /**
              * Trigger
              * @description The license situation that opened the case
@@ -2966,7 +3013,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing
              * @default null
              */
             code: string | null;
@@ -3521,6 +3568,11 @@ export interface components {
              */
             sla_stage: number | null;
             /**
+             * Stage No
+             * @description The stage this step belongs to (v5)
+             */
+            stage_no?: number | null;
+            /**
              * State
              * @enum {string}
              */
@@ -3614,6 +3666,30 @@ export interface components {
              * @description Must hold the robot_operator role
              */
             robot_operator_user_id: number | null;
+        };
+        /**
+         * PortalSubmissionIn
+         * @description Stage 3 by hand: the request a person submitted on Balady themselves.
+         */
+        PortalSubmissionIn: {
+            /**
+             * Document Id
+             * @description A document of the same case, kind `portal_screenshot` (POST /documents)
+             */
+            document_id: number;
+            /** Note */
+            note?: string | null;
+            /**
+             * Portal Request No
+             * @description The Balady request number
+             */
+            portal_request_no: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             * @description When it was submitted: ISO 8601 with its offset; not in the future, not before the case opened (422)
+             */
+            submitted_at: string;
         };
         /** RegionOut */
         RegionOut: {
@@ -3760,7 +3836,7 @@ export interface components {
              * Action
              * @description Default: the step's action (/admin/robot-steps)
              */
-            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply") | null;
+            action?: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply" | "read_nafath_status" | "attach_documents") | null;
             /** Display Name Ar */
             display_name_ar: string;
             /**
@@ -3801,7 +3877,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply";
+            action: "submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply" | "read_nafath_status" | "attach_documents";
             /**
              * Contract Warning
              * @description Arabic warning: the last result had no or another contract version
@@ -4100,7 +4176,7 @@ export interface components {
              * Action
              * @description Default action for a robot on this step
              */
-            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply") | null;
+            action: ("submit_renewal" | "check_status" | "verify_payment" | "download_license" | "lift_suspension" | "reissue_license" | "masar_open_request" | "masar_read_reply" | "read_nafath_status" | "attach_documents") | null;
             /** Step Key */
             step_key: string;
             /** Step Name Ar */
@@ -4188,6 +4264,148 @@ export interface components {
             verdict: "created" | "updated" | "unchanged" | "needs_review" | "duplicate" | "invalid";
             /** Violation No */
             violation_no: string | null;
+        };
+        /**
+         * StageBrief
+         * @description A case's current stage (lists, the case header).
+         */
+        StageBrief: {
+            /**
+             * Display No
+             * @description The number shown: its rank among the stages of the case's template
+             */
+            display_no: number;
+            /**
+             * Key
+             * @description Stable id; address a stage by it, never by its index
+             */
+            key: string;
+            /** Name Ar */
+            name_ar: string;
+            /**
+             * No
+             * @description The stage's fixed number (1-12)
+             */
+            no: number;
+            /**
+             * Status
+             * @description `not_applicable` is display only: the case ended before the stage (closure decision)
+             * @enum {string}
+             */
+            status: "not_started" | "running" | "needs_human" | "done_with_proof" | "blocked" | "not_applicable";
+        };
+        /** StageDoneBy */
+        StageDoneBy: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "robot" | "system";
+            /**
+             * Name
+             * @description Display name only
+             */
+            name: string;
+        };
+        /** StageOut */
+        StageOut: {
+            /**
+             * Assignee
+             * @description Display name of who holds the open task
+             */
+            assignee: string | null;
+            /**
+             * Deadline At
+             * @description The portal's document deadline (not built yet: always null)
+             */
+            deadline_at: string | null;
+            /**
+             * Display No
+             * @description The number shown: its rank among the stages of the case's template
+             */
+            display_no: number;
+            done_by: components["schemas"]["StageDoneBy"] | null;
+            /**
+             * Due At
+             * @description The open task's SLA due time
+             */
+            due_at: string | null;
+            /**
+             * Finished At
+             * @description Set once done with proof
+             */
+            finished_at: string | null;
+            /**
+             * Key
+             * @description Stable id; address a stage by it, never by its index
+             */
+            key: string;
+            /** Name Ar */
+            name_ar: string;
+            /**
+             * No
+             * @description The stage's fixed number (1-12)
+             */
+            no: number;
+            /**
+             * Proof
+             * @description One item per proof the stage needs; the stage is done only when none is missing
+             */
+            proof: components["schemas"]["StageProof"][];
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @description `not_applicable` is display only: the case ended before the stage (closure decision)
+             * @enum {string}
+             */
+            status: "not_started" | "running" | "needs_human" | "done_with_proof" | "blocked" | "not_applicable";
+        };
+        /** StageProof */
+        StageProof: {
+            /** At */
+            at: string | null;
+            /**
+             * By
+             * @description Display name of the person or the robot, never an email address
+             */
+            by: string | null;
+            /** Content Type */
+            content_type: string | null;
+            /**
+             * Document Id
+             * @description The case document that proves it
+             */
+            document_id: number | null;
+            /** Filename */
+            filename: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "masar_request_no" | "masar_reply" | "portal_request_no" | "portal_screenshot" | "nafath_reading" | "lease_contract" | "cd_certificate" | "attach_confirmation" | "fee_decision" | "payment_receipt" | "payment_status" | "issued_status" | "license_file" | "new_expiry" | "archive_record";
+            /** Label Ar */
+            label_ar: string;
+            /**
+             * Reason
+             * @description A note that came with it (a reply's text, the reason of a decision)
+             */
+            reason: string | null;
+            /**
+             * Robot Run Id
+             * @description The robot run that read or did it (its steps carry the screenshots)
+             */
+            robot_run_id: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "present" | "missing";
+            /**
+             * Value
+             * @description A number, a date or a reading; null for a file
+             */
+            value: string | null;
         };
         /** StatusPreviewOut */
         StatusPreviewOut: {
@@ -4342,6 +4560,11 @@ export interface components {
             robot: components["schemas"]["RobotRef"] | null;
             /** Seq */
             seq: number;
+            /**
+             * Stage No
+             * @description The stage this step belongs to (v5)
+             */
+            stage_no?: number | null;
             /**
              * State
              * @enum {string}
@@ -11225,6 +11448,106 @@ export interface operations {
                 };
             };
             /** @description Not a waiting reply step, no Masar request, another answer already recorded, or the case is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    record_portal_submission_tasks__task_id__portal_submission_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalSubmissionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not the caller's task */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unknown task or out of branch scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not a staged case's submission step handed to a person, or a closed case */
             409: {
                 headers: {
                     [name: string]: unknown;

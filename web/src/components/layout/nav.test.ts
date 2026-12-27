@@ -54,6 +54,13 @@ describe("visibleNavItems", () => {
     expect(hrefs(ROLE.accountant).sort()).toEqual([...DAILY].sort());
   });
 
+  it("gives the robot PC's user the console and nothing else", () => {
+    expect(hrefs(["rpa_console:listen", "rpa_console:report"])).toEqual(["/robot-console"]);
+    for (const role of ["licensing_manager", "branch_officer", "accountant", "robot_operator", "viewer"] as const) {
+      expect(hrefs(ROLE[role])).not.toContain("/robot-console");
+    }
+  });
+
   it("hides «مهامي» from roles without tasks:read (their API call would be refused)", () => {
     expect(hrefs(ROLE.viewer)).not.toContain("/tasks");
     expect(hrefs(ROLE.robot_operator)).not.toContain("/tasks");
@@ -76,7 +83,7 @@ describe("visibleNavItems", () => {
     const bar = NAV_ITEMS.filter((item) => !item.more).map((item) => item.href);
     const more = NAV_ITEMS.filter((item) => item.more).map((item) => item.href);
     expect(bar).toEqual(["/dashboard", "/cases", "/tasks", "/assets", "/branches", "/robots", "/audit"]);
-    expect(more).toEqual(["/calendar", "/reports", "/admin/robots", "/admin/robot-clients", "/admin/case-triggers", "/admin/renewal-versions", "/admin"]);
+    expect(more).toEqual(["/calendar", "/reports", "/robot-console", "/admin/robots", "/admin/robot-clients", "/admin/case-triggers", "/admin/renewal-versions", "/admin"]);
   });
 });
 

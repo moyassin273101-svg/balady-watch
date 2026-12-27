@@ -89,8 +89,8 @@ def is_handoff(task: Task) -> bool:
 
 
 def handed_task(session: Session, principal: Principal, task_id: int) -> Task:
-    """The handed-off task the caller may close: 404 out of scope, 409 not a hand-off,
-    403 neither its assignee nor a manager of an escalated one."""
+    """The handed-off task the caller may close, its rows locked: 404 out of scope, 409 not
+    a hand-off (any more), 403 neither its assignee nor a manager of an escalated one."""
     tid = principal.tenant_id
     task = session.scalars(
         select(Task).join(Case, Task.case_id == Case.id).join(Asset, Case.asset_id == Asset.id)
@@ -99,6 +99,13 @@ def handed_task(session: Session, principal: Principal, task_id: int) -> Task:
     branch_id = task.case.asset.branch_id if task is not None else None
     if task is None or not principal.can("cases", "read", branch_id):
         raise HandoffError("هذه المهمة غير موجودة", 404)
+    # The case and task rows locked and read again: one decision per hand-off, and none on
+    # a case that a cancellation or a closure ended first.
+    fresh = {"populate_existing": True}
+    session.scalars(select(Case).where(Case.id == task.case_id).with_for_update()
+                    .execution_options(**fresh)).one()
+    task = session.scalars(select(Task).where(Task.id == task.id).with_for_update()
+                           .execution_options(**fresh)).one()
     if not is_handoff(task) or task.case.state not in ACTIVE_CASE_STATES:
         raise HandoffError("هذه المهمة غير محوّلة إلى شخص")
     mine = (task.assignee_id == principal.user_id

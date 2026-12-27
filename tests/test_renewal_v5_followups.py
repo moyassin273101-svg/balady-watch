@@ -20,9 +20,11 @@ from app.models import (
     RobotRun,
     RobotRunStep,
     Task,
+    User,
 )
 from app.services import agent_checks, robot_results, stage_gate
-from app.services.handoff import HandoffError, hand_to_human
+from app.services.access import load_principal
+from app.services.handoff import HandoffError, close_handoff, hand_to_human
 from app.services.robot_errors import RobotError
 from tests.conftest import auth
 from tests.v5 import (
@@ -138,6 +140,19 @@ def test_a_download_closed_by_hand_needs_the_new_expiry_date(
         assert r.status_code == 422, r.text
     session.expire_all()
     assert task.state != "done"
+
+
+def test_a_hand_off_takes_one_decision(session: Session, case: Case) -> None:
+    task, file_id = _handed_download(session, case)
+    who = load_principal(session, session.query(User).filter_by(email=MANAGER).one())
+    # Another request closed the hand-off after this one had read the task.
+    session.execute(update(Task).where(Task.id == task.id).values(state="done")
+                    .execution_options(synchronize_session=False))
+    with pytest.raises(HandoffError) as refused:
+        close_handoff(session, who, task.id, "تاريخ آخر", file_id, T0,
+                      new_expiry=date(2028, 6, 1))
+    assert refused.value.status == 409 and "غير محوّلة" in refused.value.message
+    assert "new_expiry_date" not in (task.check_result or {})
 
 
 def test_today_for_the_new_expiry_is_the_riyadh_day(session: Session, case: Case) -> None:

@@ -104,7 +104,8 @@ Three layers enforce the rule: a person's finish (`stage_proof.require` in
 Follow-ups (findings on PR #164):
 - **Stage 12 by a person.** When the agent hands `close_case` to a person, their close
   writes the archive record in the same transaction if every other stage is proven
-  (`stage_gate.archive_on_close`); `archive()` locks the case row, reads it again and writes once; a case
+  (`stage_gate.archive_on_close`); a hand-off's close locks the case and task rows and reads them again (one decision per
+  hand-off); `archive()` locks the case row, reads it again and writes once; a case
   cancelled or closed meanwhile is not archived and the close is refused (409).
 - **Stage 11 by hand.** A file never stands for `new_expiry` (`stage_proof.VALUE_KINDS`):
   the person gives `new_expiry_date`, it is stored with the decision
@@ -159,4 +160,12 @@ web: to be filled by the frontend session (plan: `web/docs/renewal-stages-ui-pla
   `current_stage` on the live stream event, a `missing[]` array in the switch's 409 body,
   tenant contacts in the switch check, the 10-stage no-Masar variant (`display_no` and
   `stage_total` are already computed generically), dashboard counts by stage.
+- Deploy order: the worker and the API go out together before v5 is switched on for a
+  tenant. A worker older than the follow-ups does not read a `new_expiry_date` given by hand
+  and would close the case without renewing the asset.
+- The web "تم" form does not send `new_expiry_date` yet: until the frontend adds it, a
+  handed-off `download_license` cannot be closed from the screens (409 `proof_missing`).
+- `proof-recheck` queues the run through the account queue of `robots.py`. That queue's
+  known gap is unchanged: a run queued at the moment the account's running run finishes can
+  miss the promotion and waits for the next run on the account, or for an operator's cancel.
 - Downgrading `0031` needs the seeded (inactive) v5 robot definitions removed by hand first.

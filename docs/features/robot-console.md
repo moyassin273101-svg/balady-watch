@@ -76,8 +76,8 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   `event-stream.ts` (the SSE client, shared with the case stream), `robot-js.ts`
   (`startWithRobotJs`), `web/src/hooks/use-robot-console.ts`,
   `web/src/components/robot-console/`, `web/src/app/robot-console/page.tsx`.
-- **On load:** `GET /config`, then the stream, then a Robot JS check (`init()` +
-  `getProcesses()`, `@uipath/robot` 1.3.3, telemetry off).
+- **On load:** `GET /config`, then one idle heartbeat, the stream, and a Robot JS check
+  (`init()` + `getProcesses()`, `@uipath/robot` 1.3.3, telemetry off).
 - **On `run_ready`:** the event is data and names a run id only (anything else in it is
   dropped). The page queues it, and when the PC is free calls `reserve`. It starts the
   process the reservation names through Robot JS (`createJob` + `startJob`), and only if
@@ -95,16 +95,23 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   allowed-processes card whenever Robot JS answers).
 - **Robot JS does not answer** (it may wait for the operator's consent): a check gives up
   after 20 s and a start after `start_seconds`; the page shows «لم يُجب روبوت UiPath…» with
-  the setup steps and «إعادة الفحص», and reserves nothing. A start that answers later is
-  still shown as the running process.
+  the setup steps and «إعادة الفحص», and reserves nothing.
+- **A start without an answer is followed by its run.** After the time limit the page
+  remembers that run's start as unanswered: it says so («لم يُجب روبوت UiPath بعدُ عن طلب بدء
+  التشغيل رقم …») and starts nothing else, also when «إعادة الفحص» passes meanwhile. When
+  the late answer comes, a started job becomes the running process of that run and is
+  followed to its end (history, the device freed then); an answer that nothing started
+  lets the next run be taken. Every started job is tracked by its run id until it ends.
 - **One run in flight:** while a run is being reserved or started nothing else is reserved,
   also across a reconnect or leaving and reopening the page; a `run_ready` for that run is
   ignored. A reserve gives up after 30 s. If the page was left before the reserve came back,
   nothing is started.
-- **Heartbeat:** every `heartbeat_seconds`, with `run_id` while a job runs. A 404 for the run
-  (the server released it) is shown, and the page beats as idle from then on. **No heartbeat
-  and no reserve while Robot JS does not reach the robot**, so the platform's offline alert
-  tells people the device cannot work.
+- **Heartbeat:** one idle beat when the config loads, whatever Robot JS says: it makes the
+  device known to the platform (its `robot_consoles` row), so a PC whose robot was never
+  reached is reported offline too. Then every `heartbeat_seconds`, with `run_id` while a job
+  runs. A 404 for the run (the server released it) is shown, and the page beats as idle from
+  then on. **No further heartbeat and no reserve while Robot JS does not reach the robot**,
+  so the platform's offline alert tells people the device cannot work.
 
 | State | What the operator sees |
 |---|---|
@@ -112,6 +119,7 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
 | Config failed | the API's Arabic message with «إعادة المحاولة» (403: the shared no-permission state) |
 | Listening | «متصل: يستمع للتشغيلات الجاهزة» |
 | Offline | «غير متصل: تُعاد محاولة الاتصال تلقائيًا» after 5 s without the stream (the server ends it at the token's expiry; a quick reconnect is not shown); a stream refused for good shows the message and «إعادة الاتصال» |
+| Checking Robot JS | «لا توجد عملية جارية. يجري فحص اتصال Robot JS بروبوت UiPath.» |
 | Robot JS missing / refused / no answer | numbered setup steps (Assistant, the Robot JavaScript add-on, the consent, the processes) and «إعادة الفحص» |
 | No allowed process | «لم تُحدَّد لهذا الجهاز أي عملية مسموح بها…» |
 | Running | the process name, the run number, the start time; waiting runs counted |
@@ -124,8 +132,10 @@ running process; errors are `role="alert"`; every control is a button; the runni
 
 Tests (vitest, mock API and mock Robot JS): `robot-console.test.ts` (reserve on ready, one
 at a time, the allow-list, 409 / 403 / retries, Robot JS missing, heartbeat, released run,
-offline delay, no token in the state), `robot-console-api.test.ts`, `robot-js.test.ts`,
-`nav.test.ts`.
+offline delay, no token in the state, one beat on load), `robot-console-inflight.test.ts`
+(one run in flight across a reconnect, Robot JS that does not answer, an unanswered start
+followed by its run; shared fake platform: `robot-console.fixture.ts`),
+`robot-console-api.test.ts`, `robot-js.test.ts`, `nav.test.ts`.
 
 Web limits:
 - The event has no process name, so the allow-list is applied to the reservation's launch
@@ -133,6 +143,11 @@ Web limits:
   the start timeout frees it.
 - Leaving the page while a job runs stops the heartbeats, so the platform may report the
   device offline although the job goes on; they resume, with the run, on return.
+- A start that never answers at all keeps the page from starting anything until it is
+  reloaded (the page says which run it waits for). A reload forgets it.
+- A reserve that comes back after the page was left, or after its 30 s limit, starts
+  nothing; the run stays reserved until the server's start timeout releases it, with its
+  `START_LOST` alert.
 - A job that never ends keeps the page busy. A reload forgets a running job (the page may
   then start the next run while the first still runs). No stop after a maximum run time.
 - Not tried on a robot PC yet (OPERATOR_CONSOLE.md §9): the consent prompt, a locked screen.

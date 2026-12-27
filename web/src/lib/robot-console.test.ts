@@ -183,7 +183,7 @@ describe("allow-list", () => {
 });
 
 describe("Robot JS not available", () => {
-  it("reserves nothing and sends no heartbeat until a recheck passes", async () => {
+  it("beats once on load, then reserves nothing and beats no more until a recheck passes", async () => {
     const ctx = setup();
     ctx.deps.robot.check.mockResolvedValueOnce({ status: "missing", names: [] });
     ctx.robotConsole.start();
@@ -192,7 +192,9 @@ describe("Robot JS not available", () => {
     await settle();
     expect(ctx.robotConsole.getSnapshot()).toMatchObject({ robot: "missing", waiting: 1 });
     expect(ctx.deps.reserve).not.toHaveBeenCalled();
-    expect(ctx.deps.heartbeat).not.toHaveBeenCalled();
+    // The one beat of the load makes the device known: its silence then shows as offline.
+    await vi.advanceTimersByTimeAsync(config.heartbeat_seconds * 3000);
+    expect(ctx.deps.heartbeat.mock.calls).toEqual([[null]]);
 
     ctx.robotConsole.recheck();
     await settle();

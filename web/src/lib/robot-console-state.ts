@@ -44,6 +44,8 @@ export interface ConsoleSnapshot {
   /** Allowed processes that are not published on this PC. */
   notInstalled: string[];
   current: ConsoleRun | null;
+  /** The run whose start Robot JS has not answered yet: nothing else starts meanwhile. */
+  unanswered: number | null;
   waiting: number;
   lastHeartbeatAt: Date | null;
   heartbeatFailed: boolean;
@@ -83,6 +85,7 @@ export const INITIAL_SNAPSHOT: ConsoleSnapshot = {
   robot: "checking",
   notInstalled: [],
   current: null,
+  unanswered: null,
   waiting: 0,
   lastHeartbeatAt: null,
   heartbeatFailed: false,

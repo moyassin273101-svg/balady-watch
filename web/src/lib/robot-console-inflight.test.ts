@@ -92,7 +92,7 @@ describe("Robot JS does not answer", () => {
 
     await vi.advanceTimersByTimeAsync(ROBOT_ANSWER_MS);
     expect(ctx.robotConsole.getSnapshot().robot).toBe("noAnswer");
-    expect(ctx.deps.heartbeat).not.toHaveBeenCalled();
+    expect(ctx.deps.heartbeat).toHaveBeenCalledTimes(1); // the load's one beat, no more
     ctx.ready(7);
     await settle();
     expect(ctx.deps.reserve).not.toHaveBeenCalled();
@@ -127,6 +127,48 @@ describe("Robot JS does not answer", () => {
       error: { key: "noAnswer", run: 7, process: ALLOWED },
     });
     expect(deps.reserve).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing else while a start is unanswered, then follows the late job by its run", async () => {
+    const { robotConsole, deps, ready, jobs } = await started();
+    let answer: (start: RobotJsStart) => void = () => undefined;
+    let endLate: (ok: boolean) => void = () => undefined;
+    deps.robot.start.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    ready(7);
+    await vi.advanceTimersByTimeAsync(config.start_seconds * 1000);
+    robotConsole.recheck(); // Robot JS answers again: the device looks free
+    ready(8);
+    await settle();
+    expect(robotConsole.getSnapshot()).toMatchObject({ robot: "ok", unanswered: 7, current: null, waiting: 1 });
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+
+    answer({ outcome: "started", finished: new Promise((resolve) => (endLate = resolve)) });
+    await settle();
+    expect(robotConsole.getSnapshot()).toMatchObject({ unanswered: null, current: { runId: 7 }, waiting: 1 });
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+
+    endLate(false);
+    await settle();
+    expect(robotConsole.getSnapshot().history).toMatchObject([{ runId: 7, outcome: "faulted" }]);
+    expect(robotConsole.getSnapshot().current?.runId).toBe(8);
+    jobs.get(ALLOWED)?.(true);
+    await settle();
+    expect(robotConsole.getSnapshot().history.map((item) => item.runId)).toEqual([8, 7]);
+  });
+
+  it("takes the next run when the late answer says nothing started", async () => {
+    const { robotConsole, deps, ready } = await started();
+    let answer: (start: RobotJsStart) => void = () => undefined;
+    deps.robot.start.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    ready(7);
+    await vi.advanceTimersByTimeAsync(config.start_seconds * 1000);
+    robotConsole.recheck();
+    ready(8);
+    await settle();
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+    answer({ outcome: "failed" });
+    await settle();
+    expect(robotConsole.getSnapshot()).toMatchObject({ unanswered: null, current: { runId: 8 } });
   });
 
   it("still tracks a job whose start answered after the time limit", async () => {

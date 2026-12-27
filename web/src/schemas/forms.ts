@@ -35,6 +35,8 @@ const reason = (message: string) => z.string().min(1, message).pipe(note);
 export const taskCompleteForm = zTaskComplete;
 /** Closing a handed-off task: TaskComplete.note is "mandatory (the reason)". */
 export const taskHandoffForm = zTaskComplete.extend({ note: reason("tasks.handoffReasonRequired") });
+/** TaskComplete.new_expiry_date: the renewed license's expiry, a calendar day ("YYYY-MM-DD"). */
+export const taskNewExpiry = zTaskComplete.shape.new_expiry_date.unwrap().unwrap();
 /** Approve: the note is optional. */
 export const taskApproveForm = zTaskDecide;
 /** Reject: TaskDecide.note is "Required to reject (the reason)". */

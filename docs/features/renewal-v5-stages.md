@@ -123,7 +123,16 @@ Robot contract: reserved actions, `ROBOT_CONTRACT_VERSION` stays 3
 `request_number` output of `submit_renewal`.
 
 ## 5. UI screens and states
-web: to be filled by the frontend session (plan: `web/docs/renewal-stages-ui-plan.md`).
+web: the stage screens are not built (plan: `web/docs/renewal-stages-ui-plan.md`). Built:
+
+- **The task form, stage 11 by hand** (`/tasks` and the case's task panel,
+  `web/src/components/tasks/task-action-form.tsx`). When the handed-off task belongs to
+  stage 11 (`TaskOut.stage_no`; `web/src/lib/task-new-expiry.ts`), the form shows a
+  required date field «تاريخ انتهاء الرخصة الجديد» under the reason and sends it as
+  `new_expiry_date`. The button stays disabled, with the reason under the field, until the
+  date is a calendar day after today in Riyadh. No other task shows or sends the field
+  (the API answers 422 to it). The API's own 409 / 422 text is shown as it comes.
+  Tests: `web/src/lib/task-new-expiry.test.ts`.
 
 ## 6. Tests that prove it
 
@@ -163,8 +172,8 @@ web: to be filled by the frontend session (plan: `web/docs/renewal-stages-ui-pla
 - Deploy order: the worker and the API go out together before v5 is switched on for a
   tenant. A worker older than the follow-ups does not read a `new_expiry_date` given by hand
   and would close the case without renewing the asset.
-- The web "تم" form does not send `new_expiry_date` yet: until the frontend adds it, a
-  handed-off `download_license` cannot be closed from the screens (409 `proof_missing`).
+- The web form knows the license stage by its number (11): `TaskOut` has no step key and no
+  "needs the expiry date" flag. A flag from the API would be safer than the number.
 - `proof-recheck` queues the run through the account queue of `robots.py`. That queue's
   known gap is unchanged: a run queued at the moment the account's running run finishes can
   miss the promotion and waits for the next run on the account, or for an operator's cancel.

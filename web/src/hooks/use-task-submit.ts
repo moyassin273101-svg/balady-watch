@@ -12,6 +12,8 @@ export interface TaskSubmitArgs {
   note: string;
   evidence: File | null;
   decision?: "approve" | "reject";
+  /** The renewed license's expiry date, with a handed-off license download only. */
+  newExpiry?: string | null;
 }
 
 interface TaskSubmit {
@@ -46,7 +48,8 @@ export function useTaskSubmit(onDone: () => void): TaskSubmit {
       if (args.kind === "decide") {
         await decideTask(args.taskId, args.decision ?? "approve", args.note);
       } else {
-        await completeTask(args.taskId, args.note, await evidenceId(args.caseId, args.evidence));
+        const fileId = await evidenceId(args.caseId, args.evidence);
+        await completeTask(args.taskId, args.note, fileId, args.newExpiry ?? null);
       }
       onDone();
     } catch (cause) {

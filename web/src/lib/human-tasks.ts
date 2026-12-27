@@ -120,9 +120,22 @@ export async function uploadEvidence(caseId: number, file: File): Promise<Docume
   return data;
 }
 
-/** POST /tasks/{id}/complete ("تم التنفيذ", or closing a hand-off with its reason). */
-export async function completeTask(taskId: number, note: string, evidenceFileId: number | null): Promise<TaskOut> {
-  const body = { note: note.trim() === "" ? null : note.trim(), evidence_file_id: evidenceFileId };
+/**
+ * POST /tasks/{id}/complete ("تم التنفيذ", or closing a hand-off with its reason).
+ * `newExpiry` ("YYYY-MM-DD") goes only with a handed-off license download (lib/task-new-expiry.ts):
+ * the API refuses the field on any other task, so it is left out when not given.
+ */
+export async function completeTask(
+  taskId: number,
+  note: string,
+  evidenceFileId: number | null,
+  newExpiry: string | null = null,
+): Promise<TaskOut> {
+  const body = {
+    note: note.trim() === "" ? null : note.trim(),
+    evidence_file_id: evidenceFileId,
+    ...(newExpiry ? { new_expiry_date: newExpiry } : {}),
+  };
   const { data } = await apiFetch<TaskOut>(`/tasks/${taskId}/complete`, jsonBody(body));
   return data;
 }

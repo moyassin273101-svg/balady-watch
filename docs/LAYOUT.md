@@ -75,6 +75,11 @@ app/
     assignment.py    default_assignee(): role holder for a branch, narrowest scope first
     handoff.py       hand_to_human(), close_handoff(): a person closes a hand-off (note
                      mandatory; agent_steps + audit_log as a human decision)
+    stage_proof.py   renewal v5: a staged step's proof read from stored data; require()
+                     (409 proof_missing), result_problems() (a robot result without proof)
+    stage_gate.py    hold(): the engine never passes a stage without proof; archive()
+    stages.py        stage_views(), current_stage(): CaseDetail.stages / CaseItem.stage
+    portal_submission.py  record(): stage 3 by hand (request number + screenshot)
     robot_guards.py  check_status before a new submit_renewal; 3 failed runs escalate
     human_tasks.py   complete_task() ("تم"), decide() (approvals; reject → licensing manager)
     documents.py     upload(): people's evidence (PDF/JPEG/PNG/WEBP by content, 10 MB, S3)
@@ -136,7 +141,7 @@ api/
   stream.py          /cases/{id}/events/stream (SSE: poll the outbox, pings, token lifetime)
   schemas*.py        response models: schemas.py (shared), schemas_robots.py, schemas_live.py,
                      schemas_registry.py, schemas_tasks.py, schemas_assets.py, schemas_intake.py,
-                     schemas_imports.py
+                     schemas_imports.py, schemas_stages.py
   deps.py            get_db, Keycloak TokenVerifier, get_principal, require()/require_global()
   openapi_export.py  render/export openapi.json (the API contract)
   request_context.py X-Request-ID (validated or new), log fields, one access line per request
@@ -221,6 +226,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0028 violations, violation_runs, alerts by kind and topic
                      → 0029 job_runs, the daily_job alert kind (the scheduled daily job)
                      → 0030 robot_consoles, console reservations on robot_runs
+                     → 0031 template_steps.stage / proof; cases.portal_request_no;
+                       robot actions read_nafath_status, attach_documents (renewal v5)
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py); mock_batch.py: the mock Masar batch robot
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

@@ -78,7 +78,7 @@ def _done_by(task: Task | None, ev: Evidence) -> dict[str, Any] | None:
     """Who finished the stage's last step: a person, a robot or the system."""
     if task is None or task.state != "done":
         return None
-    result = task.check_result or {}
+    result: dict[str, Any] = dict(task.check_result or {})
     if task.step.type in PERSON_STEPS or result.get("decided_by") == "human":
         name = display_name(task.completer) or result.get("decided_by_name")
         return {"kind": "person", "name": name or SYSTEM_AR}
@@ -120,7 +120,7 @@ def stage_views(session: Session, case: Case, tasks: list[Task]) -> list[dict[st
     out = []
     for display_no, (no, steps) in enumerate(by_stage.items(), start=1):
         proof = [i for s in steps for i in stage_proof.step_items(ev, s)]
-        out.append(_view(case, defs[no], display_no, [ev.latest.get(s.id) for s in steps],
+        out.append(_view(case, defs[no], display_no, [ev.latest.get(int(s.id)) for s in steps],
                          proof, ev))
     return out
 

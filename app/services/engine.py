@@ -247,7 +247,7 @@ def _step(session: Session, tenant_id: str, case_id: int, now: datetime | None) 
         held = stage_gate.hold(session, case, step, at)    # v5: no stage left unproven
         if held is not None:
             session.commit()
-            return Next("wait", held.id)
+            return Next("wait", int(held.id))
         if step is None:
             stage_gate.archive(session, case, at)
             close_case(session, case, at)

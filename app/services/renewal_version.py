@@ -86,7 +86,7 @@ def missing(session: Session, tid: str, adapter: PortalAdapter, version: int) ->
     for r in adapter.robots:
         step = next((s for s in (template.steps if template else ()) if s.key == r.step_key),
                     None)
-        if step is None or (step.key in default_steps
+        if step is None or template is None or (step.key in default_steps
                             and step.key not in template.switch_robot_steps):
             continue
         key = adapter.account_of(r)

@@ -106,7 +106,7 @@ def load(session: Session, case: Case, tasks: list[Task] | None = None) -> Evide
     latest: dict[int, Task] = {}
     for t in sorted(rows, key=lambda t: t.id):
         if t.state != "cancelled":
-            latest[t.step_id] = t
+            latest[int(t.step_id)] = t
     expiry, _raw = new_expiry(session, case)
     return Evidence(
         case=case,
@@ -146,7 +146,8 @@ def _reading(kind: str, run: RobotRun | None, key: str | None = None,
     screenshot among its steps when `shot`."""
     if run is None:
         return None
-    value = str((run.result_json or {}).get(key) or "").strip() if key else None
+    result: dict[str, Any] = dict(run.result_json or {})
+    value = str(result.get(key) or "").strip() if key else None
     if key and (not value or (wanted is not None and value != wanted)):
         return None
     if shot and not any(s.screenshot_key for s in run.steps):
@@ -181,7 +182,7 @@ def _submission(ev: Evidence, kind: str, task: Task | None,
 
 
 def _decision(kind: str, task: Task | None) -> dict[str, Any] | None:
-    result = (task.check_result or {}) if task is not None else {}
+    result: dict[str, Any] = dict(task.check_result or {}) if task is not None else {}
     if task is None or task.state != "done" or result.get("decided_by") != "human":
         return None
     return _item(kind, value="approved" if not result.get("handoff") else "decided_by_manager",
@@ -192,7 +193,8 @@ def read(ev: Evidence, kind: str, task: Task | None,
          pending: int | None = None) -> dict[str, Any] | None:
     """The stored proof of one kind for a step's task, or None. `pending`: the evidence
     file of the action being checked right now (not on the task yet)."""
-    evidence = pending or (task.evidence_file_id if task is not None else None)
+    stored = task.evidence_file_id if task is not None else None
+    evidence = pending or (int(stored) if stored is not None else None)
     if kind in ("masar_request_no", "masar_reply"):
         return _masar(ev, kind)
     if kind in ("portal_request_no", "portal_screenshot"):
@@ -224,8 +226,10 @@ def _by_hand(ev: Evidence, step: TemplateStep, task: Task | None, pending: int |
     robot's proof. `closing`: the hand-off is being closed now with `pending`."""
     if step.key not in BY_HAND_STEPS or task is None:
         return None
-    decided = task.state == "done" and (task.check_result or {}).get("decided_by") == "human"
-    file_id = pending if closing else (task.evidence_file_id if decided else None)
+    result: dict[str, Any] = dict(task.check_result or {})
+    decided = task.state == "done" and result.get("decided_by") == "human"
+    stored = task.evidence_file_id if decided else None
+    file_id = pending if closing else (int(stored) if stored is not None else None)
     doc = ev.doc(doc_id=file_id) if file_id else None
     return _file("manual_evidence", doc, reason=None if closing else task.note)
 
@@ -233,10 +237,10 @@ def _by_hand(ev: Evidence, step: TemplateStep, task: Task | None, pending: int |
 def step_items(ev: Evidence, step: TemplateStep, pending: int | None = None,
                closing: bool = False) -> list[dict[str, Any]]:
     """One item per proof kind of the step: present (with what proves it) or missing."""
-    task = ev.latest.get(step.id)
+    task = ev.latest.get(int(step.id))
     manual = _by_hand(ev, step, task, pending, closing)
     items = []
-    for kind in step.proof or ():
+    for kind in list(step.proof or ()):
         found = read(ev, kind, task, pending)
         if found is None and manual is not None and kind not in ROBOT_ONLY_KINDS:
             found = {**manual, "kind": kind, "label_ar": LABELS_AR[kind]}
@@ -272,7 +276,8 @@ def result_problems(run: RobotRun, output: dict[str, str]) -> list[str]:
     step = run.task.step
     if step.stage is None or run.definition.step_key != step.key:
         return []
-    lacking = [k for k in RESULT_PROOF.get(run.action, ()) if not str(output.get(k) or "").strip()]
+    lacking = [k for k in RESULT_PROOF.get(str(run.action), ())
+               if not str(output.get(k) or "").strip()]
     if run.action in SCREENSHOT_PROOF and not any(s.screenshot_key for s in run.steps):
         lacking.append("screenshot")
     return lacking

@@ -39,7 +39,7 @@ def _lacking(ev: stage_proof.Evidence, steps: list[TemplateStep],
              closing: bool) -> list[str] | None:
     """The proof kinds a finished stage lacks; None when the stage is not finished (a step
     without a task, or still open)."""
-    tasks = [ev.latest.get(s.id) for s in steps]
+    tasks = [ev.latest.get(int(s.id)) for s in steps]
     if any(t is None or t.state not in FINISHED for t in tasks):
         return None
     kinds = [k for s in steps for k in stage_proof.missing(stage_proof.step_items(ev, s))]
@@ -68,13 +68,14 @@ def _hand_back(session: Session, case: Case, no: int, steps: list[TemplateStep],
                lacking: list[str], ev: stage_proof.Evidence, at: datetime) -> Task:
     owner = next(s for s in reversed(steps) if any(     # the last step that itself lacks one
         k in lacking for k in stage_proof.missing(stage_proof.step_items(ev, s))))
-    task = ev.latest[owner.id]
+    task = ev.latest[int(owner.id)]
+    case_id, task_id = int(case.id), int(task.id)
     before = {"state": task.state}
     reason = HOLD_AR.format(no=no, items="، ".join(stage_proof.LABELS_AR[k] for k in lacking))
-    task.completed_at, task.completed_by = None, None
+    task.completed_at = task.completed_by = None  # type: ignore[assignment]
     hand_to_human(session, task, reason, 1.0, at, roles=REVIEW_ROLES)
-    record_agent_step(session, case.tenant_id, case.id, tool=GATE_TOOL, summary_ar=reason,
-                      decision="handoff_human", confidence=1.0, task_id=task.id, at=at,
+    record_agent_step(session, case.tenant_id, case_id, tool=GATE_TOOL, summary_ar=reason,
+                      decision="handoff_human", confidence=1.0, task_id=task_id, at=at,
                       output_json={"stage": no, "missing": lacking}, commit=False)
     audit.record(session, case.tenant_id, audit.SYSTEM, "task.proof_missing", "task", task.id,
                  before=before, after={"state": task.state, "case_id": case.id, "stage": no,

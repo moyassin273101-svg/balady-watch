@@ -104,8 +104,8 @@ Three layers enforce the rule: a person's finish (`stage_proof.require` in
 Follow-ups (findings on PR #164):
 - **Stage 12 by a person.** When the agent hands `close_case` to a person, their close
   writes the archive record in the same transaction if every other stage is proven
-  (`stage_gate.archive_on_close`); a hand-off's close locks the case and task rows and reads them again (one decision per
-  hand-off); `archive()` locks the case row, reads it again and writes once; a case
+  (`stage_gate.archive_on_close`); a hand-off's close locks the case and task rows and
+  reads them again (one decision per hand-off); `archive()` locks the case row, reads it again and writes once; a case
   cancelled or closed meanwhile is not archived and the close is refused (409).
 - **Stage 11 by hand.** A file never stands for `new_expiry` (`stage_proof.VALUE_KINDS`):
   the person gives `new_expiry_date`, it is stored with the decision

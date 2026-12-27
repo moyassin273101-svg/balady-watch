@@ -1,8 +1,7 @@
 # Review: feat/backend-renewal-v5-stages
 
-**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.
+**Reviewed by:** round 1: gemini (gemini/gemini-3.8-flash); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: gemini (gemini/gemini-3.8-flash)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -41,3 +40,19 @@ approve with nits
 - Reviewed the diff against `docs/REVIEW_CHECKLIST.md`, `docs/features/renewal-stages-design.md` and AGENTS.md: the three enforcement layers (`stage_proof.require`, `result_problems`, `stage_gate.hold`/`archive`), the route guard/error registry entries, the audit actions (`case.portal_submission`, `task.proof_missing`, `case.archive`), the `openapi.json` + `web/src/types/api.d.ts` + `web/src/schemas/generated/zod.gen.ts` regeneration and the `0031` migration (downgrade refuses with counts) are consistent and covered by tests.
 - Operational note (documented in `docs/features/renewal-v5-stages.md` §4/§8, worth restating in the PR): switching a tenant to v5 requires manually activating `balady_read_nafath` and `balady_attach_documents` (seeded inactive); until a UiPath process for `read_nafath_status` exists, stage 4 goes to `blocked` on a negative reading and cannot be closed by a person by design (`ROBOT_ONLY_KINDS`).
 - `0031` downgrade is impossible after `ensure_robot_setup()` has seeded the two v5 robot definitions (they count in `robots`); that is the documented behaviour of §8, not a defect.
+
+## Round 3
+
+_Reviewer: gemini (gemini/gemini-3.8-flash) - origin/main...1dc0f46894a9 on 2026-12-27 10:37._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Renewal v5 stages implementation is well-layered, cleanly separating the stage views (`stages.py`), stored proof resolution (`stage_proof.py`), and engine gatekeeping (`stage_gate.py`) without introducing a redundant secondary state engine.
+- Downgrade safety on migration `0031_renewal_stages` enforces data integrity by halting if staged steps, manual Balady submissions, or stage-specific robot actions exist.
+- Endpoint security on `POST /api/v1/tasks/{task_id}/portal-submission` strictly validates authorization, branch scope, task lock, handoff state, and screenshot association before persisting data.
+- API contract outputs (`openapi.json`, `web/src/types/api.d.ts`, and `web/src/schemas/generated/zod.gen.ts`) are synchronized and up to date with no manual edits to forbidden frontend files.

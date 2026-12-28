@@ -1,7 +1,8 @@
 # Review: fix/web-cancel-followups
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -63,3 +64,19 @@ changes requested
 - `within` in `stopWithin` does not cancel the pending `stopProcess`; `stopping` keeps the name held until the SDK answers, which matches the documented "stays held until the page is reloaded", but the 20 s wait is now also used for stops while `ROBOT_ANSWER_MS`'s comment (robot-console-state.ts:85) still says "a check / a reserve" — worth a one-line comment update.
 - robot-js.test.ts:217 is named "leaves the next job stoppable when an older job's stop answers late", but the late answer now arrives before the next start (the busy rule forbids starting while the stop is pending); the name should say so, and the old ordering is no longer testable by design.
 - In `cancelRunFromCard`, `hasRunningProcess(name)` confirms only that *some* job of that process is running in this tab, not that it is this run's job; I could not find a reachable path where a different run's job of the same process is live in the same tab at that moment, but it is the one assumption the new doc sentence relied on.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...5f98cdb261c5 on 2026-12-29 00:40._
+
+### Verdict
+owner approval
+
+### Reason
+Round-4 items 1 (robot-launch guard ordering) and 2 (cancelled-during-start message) fixed in 5f98cdb with tests; /security-review clean; 1012 vitest + eslint/tsc/build/semgrep green; AI review round cap reached; residual below-threshold cancel/launch race deferred to robot-launch concurrency hardening follow-up.
+
+### Approved commits
+- 5f98cdb fix(web): a run this tab is already launching gets no second launch request; no stop message for a job that already ended
+
+### Findings
+None.

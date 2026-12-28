@@ -23,7 +23,7 @@ runs, reserves one and starts the process. The process then reports through the 
 | `GET /api/v1/rpa/console/config` | `rpa_console:listen` (global) | allowed process names (`RPA_CONSOLE_PROCESSES`), heartbeat and start seconds |
 | `GET /api/v1/rpa/console/stream` | `rpa_console:listen` | SSE `run_ready` `{run_id, action}` for each ready, unreserved run of an allowed process in the caller's tenant; ping every 15 s; ends at the token's expiry (reconnect, the runs still ready come again) |
 | `POST /api/v1/rpa/console/runs/{run_id}/reserve` | `rpa_console:report` | atomic (one conditional UPDATE): one device, once; 409 when reserved or not ready, 403 when the process is not allowed, 404 for another tenant's run. Returns the run's launch block (its own callback token, once) |
-| `POST /api/v1/rpa/console/heartbeat` | `rpa_console:report` | `{run_id?}`; busy or idle; 404 for a run this device did not reserve |
+| `POST /api/v1/rpa/console/heartbeat` | `rpa_console:report` | `{run_id?}` → `{state, last_seen_at, stop_run}`; busy or idle; 404 for a run this device did not reserve. `stop_run: true` tells the device to stop the process of the run it reported (see "The stop signal") |
 
 ## Data
 - `robot_consoles` (migration 0030): tenant, user, state (idle / busy / offline),
@@ -52,7 +52,30 @@ runs, reserves one and starts the process. The process then reports through the 
 - A ready run whose process a console may start does not fall to the browser tab's
   heartbeat rule; the start timeout (`RPA_START_TIMEOUT_MINUTES`) still expires it.
 
+## The stop signal (`stop_run`)
+- The heartbeat's answer carries `stop_run` for the `run_id` the device reported. It is
+  `true` once that run, still held by this device, ended without the robot's success:
+  `cancelled` (a person cancelled it), `failed` or `expired` (a timeout of the sweep). It
+  asks the device to stop the run's UiPath process and then beat as idle.
+- **Backend only so far.** The console page (`web/src/lib/robot-console.ts`) does not read
+  `stop_run` yet: until the frontend session wires it (stop the job through Robot JS, wait
+  for it to end, then take the next run), the flag changes nothing on the device.
+- It is `false` when the device is idle, while the run is `ready` or `running`, and after
+  `done` (the process ended on its own).
+- Only the device's own run in its tenant is looked at: another device's or another tenant's
+  run stays 404, and so does a reservation the start timeout released.
+- The beat moves `last_heartbeat_at` only while the run is `ready` or `running`; a finished
+  run's (also a `done` one's) stays.
+- Today a person can cancel a run only while it is `queued` or `ready` (a `running` run
+  answers 409), so `cancelled` reaches a device between its reserve and the robot's first
+  callback; `failed` covers a running run the sweep timed out.
+
 ## Tests
+`tests/test_robot_console_stop.py`: a cancelled run its device holds → `stop_run` true; a
+timed-out (failed) run → true; idle, reserved, running and done → false; a finished run's
+heartbeat time is not moved; another device's
+and another tenant's cancelled run → 404; no console role → 401 / 403.
+
 `tests/test_robot_console.py`:
 - role scopes; config;
 - the ready list and the allow-list;

@@ -1335,7 +1335,8 @@ export interface paths {
         put?: never;
         /**
          * Heartbeat
-         * @description The device is alive; `run_id` while it executes a reserved run.
+         * @description The device is alive; `run_id` while it executes a reserved run. `stop_run` tells it
+         *     to stop that run's process (the run was cancelled, failed or expired).
          */
         post: operations["heartbeat_rpa_console_heartbeat_post"];
         delete?: never;
@@ -2779,6 +2780,12 @@ export interface components {
             last_seen_at: string | null;
             /** State */
             state: string;
+            /**
+             * Stop Run
+             * @description True when the reported `run_id` (a run this device reserved) was cancelled, failed or expired: stop its process. False when idle, while the run is live and after its success
+             * @default false
+             */
+            stop_run: boolean;
         };
         /** CountsGroup */
         CountsGroup: {

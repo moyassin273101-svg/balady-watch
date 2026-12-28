@@ -2910,6 +2910,12 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "stop_run": {
+            "default": false,
+            "description": "True when the reported `run_id` (a run this device reserved) was cancelled, failed or expired: stop its process. False when idle, while the run is live and after its success",
+            "title": "Stop Run",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16696,7 +16702,7 @@
     },
     "/api/v1/rpa/console/heartbeat": {
       "post": {
-        "description": "The device is alive; `run_id` while it executes a reserved run.",
+        "description": "The device is alive; `run_id` while it executes a reserved run. `stop_run` tells it\nto stop that run's process (the run was cancelled, failed or expired).",
         "operationId": "heartbeat_rpa_console_heartbeat_post",
         "requestBody": {
           "content": {

@@ -34,3 +34,7 @@ class ConsoleHeartbeat(BaseModel):
 class ConsoleState(BaseModel):
     state: str
     last_seen_at: UtcDateTime | None
+    stop_run: bool = Field(False, description="True when the reported `run_id` (a run this "
+                                              "device reserved) was cancelled, failed or "
+                                              "expired: stop its process. False when idle, "
+                                              "while the run is live and after its success")

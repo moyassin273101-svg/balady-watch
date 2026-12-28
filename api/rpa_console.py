@@ -121,9 +121,11 @@ def reserve(run_id: DbId, principal: Principal = Depends(report),
 @router.post("/heartbeat", response_model=ConsoleState, responses=NOT_FOUND)
 def heartbeat(body: ConsoleHeartbeat, principal: Principal = Depends(report),
               db: Session = Depends(get_db)) -> ConsoleState:
-    """The device is alive; `run_id` while it executes a reserved run."""
+    """The device is alive; `run_id` while it executes a reserved run. `stop_run` tells it
+    to stop that run's process (the run was cancelled, failed or expired)."""
     try:
-        console = svc.heartbeat(db, principal, body.run_id)
+        beat = svc.heartbeat(db, principal, body.run_id)
     except RobotError as e:
         raise _fail(e) from None
-    return ConsoleState(state=console.state, last_seen_at=console.last_seen_at)
+    return ConsoleState(state=beat.console.state, last_seen_at=beat.console.last_seen_at,
+                        stop_run=beat.stop_run)

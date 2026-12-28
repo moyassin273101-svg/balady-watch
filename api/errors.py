@@ -44,6 +44,10 @@ ERROR_CODES: tuple[str, ...] = (
     "branch_has_running_cases",   # 409: deactivating a branch with a running case
     "branch_inactive",            # 409: adding a license to a deactivated branch
     "proof_missing",              # 409: a staged step (v5) is never done without its proof
+    "run_cancelled",              # 409, tab heartbeat: the run was cancelled: stop the robot
+    "run_completed",              # 409, tab heartbeat: the robot finished: nothing to stop
+    "run_failed",                 # 409, tab heartbeat: the run failed (error or timeout)
+    "run_expired",                # 409, tab heartbeat: the run was not started in time
 )
 
 
@@ -68,7 +72,7 @@ def refusal(status: int, detail: str, code: str | None = None) -> HTTPException:
 
 
 async def coded_error_handler(_request: Request, error: CodedError) -> JSONResponse:
-    return JSONResponse(status_code=error.status_code,
+    return JSONResponse(status_code=error.status_code, headers=error.headers,
                         content={"detail": error.detail, "code": error.code})
 
 

@@ -23,7 +23,7 @@ runs, reserves one and starts the process. The process then reports through the 
 | `GET /api/v1/rpa/console/config` | `rpa_console:listen` (global) | allowed process names (`RPA_CONSOLE_PROCESSES`), heartbeat and start seconds |
 | `GET /api/v1/rpa/console/stream` | `rpa_console:listen` | SSE `run_ready` `{run_id, action}` for each ready, unreserved run of an allowed process in the caller's tenant; ping every 15 s; ends at the token's expiry (reconnect, the runs still ready come again) |
 | `POST /api/v1/rpa/console/runs/{run_id}/reserve` | `rpa_console:report` | atomic (one conditional UPDATE): one device, once; 409 when reserved or not ready, 403 when the process is not allowed, 404 for another tenant's run. Returns the run's launch block (its own callback token, once) |
-| `POST /api/v1/rpa/console/heartbeat` | `rpa_console:report` | `{run_id?}` → `{state, last_seen_at, stop_run}`; busy or idle; 404 for a run this device did not reserve. `stop_run: true` tells the device to stop the process of the run it reported (see "The stop signal") |
+| `POST /api/v1/rpa/console/heartbeat` | `rpa_console:report` | `{run_id?}` → `{state, last_seen_at, stop_run, ended_reason}`; busy or idle; 404 for a run this device did not reserve. `stop_run: true` tells the device to stop the process of the run it reported (see "The stop signal") |
 
 ## Data
 - `robot_consoles` (migration 0030): tenant, user, state (idle / busy / offline),
@@ -80,9 +80,43 @@ runs, reserves one and starts the process. The process then reports through the 
   process goes on while the account is already free for the next run, as after `TAB_CLOSED`
   and the timeouts. With one robot PC the console reserves nothing while its own process
   runs, so an overlap needs a second trigger (a browser launch, a second device). Holding
-  the account until the device confirms the stop is deferred to a separate PR.
+  the account until the device confirms the stop is deferred to a separate PR (the web
+  reads `stop_run` since #169).
+
+## Why the run is over (`ended_reason`, the tab's `code`)
+The device that runs a robot is told why its run is over, so it stops the process on a
+cancellation and leaves it on a normal finish (`app/services/robot_errors.py`
+`ENDED_REASONS`; asked by the web in #171).
+
+| Run status | Console heartbeat `ended_reason` | `stop_run` | Tab heartbeat `POST /api/v1/robot-runs/{run_id}/heartbeat` |
+|---|---|---|---|
+| idle (no `run_id`) | `null` | false | not applicable |
+| `ready` and launched, `running` | `null` | false | 204 |
+| `queued`, or `ready` and not launched | `null` | false | 409, no code (not over) |
+| `cancelled` | `cancelled` | true | 409 `code: run_cancelled` |
+| `done` | `completed` | false | 409 `code: run_completed` |
+| `failed` | `failed` | true | 409 `code: run_failed` |
+| `expired` | `expired` | true | 409 `code: run_expired` |
+
+- `stop_run` is unchanged; `ended_reason` only adds the reason (`ConsoleState`, additive).
+- **A run a browser launched** («تشغيل على جهازي») is held by no console: its tab learns the
+  reason from its own heartbeat's 409. `run_cancelled` is the case of a run cancelled from
+  another browser (a manager with `robots:cancel_any`): the tab should stop the robot it
+  started. Web: to be wired by the frontend session (today the tab only stops sending).
+- The 409 keeps its Arabic `detail` and the `X-Run-Id` header. A run that is not over
+  (`queued`, or `ready` and not launched) answers 409 without a code.
+- Who learns it: the tab heartbeat still needs `robots:run` and the account's robot
+  operator (403 otherwise, no code); another tenant's run is 404; a console sees only the
+  run it holds (404 otherwise).
 
 ## Tests
+`tests/test_robot_ended_reason.py`: every final status has a reason and a code; a run
+cancelled from another browser → the launching tab's beat is 409 `run_cancelled` (with
+`X-Run-Id`); a completed run → `run_completed`; each final status at the service; a queued
+run → no code; 401 / 403 / another tenant 404 carry no code; the console beat's
+`ended_reason` for idle, live, cancelled, done, failed and expired, with `stop_run` as
+before; another console → 404.
+
 `tests/test_robot_console_stop.py`: a cancelled run its device holds → `stop_run` true; a
 timed-out (failed) run → true; idle, reserved, running and done → false; a finished run's
 heartbeat time is not moved; another device's

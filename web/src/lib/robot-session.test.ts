@@ -323,6 +323,11 @@ describe("a stop Robot JS does not answer, or has nothing to stop", () => {
     expect(getRobotSession()).toBeNull();
   });
 
+});
+
+describe("a launch turned away", () => {
+  const uipath = (): RobotRunStarted => started({ launch: launch({ provider: "uipath" }) });
+
   it("changes nothing when the same run is launched again before its start answered", async () => {
     let answer: (outcome: string) => void = () => undefined;
     robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));

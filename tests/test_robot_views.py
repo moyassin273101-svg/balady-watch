@@ -95,6 +95,10 @@ def test_can_cancel_is_for_the_operator_and_cancel_any_while_the_run_can_be_canc
     assert flags(MANAGER, other.id) == [False]                    # cancelled: nothing to cancel
     ready.status = "running"                                      # the robot started
     session.commit()
-    assert flags(OPERATOR, case.id) == [False] and flags(MANAGER, case.id) == [False]
+    assert flags(OPERATOR, case.id) == [True] and flags(MANAGER, case.id) == [True]
+    assert flags("viewer@deraah.test", case.id) == [False]
+    assert api_client.post(f"/robot-runs/{ready.id}/cancel",
+                           headers=auth(MANAGER)).status_code == 204
+    assert flags(OPERATOR, case.id) == [False]                    # cancelled: finished
     assert api_client.post(f"/robot-runs/{ready.id}/cancel",
                            headers=auth(MANAGER)).status_code == 409

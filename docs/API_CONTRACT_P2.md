@@ -182,7 +182,7 @@ steps[]: { seq, name, status: RobotStepStatus, message, at,
            screenshot_url: str|null }
 ```
 `can_cancel` (P2.3, asked by the web in #18): **the caller** may cancel the run now: it is
-`queued` or `ready`, and the caller is the account's robot operator or holds
+`queued`, `ready` or `running`, and the caller is the account's robot operator or holds
 `robots:cancel_any`. Show the cancel button from it; it is on every robot-run item (case
 runs, the account queue, diagnostics, the stream's `robot_run` event).
 `screenshot_url` is a pre-signed S3 GET URL valid for 15 minutes (re-fetch the run to renew
@@ -389,8 +389,11 @@ working). Not `ready` → **409**.
 
 ### `POST /robot-runs/{id}/cancel` · `robots:read` + operator or `robots:cancel_any`
 The account's robot operator (or a holder of `robots:cancel_any`: `licensing_manager`,
-`admin`) cancels a `queued`/`ready` run → `cancelled`,
-lock released, next queued run promoted. A `running` run cannot be cancelled here → **409**.
+`admin`) cancels a `queued`, `ready` or `running` run → `cancelled`,
+lock released, next queued run promoted. A finished run → **409**. Cancelling a `running`
+run (since 2026-12-28) does not reach the robot by itself: later callbacks of that run are
+refused (409) and never change it, a console that holds the run gets `stop_run: true` on its
+next heartbeat, and after a cancelled `submit_renewal` the next run is `check_status`.
 
 ### `POST /robot-runs/{id}/heartbeat` · `robots:run`
 Sent by the tab that launched the run every `heartbeat_seconds` (in the launch body) while
@@ -489,7 +492,7 @@ defaults when missing. Every add or edit is in `audit_log` (`robot_definition.cr
 | `documents:create` | `branch_officer`, `accountant`, `licensing_manager` |
 | `robots:run` | `robot_operator` (new role, "مشغّل الروبوت"); the button and run actions also need the caller to be the portal account's `robot_operator_user_id` |
 | `robots:read` | every role with `cases:read` |
-| `robots:cancel_any` | `licensing_manager` (and `admin`): cancel any queued/ready run |
+| `robots:cancel_any` | `licensing_manager` (and `admin`): cancel any queued, ready or running run |
 | `robots:diagnose` | `robot_operator`, `licensing_manager` (and `admin`): the diagnostics page shows people and setup |
 | `robots:manage` | `admin` only, global grant: the robot registry (`/admin/robot-definitions`, `/admin/robot-steps`) |
 

@@ -6016,7 +6016,7 @@
             "title": "Branch Code"
           },
           "can_cancel": {
-            "description": "The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any",
+            "description": "The caller may cancel it now: the run is queued, ready or running, and the caller is the account's robot operator or holds robots:cancel_any",
             "title": "Can Cancel",
             "type": "boolean"
           },
@@ -6226,7 +6226,7 @@
             "title": "Branch Code"
           },
           "can_cancel": {
-            "description": "The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any",
+            "description": "The caller may cancel it now: the run is queued, ready or running, and the caller is the account's robot operator or holds robots:cancel_any",
             "title": "Can Cancel",
             "type": "boolean"
           },
@@ -15722,7 +15722,7 @@
     },
     "/api/v1/robot-runs/{run_id}/cancel": {
       "post": {
-        "description": "Cancel a queued/ready run (operator, licensing manager or admin); frees the account.",
+        "description": "Cancel a queued, ready or running run (operator, licensing manager or admin); frees\nthe account. A running run's later callbacks are refused; its console is told to stop.",
         "operationId": "cancel_robot_run_robot_runs__run_id__cancel_post",
         "parameters": [
           {
@@ -15779,7 +15779,7 @@
                 }
               }
             },
-            "description": "Running or already finished"
+            "description": "Already finished"
           },
           "422": {
             "content": {

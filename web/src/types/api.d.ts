@@ -1152,7 +1152,8 @@ export interface paths {
         put?: never;
         /**
          * Cancel Robot Run
-         * @description Cancel a queued/ready run (operator, licensing manager or admin); frees the account.
+         * @description Cancel a queued, ready or running run (operator, licensing manager or admin); frees
+         *     the account. A running run's later callbacks are refused; its console is told to stop.
          */
         post: operations["cancel_robot_run_robot_runs__run_id__cancel_post"];
         delete?: never;
@@ -4017,7 +4018,7 @@ export interface components {
             branch_code: string | null;
             /**
              * Can Cancel
-             * @description The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any
+             * @description The caller may cancel it now: the run is queued, ready or running, and the caller is the account's robot operator or holds robots:cancel_any
              */
             can_cancel: boolean;
             /** Case Id */
@@ -4076,7 +4077,7 @@ export interface components {
             branch_code: string | null;
             /**
              * Can Cancel
-             * @description The caller may cancel it now: the run is queued or ready, and the caller is the account's robot operator or holds robots:cancel_any
+             * @description The caller may cancel it now: the run is queued, ready or running, and the caller is the account's robot operator or holds robots:cancel_any
              */
             can_cancel: boolean;
             /** Case Id */
@@ -9700,7 +9701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description Running or already finished */
+            /** @description Already finished */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -1,7 +1,7 @@
 """The heartbeat's stop signal: a console is told to stop the run it holds once that run was
 cancelled, failed or expired; never for a live run, another console's or another tenant's."""
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +12,7 @@ from app.services import audit, robot_console
 from app.services import robots as svc
 from app.services.access import load_principal as principal_of
 from app.services.users import grant_role
+from app.timeutil import utc_now
 
 from .conftest import auth
 from .test_robot_console import (  # noqa: F401 - fixtures
@@ -33,9 +34,11 @@ pytestmark = pytest.mark.usefixtures("renewal_v2")
 BEAT = "/api/v1/rpa/console/heartbeat"
 
 
-def _reserve(session: Session, run: RobotRun, device: str = DEVICE) -> str:
-    """The device reserves the run; returns the run's callback token."""
-    _, body = robot_console.reserve(session, principal(session, device), run.id, NOW)
+def _reserve(session: Session, run: RobotRun, at: datetime = NOW) -> str:
+    """The device reserves the run; returns the run's callback token. A test that then calls
+    a route reserves at the real time: the route reads the real clock, and in a long suite a
+    reservation dated at import time would already be released (the console start timeout)."""
+    _, body = robot_console.reserve(session, principal(session, DEVICE), run.id, at)
     return str(json.loads(body["input_arguments"]["in_BW_Input"])["callback_token"])
 
 
@@ -52,10 +55,10 @@ def _stop(session: Session, device: str, run_id: int | None) -> bool:
 def test_a_cancelled_run_tells_its_console_to_stop(
         api_client: TestClient, session: Session, wall_clock: None,  # noqa: F811
         ready: RobotRun) -> None:  # noqa: F811
-    _reserve(session, ready)
+    _reserve(session, ready, utc_now())
     live = api_client.post(BEAT, json={"run_id": ready.id}, headers=auth(DEVICE))
     assert live.status_code == 200 and live.json()["stop_run"] is False
-    svc.cancel(session, principal(session, OPERATOR), ready.id, NOW)
+    svc.cancel(session, principal(session, OPERATOR), ready.id, utc_now())
     r = api_client.post(BEAT, json={"run_id": ready.id}, headers=auth(DEVICE))
     assert r.status_code == 200, r.text
     assert r.json()["stop_run"] is True and r.json()["state"] == "busy"
@@ -96,8 +99,8 @@ def test_a_failed_run_tells_its_console_to_stop(session: Session,
 def test_another_consoles_cancelled_run_is_404_never_stop(
         api_client: TestClient, session: Session, wall_clock: None,  # noqa: F811
         ready: RobotRun) -> None:  # noqa: F811
-    _reserve(session, ready)
-    svc.cancel(session, principal(session, OPERATOR), ready.id, NOW)
+    _reserve(session, ready, utc_now())
+    svc.cancel(session, principal(session, OPERATOR), ready.id, utc_now())
     r = api_client.post(BEAT, json={"run_id": ready.id}, headers=auth(OTHER))
     assert r.status_code == 404 and "stop_run" not in r.json()
     with pytest.raises(robot_console.RobotError) as e:

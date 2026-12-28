@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web) |
-| Last updated | 2026-12-13: §5 checked against `web/src`, then the four web limits of §8 fixed (`fix/web-case-detail-gaps`) and checked in a browser as `admin` and `procurement` |
+| Last updated | 2026-12-28: the run card's cancel button follows `can_cancel` (also a running run; `feat/web-cancel-button-running`, not checked in a browser). 2026-12-13: §5 checked against `web/src`, then the four web limits of §8 fixed (`fix/web-case-detail-gaps`) and checked in a browser as `admin` and `procurement` |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §3, §6; `docs/API_CONTRACT_P2.md` (cases, agent steps, robot runs, event stream) |
 
@@ -76,7 +76,8 @@ A signed-in user's 403 writes `access.denied` (entity `case`); an out-of-scope 4
 deliberately not audited (`docs/AUDIT.md` "Refused attempts").
 
 ## 5. UI screens and states
-Checked against `web/src` on 2026-12-13. Route `/cases/[id]`:
+Checked against `web/src` on 2026-12-13; the robot buttons again on 2026-12-28
+(`feat/web-cancel-button-running`, tests only, not in a browser). Route `/cases/[id]`:
 `web/src/app/cases/[id]/page.tsx` (an id the API could never hold is `notFound()`, see the
 states table), `case-detail-client.tsx` (loading and errors), `case-detail.tsx` (the view). The link «العودة إلى الحالات» is above every state.
 
@@ -118,17 +119,17 @@ or running.
 
 **What each role sees.** Every role that can read the case sees the same header, timeline,
 agent panel and robot runs (with screenshots). The browser never checks a role name: the
-task panel and the robot buttons follow the task's assignee, the `permissions` of `GET /me`
-and the task's `can_run_robot`. Permissions are read with `can()` in `lib/permissions.ts`,
+task panel and the robot buttons follow the task's assignee, the `permissions` of `GET /me`,
+the task's `can_run_robot` and, for «إلغاء التشغيل», the run's own `can_cancel`. Permissions are read with `can()` in `lib/permissions.ts`,
 the one helper of `web/`: it expands wildcards as the backend's Casbin matcher does (`*:*`,
 `robots:*`, `*:read`). The API checks every action again.
 
 | Who | Task panel | Robot buttons |
 |---|---|---|
 | The task's assignee (any role) | yes, for the first task of the timeline they can act on | no |
-| `licensing_manager`, not the assignee | only for an `escalated` task (`tasks:complete_escalated` in `permissions`) | no (see §8) |
-| `admin`, not the assignee | as the licensing manager: `*:*` grants `tasks:complete_escalated` | no |
-| The portal account's robot operator (`can_run_robot`) | no | «تشغيل الروبوت» on the open robot step (disabled while a run of the step is active); on a run of that step: «تشغيل على جهازي» when it is `ready` and this tab did not launch it, «إلغاء التشغيل» when it is `queued` or `ready` |
+| `licensing_manager`, not the assignee | only for an `escalated` task (`tasks:complete_escalated` in `permissions`) | «إلغاء التشغيل» only, on a run whose `can_cancel` is true (`robots:cancel_any`: a queued, ready or running run) |
+| `admin`, not the assignee | as the licensing manager: `*:*` grants `tasks:complete_escalated` | as the licensing manager (`*:*` grants `robots:cancel_any`) |
+| The portal account's robot operator (`can_run_robot`) | no | «تشغيل الروبوت» on the open robot step (disabled while a run of the step is active); on a run of that step: «تشغيل على جهازي» when it is `ready` and this tab did not launch it; «إلغاء التشغيل» on any run whose `can_cancel` is true (queued, ready or running), behind a confirm dialog |
 | `viewer`, anyone else | no | no |
 
 The task panel's form (`components/tasks/task-action-form.tsx`, `lib/human-tasks.ts`):
@@ -175,9 +176,20 @@ A failed action shows the API's message under the form; nothing is retried.
 - `documents[]` is not shown on the page; there is no document download endpoint yet (when
   it is added it writes `document.download`, `docs/AUDIT.md`).
 - No operation cancels a case yet (the state exists only).
-- The run card shows its cancel button from `can_run_robot`, not from the run's
-  `can_cancel` flag the contract describes, so a licensing manager (`robots:cancel_any`) has
-  no cancel button on this page. Frontend follow-up.
+- The run card shows «إلغاء التشغيل» from the run's `can_cancel` alone (a queued, ready or
+  running run; the account's robot operator or `robots:cancel_any`, so a licensing manager
+  has it too), behind the confirm dialog. «تشغيل على جهازي» stays with the task's
+  `can_run_robot` (`lib/robot-cancel.ts` `runCardActions`, `robot-cancel.test.ts`).
+- Cancelling a running run and the robot: a run a robot console holds is stopped by the
+  console (`docs/features/robot-console.md`, "On `stop_run`"). A run launched from a
+  browser tab («تشغيل على جهازي») is stopped only when it is cancelled **from that tab**
+  (`cancelRunFromCard`: the tab stops the process it started; if the robot does not take
+  the stop the card says so, `robot.cancelStopUnsure`). A run cancelled from that tab
+  while Robot JS is still starting it gets no heartbeat session, and its process is stopped
+  as soon as the start answers (`launchStartedRun`). Cancelled from another
+  browser (a manager), nothing tells the launching tab to stop the process: its heartbeat
+  only learns that the run is no longer active, not why, so the UiPath process runs on. The
+  confirm dialog therefore promises no stop and asks the user to check the robot PC.
 - **Evidence without upload permission (open, a backend/permissions decision):** a step with
   `requires_evidence` can be assigned to a role without `documents:create` (`procurement`,
   `regional_manager`, `finance_approver`). The page now says so instead of offering a picker

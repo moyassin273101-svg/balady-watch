@@ -3,7 +3,7 @@
 import { useTranslate } from "@refinedev/core";
 import { useState } from "react";
 
-import { launchStartedRun } from "@/lib/robot-launch";
+import { runRobotAction } from "@/lib/robot-action";
 import type { RobotRunStarted } from "@/types";
 
 interface RobotAction {
@@ -19,20 +19,8 @@ export function useRobotAction(onDone: () => void): RobotAction {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (call: () => Promise<RobotRunStarted | void>): Promise<void> => {
-    setPending(true);
-    setError(null);
-    try {
-      const started = await call();
-      const errorKey = started ? await launchStartedRun(started) : null;
-      if (errorKey) setError(t(errorKey));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("app.error"));
-    } finally {
-      setPending(false);
-      onDone();
-    }
-  };
+  const run = (call: () => Promise<RobotRunStarted | void>): Promise<void> =>
+    runRobotAction(call, { setPending, setError, onDone, t: (key) => t(key) });
 
   return { pending, error, run };
 }

@@ -42,7 +42,7 @@ export async function relaunchRobotRun(runId: number): Promise<RobotRunStarted> 
   return data;
 }
 
-/** POST /robot-runs/{id}/cancel: cancel a queued/ready run and release the account. */
+/** POST /robot-runs/{id}/cancel: cancel a queued, ready or running run and release the account. */
 export async function cancelRobotRun(runId: number): Promise<void> {
   await apiFetch<null>(`/robot-runs/${runId}/cancel`, { method: "POST" });
 }

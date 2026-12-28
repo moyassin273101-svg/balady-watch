@@ -76,6 +76,18 @@ def test_a_live_run_is_never_stopped(session: Session, ready: RobotRun) -> None:
     assert session.get(RobotRun, ready.id).last_heartbeat_at == NOW
 
 
+def test_the_services_answer_carries_the_console_row(session: Session,
+                                                     ready: RobotRun) -> None:  # noqa: F811
+    """heartbeat() returns a Beat, not the console row: its one caller, the route, reads
+    the row through `.console` (review round 2)."""
+    beat = robot_console.heartbeat(session, principal(session, DEVICE), None, NOW)
+    assert isinstance(beat, robot_console.Beat) and beat.stop_run is False
+    assert (beat.console.state, beat.console.last_seen_at) == ("idle", NOW)
+    _reserve(session, ready)
+    busy = robot_console.heartbeat(session, principal(session, DEVICE), ready.id, NOW)
+    assert busy.console.id == beat.console.id and busy.console.state == "busy"
+
+
 def test_a_run_that_succeeded_is_not_stopped(session: Session,
                                              ready: RobotRun) -> None:  # noqa: F811
     _start(session, ready, _reserve(session, ready))

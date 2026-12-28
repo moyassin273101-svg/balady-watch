@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { RobotConsole } from "@/lib/robot-console";
 import { getConsoleConfig, openConsoleStream, reserveRun, sendConsoleHeartbeat } from "@/lib/robot-console-api";
 import { INITIAL_SNAPSHOT, type ConsoleSnapshot } from "@/lib/robot-console-state";
-import { checkRobotJs, startWithRobotJs } from "@/lib/robot-js";
+import { checkRobotJs, startWithRobotJs, stopCurrentProcess } from "@/lib/robot-js";
 
 /**
  * One console per tab, kept at module level: a UiPath job started here is still known (and
@@ -19,7 +19,7 @@ function getConsole(): RobotConsole {
     reserve: reserveRun,
     heartbeat: sendConsoleHeartbeat,
     openStream: openConsoleStream,
-    robot: { check: checkRobotJs, start: startWithRobotJs },
+    robot: { check: checkRobotJs, start: startWithRobotJs, stop: stopCurrentProcess },
   });
   return shared;
 }

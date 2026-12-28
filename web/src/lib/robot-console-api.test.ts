@@ -72,6 +72,17 @@ describe("console requests", () => {
     expect((api.apiFetch.mock.calls[1][1] as RequestInit).body).toBe('{"run_id":7}');
   });
 
+  it("says stop only when the answer has stop_run=true for a reported run", async () => {
+    const state = { state: "busy", last_seen_at: null };
+    api.apiFetch.mockResolvedValue({ data: { ...state, stop_run: true } });
+    await expect(sendConsoleHeartbeat(7)).resolves.toBe("stop");
+    await expect(sendConsoleHeartbeat(null)).resolves.toBe("ok");
+    for (const stop_run of [false, "true", 1, null, undefined]) {
+      api.apiFetch.mockResolvedValue({ data: { ...state, stop_run } });
+      await expect(sendConsoleHeartbeat(7), String(stop_run)).resolves.toBe("ok");
+    }
+  });
+
   it("tells a run that is no longer this device's (404) from other failures", async () => {
     api.apiFetch.mockRejectedValue(new api.ApiError(404, "غير موجود"));
     await expect(sendConsoleHeartbeat(7)).resolves.toBe("notOwned");

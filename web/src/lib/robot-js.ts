@@ -58,6 +58,14 @@ export async function checkRobotJs(): Promise<RobotJsCheck> {
   return Array.isArray(result) ? { status: "ok", names: result } : { status: result, names: [] };
 }
 
+type RobotProcess = Awaited<ReturnType<RobotSdk["getProcesses"]>>[number];
+
+/**
+ * The process this tab started last and whose job has not ended. Robot JS 1.3.3 stops by
+ * process (`stopProcess(process)`), not by job: this is the handle a stop needs.
+ */
+let running: { sdk: RobotSdk; process: RobotProcess; ended: boolean } | null = null;
+
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
 export type RobotJsStart =
   | { outcome: "started"; finished: Promise<boolean> }
@@ -76,12 +84,15 @@ export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStar
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
-    return {
-      finished: sdk.startJob(job).then(
-        () => true,
-        () => false,
-      ),
+    const held = { sdk, process, ended: false };
+    const ended = (ok: boolean) => (): boolean => {
+      held.ended = true;
+      if (running === held) running = null;
+      return ok;
     };
+    const finished = sdk.startJob(job).then(ended(true), ended(false));
+    running = held;
+    return { finished };
   });
   return typeof result === "string" ? { outcome: result } : { outcome: "started", finished: result.finished };
 }
@@ -92,6 +103,25 @@ export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStar
  */
 export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOutcome> {
   return (await startWithRobotJs(launch)).outcome;
+}
+
+/**
+ * Stop the process this tab started, on the local robot (`UiPathRobot.stopProcess`). True
+ * once the robot took the stop. False when nothing started here is running (a second or a
+ * late stop: nothing is sent) or the stop failed; then the process is kept for another try.
+ * The SDK's answer or error is never logged or returned.
+ */
+export async function stopCurrentProcess(): Promise<boolean> {
+  const held = running;
+  if (!held) return false;
+  running = null; // a second call while this one waits sends nothing
+  try {
+    await held.sdk.stopProcess(held.process);
+    return true;
+  } catch {
+    if (!held.ended) running ??= held;
+    return false;
+  }
 }
 
 /** Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error. */

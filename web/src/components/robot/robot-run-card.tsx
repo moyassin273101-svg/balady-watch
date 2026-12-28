@@ -2,11 +2,15 @@
 
 import { useTranslate } from "@refinedev/core";
 import { Check, Circle, Loader2, X, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 
 import { useRobotAction } from "@/hooks/use-robot-action";
 import { formatDateTime } from "@/lib/datetime";
 import { cancelRobotRun, relaunchRobotRun, robotStepLabel } from "@/lib/robot";
+import { cancelGateStep, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
+
+import { CancelRunDialog } from "./cancel-run-dialog";
 
 const STEP_ICON: Record<RobotRunStepOut["status"], LucideIcon> = {
   success: Check,
@@ -94,6 +98,13 @@ function RobotRunActions({ run, launchedHere, onChange }: Omit<RobotRunCardProps
   const { pending, error, run: act } = useRobotAction(onChange);
   const canLaunch = run.status === "ready" && !launchedHere;
   const canCancel = run.status === "queued" || run.status === "ready";
+  const [gate, setGate] = useState<CancelGate>("closed");
+  // «إلغاء التشغيل» only asks: the dialog's confirm is what cancels (lib/robot-cancel.ts).
+  const onGate = (event: CancelGateEvent): void => {
+    const step = cancelGateStep(gate, event);
+    setGate(step.gate);
+    if (step.cancel) void act(() => cancelRobotRun(run.id));
+  };
   if (!canLaunch && !canCancel) return null;
 
   return (
@@ -112,11 +123,18 @@ function RobotRunActions({ run, launchedHere, onChange }: Omit<RobotRunCardProps
         <button
           type="button"
           disabled={pending}
-          onClick={() => void act(() => cancelRobotRun(run.id))}
+          onClick={() => onGate("ask")}
           className="rounded-lg border border-line px-3 py-1.5 text-sm disabled:opacity-60"
         >
           {t("robot.cancel")}
         </button>
+      )}
+      {canCancel && gate === "asking" && (
+        <CancelRunDialog
+          name={run.robot.display_name_ar}
+          onConfirm={() => onGate("confirm")}
+          onClose={() => onGate("back")}
+        />
       )}
       {error && (
         <p role="alert" className="w-full text-sm text-danger-ink">

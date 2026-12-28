@@ -17,12 +17,15 @@ export interface ConsoleRun extends RunReady {
 
 export interface ConsoleHistoryItem extends ConsoleRun {
   endedAt: Date;
-  outcome: "finished" | "faulted";
+  /** "stopped": the platform ended the run and this device stopped its process. */
+  outcome: "finished" | "faulted" | "stopped";
 }
 
 /** i18n key under `robotConsole.error`, its values, and the API's own Arabic text if any. */
 export interface ConsoleError {
-  key: "missing" | "noAnswer" | "processMissing" | "failed" | "notAllowed" | "reserve" | "faulted" | "released";
+  key:
+    | ("missing" | "noAnswer" | "processMissing" | "failed" | "notAllowed" | "reserve")
+    | ("faulted" | "released" | "stopped" | "stopFailed");
   run: number;
   process?: string;
   detail?: string;
@@ -53,15 +56,23 @@ export interface ConsoleSnapshot {
   history: ConsoleHistoryItem[];
 }
 
+/** A heartbeat's answer. "notOwned": the run is not this device's any more. "stop": stop its process. */
+export type BeatOutcome = "ok" | "notOwned" | "stop" | "error";
+
 export interface ConsoleDeps {
   getConfig: () => Promise<ApiResult<ConsoleConfig>>;
   reserve: (runId: number) => Promise<ApiResult<ConsoleReservation>>;
-  heartbeat: (runId: number | null) => Promise<"ok" | "notOwned" | "error">;
+  heartbeat: (runId: number | null) => Promise<BeatOutcome>;
   openStream: (handlers: {
     onReady: (ready: RunReady) => void;
     onStatus: (status: StreamStatus, message?: string) => void;
   }) => () => void;
-  robot: { check: () => Promise<RobotJsCheck>; start: (launch: RobotLaunch) => Promise<RobotJsStart> };
+  robot: {
+    check: () => Promise<RobotJsCheck>;
+    start: (launch: RobotLaunch) => Promise<RobotJsStart>;
+    /** Stop the process started here; false when the robot did not take the stop. */
+    stop: () => Promise<boolean>;
+  };
   now?: () => Date;
 }
 
@@ -96,6 +107,58 @@ export const INITIAL_SNAPSHOT: ConsoleSnapshot = {
 /** The allow-list: a UiPath launch whose process the server's config names. */
 export function isAllowedLaunch(config: Pick<ConsoleConfig, "processes">, launch: RobotLaunch): boolean {
   return launch.provider === "uipath" && config.processes.includes(launch.process_name);
+}
+
+/** A run that left the device: off the screen if it is the one shown, first in the history. */
+export function endedPatch(
+  snapshot: ConsoleSnapshot,
+  run: ConsoleRun,
+  outcome: ConsoleHistoryItem["outcome"],
+  endedAt: Date,
+): Partial<ConsoleSnapshot> {
+  const patch: Partial<ConsoleSnapshot> = {
+    // Only the job the page shows is cleared: an older one ending must not free the PC.
+    current: snapshot.current?.runId === run.runId ? null : snapshot.current,
+    history: [{ ...run, endedAt, outcome }, ...snapshot.history].slice(0, HISTORY_LIMIT),
+  };
+  if (outcome !== "finished") patch.error = { key: outcome, run: run.runId, process: run.processName };
+  return patch;
+}
+
+/** The time between two heartbeats: the config's, or the default when it names none. */
+export function beatMs(config: ConsoleConfig | null): number {
+  const seconds = config?.heartbeat_seconds ?? 0;
+  return (seconds > 0 ? seconds : DEFAULT_HEARTBEAT_SECONDS) * 1000;
+}
+
+/** What a stream status other than "reconnecting" shows; `message`: why it stopped for good. */
+export function connectionPatch(status: StreamStatus, message?: string): Partial<ConsoleSnapshot> {
+  if (status === "live") return { connection: "listening", streamError: null };
+  if (status === "connecting") return { connection: "connecting", streamError: null };
+  return { connection: "offline", streamError: message ?? "" };
+}
+
+/** One timer, repeating (the heartbeats) or single (the offline notice), stopped as a whole. */
+export class Timer {
+  private cancel: (() => void) | null = null;
+
+  every(ms: number, tick: () => void): void {
+    this.stop();
+    const id = setInterval(tick, ms);
+    this.cancel = () => clearInterval(id);
+  }
+
+  /** Armed once: until stop(), another call changes nothing, also after it fired. */
+  once(ms: number, fire: () => void): void {
+    if (this.cancel) return;
+    const id = setTimeout(fire, ms);
+    this.cancel = () => clearTimeout(id);
+  }
+
+  stop(): void {
+    this.cancel?.();
+    this.cancel = null;
+  }
 }
 
 /** `promise`'s value, or `fallback` if it has not settled after `ms` (its late value is the caller's). */

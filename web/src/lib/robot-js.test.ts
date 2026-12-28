@@ -306,6 +306,27 @@ describe("one start or stop of a process at a time", () => {
     await expect(startWithRobotJs(launch)).resolves.toMatchObject({ outcome: "started" });
   });
 
+  it("starts nothing when Robot JS answers a start that was already reported missing", async () => {
+    const { startWithRobotJs, stopCurrentProcess, hasRunningProcess } = await freshModule();
+    const late = deferred<(typeof PROCESS)[]>();
+    sdk.getProcesses.mockReturnValueOnce(late.promise);
+    const first = startWithRobotJs(launch);
+    await vi.waitFor(() => expect(sdk.getProcesses).toHaveBeenCalledTimes(1));
+    sdk.handlers.get("missing-components")?.();
+    await expect(first).resolves.toEqual({ outcome: "missing" });
+    // The name is free again: the next run's job starts and is the one on record.
+    const job = runningJob();
+    await expect(startWithRobotJs(launch)).resolves.toMatchObject({ outcome: "started" });
+    late.resolve([PROCESS]); // the first call's answer, at last
+    await new Promise((done) => setTimeout(done, 0));
+    expect(sdk.createJob).toHaveBeenCalledTimes(1);
+    expect(sdk.startJob).toHaveBeenCalledTimes(1);
+    expect(hasRunningProcess(PROCESS.name)).toBe(true);
+    await expect(stopCurrentProcess(PROCESS.name)).resolves.toBe(true); // still stoppable
+    job.end();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(hasRunningProcess(PROCESS.name)).toBe(false);
+  });
 });
 
 describe("a start while a stop is in flight, and what counts as running", () => {

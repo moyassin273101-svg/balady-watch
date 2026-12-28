@@ -119,9 +119,12 @@ export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStar
 async function startProcess(launch: RobotLaunch): Promise<RobotJsStart> {
   const sdk = await loadRobotJs();
   if (!sdk) return { outcome: "missing" };
-  const result = await withMissingComponents(async () => {
+  const result = await withMissingComponents(async (lost) => {
     sdk.init();
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
+    // Answered after the caller was told "missing": the name is free again and may hold
+    // another job, so nothing is started or recorded here (no await from here to the record).
+    if (lost()) return "missing" as const;
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
     // A new record per job: an older job the robot was told to stop keeps its own.
@@ -176,16 +179,24 @@ export async function stopCurrentProcess(processName: string): Promise<boolean> 
   return held.stop;
 }
 
-/** Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error. */
-async function withMissingComponents<T>(call: () => Promise<T>): Promise<T | "missing" | "failed"> {
+/**
+ * Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error.
+ * The call may still be running when "missing" is answered: `lost()` tells it so, and it
+ * must then start nothing.
+ */
+async function withMissingComponents<T>(
+  call: (lost: () => boolean) => Promise<T>,
+): Promise<T | "missing" | "failed"> {
+  let answered = false;
   const missing = new Promise<"missing">((resolve) => {
     onMissingComponents = () => resolve("missing");
   });
   try {
-    return await Promise.race([call(), missing]);
+    return await Promise.race([call(() => answered), missing]);
   } catch {
     return "failed";
   } finally {
+    answered = true;
     onMissingComponents = null;
   }
 }

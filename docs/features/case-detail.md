@@ -188,9 +188,11 @@ A failed action shows the API's message under the form; nothing is retried.
   that had already ended by itself needs no stop and gets no message). A run cancelled from that tab
   while Robot JS is still starting it gets no heartbeat session, and its process is stopped
   as soon as the start answers (`launchStartedRun`). Robot JS stops by process name, so
-  `robot-js.ts` accepts no second start of a process while a start or a stop of it is still
-  in flight in the tab: «تشغيل على جهازي» then answers `robot.launchError.busy` and the new
-  run is cancelled, instead of a stop reaching the wrong run's job. Cancelled from another
+  `robot-js.ts` runs one job of a process at a time in the tab: no start is accepted while
+  a start or a stop of the process is still in flight, or while its job runs and the robot
+  has not taken a stop for it. «تشغيل على جهازي» then answers `robot.launchError.busy` and
+  the new run is cancelled, instead of a stop reaching the wrong run's job. A start Robot JS
+  never answers keeps the process busy in that tab until the page is reloaded. Cancelled from another
   browser (a manager), nothing tells the launching tab to stop the process: its heartbeat
   only learns that the run is no longer active, not why, so the UiPath process runs on. The
   confirm dialog therefore promises no stop and asks the user to check the robot PC.

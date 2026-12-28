@@ -61,11 +61,19 @@ export async function checkRobotJs(): Promise<RobotJsCheck> {
 type RobotProcess = Awaited<ReturnType<RobotSdk["getProcesses"]>>[number];
 
 /**
- * The process this tab started last and whose job has not ended. Robot JS 1.3.3 stops by
- * process (`stopProcess(process)`), not by job: this is the handle a stop needs. `stop` is
- * the stop request sent for it, kept once the robot took it.
+ * The processes this tab started whose jobs have not all ended, by process name. Robot JS
+ * 1.3.3 stops by process (`stopProcess(process)`), not by job: this is the handle a stop
+ * needs, and jobs of one process cannot be told apart. `jobs`: how many are still running
+ * (a second start never makes the first one unstoppable). `stop`: the stop request sent
+ * for the running jobs, kept once the robot took it.
  */
-let running: { sdk: RobotSdk; process: RobotProcess; stop: Promise<boolean> | null } | null = null;
+interface Running {
+  sdk: RobotSdk;
+  process: RobotProcess;
+  jobs: number;
+  stop: Promise<boolean> | null;
+}
+const running = new Map<string, Running>();
 
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
 export type RobotJsStart =
@@ -85,13 +93,16 @@ export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStar
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
-    const held: NonNullable<typeof running> = { sdk, process, stop: null };
+    const held = running.get(process.name) ?? { sdk, process, jobs: 0, stop: null };
     const ended = (ok: boolean) => (): boolean => {
-      if (running === held) running = null;
+      held.jobs -= 1;
+      if (held.jobs === 0 && running.get(process.name) === held) running.delete(process.name);
       return ok;
     };
     const finished = sdk.startJob(job).then(ended(true), ended(false));
-    running = held;
+    held.jobs += 1;
+    held.stop = null; // a stop the robot took was for the jobs before this one
+    running.set(process.name, held);
     return { finished };
   });
   return typeof result === "string" ? { outcome: result } : { outcome: "started", finished: result.finished };
@@ -106,16 +117,17 @@ export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOut
 }
 
 /**
- * Stop the process this tab started, on the local robot (`UiPathRobot.stopProcess`), if it
- * is the one named: a stop meant for one run never reaches another process. True once the
+ * Stop the named process, if this tab started it and its job has not ended, on the local
+ * robot (`UiPathRobot.stopProcess`): a stop never reaches another process. The caller asks
+ * only for a run whose job it still follows (lib/robot-console.ts). True once the
  * robot took the stop, also when asked again later (an answer that came after the caller
  * stopped waiting is not lost). False when no such process started here is running, or the
  * stop failed: the next call sends it again. One request at a time, and none after the
  * robot took one. The SDK's answer or error is never logged or returned.
  */
 export async function stopCurrentProcess(processName: string): Promise<boolean> {
-  const held = running;
-  if (!held || held.process.name !== processName) return false;
+  const held = running.get(processName);
+  if (!held) return false;
   held.stop ??= Promise.resolve()
     .then(() => held.sdk.stopProcess(held.process))
     .then(

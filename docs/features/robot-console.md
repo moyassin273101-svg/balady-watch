@@ -108,18 +108,23 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   ends the job for the page (finished, or faulted / stopped). The job is remembered while
   the tab lives, also when the user moves to another page and back.
 - **On `stop_run`:** a heartbeat whose answer has `stop_run: true` for the run the page
-  shows stops that run's process through Robot JS: `UiPathRobot.stopProcess(process)`, which
-  in `@uipath/robot` 1.3.3 stops **by process, not by job**, so `robot-js.ts` keeps the
-  `RobotProcess` it started with and stops it only when its name is the run's process. Once the robot takes the stop the page records the run as
-  «أُوقفت», shows why (`error.stopped`), beats as idle and takes the next run; the job's own
-  end, when it comes, adds no second record. The stop is asked once per run: a beat that
-  says stop again while it waits, or after the device is idle, changes nothing. If the robot
-  does not take the stop (an error, or no answer in 20 s) the PC stays busy, the page says so
-  (`error.stopFailed`) and the next beat asks again; `robot-js.ts` sends one request at a
-  time and remembers that the robot took it, so an answer that came after the 20 s frees the
-  PC on that next beat. A job that ends while its stop waits is recorded when the stop
-  answers: «انتهت» if it ended well, «أُوقفت» if the robot took the stop, «انتهت بخطأ»
-  otherwise. The SDK's answer or error to a stop is never logged.
+  shows (an answer about an older run is dropped) stops that run's process through Robot JS:
+  `UiPathRobot.stopProcess(process)`, which in `@uipath/robot` 1.3.3 stops **by process, not
+  by job**, so `robot-js.ts` keeps the `RobotProcess` of each process it started, by name,
+  until its jobs ended. Once the robot takes the stop the page records the run as «أُوقفت»,
+  shows why (`error.stopped`) and beats as idle; the next run starts when the stopped job
+  ends, or after 10 s (`STOP_SETTLE_MS`) if Robot JS never ends it. The job's own end adds no
+  second record.
+  - Asked once per run: a beat that says stop again, or after the device is idle, changes
+    nothing; `robot-js.ts` sends one request at a time and none after the robot took one.
+  - If the robot does not take the stop (an error, or no answer in 20 s) the PC stays busy,
+    the page says so (`error.stopFailed`) and asks again every 10 s (`STOP_RETRY_MS`) by
+    itself, whatever later heartbeats answer (also a 404), until the robot takes it or the
+    job ends. An answer that came after the 20 s is not lost: the next try gets it.
+  - A job that ends while its stop waits is recorded when the stop answers: «انتهت» if it
+    ended well, «أُوقفت» if the robot took the stop, «انتهت بخطأ» otherwise; no further stop
+    is sent for it.
+  - The SDK's answer or error to a stop is never logged.
 - **Reserve answers:** 409 and 404 drop the run silently (someone else has it). 403 shows
   the API's message and the run is not asked for again. A network error, 429 or 5xx is tried
   3 times, 5 s apart, then shown.
@@ -171,8 +176,9 @@ at a time, the allow-list, 409 / 403 / retries, Robot JS missing, heartbeat, rel
 offline delay, no token in the state, one beat on load), `robot-console-inflight.test.ts`
 (one run in flight across a reconnect, Robot JS that does not answer, an unanswered start
 followed by its run; shared fake platform: `robot-console.fixture.ts`),
-`robot-console-stop.test.ts` (`stop_run`: stopped once, idle, the next run, a repeated or
-late stop, a stop the robot does not take), `robot-console-api.test.ts`, `robot-js.test.ts`
+`robot-console-stop.test.ts` (`stop_run`: stopped once, idle, the next run after the job
+ended or the settle time, a repeated or late stop, an answer about an older run, a stop the
+robot does not take or takes late, a 404 meanwhile, a job that ends while its stop waits), `robot-console-api.test.ts`, `robot-js.test.ts`
 (also `stopCurrentProcess`), `robot-cancel.test.ts` (the confirm in front of «إلغاء
 التشغيل»), `nav.test.ts`.
 
@@ -201,8 +207,9 @@ Web limits:
   started from one tab (the console, then «تشغيل على جهازي» on a case page in that tab)
   cannot be told apart, and a stop request already sent when its job ends on its own may
   reach the next job of that process. The console itself runs one job at a time.
-- After the robot takes a stop the page takes the next run without waiting for the stopped
-  job's `startJob` promise: whether Robot JS settles it after `stopProcess` is not known yet.
+- Whether Robot JS settles `startJob`'s promise after `stopProcess` is not known yet: if it
+  does not, the next run starts 10 s after the robot took the stop, and that start may fail
+  if the robot is still closing the stopped job (the run is then skipped with its error).
 - Not tried on a robot PC yet (OPERATOR_CONSOLE.md §9): the consent prompt, a locked screen,
   and `stopProcess` on a real job.
 

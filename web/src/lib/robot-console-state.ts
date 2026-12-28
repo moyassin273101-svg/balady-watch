@@ -86,6 +86,10 @@ export const OFFLINE_AFTER_MS = 5000;
 export const ROBOT_ANSWER_MS = 20_000;
 export const RESERVE_TIMEOUT_MS = 30_000;
 export const DEFAULT_HEARTBEAT_SECONDS = 30;
+/** A stop the robot did not take is asked again this often, whatever the heartbeats answer. */
+export const STOP_RETRY_MS = 10_000;
+/** After the robot took a stop, nothing else starts until the job ends, or for this long. */
+export const STOP_SETTLE_MS = 10_000;
 
 export const INITIAL_SNAPSHOT: ConsoleSnapshot = {
   phase: "loading",
@@ -136,6 +140,24 @@ export function connectionPatch(status: StreamStatus, message?: string): Partial
   if (status === "live") return { connection: "listening", streamError: null };
   if (status === "connecting") return { connection: "connecting", streamError: null };
   return { connection: "offline", streamError: message ?? "" };
+}
+
+/**
+ * Ask the robot to stop until it takes the stop (true) or the job is `over` on its own
+ * (false). An attempt with no answer in ROBOT_ANSWER_MS counts as `failed`, like a refusal.
+ */
+export async function askToStop(
+  stop: () => Promise<boolean>,
+  over: () => boolean,
+  failed: () => void,
+): Promise<boolean> {
+  while (!over()) {
+    if (await within(stop().catch(() => false), ROBOT_ANSWER_MS, false)) return true;
+    if (over()) break;
+    failed();
+    await new Promise((resolve) => setTimeout(resolve, STOP_RETRY_MS));
+  }
+  return false;
 }
 
 /** One timer, repeating (the heartbeats) or single (the offline notice), stopped as a whole. */

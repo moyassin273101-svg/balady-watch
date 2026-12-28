@@ -19,6 +19,7 @@ function getConsole(): RobotConsole {
     reserve: reserveRun,
     heartbeat: sendConsoleHeartbeat,
     openStream: openConsoleStream,
+    // stop: asked by the console only for the run it shows, whose job it still follows (stopRun).
     robot: { check: checkRobotJs, start: startWithRobotJs, stop: stopCurrentProcess },
   });
   return shared;

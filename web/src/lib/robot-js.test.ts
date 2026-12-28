@@ -141,16 +141,16 @@ describe("startWithRobotJs", () => {
   });
 });
 
-describe("stopCurrentProcess", () => {
-  const PROCESS = { id: "p1", name: "Balady_License" };
-  /** A job that runs until the test ends it. */
-  function runningJob(): { end: (error?: Error) => void } {
-    let end: (error?: Error) => void = () => undefined;
-    const job = new Promise((resolve, reject) => (end = (error) => (error ? reject(error) : resolve({}))));
-    sdk.startJob.mockReturnValueOnce(job);
-    return { end: (error) => end(error) };
-  }
+const PROCESS = { id: "p1", name: "Balady_License" };
+/** A job that runs until the test ends it. */
+function runningJob(): { end: (error?: Error) => void } {
+  let end: (error?: Error) => void = () => undefined;
+  const job = new Promise((resolve, reject) => (end = (error) => (error ? reject(error) : resolve({}))));
+  sdk.startJob.mockReturnValueOnce(job);
+  return { end: (error) => end(error) };
+}
 
+describe("stopCurrentProcess", () => {
   it("stops the process this tab started, by the process it started with", async () => {
     const { startWithRobotJs, stopCurrentProcess } = await freshModule();
     runningJob();
@@ -183,6 +183,35 @@ describe("stopCurrentProcess", () => {
     expect(sdk.stopProcess).not.toHaveBeenCalled();
   });
 
+});
+
+describe("stopCurrentProcess with more than one job", () => {
+  it("keeps the first job stoppable when a second start of the process fails", async () => {
+    const { startWithRobotJs, stopCurrentProcess } = await freshModule();
+    runningJob();
+    await startWithRobotJs(launch);
+    sdk.startJob.mockRejectedValueOnce(new Error("busy"));
+    const second = await startWithRobotJs(launch);
+    await expect(second.outcome === "started" && second.finished).resolves.toBe(false);
+    await expect(stopCurrentProcess(PROCESS.name)).resolves.toBe(true);
+    expect(sdk.stopProcess.mock.calls).toEqual([[PROCESS]]);
+  });
+
+  it("forgets the process only when its last job ended", async () => {
+    const { startWithRobotJs, stopCurrentProcess } = await freshModule();
+    const first = runningJob();
+    const one = await startWithRobotJs(launch);
+    const second = runningJob();
+    const two = await startWithRobotJs(launch);
+    first.end();
+    await (one.outcome === "started" && one.finished);
+    await expect(stopCurrentProcess(PROCESS.name)).resolves.toBe(true);
+    second.end();
+    await (two.outcome === "started" && two.finished);
+    await expect(stopCurrentProcess(PROCESS.name)).resolves.toBe(false);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the next job stoppable when an older job's stop answers late", async () => {
     const { startWithRobotJs, stopCurrentProcess } = await freshModule();
     let answer: () => void = () => undefined;
@@ -201,6 +230,9 @@ describe("stopCurrentProcess", () => {
     expect(sdk.stopProcess).toHaveBeenCalledTimes(2);
   });
 
+});
+
+describe("stopCurrentProcess: another process, a failure, the job's end", () => {
   it("sends nothing for another process than the one started here", async () => {
     const { startWithRobotJs, stopCurrentProcess } = await freshModule();
     runningJob();

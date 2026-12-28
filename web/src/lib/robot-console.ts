@@ -1,6 +1,7 @@
 import type { StreamStatus } from "./event-stream";
 import type { RobotJsCheck, RobotJsStart } from "./robot-js";
 import {
+  askToStop,
   beatMs,
   connectionPatch,
   endedPatch,
@@ -11,6 +12,7 @@ import {
   RESERVE_RETRY_MS,
   RESERVE_TIMEOUT_MS,
   ROBOT_ANSWER_MS,
+  STOP_SETTLE_MS,
   Timer,
   within,
   type ConsoleDeps,
@@ -42,7 +44,7 @@ export class RobotConsole {
   private readonly open = new Set<number>();
   /** The platform no longer counts the current run as this device's: beats go without it. */
   private released = false;
-  /** Runs the platform said to stop, with how their job ended since (null: not yet): stopRun records them. */
+  /** Runs the platform said to stop, with how their job ended since (null: not yet): stopRun records them, once. */
   private readonly stopping = new Map<number, boolean | null>();
   private stopped = true;
   /** Bumped by start() and stop(): what an older cycle was waiting for is dropped. */
@@ -254,22 +256,20 @@ export class RobotConsole {
   /** Runs for a job of any cycle: the PC is free again even if the page was left meanwhile. */
   private jobEnded(run: ConsoleRun, ok: boolean): void {
     this.open.delete(run.runId);
-    if (this.stopping.has(run.runId)) return void this.stopping.set(run.runId, ok); // stopRun records it, once
+    if (this.stopping.has(run.runId)) return void (this.stopping.set(run.runId, ok), this.pump()); // stopRun's
     this.free(endedPatch(this.snapshot, run, ok ? "finished" : "faulted", this.now()));
   }
 
-  /** The platform ended the run: stop its process, once (a repeated or late stop changes nothing), and be idle. */
+  /** The platform ended the run the page shows (never another: a late answer for an older run is dropped): stop it. */
   private async stopRun(run: ConsoleRun): Promise<void> {
     if (this.snapshot.current?.runId !== run.runId || this.stopping.has(run.runId)) return;
     this.stopping.set(run.runId, null);
-    const stopped = await within(this.deps.robot.stop(run.processName).catch(() => false), ROBOT_ANSWER_MS, false);
-    const ended = this.stopping.get(run.runId) ?? null; // the job ended while the stop waited
-    if (!stopped && ended === null) {
-      // The process may still run: the PC stays busy and the next beat asks again.
-      this.stopping.delete(run.runId);
-      return this.set({ error: { key: "stopFailed", run: run.runId, process: run.processName } });
-    }
-    this.open.delete(run.runId);
+    const over = (): boolean => this.stopping.get(run.runId) !== null; // its job ended on its own
+    const failed = (): void => this.set({ error: { key: "stopFailed", run: run.runId, process: run.processName } });
+    const stopped = await askToStop(() => this.deps.robot.stop(run.processName), over, failed);
+    const ended = this.stopping.get(run.runId) ?? null;
+    // The stopped job may need a moment to end: nothing else starts until it does, or for this long.
+    if (ended === null) setTimeout(() => (this.open.delete(run.runId), this.pump()), STOP_SETTLE_MS);
     this.free(endedPatch(this.snapshot, run, ended ? "finished" : stopped ? "stopped" : "faulted", this.now()));
   }
 

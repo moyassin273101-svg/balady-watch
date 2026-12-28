@@ -232,7 +232,9 @@ Web limits:
   could not be told apart. `robot-js.ts` therefore runs one job of a process at a time in
   the tab: a start is refused (`busy`) while a start or a stop of the process is in flight,
   or while its job runs and the robot has not taken a stop for it, so a stop request cannot
-  reach a job started after it was sent. The console itself runs one job at a time.
+  reach a job started after it was sent. The console itself runs one job at a time; a run
+  it reserves while the tab already runs that process elsewhere is skipped (`error.busy`,
+  like a process that is not published) and later runs are still taken.
 - Whether Robot JS settles `startJob`'s promise after `stopProcess` is not known yet: if it
   does not, the next run starts 10 s after the robot took the stop, and that start may fail
   if the robot is still closing the stopped job (the run is then skipped with its error).

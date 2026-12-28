@@ -1,7 +1,8 @@
 # Review: feat/web-console-cancel-stop
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 3 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
 
 ## Round 1
 
@@ -39,3 +40,28 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: usage/rate limit reached) - origin/main...07b003e120e8 on 2026-12-28 15:36._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** web/src/lib/robot-console.ts:273 (with web/src/lib/robot-console-state.ts:128) — rule 1.2: when a stop attempt was refused (`error.stopFailed` is set) and the job then ends on its own with success during the `STOP_RETRY_MS` wait, `stopRun` records `finished` through `endedPatch`, which sets `error` only for a non-`finished` outcome. The alert stays on screen saying «تعذّر إيقاف العملية … وستُعاد محاولة الإيقاف تلقائياً ما دامت تعمل» although the process has ended, history says «انتهت», and nothing is retried. Fix: when a run whose stop was asked ends well, clear a `stopFailed` error belonging to that run (e.g. in `stopRun`/`endedPatch`, set `error: null` when `snapshot.error?.key === "stopFailed" && snapshot.error.run === run.runId`), and add a test for this path.
+
+2. **[minor]** web/src/lib/robot-js.ts:104 and web/src/lib/robot-js.ts:135 — rule 1.1: `held.stop` is shared across jobs of the same process. A new start resets it to `null` even while an older stop request is still pending, and the shared rejection handler clears it unconditionally, so a late rejection of an old request wipes out a newer pending or already-answered one. The result can be a second `stopProcess` sent while the first is still in flight, or re-sent after the robot already took a stop — contradicting the contract stated here and in the handoff («One request at a time, and none after the robot took one»). Fix: separate the pending request from the "taken" result (or use a per-start generation), only clear `pending` when the settled request is still the current one (`if (held.stop === request) …`), and do not drop an in-flight request on the next start; add a test where job 2 starts while job 1's stop is pending and answers arrive out of order (the existing test ends job 1 before job 2 starts, so line 104 is never exercised on the same `held`).
+
+3. **[minor]** web/src/lib/robot-console-state.ts:154-158 (used at web/src/lib/robot-console.ts:269) — rule 1.1: after a refused stop, `askToStop` sleeps the full `STOP_RETRY_MS` without re-checking `over()`. If the job's promise settles during that sleep, `jobEnded` only records `stopping` and the run stays in `current` (UI still shows it running, no history entry) for up to 10 s until the sleep ends. Fix: let `over()` wake the wait (abortable timer/notification from `jobEnded`, or check `over()` at shorter intervals), and add a test where the job ends during the retry sleep.
+
+4. **[nit]** docs/features/robot-console.md:120-123 — rule 10.2: the handoff says that on "no answer in 20 s" the page «asks again every 10 s (`STOP_RETRY_MS`)», but with `within(…, ROBOT_ANSWER_MS, false)` followed by the `STOP_RETRY_MS` sleep the next request goes out 30 s after the previous one; only an immediate refusal is retried every 10 s. Fix: reword to "asks again 10 s after an attempt fails or its 20 s answer time runs out" (or change the code to match the wording).
+
+5. **[nit]** web/src/lib/robot-console.ts:48 — rule 1.1: `stopping` keeps an entry per stopped run for the lifetime of the tab; nothing removes them. It is bounded by the runs one console starts, so impact is small, but it grows without limit while the page stays open. Fix: prune an entry once the run is recorded and its job has ended (or cap it like `history`).
+
+### Notes
+- `web/src/lib/robot-console.ts` is now exactly 300 lines (the code-file limit); any further change there needs to move a helper out first.
+- `gate === "asking"` in `robot-run-card.tsx` is kept even if `canCancel` goes false while the dialog is open; the render guard hides it, and today a `ready` run cannot return to `ready` after `running`, so it should not reopen by itself — deriving it from `canCancel && gate === "asking"` would make that explicit.
+- The heartbeat contract use (`z.literal(true)` on `stop_run`, only with a reported `run_id`) matches `api/schemas_rpa_console.py` `ConsoleState` and `api/rpa_console.py`; no API change, so no generated web outputs are expected.
+- `stopCurrentProcess` only looks up names this tab started (`running` map), so a server-supplied process name cannot stop an arbitrary local process; the allow-list still applies at start.
+- The new stop tests cover the main paths well; the gaps are the retry-sleep job end (finding 3) and the same-`held` overlapping-job stop race (finding 2).

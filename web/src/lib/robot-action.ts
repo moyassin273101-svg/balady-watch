@@ -1,4 +1,4 @@
-import { cancelRunFromCard, CANCEL_STOP_UNSURE, launchStartedRun } from "./robot-launch";
+import { cancelRunFromCard, CANCEL_STOP_UNSURE, launchRunFromCard, launchStartedRun } from "./robot-launch";
 import type { RobotRunStarted } from "@/types";
 
 /** What a robot button shows while and after its action (hooks/use-robot-action.ts keeps it). */
@@ -28,6 +28,17 @@ export async function runRobotAction(call: () => Promise<RobotRunStarted | void>
     ui.setPending(false);
     ui.onDone();
   }
+}
+
+/**
+ * The card's «تشغيل على جهازي» as a button action: the launch request and the start are one
+ * step (lib/robot-launch.ts), so a run already being launched here is asked for nothing.
+ */
+export function launchAction(runId: number, t: (key: string) => string): () => Promise<void> {
+  return async () => {
+    const errorKey = await launchRunFromCard(runId);
+    if (errorKey) throw new Error(t(errorKey));
+  };
 }
 
 /**

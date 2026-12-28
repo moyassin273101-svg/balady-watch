@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const launchLib = vi.hoisted(() => ({
   cancelRunFromCard: vi.fn(),
   launchStartedRun: vi.fn(),
+  launchRunFromCard: vi.fn(),
   CANCEL_STOP_UNSURE: "robot.cancelStopUnsure",
 }));
 vi.mock("./robot-launch", () => launchLib);
 
-import { cancelAction, runRobotAction } from "./robot-action";
+import { cancelAction, launchAction, runRobotAction } from "./robot-action";
 import { runCardActions } from "./robot-cancel";
 import type { RobotRunStarted } from "@/types";
 
@@ -80,6 +81,18 @@ describe("runRobotAction with a run to launch", () => {
     state.error = "old";
     launchLib.launchStartedRun.mockResolvedValue(null);
     await runRobotAction(async () => started, ui);
+    expect(state.error).toBeNull();
+  });
+
+  it("the card's launch is one step: its error is shown and the run is not launched a second time", async () => {
+    const { state, ui } = card();
+    launchLib.launchRunFromCard.mockResolvedValue("robot.launchError.alreadyStarting");
+    await runRobotAction(launchAction(7, ui.t), ui);
+    expect(launchLib.launchRunFromCard).toHaveBeenCalledWith(7);
+    expect(launchLib.launchStartedRun).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ pending: false, error: "ar:robot.launchError.alreadyStarting", refreshed: 1 });
+    launchLib.launchRunFromCard.mockResolvedValue(null);
+    await runRobotAction(launchAction(7, ui.t), ui);
     expect(state.error).toBeNull();
   });
 });

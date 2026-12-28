@@ -191,7 +191,10 @@ A failed action shows the API's message under the form; nothing is retried.
   `robot-js.ts` runs one job of a process at a time in the tab: no start is accepted while
   a start or a stop of the process is still in flight, or while its job runs and the robot
   has not taken a stop for it. «تشغيل على جهازي» then answers `robot.launchError.busy` and
-  the new run is cancelled, instead of a stop reaching the wrong run's job. A start or a
+  the new run is cancelled, instead of a stop reaching the wrong run's job. A second
+  «تشغيل على جهازي» for a run this tab is already launching sends no launch request
+  (`launchRunFromCard`: the request would replace the tokens of the job being started) and
+  shows `robot.launchError.alreadyStarting`. A start or a
   stop Robot JS never answers keeps the process busy in that tab until the page is reloaded
   (the card stops waiting for a stop after 20 s; the name stays held). A start reported as
   missing components starts no job if Robot JS answers it later. Cancelled from another

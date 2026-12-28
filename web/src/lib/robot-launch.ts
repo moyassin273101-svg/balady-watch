@@ -1,6 +1,6 @@
 "use client";
 
-import { cancelRobotRun } from "./robot";
+import { cancelRobotRun, relaunchRobotRun } from "./robot";
 import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
 import { hasRunningProcess, launchWithRobotJs, stopCurrentProcess, type RobotJsOutcome } from "./robot-js";
 import { getRobotSession, startRobotSession, stopRobotSession } from "./robot-session";
@@ -31,6 +31,24 @@ export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
 
 /** Runs Robot JS is starting right now; true once the run was cancelled from this tab meanwhile. */
 const launching = new Map<number, boolean>();
+/** Runs this tab is launching again: from before the launch request until the start answered. */
+const relaunching = new Set<number>();
+
+/**
+ * «تشغيل على جهازي» on a ready run: ask the platform for a fresh launch block, then start
+ * it. The request itself replaces the run's tokens, so a second trigger for a run this tab
+ * is already launching sends nothing (ALREADY_STARTING): the job being started keeps
+ * tokens that still work. Returns an i18n error key, or null; a refused request throws.
+ */
+export async function launchRunFromCard(runId: number): Promise<string | null> {
+  if (relaunching.has(runId) || launching.has(runId)) return ALREADY_STARTING;
+  relaunching.add(runId);
+  try {
+    return await launchStartedRun(await relaunchRobotRun(runId));
+  } finally {
+    relaunching.delete(runId);
+  }
+}
 
 /**
  * Act on a started (or re-launched) run. A queued run waits for its turn. A ready run is
@@ -54,7 +72,8 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
     const cancelled = launching.get(runId) === true;
     launching.delete(runId);
     if (cancelled) {
-      if (outcome !== "started") return null;
+      // Nothing started, or the job has already ended by itself: no stop and no message.
+      if (outcome !== "started" || !hasRunningProcess(launch.process_name)) return null;
       return (await stopWithin(launch.process_name)) ? null : CANCEL_STOP_UNSURE;
     }
     if (outcome !== "started") {

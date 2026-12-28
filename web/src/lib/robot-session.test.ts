@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const robot = vi.hoisted(() => ({ sendHeartbeat: vi.fn(), abandonRun: vi.fn(), cancelRobotRun: vi.fn() }));
+const robot = vi.hoisted(() => ({
+  sendHeartbeat: vi.fn(),
+  abandonRun: vi.fn(),
+  cancelRobotRun: vi.fn(),
+  relaunchRobotRun: vi.fn(),
+}));
 vi.mock("./robot", () => robot);
 const robotJs = vi.hoisted(() => ({
   launchWithRobotJs: vi.fn(),
@@ -9,7 +14,7 @@ const robotJs = vi.hoisted(() => ({
 }));
 vi.mock("./robot-js", () => robotJs);
 
-import { cancelRunFromCard, launchStartedRun } from "./robot-launch";
+import { cancelRunFromCard, launchRunFromCard, launchStartedRun } from "./robot-launch";
 import { getRobotSession, startRobotSession, stopRobotSession, subscribeRobotSession } from "./robot-session";
 import type { RobotLaunch, RobotRunStarted } from "@/types";
 
@@ -323,10 +328,47 @@ describe("a stop Robot JS does not answer, or has nothing to stop", () => {
     expect(getRobotSession()).toBeNull();
   });
 
+  it("shows no message for a run cancelled while starting whose job ended before the start answered", async () => {
+    let answer: (outcome: string) => void = () => undefined;
+    robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const first = launchStartedRun(uipath());
+    await cancelRunFromCard(7);
+    robotJs.hasRunningProcess.mockReturnValue(false); // started and already over
+    answer("started");
+    await expect(first).resolves.toBeNull();
+    expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
+    expect(getRobotSession()).toBeNull();
+  });
 });
 
 describe("a launch turned away", () => {
   const uipath = (): RobotRunStarted => started({ launch: launch({ provider: "uipath" }) });
+
+  it("sends no second launch request for a run this tab is already launching", async () => {
+    let respond: (run: RobotRunStarted) => void = () => undefined;
+    let answer: (outcome: string) => void = () => undefined;
+    robot.relaunchRobotRun.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+    robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const first = launchRunFromCard(7);
+    // While the request is on its way, and again while Robot JS is starting the job:
+    await expect(launchRunFromCard(7)).resolves.toBe("robot.launchError.alreadyStarting");
+    respond(uipath());
+    await vi.waitFor(() => expect(robotJs.launchWithRobotJs).toHaveBeenCalledTimes(1));
+    await expect(launchRunFromCard(7)).resolves.toBe("robot.launchError.alreadyStarting");
+    expect(robot.relaunchRobotRun).toHaveBeenCalledTimes(1); // the run's tokens were issued once
+    expect(robot.cancelRobotRun).not.toHaveBeenCalled();
+    answer("started");
+    await expect(first).resolves.toBeNull();
+    expect(getRobotSession()?.runId).toBe(7);
+  });
+
+  it("launches the run again once the first launch is over, also after a refused request", async () => {
+    robot.relaunchRobotRun.mockRejectedValueOnce(new Error("refused")).mockResolvedValue(uipath());
+    robotJs.launchWithRobotJs.mockResolvedValue("started");
+    await expect(launchRunFromCard(7)).rejects.toThrow("refused");
+    await expect(launchRunFromCard(7)).resolves.toBeNull();
+    expect(robot.relaunchRobotRun).toHaveBeenCalledTimes(2);
+  });
 
   it("changes nothing when the same run is launched again before its start answered", async () => {
     let answer: (outcome: string) => void = () => undefined;

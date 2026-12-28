@@ -76,7 +76,7 @@ def queue_position(session: Session, run: RobotRun) -> int | None:
     return (ahead or 0) + 1
 
 
-CANCELLABLE = ("queued", "ready")      # a running run cannot be cancelled from the platform
+CANCELLABLE = ACTIVE_RUN_STATUSES      # queued, ready, running: what cancel() accepts
 
 # What run_item() reads from a run: loaded with the list instead of one query per run.
 _RUN_LOAD = (joinedload(RobotRun.definition), joinedload(RobotRun.account),

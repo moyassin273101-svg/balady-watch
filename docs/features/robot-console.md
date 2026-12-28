@@ -66,15 +66,31 @@ runs, reserves one and starts the process. The process then reports through the 
   run stays 404, and so does a reservation the start timeout released.
 - The beat moves `last_heartbeat_at` only while the run is `ready` or `running`; a finished
   run's (also a `done` one's) stays.
-- Today a person can cancel a run only while it is `queued` or `ready` (a `running` run
-  answers 409), so `cancelled` reaches a device between its reserve and the robot's first
-  callback; `failed` covers a running run the sweep timed out.
+- A person cancels a run with `POST /api/v1/robot-runs/{run_id}/cancel` (`robots:read`, then
+  the account's robot operator or `robots:cancel_any`) while it is `queued`, `ready` or
+  `running`. A cancelled `running` run is the case the signal is for: the run is
+  `cancelled` at once (audited `robot_run.cancel`), the account goes to the next queued run,
+  and the device's next beat answers `stop_run: true`. `failed` covers a running run the
+  sweep timed out.
+- A late callback of the cancelled run (step, file or result) is refused with 409 and
+  changes nothing: the run stays `cancelled`, no step, document or result is stored.
+- The robot may have reached the portal before it stopped. After a cancelled
+  `submit_renewal` the next run of the step is `check_status` (no blind re-submission,
+  `app/services/robot_guards.py`).
+- Until the device stops the process (the page does not read `stop_run` yet), the UiPath
+  process goes on while the account is already free for the next run, as after `TAB_CLOSED`.
 
 ## Tests
 `tests/test_robot_console_stop.py`: a cancelled run its device holds → `stop_run` true; a
 timed-out (failed) run → true; idle, reserved, running and done → false; a finished run's
 heartbeat time is not moved; another device's
 and another tenant's cancelled run → 404; no console role → 401 / 403.
+
+`tests/test_robot_cancel_running.py`: cancel a running run → `cancelled`, audited, the
+next queued run `ready`; a manager (`robots:cancel_any`) may, a viewer gets 403, no token
+401; a late step or result → 409 and the run stays `cancelled`; a finished run → 409; the
+next run after a cancelled submission is `check_status`; another tenant → 404; the
+device's beat → `stop_run` true, another device's → 404 (service and routes).
 
 `tests/test_robot_console.py`:
 - role scopes; config;

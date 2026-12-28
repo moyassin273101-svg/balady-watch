@@ -235,19 +235,6 @@ def test_one_run_per_account_the_rest_queue_and_cancel_promotes(
     assert third.status == "cancelled"
 
 
-def test_a_running_run_cannot_be_cancelled(session: Session, world: dict) -> None:
-    use_provider(session, "uipath")
-    op = principal(session, OPERATOR)
-    run, body = svc.request_run(session, op, robot_task(session, world["cases"]["RYD-001"]).id,
-                                T0)
-    token = json.loads(body["input_arguments"]["in_BW_Input"])["callback_token"]
-    svc.record_step(session, svc.callback_run(session, run.id, token),
-                    {"seq": 10, "name": "open_portal", "status": "running"}, None, T0)
-    with pytest.raises(svc.RobotError) as e:
-        svc.cancel(session, op, run.id, T0)
-    assert e.value.status == 409
-
-
 # --- Tab closed, timeouts ---------------------------------------------------------------------
 
 

@@ -109,10 +109,11 @@ def launch_robot_run(run_id: DbId, tasks: BackgroundTasks,
 
 
 @router.post("/robot-runs/{run_id}/cancel", status_code=204,
-             responses={**NOT_FOUND, 409: {"description": "Running or already finished"}})
+             responses={**NOT_FOUND, 409: {"description": "Already finished"}})
 def cancel_robot_run(run_id: DbId, principal: Principal = Depends(require("robots", "read")),
                      db: Session = Depends(get_db)) -> Response:
-    """Cancel a queued/ready run (operator, licensing manager or admin); frees the account."""
+    """Cancel a queued, ready or running run (operator, licensing manager or admin); frees
+    the account. A running run's later callbacks are refused; its console is told to stop."""
     try:
         svc.cancel(db, principal, run_id)
     except svc.RobotError as e:

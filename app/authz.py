@@ -73,7 +73,7 @@ POLICY: list[tuple[str, str, str]] = [
     # The diagnostics page shows who operates the robots and the setup: not for everyone.
     ("robot_operator", "robots", "diagnose"),
     ("licensing_manager", "robots", "diagnose"),
-    ("licensing_manager", "robots", "cancel_any"),   # cancel anyone's queued/ready run
+    ("licensing_manager", "robots", "cancel_any"),   # cancel anyone's active run
     ("robot_operator", "branches", "read"),
     ("robot_operator", "assets", "read"),
     ("licensing_manager", "branches", "read"),

@@ -290,15 +290,15 @@ def launch(session: Session, principal: Principal, run_id: int,
 
 def cancel(session: Session, principal: Principal, run_id: int,
            now: datetime | None = None) -> RobotRun:
-    """Operator or manager cancels a queued/ready run; the lock goes to the next. Commits."""
+    """Operator or manager cancels a queued, ready or running run; the lock goes to the
+    next. A running run's later callbacks are refused, its console is told to stop. Commits."""
     at = now or utc_now()
     run = _operator_run(session, principal, run_id)
     from app.services.robot_views import may_cancel  # it imports this module
     if not may_cancel(principal, run):
         raise RobotError("غير مسموح لك بإلغاء هذا التشغيل", 403)
-    if run.status == "running":
-        raise RobotError("الروبوت قيد التشغيل بالفعل ولا يمكن إلغاؤه من هنا", 409, run.id)
-    if run.status not in ("queued", "ready"):
+    session.refresh(run, with_for_update=True)   # after a callback's write, never over it
+    if run.status not in ACTIVE_RUN_STATUSES:
         raise RobotError("انتهى هذا التشغيل بالفعل", 409, run.id)
     finish_run(session, run, "cancelled", None, None, at, audit.actor_of(principal), "cancel")
     session.commit()

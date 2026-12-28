@@ -61,9 +61,9 @@ class RobotRunItem(BaseModel):
     finished_at: UtcDateTime | None
     error_code: str | None
     error: str | None = Field(description="Arabic")
-    can_cancel: bool = Field(description="The caller may cancel it now: the run is queued or "
-                                         "ready, and the caller is the account's robot "
-                                         "operator or holds robots:cancel_any")
+    can_cancel: bool = Field(description="The caller may cancel it now: the run is queued, "
+                                         "ready or running, and the caller is the account's "
+                                         "robot operator or holds robots:cancel_any")
 
 
 class RobotRunDetail(RobotRunItem):

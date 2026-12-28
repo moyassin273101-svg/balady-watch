@@ -90,6 +90,12 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
   be running on the PC (Robot JS does not document what closing the tab does), so the case
   is not retried blindly: the agent's next robot step is `check_status` before any new
   `submit_renewal`.
+- **Cancelled while running (2026-12-28).** `POST /robot-runs/{id}/cancel` also takes a
+  `running` run: it is `cancelled`, the lock is released and the next queued run promoted.
+  The platform does not reach the robot: its later callbacks get **409** and change nothing
+  (stop on a 409, do not retry), and a console that holds the run is told to stop it by its
+  heartbeat (`stop_run`). As after a closed tab, the next robot step is `check_status`
+  before any new `submit_renewal`.
 - **Robot diagnostics page.** `GET /robots/diagnostics` (server side) plus checks the web
   runs in the operator's browser; see the API contract.
 - **One run = one transaction.** In attended mode the input comes from the process input

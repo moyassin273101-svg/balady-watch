@@ -1,7 +1,8 @@
 # Review: feat/backend-cancel-running-run
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
 
 ## Round 1
 
@@ -18,3 +19,22 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: usage/rate limit reached) - origin/main...164660086513 on 2026-12-28 15:46._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `web/src/components/robot/robot-run-card.tsx:96` — rule 1.1 (with 6.1 ownership): the new "cancel a running run" capability is not reachable from the case-detail UI, because the card still computes `canCancel = run.status === "queued" || run.status === "ready"` and ignores the `can_cancel` field, which `app/services/robot_views.py:114` now also sets for `running` and which `docs/API_CONTRACT_P2.md:184-187` says to "Show the cancel button from it". The backend must not edit that `web/` file (6.1), and nothing in the PR or the handoff asks the frontend session to switch. Fix: add a "Requests to other owners" item in the PR asking the frontend session to drive the cancel button from `run.can_cancel` (and to refresh the stale `web/src/lib/robot.ts:45` docstring "cancel a queued/ready run"), and optionally note that follow-up in `docs/features/robot-console.md` so the handoff and the UI are not left out of step.
+
+2. **[nit]** `web/src/lib/robot.ts:45` — rule 1.1: the doc comment "POST /robot-runs/{id}/cancel: cancel a queued/ready run" is stale after this diff makes the route accept a `running` run as well. Fix: fold the wording update into the frontend request from finding 1 (backend must not edit the file).
+
+### Notes
+- Verified in the service code: `robots.cancel()` takes the row lock (`refresh(with_for_update=True)`), re-checks `ACTIVE_RUN_STATUSES`, calls `finish_run` with audit action `robot_run.cancel`, promotes the next queued run, refuses finished runs with 409, and is behind `may_cancel` + branch scope (`404` for another tenant). Late step/file/result callbacks after cancel return 409 and write no step, document or result; `needs_status_check` forces the next `submit_renewal` run to `check_status`; only the holding device sees `stop_run: true`.
+- `tests/test_robot_cancel_running.py:166` (`test_a_result_that_lands_while_cancel_waits_for_the_row_is_kept`) is a fair unit proxy for the PostgreSQL lock race; on SQLite the lock is a no-op, which is acceptable for the fixture.
+- The three route-level tests (`tests/test_robot_cancel_running.py:84`, `:121`, `:240`) run on the real clock because the route sweeps with `utc_now()`; unit tests pin `T0`/`NOW`. This follows the existing `test_robot_console_stop.py` precedent (checklist 8.5 softened, not introduced here).
+- The release-account-at-once choice and its overlap risk are recorded in `docs/DECISIONS.md` (2026-12-28) and `docs/features/robot-console.md:80-86`; `stop_run` being backend-only until `web/src/lib/robot-console.ts` reads it is stated there too.
+- `openapi.json` and both generated web outputs are regenerated in the PR; no secrets, customer data or tokens appear in the diff.

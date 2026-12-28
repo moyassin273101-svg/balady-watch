@@ -1,6 +1,6 @@
 # Review: feat/backend-console-cancel-signal
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -42,3 +42,24 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+**Extra round (owner decision 2026-12-28):** round 4 of feat/backend-console-cancel-signal, reviewer opencode - the three AI rounds are used and the owner approval round found no new code to approve since round 3; the round-3 major is a question refuted by evidence (web tsc and 943 vitest tests pass with the regenerated types); the owner authorized this one round, no fifth round.
+
+## Round 4
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...0f467a5f825d on 2026-12-28 13:25._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/services/robot_console.py:41 — rule 8.1: `STOP_STATUSES` adds `"expired"` and `docs/features/robot-console.md:58` documents it as a stop reason, but no test exercises it; the new tests cover `cancelled`, `failed`, `done`, `running`, `ready` and idle only, so a regression on that branch (e.g. someone narrowing `STOP_STATUSES`) would pass the suite. Fix: add a test that reserves a run whose `ready_at` is already older than `RPA_START_TIMEOUT_MINUTES` (reserved recently, so `robot_console.sweep` has not released it) and beats after the start timeout: assert the sweep sets `expired`, `stop_run is True` and `last_heartbeat_at` stays at the launch time.
+2. **[nit]** tests/test_robot_console_stop.py:56 — `assert idle.json() == {**idle.json(), "stop_run": False, "state": "idle"}` compares the body with itself, which hides what is being checked and skips a status check on the idle beat. Fix: `assert idle.status_code == 200`; `body = idle.json()`; `assert (body["state"], body["stop_run"]) == ("idle", False)`.
+3. **[nit]** tests/test_robot_console_stop.py:24 — the `# noqa: F401 - fixtures` comment covers `principal`, which is the helper function from `tests/test_robots.py`, not a fixture. Fix: move it to its own import line or reword the comment, so a later cleanup does not remove it as an unused fixture.
+
+### Notes
+- Round 3's "major" (web fixtures typed without `stop_run`) is refuted by the code: `sendConsoleHeartbeat` returns `"ok" | "notOwned" | "error"` (`web/src/lib/robot-console-api.ts:43-53`), `robot-console-state.ts` types `heartbeat` as that string union, and no web file names `ConsoleState`; `api.d.ts`/`zod.gen.ts` match `openapi.json` and `web/src/schemas/generated.test.ts` guards the Zod file against hand edits.
+- The stop signal does not reach a device whose reservation the start timeout released (`robot_console.sweep` → `_release` clears `console_id`, so the next beat is 404). A UiPath process that started after the 120 s release and never called back cannot then be told to stop, and its callback token is already void. This is disclosed at `docs/features/robot-console.md:66`; worth a follow-up, not a defect of this diff.
+- `expired` → `stop_run: true` is reachable only when a console reserves a run that is already close to `RPA_START_TIMEOUT_MINUTES` (default 10 min) and it expires while still held; otherwise a held `ready` run is released first at `RPA_CONSOLE_START_SECONDS` (120 s). That matches the handoff wording, but frontend wiring should not assume expired runs are signalled.
+- The handoff correctly says the web console does not read `stop_run` yet (verified: `web/src/lib/robot-console.ts:286-298` and `robot-console-api.ts` ignore the body); since the backend session cannot edit that logic, make sure the request to the frontend session is in the PR's "Requests to other owners".
+- PR-body items (MCP verification section, Security review section, handoff link) were not checkable from the attached diff.

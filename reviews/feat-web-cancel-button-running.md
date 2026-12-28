@@ -1,6 +1,6 @@
 # Review: feat/web-cancel-button-running
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -54,3 +54,26 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+**Extra round (owner decision 2026-12-28):** round 4 of feat/web-cancel-button-running, reviewer opencode - round 3 (coderabbit-cli) left 5 majors as questions about files it could not read; finding 5 was a real bug, fixed in 6117607 with a test for finding 1; findings 2-4 verified fine. The owner authorized a 4th round by opencode in the conversation.
+
+## Round 4
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...61176071fabd on 2026-12-28 16:34._
+
+### Verdict
+`approve with nits`
+
+### Findings
+1. **[minor]** web/src/lib/robot-launch.ts:80 (also :41) — rule 1.2: the wait on `stopCurrentProcess` is unbounded. `stopCurrentProcess` resolves only when the SDK's `stopProcess` promise settles (`robot-js.ts:128-138`); a Robot JS that does not answer (the consent prompt the console page guards against with `ROBOT_ANSWER_MS`/`askToStop`, `robot-console-state.ts:86,149-161`) leaves `cancelRunFromCard` pending forever. The run is already `cancelled` on the platform, yet the card stays `pending` (buttons disabled), `onDone` never refetches, and `robot.cancelStopUnsure` is never shown; the same hang keeps the launch action pending in the cancelled-while-starting branch at line 41. Fix: bound the stop with `within(..., ROBOT_ANSWER_MS, false)` (or `askToStop` with the job-over guard) and treat "no answer" as `false`, so the cancel action always finishes and says `robot.cancelStopUnsure`.
+
+2. **[nit]** web/src/lib/robot-launch.ts:79-80 — rule 1.2: `stopCurrentProcess` also returns `false` when there is nothing to stop any more (this tab's job already ended and left `running`, `robot-js.ts:130`), so `cancelRunFromCard` answers `false` and the card shows `robot.cancelStopUnsure` («لم يتأكد توقف الروبوت على هذا الجهاز. تأكد من توقفه في UiPath Assistant…») although the UiPath job had already stopped by itself (e.g. the job ended but its callback had not reached the platform yet, so the run still showed `running`). Fix: separate "no job of this tab is running" from "the stop was refused/unconfirmed" (e.g. `stopCurrentProcess` answering `"none" | "stopped" | "failed"`, or checking `running` first) and raise the message only in the second case.
+
+3. **[nit]** docs/features/robot-console.md:83-84 — rule 10.2: this diff changed line 79 to say the console page now reads `stop_run`, but the same bullet still ends "Holding the account until the device confirms the stop is deferred to a separate PR, after the web reads `stop_run`". The web reads `stop_run` today (lines 131-147), so the last sentence contradicts the edited sentence above it. Fix: reword it (e.g. "Holding the account until the device confirms the stop is deferred to a separate PR"), or state what is still missing.
+
+### Notes
+- The PR body is not part of the diff: the "MCP verification" section, the 12-rules tick list and the "Security review (Claude, extra layer)" section (checklist 9.1, 10.3) could not be checked here; this branch is at its 4th (owner-approved) round, so the PR should record why a 4th round was granted.
+- Backend contract verified against the docs changed here: `can_cancel` is a required boolean on `RobotRunDetail` (`app/services/robot_views.py:114`), `POST /robot-runs/{id}/cancel` accepts `queued`/`ready`/`running` (`api/robots.py:111-121`), and `licensing_manager` holds `robots:cancel_any` (`app/authz.py:76`), so `case-detail.md` §5 and `robot-console.md` match the code; no `openapi.json`/generated-output work was owed.
+- `launching` (`robot-launch.ts:19`) holds one boolean per run id: two overlapping `launchStartedRun` calls for the same run id (a start whose card was left and remounted, then launched again) would overwrite each other's mark, and the first to answer deletes the entry. Not reachable through the card's disabled buttons today; keying the mark per launch attempt (or clearing it on the cancellation) would make it robust.
+- The card's wiring (`robot-run-card.tsx:100-106`: `runCardActions`, `cancelAction`, error kept on a cancelled card) is covered only through the pure helpers and `runRobotAction`; there is no component test, so a regression in the JSX/prop wiring would not be caught.
+- Sizes are within limits (`robot-run-card.tsx` 146, `robot-launch.ts` 81, `robot-session.test.ts` 282, `RobotRunActions` ~50 lines), and the changed files (`web/src/**`, the web sections of the two `docs/features/` files) stay in the frontend ownership area.

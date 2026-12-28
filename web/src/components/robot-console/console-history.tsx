@@ -11,6 +11,7 @@ const OUTCOME_CLASS = {
   running: "bg-brand-soft text-brand-dark",
   finished: "bg-ok-soft text-ok-ink",
   faulted: "bg-danger-soft text-danger-ink",
+  stopped: "bg-warning-soft text-warning-ink",
 } as const;
 
 /** What this device started since the page was opened: the running process first. */

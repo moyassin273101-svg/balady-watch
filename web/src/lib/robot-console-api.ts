@@ -4,7 +4,7 @@ import * as z from "zod";
 
 import { ApiError, apiFetch, SERVER_DOWN_MESSAGE } from "./api";
 import { openEventStream, type StreamStatus } from "./event-stream";
-import type { ApiResult, RunReady } from "./robot-console-state";
+import type { ApiResult, BeatOutcome, RunReady } from "./robot-console-state";
 import type { ConsoleConfig, ConsoleReservation } from "@/types";
 
 /**
@@ -16,6 +16,9 @@ const STREAM_PATH = "/rpa/console/stream";
 
 /** `data` of the stream's `run_ready` event (ConsoleRunReady): ids and the action only. */
 const zRunReady = z.object({ run_id: z.int().gte(1).lte(2147483647), action: z.string().max(100) });
+
+/** The heartbeat's answer (ConsoleState) when it tells the device to stop the run it reported. */
+const zStopRun = z.object({ stop_run: z.literal(true) });
 
 async function result<T>(call: () => Promise<{ data: T }>): Promise<ApiResult<T>> {
   try {
@@ -39,8 +42,9 @@ export function reserveRun(runId: number): Promise<ApiResult<ConsoleReservation>
 /**
  * POST /rpa/console/heartbeat, with the run the device executes (null when idle).
  * "notOwned": the run is no longer this device's (404), so the beat was not counted.
+ * "stop": the answer's `stop_run` is true for that run (cancelled, failed or expired).
  */
-export async function sendConsoleHeartbeat(runId: number | null): Promise<"ok" | "notOwned" | "error"> {
+export async function sendConsoleHeartbeat(runId: number | null): Promise<BeatOutcome> {
   const sent = await result(() =>
     apiFetch<unknown>("/rpa/console/heartbeat", {
       method: "POST",
@@ -48,7 +52,7 @@ export async function sendConsoleHeartbeat(runId: number | null): Promise<"ok" |
       body: JSON.stringify(runId === null ? {} : { run_id: runId }),
     }),
   );
-  if (sent.ok) return "ok";
+  if (sent.ok) return runId !== null && zStopRun.safeParse(sent.value).success ? "stop" : "ok";
   return sent.status === 404 && runId !== null ? "notOwned" : "error";
 }
 

@@ -1,8 +1,10 @@
 import type { StreamStatus } from "./event-stream";
 import type { RobotJsCheck, RobotJsStart } from "./robot-js";
 import {
-  DEFAULT_HEARTBEAT_SECONDS,
-  HISTORY_LIMIT,
+  askToStop,
+  beatMs,
+  connectionPatch,
+  endedPatch,
   INITIAL_SNAPSHOT,
   isAllowedLaunch,
   OFFLINE_AFTER_MS,
@@ -10,10 +12,11 @@ import {
   RESERVE_RETRY_MS,
   RESERVE_TIMEOUT_MS,
   ROBOT_ANSWER_MS,
+  STOP_SETTLE_MS,
+  Timer,
   within,
   type ConsoleDeps,
   type ConsoleError,
-  type ConsoleHistoryItem,
   type ConsoleRun,
   type ConsoleSnapshot,
   type RunReady,
@@ -41,6 +44,8 @@ export class RobotConsole {
   private readonly open = new Set<number>();
   /** The platform no longer counts the current run as this device's: beats go without it. */
   private released = false;
+  /** Runs the platform said to stop, with how their job ended since (null: not yet): stopRun records them, once. */
+  private readonly stopping = new Map<number, boolean | null>();
   private stopped = true;
   /** Bumped by start() and stop(): what an older cycle was waiting for is dropped. */
   private cycle = 0;
@@ -48,8 +53,8 @@ export class RobotConsole {
   private checks = 0;
   private closeStream: (() => void) | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
-  private beatTimer: ReturnType<typeof setInterval> | null = null;
-  private offlineTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly beats = new Timer();
+  private readonly offline = new Timer();
 
   constructor(private readonly deps: ConsoleDeps) {}
 
@@ -73,11 +78,11 @@ export class RobotConsole {
     this.cycle += 1;
     this.closeStream?.();
     this.closeStream = null;
-    this.stopBeats();
+    this.beats.stop();
     for (const timer of this.timers) clearTimeout(timer);
-    if (this.offlineTimer !== null) clearTimeout(this.offlineTimer);
+    this.offline.stop();
     // `taking` and `open` stay: nothing else is reserved until they settle, also on return.
-    [this.timers, this.offlineTimer, this.queue] = [[], null, []];
+    [this.timers, this.queue] = [[], []];
     this.attempts.clear();
     this.set({ connection: "connecting", streamError: null, waiting: 0 });
   }
@@ -97,9 +102,7 @@ export class RobotConsole {
     this.set({ error: null });
   }
 
-  private now(): Date {
-    return this.deps.now ? this.deps.now() : new Date();
-  }
+  private readonly now = (): Date => this.deps.now?.() ?? new Date();
 
   private set(patch: Partial<ConsoleSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...patch };
@@ -130,30 +133,26 @@ export class RobotConsole {
     const check = await within(answer, ROBOT_ANSWER_MS, null);
     if (cycle !== this.cycle || asked !== this.checks) return;
     if (!check) {
-      this.stopBeats();
+      this.beats.stop();
       return this.set({ robot: "noAnswer", notInstalled: [] });
     }
     const allowed = this.snapshot.config?.processes ?? [];
     const ok = check.status === "ok";
     this.set({ robot: check.status, notInstalled: ok ? allowed.filter((name) => !check.names.includes(name)) : [] });
-    if (!ok) return this.stopBeats();
+    if (!ok) return this.beats.stop();
     this.skipped.clear();
-    this.startBeats(cycle);
+    this.beats.every(beatMs(this.snapshot.config), () => void this.beat(cycle));
+    void this.beat(cycle);
     this.pump();
   }
 
   private onStream(status: StreamStatus, message?: string): void {
-    if (status === "reconnecting") {
-      // The server ends the stream at the token's expiry: a quick reconnect is not an outage.
-      // Armed once per outage: each failed attempt says "reconnecting" again.
-      this.offlineTimer ??= setTimeout(() => this.set({ connection: "offline" }), OFFLINE_AFTER_MS);
-      return;
-    }
-    if (this.offlineTimer !== null) clearTimeout(this.offlineTimer);
-    this.offlineTimer = null;
-    if (status === "live") return this.set({ connection: "listening", streamError: null });
-    if (status === "connecting") return this.set({ connection: "connecting", streamError: null });
-    this.set({ connection: "offline", streamError: message ?? "" });
+    // The server ends the stream at the token's expiry: a quick reconnect is not an outage.
+    // Armed once per outage: each failed attempt says "reconnecting" again.
+    const offline = (): void => this.set({ connection: "offline" });
+    if (status === "reconnecting") return this.offline.once(OFFLINE_AFTER_MS, offline);
+    this.offline.stop();
+    this.set(connectionPatch(status, message));
   }
 
   private enqueue(ready: RunReady): void {
@@ -202,7 +201,7 @@ export class RobotConsole {
     if (started.outcome === "noAnswer") this.awaitLate(ready.runId, run, starting);
     if (started.outcome === "missing" || started.outcome === "noAnswer") {
       this.set({ robot: started.outcome });
-      this.stopBeats();
+      this.beats.stop();
     }
     this.skip(ready.runId, { key: started.outcome, process });
   }
@@ -257,37 +256,39 @@ export class RobotConsole {
   /** Runs for a job of any cycle: the PC is free again even if the page was left meanwhile. */
   private jobEnded(run: ConsoleRun, ok: boolean): void {
     this.open.delete(run.runId);
-    const item: ConsoleHistoryItem = { ...run, endedAt: this.now(), outcome: ok ? "finished" : "faulted" };
-    const patch: Partial<ConsoleSnapshot> = {
-      // Only the job the page shows is cleared: an older one ending must not free the PC.
-      current: this.snapshot.current?.runId === run.runId ? null : this.snapshot.current,
-      history: [item, ...this.snapshot.history].slice(0, HISTORY_LIMIT),
-    };
-    if (!ok) patch.error = { key: "faulted", run: run.runId, process: run.processName };
+    if (this.stopping.has(run.runId)) return void (this.stopping.set(run.runId, ok), this.pump()); // stopRun's
+    this.free(endedPatch(this.snapshot, run, ok ? "finished" : "faulted", this.now()));
+  }
+
+  /** The platform ended the run the page shows (never another: a late answer for an older run is dropped): stop it. */
+  private async stopRun(run: ConsoleRun): Promise<void> {
+    if (this.snapshot.current?.runId !== run.runId || this.stopping.has(run.runId)) return;
+    this.stopping.set(run.runId, null);
+    const over = (): boolean => this.stopping.get(run.runId) !== null; // its job ended on its own
+    const failed = (): void => this.set({ error: { key: "stopFailed", run: run.runId, process: run.processName } });
+    const stopped = await askToStop(() => this.deps.robot.stop(run.processName), over, failed);
+    const ended = this.stopping.get(run.runId) ?? null;
+    // The stopped job may need a moment to end: nothing else starts until it does, or for this long.
+    if (ended === null) setTimeout(() => (this.open.delete(run.runId), this.pump()), STOP_SETTLE_MS);
+    this.free(endedPatch(this.snapshot, run, ended ? "finished" : stopped ? "stopped" : "faulted", this.now()));
+  }
+
+  /** A run left the device: show it, say idle to the platform and take the next one. */
+  private free(patch: Partial<ConsoleSnapshot>): void {
     this.set(patch);
     if (this.stopped) return;
     void this.beat(this.cycle);
     this.pump();
   }
 
-  private startBeats(cycle: number): void {
-    this.stopBeats();
-    const seconds = this.snapshot.config?.heartbeat_seconds ?? 0;
-    const every = seconds > 0 ? seconds : DEFAULT_HEARTBEAT_SECONDS;
-    this.beatTimer = setInterval(() => void this.beat(cycle), every * 1000);
-    void this.beat(cycle);
-  }
-
-  private stopBeats(): void {
-    if (this.beatTimer !== null) clearInterval(this.beatTimer);
-    this.beatTimer = null;
-  }
-
   private async beat(cycle: number): Promise<void> {
     const run = this.released ? null : this.snapshot.current;
     const outcome = await this.deps.heartbeat(run ? run.runId : null).catch(() => "error" as const);
     if (cycle !== this.cycle) return;
-    if (outcome === "ok") return this.set({ lastHeartbeatAt: this.now(), heartbeatFailed: false });
+    if (outcome === "ok" || outcome === "stop") {
+      this.set({ lastHeartbeatAt: this.now(), heartbeatFailed: false });
+      return outcome === "stop" && run ? this.stopRun(run) : undefined;
+    }
     if (outcome === "error" || !run) return this.set({ heartbeatFailed: true });
     // The platform released the run (start timeout): say so, and beat as idle from now on.
     if (this.snapshot.current?.runId === run.runId) {

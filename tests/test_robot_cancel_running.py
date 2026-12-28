@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, RobotRun, RobotRunStep, Task, Tenant, User
-from app.services import audit, robot_console, robot_results
+from app.models import AuditLog, Document, RobotRun, RobotRunStep, Task, Tenant, User
+from app.services import audit, robot_console, robot_guards, robot_results
 from app.services import robots as svc
 from app.services.access import load_principal as principal_of
 from app.services.users import grant_role
@@ -117,18 +117,24 @@ def test_a_late_callback_after_cancel_is_refused_and_never_revives_the_run(
 
 def test_the_callback_routes_answer_409_after_cancel(
         api_client: TestClient, session: Session, world: dict,  # noqa: F811
-        no_console: None) -> None:
+        no_console: None, storage) -> None:  # noqa: ANN001, F811
     run, token = _running(session, world, None)
     svc.cancel(session, principal(session, OPERATOR), run.id)
     bearer = {"Authorization": f"Bearer {token}"}
     late = api_client.post(f"/rpa/runs/{run.id}/steps", headers=bearer,
                            data={"meta": json.dumps({**STEP, "seq": 20, "name": "login"})})
     assert late.status_code == 409, late.text
+    pdf = api_client.post(f"/rpa/runs/{run.id}/files", headers=bearer,
+                          data={"kind": "license_pdf"},
+                          files={"file": ("l.pdf", b"%PDF-1.7", "application/pdf")})
+    assert pdf.status_code == 409, pdf.text
     done = api_client.post(f"/rpa/runs/{run.id}/result", headers=bearer,
                            json={"status": "done", "output": {"request_number": "R-1"}})
     assert done.status_code == 409, done.text
     session.expire_all()
     assert session.get(RobotRun, run.id).status == "cancelled"
+    assert session.query(Document).count() == 0 and not storage.objects
+    assert session.query(RobotRunStep).filter_by(run_id=run.id).count() == 1
 
 
 def test_a_finished_run_is_not_cancelled(session: Session, world: dict,  # noqa: F811
@@ -151,8 +157,33 @@ def test_after_a_cancelled_running_submission_the_next_run_checks_the_status(
     assert run.action == "submit_renewal"
     op = principal(session, OPERATOR)
     svc.cancel(session, op, run.id, T0)
+    # the guard every entry point asks (the run button, the agent, the console harness)
+    assert robot_guards.needs_status_check(session, session.get(Task, run.task_id))
     nxt, _ = svc.request_run(session, op, run.task_id, T0)
     assert nxt.action == "check_status"
+
+
+def test_a_result_that_lands_while_cancel_waits_for_the_row_is_kept(
+        session: Session, world: dict, no_console: None,  # noqa: F811
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The result callback holds the run's row lock until it commits; cancel() takes the
+    same lock and reads the row again, so it sees `done` and refuses: never over it."""
+    run, _ = _running(session, world)
+    real, locked = session.refresh, []
+
+    def result_commits_first(obj, *a, **k):  # noqa: ANN001, ANN002, ANN003, ANN202
+        locked.append(k.get("with_for_update"))
+        session.execute(RobotRun.__table__.update().where(RobotRun.id == run.id)
+                        .values(status="done", finished_at=T0))
+        return real(obj, *a, **k)
+    monkeypatch.setattr(session, "refresh", result_commits_first)
+    with pytest.raises(svc.RobotError) as e:
+        svc.cancel(session, principal(session, OPERATOR), run.id, T0)
+    monkeypatch.undo()
+    assert e.value.status == 409 and locked == [True]
+    assert session.get(RobotRun, run.id).status == "done"
+    assert session.query(AuditLog).filter_by(action="robot_run.cancel").count() == 0
+    session.rollback()
 
 
 def test_another_tenant_cannot_cancel_a_running_run(session: Session, world: dict,  # noqa: F811

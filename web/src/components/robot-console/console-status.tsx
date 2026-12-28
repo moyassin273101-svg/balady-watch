@@ -63,7 +63,8 @@ export function ConsoleStatus({ state, onReconnect }: { state: ConsoleSnapshot; 
 
 function ProcessNow({ state }: { state: ConsoleSnapshot }) {
   const t = useTranslate();
-  const { current, waiting, robot } = state;
+  const { current, waiting, robot, unanswered } = state;
+  const idle = robot === "ok" ? "idle" : robot === "checking" ? "checking" : "paused";
   return (
     <>
       {current ? (
@@ -73,8 +74,10 @@ function ProcessNow({ state }: { state: ConsoleSnapshot }) {
           </p>
           <p className="text-sm text-muted">{t("robotConsole.process.since", { time: riyadhTime(current.startedAt) })}</p>
         </>
+      ) : unanswered !== null ? (
+        <Line tone="bad">{t("robotConsole.process.unanswered", { run: unanswered })}</Line>
       ) : (
-        <p className="text-sm">{t(robot === "ok" ? "robotConsole.process.idle" : "robotConsole.process.paused")}</p>
+        <p className="text-sm">{t(`robotConsole.process.${idle}`)}</p>
       )}
       {waiting > 0 && <p className="text-sm text-muted">{t("robotConsole.process.waiting", { count: waiting })}</p>}
     </>

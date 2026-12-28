@@ -6,12 +6,18 @@ import { useState } from "react";
 
 import { useTaskSubmit } from "@/hooks/use-task-submit";
 import { isClosureDecision } from "@/lib/closure-decision";
+import { riyadhToday } from "@/lib/datetime";
 import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES, takePickedFile, validateEvidence, type EvidenceError } from "@/lib/evidence";
 import { blockReason, evidenceMode, MAX_NOTE_LENGTH, noteIssue, taskActionKind, type TaskActionKind } from "@/lib/human-tasks";
+import { firstNewExpiryDay, needsNewExpiry, newExpiryIssue } from "@/lib/task-new-expiry";
 import { useAuth } from "@/providers/auth-provider";
 import type { TaskOut } from "@/types";
 
-type FormTask = Pick<TaskOut, "state" | "step_type" | "check_result" | "requires_evidence" | "outcomes"> & { id: number };
+import { NewExpiryField } from "./new-expiry-field";
+
+type FormTask = Pick<TaskOut, "state" | "step_type" | "check_result" | "requires_evidence" | "outcomes" | "stage_no"> & {
+  id: number;
+};
 
 const NOTE_LABEL: Record<TaskActionKind, string> = {
   complete: "tasks.noteOptional",
@@ -21,7 +27,8 @@ const NOTE_LABEL: Record<TaskActionKind, string> = {
 
 /**
  * A person's action on a task: "تم التنفيذ" (with evidence when the step requires it),
- * closing an agent hand-off (reason mandatory), or approve / reject (reason to reject).
+ * closing an agent hand-off (reason mandatory; a handed-off license download also asks
+ * for the license's new expiry date), or approve / reject (reason to reject).
  * Renders nothing when the task waits for nobody. The evidence picker is offered only to a
  * user who may upload (`documents:create`); otherwise a note says who must attach it.
  * The API re-checks every rule.
@@ -32,16 +39,20 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
   const kind = taskActionKind(task);
   const [note, setNote] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
+  const [expiry, setExpiry] = useState("");
   const { pending, error, submit } = useTaskSubmit(onDone);
   // The closure decision has its own action (ClosureDecisionAction); «تم» is refused there (409).
   if (!kind || isClosureDecision(task)) return null;
 
   const mode = evidenceMode(kind, task.requires_evidence, user?.permissions);
   const input = { kind, requiresEvidence: mode !== "none", hasEvidence: evidence !== null, note, canUpload: mode !== "no_permission" };
+  const today = riyadhToday(new Date());
+  const expiryIssue = needsNewExpiry(task) ? newExpiryIssue(expiry, today) : null;
+  const newExpiry = needsNewExpiry(task) ? expiry : null;
   const send = (decision?: "approve" | "reject"): void =>
-    void submit({ kind, taskId: task.id, caseId, note, evidence, decision });
+    void submit({ kind, taskId: task.id, caseId, note, evidence, decision, newExpiry });
   const noteHint = noteIssue(input, kind === "decide" ? "reject" : undefined);
-  const blocked = blockReason(input);
+  const blocked = blockReason(input) ?? expiryIssue;
 
   return (
     <div className="mt-3 space-y-2 border-t border-line pt-3">
@@ -58,6 +69,9 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
         />
         {noteHint && <span className="mt-1 block text-xs text-muted">{t(noteHint)}</span>}
       </label>
+      {needsNewExpiry(task) && (
+        <NewExpiryField value={expiry} min={firstNewExpiryDay(today)} issue={expiryIssue} onChange={setExpiry} />
+      )}
       {mode === "no_permission" && (
         <p role="note" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-ink">
           {t("tasks.evidenceNeedsUploader")}
@@ -68,7 +82,7 @@ export function TaskActionForm({ task, caseId, onDone }: { task: FormTask; caseI
         {kind === "decide" ? (
           <DecideButtons pending={pending} input={input} onDecide={send} />
         ) : (
-          <SubmitButton pending={pending} blocked={blocked} hint={blocked !== null && blocked !== noteHint} label={t(kind === "handoff" ? "tasks.closeHandoff" : "tasks.markDone")} onClick={() => send()} />
+          <SubmitButton pending={pending} blocked={blocked} hint={blocked !== null && blocked !== noteHint && blocked !== expiryIssue} label={t(kind === "handoff" ? "tasks.closeHandoff" : "tasks.markDone")} onClick={() => send()} />
         )}
       </div>
       {error && (

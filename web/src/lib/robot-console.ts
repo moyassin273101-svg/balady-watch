@@ -37,6 +37,8 @@ export class RobotConsole {
   private readonly skipped = new Set<number>();
   private readonly attempts = new Map<number, number>();
   private taking: number | null = null;
+  /** Runs whose start has not answered yet or whose job has not ended: nothing else starts. */
+  private readonly open = new Set<number>();
   /** The platform no longer counts the current run as this device's: beats go without it. */
   private released = false;
   private stopped = true;
@@ -74,8 +76,7 @@ export class RobotConsole {
     this.stopBeats();
     for (const timer of this.timers) clearTimeout(timer);
     if (this.offlineTimer !== null) clearTimeout(this.offlineTimer);
-    // `taking` stays: a reserve or a start in flight still ends (each has a time limit), and
-    // until then nothing else is reserved, also after the page is opened again.
+    // `taking` and `open` stay: nothing else is reserved until they settle, also on return.
     [this.timers, this.offlineTimer, this.queue] = [[], null, []];
     this.attempts.clear();
     this.set({ connection: "connecting", streamError: null, waiting: 0 });
@@ -87,10 +88,7 @@ export class RobotConsole {
     this.start();
   }
 
-  /**
-   * The «إعادة الفحص» button: ask Robot JS again (a process published since then is found);
-   * runs this device skipped may be taken again. Not while a run is being reserved or started.
-   */
+  /** «إعادة الفحص»: ask Robot JS again; skipped runs may be taken again. Not during a reserve or a start. */
   recheck(): void {
     if (!this.stopped && this.snapshot.config && this.taking === null) void this.checkRobot(this.cycle);
   }
@@ -116,6 +114,7 @@ export class RobotConsole {
       return this.set({ phase: "configError", configError: { status: config.status, message: config.message } });
     }
     this.set({ phase: "ready", config: config.value });
+    void this.beat(cycle); // whatever Robot JS says: the platform knows the device, its silence shows
     this.closeStream = this.deps.openStream({
       onReady: (ready) => cycle === this.cycle && this.enqueue(ready),
       onStatus: (status, message) => cycle === this.cycle && this.onStream(status, message),
@@ -172,13 +171,13 @@ export class RobotConsole {
   /** Take the next ready run, if the device is free and able to start it. */
   private pump(): void {
     const { config, robot, current } = this.snapshot;
-    if (this.stopped || this.taking !== null || current || robot !== "ok" || !config?.processes.length) return;
+    const busy = this.taking !== null || this.open.size > 0 || current !== null;
+    if (this.stopped || busy || robot !== "ok" || !config?.processes.length) return;
     const next = this.queue.shift();
     if (!next) return;
     this.taking = next.runId;
     this.set({ waiting: this.queue.length });
-    // One run in flight, whatever happens to the page meanwhile (left, opened again,
-    // reconnected): its events are ignored and nothing else is reserved until it settles.
+    // One run in flight, whatever happens to the page meanwhile: nothing else until it settles.
     const settled = this.take(next, config).catch(() => undefined);
     void settled.finally(() => {
       this.taking = null;
@@ -200,10 +199,7 @@ export class RobotConsole {
     const limit = Math.max(config.start_seconds, 1) * 1000; // the server releases the run then
     const started = await within<RobotJsStart | { outcome: "noAnswer" }>(starting, limit, { outcome: "noAnswer" });
     if (started.outcome === "started") return this.adopt(run(), started.finished);
-    // A start answered late (the consent given at last) is still a job on this PC.
-    if (started.outcome === "noAnswer") {
-      void starting.then((late) => late.outcome === "started" && this.adopt(run(), late.finished));
-    }
+    if (started.outcome === "noAnswer") this.awaitLate(ready.runId, run, starting);
     if (started.outcome === "missing" || started.outcome === "noAnswer") {
       this.set({ robot: started.outcome });
       this.stopBeats();
@@ -211,12 +207,26 @@ export class RobotConsole {
     this.skip(ready.runId, { key: started.outcome, process });
   }
 
-  /** A job started on this PC becomes the one running process (never a second one). */
+  /** A start with no answer in time may still start its job: until it answers, nothing else starts. */
+  private awaitLate(runId: number, run: () => ConsoleRun, starting: Promise<RobotJsStart>): void {
+    this.open.add(runId);
+    this.set({ unanswered: runId });
+    void starting.then((late) => {
+      this.set({ unanswered: null });
+      if (late.outcome === "started") this.adopt(run(), late.finished);
+      else this.open.delete(runId);
+      // Robot JS answers again: the check says how, resumes the beats and takes the next run.
+      if (!this.stopped && this.taking === null) void this.checkRobot(this.cycle);
+    });
+  }
+
+  /** A job started on this PC is followed to its end, by its run; one is the running process. */
   private adopt(run: ConsoleRun, finished: Promise<boolean>): void {
+    this.open.add(run.runId);
+    void finished.then((ok) => this.jobEnded(run, ok));
     if (this.snapshot.current) return;
     this.released = false;
     this.set({ current: run });
-    void finished.then((ok) => this.jobEnded(run, ok));
     if (!this.stopped) void this.beat(this.cycle);
   }
 
@@ -239,14 +249,14 @@ export class RobotConsole {
       return;
     }
     this.attempts.delete(ready.runId);
-    // Refused for good (403: process not allowed): not asked again. Otherwise the stream's
-    // next connection sends the run again if it is still ready.
+    // 403 is for good: not asked again. Otherwise the next stream connection sends it again.
     if (status === 403) this.skipped.add(ready.runId);
     this.set({ error: { key: "reserve", run: ready.runId, detail: message } });
   }
 
   /** Runs for a job of any cycle: the PC is free again even if the page was left meanwhile. */
   private jobEnded(run: ConsoleRun, ok: boolean): void {
+    this.open.delete(run.runId);
     const item: ConsoleHistoryItem = { ...run, endedAt: this.now(), outcome: ok ? "finished" : "faulted" };
     const patch: Partial<ConsoleSnapshot> = {
       // Only the job the page shows is cleared: an older one ending must not free the PC.

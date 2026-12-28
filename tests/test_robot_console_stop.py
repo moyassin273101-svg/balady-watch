@@ -81,7 +81,10 @@ def test_a_run_that_succeeded_is_not_stopped(session: Session,
     _start(session, ready, _reserve(session, ready))
     svc.finish_run(session, session.get(RobotRun, ready.id), "done", None, None, NOW)
     session.commit()
-    assert _stop(session, DEVICE, ready.id) is False
+    later = NOW + timedelta(seconds=30)
+    beat = robot_console.heartbeat(session, principal(session, DEVICE), ready.id, later)
+    assert beat.stop_run is False
+    assert session.get(RobotRun, ready.id).last_heartbeat_at == NOW    # finished: not moved
 
 
 def test_a_failed_run_tells_its_console_to_stop(session: Session,

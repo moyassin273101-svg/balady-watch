@@ -25,7 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Alert, RobotConsole, RobotDefinition, RobotRun
+from app.models import LOCK_STATUSES, Alert, RobotConsole, RobotDefinition, RobotRun
 from app.services import audit
 from app.services.access import Principal
 from app.services.masar_work import set_fields
@@ -187,7 +187,7 @@ def heartbeat(session: Session, principal: Principal, run_id: int | None,
         if run is None:
             raise RobotError(NOT_FOUND_AR, 404)
         stop = run.status in STOP_STATUSES
-        if not stop:
+        if run.status in LOCK_STATUSES:         # a finished run's beat is not moved
             set_fields(run, last_heartbeat_at=at)
     set_fields(console, state="busy" if run_id is not None else "idle", last_seen_at=at)
     session.commit()

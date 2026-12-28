@@ -189,7 +189,10 @@ async function withMissingComponents<T>(
 ): Promise<T | "missing" | "failed"> {
   let answered = false;
   const missing = new Promise<"missing">((resolve) => {
-    onMissingComponents = () => resolve("missing");
+    onMissingComponents = () => {
+      answered = true; // at once: the call may be answered in this same task
+      resolve("missing");
+    };
   });
   try {
     return await Promise.race([call(() => answered), missing]);

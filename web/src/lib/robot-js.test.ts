@@ -327,6 +327,20 @@ describe("one start or stop of a process at a time", () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(hasRunningProcess(PROCESS.name)).toBe(false);
   });
+
+  it("starts nothing when the missing-components event and the SDK's answer come together", async () => {
+    const { startWithRobotJs, hasRunningProcess } = await freshModule();
+    const late = deferred<(typeof PROCESS)[]>();
+    sdk.getProcesses.mockReturnValueOnce(late.promise);
+    const first = startWithRobotJs(launch);
+    await vi.waitFor(() => expect(sdk.getProcesses).toHaveBeenCalledTimes(1));
+    sdk.handlers.get("missing-components")?.();
+    late.resolve([PROCESS]); // in the same task as the event
+    await expect(first).resolves.toEqual({ outcome: "missing" });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(sdk.startJob).not.toHaveBeenCalled();
+    expect(hasRunningProcess(PROCESS.name)).toBe(false);
+  });
 });
 
 describe("a start while a stop is in flight, and what counts as running", () => {

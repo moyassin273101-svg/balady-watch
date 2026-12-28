@@ -115,8 +115,11 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
   end, when it comes, adds no second record. The stop is asked once per run: a beat that
   says stop again while it waits, or after the device is idle, changes nothing. If the robot
   does not take the stop (an error, or no answer in 20 s) the PC stays busy, the page says so
-  (`error.stopFailed`) and the next beat asks again. The SDK's answer or error to a stop is
-  never logged.
+  (`error.stopFailed`) and the next beat asks again; `robot-js.ts` sends one request at a
+  time and remembers that the robot took it, so an answer that came after the 20 s frees the
+  PC on that next beat. A job that ends while its stop waits is recorded when the stop
+  answers: «انتهت» if it ended well, «أُوقفت» if the robot took the stop, «انتهت بخطأ»
+  otherwise. The SDK's answer or error to a stop is never logged.
 - **Reserve answers:** 409 and 404 drop the run silently (someone else has it). 403 shows
   the API's message and the run is not asked for again. A network error, 429 or 5xx is tried
   3 times, 5 s apart, then shown.
@@ -173,8 +176,9 @@ late stop, a stop the robot does not take), `robot-console-api.test.ts`, `robot-
 (also `stopCurrentProcess`), `robot-cancel.test.ts` (the confirm in front of «إلغاء
 التشغيل»), `nav.test.ts`.
 
-«إلغاء التشغيل» on a run's card (the case page) first opens a confirm dialog: the robot
-stops at once if it is running, and the portal action may be left half-done. Only the
+«إلغاء التشغيل» on a run's card (the case page) first opens a confirm dialog: if the robot
+is running a stop is asked of it within moments (with the device's next heartbeat, and it
+can fail), and the portal action may be left half-done. Only the
 dialog's «تأكيد الإلغاء» calls `POST /robot-runs/{id}/cancel` (`lib/robot-cancel.ts`).
 
 Web limits:
@@ -193,6 +197,10 @@ Web limits:
 - The stop reaches the device with a heartbeat: up to `heartbeat_seconds` after the cancel,
   and not at all while the console page is closed (no beats). It stops the process the tab
   started, so a reload, which forgets the job, also loses the stop.
+- The stop is by process name, the only key Robot JS has: two jobs of the same process
+  started from one tab (the console, then «تشغيل على جهازي» on a case page in that tab)
+  cannot be told apart, and a stop request already sent when its job ends on its own may
+  reach the next job of that process. The console itself runs one job at a time.
 - After the robot takes a stop the page takes the next run without waiting for the stopped
   job's `startJob` promise: whether Robot JS settles it after `stopProcess` is not known yet.
 - Not tried on a robot PC yet (OPERATOR_CONSOLE.md §9): the consent prompt, a locked screen,

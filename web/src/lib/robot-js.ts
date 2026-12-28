@@ -62,9 +62,10 @@ type RobotProcess = Awaited<ReturnType<RobotSdk["getProcesses"]>>[number];
 
 /**
  * The process this tab started last and whose job has not ended. Robot JS 1.3.3 stops by
- * process (`stopProcess(process)`), not by job: this is the handle a stop needs.
+ * process (`stopProcess(process)`), not by job: this is the handle a stop needs. `stop` is
+ * the stop request sent for it, kept once the robot took it.
  */
-let running: { sdk: RobotSdk; process: RobotProcess; ended: boolean } | null = null;
+let running: { sdk: RobotSdk; process: RobotProcess; stop: Promise<boolean> | null } | null = null;
 
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
 export type RobotJsStart =
@@ -84,9 +85,8 @@ export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStar
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
-    const held = { sdk, process, ended: false };
+    const held: NonNullable<typeof running> = { sdk, process, stop: null };
     const ended = (ok: boolean) => (): boolean => {
-      held.ended = true;
       if (running === held) running = null;
       return ok;
     };
@@ -107,22 +107,22 @@ export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOut
 
 /**
  * Stop the process this tab started, on the local robot (`UiPathRobot.stopProcess`), if it
- * is the one named: a stop meant for one run never reaches another run's process. True
- * once the robot took the stop. False when no such process started here is running (a
- * second or a late stop: nothing is sent) or the stop failed; then it is kept for another
- * try. The SDK's answer or error is never logged or returned.
+ * is the one named: a stop meant for one run never reaches another process. True once the
+ * robot took the stop, also when asked again later (an answer that came after the caller
+ * stopped waiting is not lost). False when no such process started here is running, or the
+ * stop failed: the next call sends it again. One request at a time, and none after the
+ * robot took one. The SDK's answer or error is never logged or returned.
  */
 export async function stopCurrentProcess(processName: string): Promise<boolean> {
   const held = running;
   if (!held || held.process.name !== processName) return false;
-  running = null; // a second call while this one waits sends nothing
-  try {
-    await held.sdk.stopProcess(held.process);
-    return true;
-  } catch {
-    if (!held.ended) running ??= held;
-    return false;
-  }
+  held.stop ??= Promise.resolve()
+    .then(() => held.sdk.stopProcess(held.process))
+    .then(
+      () => true,
+      () => ((held.stop = null), false),
+    );
+  return held.stop;
 }
 
 /** Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error. */

@@ -42,8 +42,8 @@ export class RobotConsole {
   private readonly open = new Set<number>();
   /** The platform no longer counts the current run as this device's: beats go without it. */
   private released = false;
-  /** Runs the platform said to stop: asked of the robot once; their job's end adds no second record. */
-  private readonly stopping = new Set<number>();
+  /** Runs the platform said to stop, with how their job ended since (null: not yet): stopRun records them. */
+  private readonly stopping = new Map<number, boolean | null>();
   private stopped = true;
   /** Bumped by start() and stop(): what an older cycle was waiting for is dropped. */
   private cycle = 0;
@@ -254,23 +254,23 @@ export class RobotConsole {
   /** Runs for a job of any cycle: the PC is free again even if the page was left meanwhile. */
   private jobEnded(run: ConsoleRun, ok: boolean): void {
     this.open.delete(run.runId);
-    const asked = this.stopping.delete(run.runId); // stopRun asked the robot to stop this run
-    if (asked && this.snapshot.current?.runId !== run.runId) return; // recorded and freed there
-    this.free(endedPatch(this.snapshot, run, ok ? "finished" : asked ? "stopped" : "faulted", this.now()));
+    if (this.stopping.has(run.runId)) return void this.stopping.set(run.runId, ok); // stopRun records it, once
+    this.free(endedPatch(this.snapshot, run, ok ? "finished" : "faulted", this.now()));
   }
 
   /** The platform ended the run: stop its process, once (a repeated or late stop changes nothing), and be idle. */
   private async stopRun(run: ConsoleRun): Promise<void> {
-    const shown = (): boolean => this.snapshot.current?.runId === run.runId;
-    if (!shown() || this.stopping.has(run.runId)) return;
-    this.stopping.add(run.runId);
+    if (this.snapshot.current?.runId !== run.runId || this.stopping.has(run.runId)) return;
+    this.stopping.set(run.runId, null);
     const stopped = await within(this.deps.robot.stop(run.processName).catch(() => false), ROBOT_ANSWER_MS, false);
-    // Not stopped: the process may still run, the PC stays busy and the next beat asks again.
-    if (!stopped || !shown()) this.stopping.delete(run.runId);
-    if (!shown()) return; // its job ended meanwhile: jobEnded recorded it
-    if (!stopped) return this.set({ error: { key: "stopFailed", run: run.runId, process: run.processName } });
+    const ended = this.stopping.get(run.runId) ?? null; // the job ended while the stop waited
+    if (!stopped && ended === null) {
+      // The process may still run: the PC stays busy and the next beat asks again.
+      this.stopping.delete(run.runId);
+      return this.set({ error: { key: "stopFailed", run: run.runId, process: run.processName } });
+    }
     this.open.delete(run.runId);
-    this.free(endedPatch(this.snapshot, run, "stopped", this.now()));
+    this.free(endedPatch(this.snapshot, run, ended ? "finished" : stopped ? "stopped" : "faulted", this.now()));
   }
 
   /** A run left the device: show it, say idle to the platform and take the next one. */

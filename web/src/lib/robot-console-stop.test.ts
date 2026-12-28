@@ -94,6 +94,38 @@ describe("the heartbeat says stop_run for the current run", () => {
     expect(robotConsole.getSnapshot().error?.key).toBe("stopFailed");
   });
 
+  it("frees the PC on the next beat when the robot took the stop after the time limit", async () => {
+    const { robotConsole, deps } = await running();
+    let taken: (ok: boolean) => void = () => undefined;
+    const late = new Promise<boolean>((resolve) => (taken = resolve));
+    deps.robot.stop.mockImplementation(() => late); // Robot JS: one request, the same answer to all
+    deps.heartbeat.mockResolvedValue("stop");
+    await vi.advanceTimersByTimeAsync(30_000 + 20_000);
+    expect(robotConsole.getSnapshot().error?.key).toBe("stopFailed");
+    taken(true); // nobody waits for it any more; the job's promise stays open
+    await vi.advanceTimersByTimeAsync(10_000);
+    const state = robotConsole.getSnapshot();
+    expect(state.current).toBeNull();
+    expect(state.history.map((item) => item.outcome)).toEqual(["stopped"]);
+  });
+
+  it("records a fault, not a stop, when the job faulted and the robot did not take the stop", async () => {
+    const { robotConsole, deps, jobs } = await running();
+    let taken: (ok: boolean) => void = () => undefined;
+    deps.robot.stop.mockImplementationOnce(() => new Promise<boolean>((resolve) => (taken = resolve)));
+    deps.heartbeat.mockResolvedValueOnce("stop");
+    await vi.advanceTimersByTimeAsync(30_000);
+    jobs.get(ALLOWED)?.(false);
+    await settle();
+    expect(robotConsole.getSnapshot().history).toHaveLength(0); // not classified before the stop answers
+    taken(false);
+    await settle();
+    const state = robotConsole.getSnapshot();
+    expect(state.history.map((item) => item.outcome)).toEqual(["faulted"]);
+    expect(state.error?.key).toBe("faulted");
+    expect(state.current).toBeNull();
+  });
+
   it("keeps a job that ended well on its own while the stop waited", async () => {
     const { robotConsole, deps, jobs } = await running();
     let taken: (ok: boolean) => void = () => undefined;

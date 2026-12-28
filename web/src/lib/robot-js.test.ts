@@ -265,6 +265,74 @@ describe("stopCurrentProcess: another process, a failure, the job's end", () => 
   });
 });
 
+/** A promise the test settles. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+describe("one start or stop of a process at a time", () => {
+  it("refuses a second start of the process while the first start has not answered", async () => {
+    const { startWithRobotJs, stopCurrentProcess, hasRunningProcess } = await freshModule();
+    const processes = deferred<(typeof PROCESS)[]>();
+    sdk.getProcesses.mockReturnValueOnce(processes.promise); // Robot JS has not answered the first start
+    runningJob();
+    const first = startWithRobotJs(launch);
+    await expect(startWithRobotJs(launch)).resolves.toEqual({ outcome: "busy" });
+    expect(sdk.startJob).not.toHaveBeenCalled();
+    processes.resolve([PROCESS]);
+    expect((await first).outcome).toBe("started");
+    expect(sdk.startJob).toHaveBeenCalledTimes(1);
+    // The stop meant for the first run (cancelled while it started) reaches one job only.
+    expect(hasRunningProcess(PROCESS.name)).toBe(true);
+    await expect(stopCurrentProcess(PROCESS.name)).resolves.toBe(true);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts a start of another process meanwhile, and of the same one once the first answered", async () => {
+    const OTHER = { id: "p2", name: "Civil_Defense" };
+    const { startWithRobotJs } = await freshModule();
+    const processes = deferred<(typeof PROCESS)[]>();
+    sdk.getProcesses.mockReturnValueOnce(processes.promise).mockResolvedValue([PROCESS, OTHER]);
+    const first = startWithRobotJs(launch);
+    await expect(startWithRobotJs({ ...launch, process_name: OTHER.name })).resolves.toMatchObject({
+      outcome: "started",
+    });
+    processes.resolve([]);
+    await expect(first).resolves.toEqual({ outcome: "processMissing" }); // a failed start frees the name too
+    await expect(startWithRobotJs(launch)).resolves.toMatchObject({ outcome: "started" });
+  });
+
+});
+
+describe("a start while a stop is in flight, and what counts as running", () => {
+  it("refuses a start while a stop of the process has not been answered, then accepts it", async () => {
+    const { startWithRobotJs, stopCurrentProcess } = await freshModule();
+    const taken = deferred<void>();
+    sdk.stopProcess.mockReturnValueOnce(taken.promise);
+    runningJob();
+    await startWithRobotJs(launch);
+    const stopping = stopCurrentProcess(PROCESS.name);
+    await expect(startWithRobotJs(launch)).resolves.toEqual({ outcome: "busy" });
+    taken.resolve();
+    await expect(stopping).resolves.toBe(true);
+    await expect(startWithRobotJs(launch)).resolves.toMatchObject({ outcome: "started" });
+    expect(sdk.startJob).toHaveBeenCalledTimes(2);
+  });
+
+  it("says a process is running only until its job ends", async () => {
+    const { startWithRobotJs, hasRunningProcess } = await freshModule();
+    expect(hasRunningProcess(PROCESS.name)).toBe(false);
+    const job = runningJob();
+    const started = await startWithRobotJs(launch);
+    expect(hasRunningProcess(PROCESS.name)).toBe(true);
+    job.end();
+    await (started.outcome === "started" && started.finished);
+    expect(hasRunningProcess(PROCESS.name)).toBe(false);
+  });
+});
+
 describe("checkRobotJs", () => {
   it("lists the local process names", async () => {
     const { checkRobotJs } = await freshModule();

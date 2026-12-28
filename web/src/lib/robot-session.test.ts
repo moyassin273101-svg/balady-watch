@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const robot = vi.hoisted(() => ({ sendHeartbeat: vi.fn(), abandonRun: vi.fn(), cancelRobotRun: vi.fn() }));
 vi.mock("./robot", () => robot);
-const robotJs = vi.hoisted(() => ({ launchWithRobotJs: vi.fn(), stopCurrentProcess: vi.fn() }));
+const robotJs = vi.hoisted(() => ({
+  launchWithRobotJs: vi.fn(),
+  stopCurrentProcess: vi.fn(),
+  hasRunningProcess: vi.fn(),
+}));
 vi.mock("./robot-js", () => robotJs);
 
 import { cancelRunFromCard, launchStartedRun } from "./robot-launch";
@@ -35,6 +39,7 @@ beforeEach(() => {
   });
   robot.sendHeartbeat.mockResolvedValue("ok");
   robot.cancelRobotRun.mockResolvedValue(undefined);
+  robotJs.hasRunningProcess.mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -278,5 +283,50 @@ describe("a run cancelled while Robot JS is still starting it", () => {
     robotJs.launchWithRobotJs.mockResolvedValue("started");
     await launchStartedRun(uipath());
     expect(getRobotSession()?.runId).toBe(7);
+  });
+});
+
+describe("a stop Robot JS does not answer, or has nothing to stop", () => {
+  const uipath = (): RobotRunStarted => started({ launch: launch({ provider: "uipath" }) });
+  const never = (): Promise<boolean> => new Promise(() => undefined);
+  beforeEach(() => void robotJs.launchWithRobotJs.mockResolvedValue("started"));
+
+  it("gives the card its answer after the time limit: the stop counts as not taken", async () => {
+    await launchStartedRun(uipath());
+    robotJs.stopCurrentProcess.mockImplementationOnce(never); // e.g. the consent prompt is open
+    const settled = vi.fn();
+    void cancelRunFromCard(7).then(settled);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith(false);
+    expect(getRobotSession()).toBeNull();
+  });
+
+  it("gives the launch its answer after the time limit when the run was cancelled while starting", async () => {
+    let answer: (outcome: string) => void = () => undefined;
+    robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const settled = vi.fn();
+    void launchStartedRun(uipath()).then(settled);
+    await cancelRunFromCard(7);
+    robotJs.stopCurrentProcess.mockImplementationOnce(never);
+    answer("started");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).toHaveBeenCalledWith("robot.cancelStopUnsure");
+  });
+
+  it("asks for no stop and shows no message when the job had already ended by itself", async () => {
+    await launchStartedRun(uipath());
+    robotJs.hasRunningProcess.mockReturnValue(false);
+    await expect(cancelRunFromCard(7)).resolves.toBeNull();
+    expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
+    expect(getRobotSession()).toBeNull();
+  });
+
+  it("cancels the run and says why when the same process is still starting or stopping here", async () => {
+    robotJs.launchWithRobotJs.mockResolvedValue("busy");
+    await expect(launchStartedRun(uipath())).resolves.toBe("robot.launchError.busy");
+    expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
+    expect(getRobotSession()).toBeNull();
   });
 });

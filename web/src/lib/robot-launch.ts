@@ -1,7 +1,8 @@
 "use client";
 
 import { cancelRobotRun } from "./robot";
-import { launchWithRobotJs, stopCurrentProcess, type RobotJsOutcome } from "./robot-js";
+import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
+import { hasRunningProcess, launchWithRobotJs, stopCurrentProcess, type RobotJsOutcome } from "./robot-js";
 import { getRobotSession, startRobotSession, stopRobotSession } from "./robot-session";
 import type { RobotRunStarted } from "@/types";
 
@@ -9,11 +10,21 @@ import type { RobotRunStarted } from "@/types";
 const LAUNCH_ERROR_KEYS: Record<Exclude<RobotJsOutcome, "started">, string> = {
   missing: "robot.launchError.missing",
   processMissing: "robot.launchError.processMissing",
+  busy: "robot.launchError.busy",
   failed: "robot.launchError.failed",
 };
 
 /** i18n key: the run is cancelled, but the stop of the process this tab started is not confirmed. */
 export const CANCEL_STOP_UNSURE = "robot.cancelStopUnsure";
+
+/**
+ * Ask Robot JS to stop the process and wait at most ROBOT_ANSWER_MS: with no answer (the
+ * consent prompt, a robot that hangs) the stop counts as not taken, so the card never
+ * stays waiting for a run the platform has already cancelled.
+ */
+function stopWithin(processName: string): Promise<boolean> {
+  return within(stopCurrentProcess(processName).catch(() => false), ROBOT_ANSWER_MS, false);
+}
 
 /** Runs Robot JS is starting right now; true once the run was cancelled from this tab meanwhile. */
 const launching = new Map<number, boolean>();
@@ -38,8 +49,7 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
     launching.delete(runId);
     if (cancelled) {
       if (outcome !== "started") return null;
-      const stopped = await stopCurrentProcess(launch.process_name).catch(() => false);
-      return stopped ? null : CANCEL_STOP_UNSURE;
+      return (await stopWithin(launch.process_name)) ? null : CANCEL_STOP_UNSURE;
     }
     if (outcome !== "started") {
       await cancelRobotRun(runId).catch(() => undefined);
@@ -58,9 +68,10 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
  * is marked instead: `launchStartedRun` stops it as soon as the start answers.
  *
  * Returns null when there was no process of this tab to stop now (another tab's or a
- * console's run, a mock run, another run launched here since, a start still waiting), true
- * when the robot took the stop, false when it did not (or the process had ended): the card
- * then asks the user to check the robot PC. A refused cancel throws and stops nothing.
+ * console's run, a mock run, another run launched here since, a start still waiting, a job
+ * that had already ended by itself), true when the robot took the stop, false when it did
+ * not or did not answer in ROBOT_ANSWER_MS: the card then asks the user to check the robot
+ * PC. A refused cancel throws and stops nothing.
  */
 export async function cancelRunFromCard(runId: number): Promise<boolean | null> {
   const before = getRobotSession();
@@ -76,6 +87,6 @@ export async function cancelRunFromCard(runId: number): Promise<boolean | null> 
   const session = now?.runId === runId ? now : ended;
   if (!session) return null;
   if (now === session) stopRobotSession();
-  if (session.processName === null) return null;
-  return stopCurrentProcess(session.processName).catch(() => false);
+  if (session.processName === null || !hasRunningProcess(session.processName)) return null;
+  return stopWithin(session.processName);
 }

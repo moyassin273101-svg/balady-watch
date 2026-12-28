@@ -14,7 +14,8 @@ import type { RobotLaunch } from "@/types";
  */
 type RobotSdk = (typeof import("@uipath/robot"))["UiPathRobot"];
 
-export type RobotJsOutcome = "started" | "missing" | "processMissing" | "failed";
+/** "busy": a start or a stop of the same process is still in flight in this tab, so nothing was started. */
+export type RobotJsOutcome = "started" | "missing" | "processMissing" | "busy" | "failed";
 
 let loading: Promise<RobotSdk | null> | null = null;
 /** Resolves the launch that is waiting when the SDK reports `missing-components`. */
@@ -65,15 +66,28 @@ type RobotProcess = Awaited<ReturnType<RobotSdk["getProcesses"]>>[number];
  * 1.3.3 stops by process (`stopProcess(process)`), not by job: this is the handle a stop
  * needs, and jobs of one process cannot be told apart. `jobs`: how many are still running
  * (a second start never makes the first one unstoppable). `stop`: the stop request sent
- * for the running jobs, kept once the robot took it.
+ * for the running jobs, kept once the robot took it. `stopping`: that request has not been
+ * answered yet.
  */
 interface Running {
   sdk: RobotSdk;
   process: RobotProcess;
   jobs: number;
   stop: Promise<boolean> | null;
+  stopping: boolean;
 }
 const running = new Map<string, Running>();
+/**
+ * Process names a start is in flight for (asked of Robot JS, not answered yet). A stop is
+ * by process name, so while a start or a stop of a process is in flight no second start of
+ * it is accepted: a stop meant for one run's job can then never reach the next run's.
+ */
+const starting = new Set<string>();
+
+/** True while a job of the named process that this tab started has not ended. */
+export function hasRunningProcess(processName: string): boolean {
+  return running.has(processName);
+}
 
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
 export type RobotJsStart =
@@ -86,6 +100,17 @@ export type RobotJsStart =
  * that, and never the job's output or its error (they may hold the run's token).
  */
 export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStart> {
+  const name = launch.process_name;
+  if (starting.has(name) || running.get(name)?.stopping) return { outcome: "busy" };
+  starting.add(name);
+  try {
+    return await startProcess(launch);
+  } finally {
+    starting.delete(name);
+  }
+}
+
+async function startProcess(launch: RobotLaunch): Promise<RobotJsStart> {
   const sdk = await loadRobotJs();
   if (!sdk) return { outcome: "missing" };
   const result = await withMissingComponents(async () => {
@@ -93,7 +118,7 @@ export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStar
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
-    const held = running.get(process.name) ?? { sdk, process, jobs: 0, stop: null };
+    const held = running.get(process.name) ?? { sdk, process, jobs: 0, stop: null, stopping: false };
     const ended = (ok: boolean) => (): boolean => {
       held.jobs -= 1;
       if (held.jobs === 0 && running.get(process.name) === held) running.delete(process.name);
@@ -128,13 +153,22 @@ export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOut
 export async function stopCurrentProcess(processName: string): Promise<boolean> {
   const held = running.get(processName);
   if (!held) return false;
-  held.stop ??= Promise.resolve()
+  if (held.stop) return held.stop;
+  held.stopping = true;
+  const request: Promise<boolean> = Promise.resolve()
     .then(() => held.sdk.stopProcess(held.process))
     .then(
       () => true,
-      () => ((held.stop = null), false),
-    );
-  return held.stop;
+      () => false,
+    )
+    .then((taken) => {
+      // Answered: starts are accepted again. A refused request is forgotten (the next call
+      // sends it again), unless a newer one took its place.
+      if (held.stop === request) [held.stopping, held.stop] = [false, taken ? request : null];
+      return taken;
+    });
+  held.stop = request;
+  return request;
 }
 
 /** Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error. */

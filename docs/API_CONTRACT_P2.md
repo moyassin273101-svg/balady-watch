@@ -398,7 +398,12 @@ next heartbeat, and after a cancelled `submit_renewal` the next run is `check_st
 ### `POST /robot-runs/{id}/heartbeat` · `robots:run`
 Sent by the tab that launched the run every `heartbeat_seconds` (in the launch body) while
 the run is `ready` (after launch) or `running`. **204**; run not active → **409** (the web
-stops sending and shows the run's status). No heartbeat for `RPA_HEARTBEAT_TIMEOUT_SECONDS`
+stops sending and shows the run's status). When the run is over, the 409 carries `code`
+(`ErrorOut.code`, since 2026-12-28): `run_cancelled` (someone cancelled it, maybe from
+another browser: the tab stops the robot it started), `run_completed` (the robot's own
+normal finish: nothing to stop), `run_failed`, `run_expired`. A run that is not over
+(`queued`, or `ready` and not launched) has no code. `X-Run-Id` is kept. 401 / 403 / 404
+are unchanged and carry no code: only the account's robot operator learns why. No heartbeat for `RPA_HEARTBEAT_TIMEOUT_SECONDS`
 → the run is `failed` with `error_code = "TAB_CLOSED"` and the account lock is released.
 
 ### `POST /robot-runs/{id}/abandon` · no Keycloak token: the launch token in the body

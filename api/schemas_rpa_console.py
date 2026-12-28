@@ -1,4 +1,6 @@
 """Models of the robot console routes (/rpa/console)."""
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_common import DbId, UtcDateTime
@@ -38,3 +40,8 @@ class ConsoleState(BaseModel):
                                               "device reserved) was cancelled, failed or "
                                               "expired: stop its process. False when idle, "
                                               "while the run is live and after its success")
+    ended_reason: Literal["cancelled", "completed", "failed", "expired"] | None = Field(
+        None, description="Why the reported `run_id` is over: `cancelled` (a person "
+                          "cancelled it: stop its process), `completed` (the robot's own "
+                          "normal finish: nothing to stop), `failed` or `expired`. Null "
+                          "when idle and while the run is live. `stop_run` is unchanged")

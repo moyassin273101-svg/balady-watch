@@ -532,6 +532,12 @@ export const zConsoleHeartbeat = z.object({
  * ConsoleState
  */
 export const zConsoleState = z.object({
+    ended_reason: z.enum([
+        'cancelled',
+        'completed',
+        'failed',
+        'expired'
+    ]).nullish(),
     last_seen_at: z.iso.datetime({ offset: true, local: true }).nullable(),
     state: z.string(),
     stop_run: z.boolean().optional().default(false)

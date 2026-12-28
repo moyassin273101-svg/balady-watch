@@ -2895,6 +2895,24 @@
       },
       "ConsoleState": {
         "properties": {
+          "ended_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cancelled",
+                  "completed",
+                  "failed",
+                  "expired"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the reported `run_id` is over: `cancelled` (a person cancelled it: stop its process), `completed` (the robot's own normal finish: nothing to stop), `failed` or `expired`. Null when idle and while the run is live. `stop_run` is unchanged",
+            "title": "Ended Reason"
+          },
           "last_seen_at": {
             "anyOf": [
               {
@@ -3597,7 +3615,7 @@
               }
             ],
             "default": null,
-            "description": "Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing",
+            "description": "Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired",
             "title": "Code"
           },
           "detail": {
@@ -15841,7 +15859,7 @@
     },
     "/api/v1/robot-runs/{run_id}/heartbeat": {
       "post": {
-        "description": "The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED.",
+        "description": "The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED. A 409\non a run that is over carries `code`: only `run_cancelled` asks the tab to stop its robot.",
         "operationId": "robot_run_heartbeat_robot_runs__run_id__heartbeat_post",
         "parameters": [
           {
@@ -15898,7 +15916,7 @@
                 }
               }
             },
-            "description": "The run is not active"
+            "description": "The run is not active; `code` says why when it is over: run_cancelled (stop the robot), run_completed, run_failed, run_expired"
           },
           "422": {
             "content": {

@@ -30,6 +30,7 @@ from app.services.audit import Actor
 from app.services.robot_mock import run_mock
 
 from .deps import get_db, require, require_global
+from .errors import refusal
 from .ratelimit import limit_anonymous, limit_robot_callback
 from .request_context import bind_run_id
 from .schemas_common import DbId
@@ -54,8 +55,9 @@ NOT_FOUND = {404: {"description": "Not found or outside the caller's scope"}}
 
 
 def _fail(e: svc.RobotError) -> HTTPException:
-    headers = {"X-Run-Id": str(e.run_id)} if e.run_id is not None else None
-    return HTTPException(e.status, detail=e.message, headers=headers)
+    error = refusal(e.status, e.message, e.code)       # a 409 a screen branches on: + code
+    error.headers = {"X-Run-Id": str(e.run_id)} if e.run_id is not None else None
+    return error
 
 
 def web_origins() -> list[str]:
@@ -122,10 +124,14 @@ def cancel_robot_run(run_id: DbId, principal: Principal = Depends(require("robot
 
 
 @router.post("/robot-runs/{run_id}/heartbeat", status_code=204,
-             responses={**NOT_FOUND, 409: {"description": "The run is not active"}})
+             responses={**NOT_FOUND, 409: {"description": "The run is not active; `code` says "
+                                                          "why when it is over: run_cancelled "
+                                                          "(stop the robot), run_completed, "
+                                                          "run_failed, run_expired"}})
 def robot_run_heartbeat(run_id: DbId, principal: Principal = Depends(require("robots", "run")),
                         db: Session = Depends(get_db)) -> Response:
-    """The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED."""
+    """The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED. A 409
+    on a run that is over carries `code`: only `run_cancelled` asks the tab to stop its robot."""
     try:
         svc.heartbeat(db, principal, run_id)
     except svc.RobotError as e:

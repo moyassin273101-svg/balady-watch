@@ -290,8 +290,7 @@ def launch(session: Session, principal: Principal, run_id: int,
 
 def cancel(session: Session, principal: Principal, run_id: int,
            now: datetime | None = None) -> RobotRun:
-    """Operator or manager cancels a queued, ready or running run; the lock goes to the
-    next. A running run's later callbacks are refused, its console is told to stop. Commits."""
+    """Cancel an active run (queued, ready or running); the lock goes to the next. Commits."""
     at = now or utc_now()
     run = _operator_run(session, principal, run_id)
     from app.services.robot_views import may_cancel  # it imports this module
@@ -307,14 +306,14 @@ def cancel(session: Session, principal: Principal, run_id: int,
 
 def heartbeat(session: Session, principal: Principal, run_id: int,
               now: datetime | None = None) -> None:
-    """The launching tab is still open. Commits."""
+    """The launching tab is still open. A run that is over: 409 with why (`code`). Commits."""
     at = now or utc_now()
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
     if run.account.robot_operator_user_id != principal.user_id:
         raise RobotError("غير مسموح", 403)
     if run.status not in LOCK_STATUSES or run.launched_at is None:
-        raise RobotError("هذا التشغيل ليس قيد التنفيذ", 409, run.id)
+        raise RobotError("هذا التشغيل ليس قيد التنفيذ", 409, run.id, over=run.status)
     run.last_heartbeat_at = at
     session.commit()
 

@@ -128,4 +128,4 @@ def heartbeat(body: ConsoleHeartbeat, principal: Principal = Depends(report),
     except RobotError as e:
         raise _fail(e) from None
     return ConsoleState(state=beat.console.state, last_seen_at=beat.console.last_seen_at,
-                        stop_run=beat.stop_run)
+                        stop_run=beat.stop_run, ended_reason=beat.ended_reason)

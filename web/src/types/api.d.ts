@@ -1173,7 +1173,8 @@ export interface paths {
         put?: never;
         /**
          * Robot Run Heartbeat
-         * @description The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED.
+         * @description The launching tab is open. Missing heartbeats fail the run with TAB_CLOSED. A 409
+         *     on a run that is over carries `code`: only `run_cancelled` asks the tab to stop its robot.
          */
         post: operations["robot_run_heartbeat_robot_runs__run_id__heartbeat_post"];
         delete?: never;
@@ -2777,6 +2778,11 @@ export interface components {
         };
         /** ConsoleState */
         ConsoleState: {
+            /**
+             * Ended Reason
+             * @description Why the reported `run_id` is over: `cancelled` (a person cancelled it: stop its process), `completed` (the robot's own normal finish: nothing to stop), `failed` or `expired`. Null when idle and while the run is live. `stop_run` is unchanged
+             */
+            ended_reason?: ("cancelled" | "completed" | "failed" | "expired") | null;
             /** Last Seen At */
             last_seen_at: string | null;
             /** State */
@@ -3042,7 +3048,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired
              * @default null
              */
             code: string | null;
@@ -9786,7 +9792,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description The run is not active */
+            /** @description The run is not active; `code` says why when it is over: run_cancelled (stop the robot), run_completed, run_failed, run_expired */
             409: {
                 headers: {
                     [name: string]: unknown;

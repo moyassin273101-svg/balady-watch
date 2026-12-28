@@ -1,6 +1,6 @@
 # Review: feat/backend-console-cancel-signal
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -26,6 +26,19 @@ changes requested
 
 ### Findings
 1. **[major]** app/services/robot_console.py:194 — rule coderabbit: Question: Do existing direct callers still access `.state` or `.last_seen_at` on the heartbeat result? Line 194 now returns `Beat`, not `RobotConsole`. Such callers would raise `AttributeError`, including on an idle heartbeat. The supplied API caller uses the new wrapper correctly. Check: Inspect all calls to `robot_console.heartbeat`, including `tests/test_robot_console.py`, at the reviewed revision. Confirm that callers which read console fields use `.console`. Run the existing console tests as well as the new stop-signal tests.
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...8b7ae600b77b on 2026-12-28 12:41._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** web/src/types/api.d.ts:2788 — rule coderabbit: Question: Do existing typed heartbeat fixtures return `{state, last_seen_at}` without `stop_run`? Line 2788 now makes `stop_run` required. Such fixtures would fail TypeScript checking even though the shipped console does not yet use the flag. The handoff identifies mock heartbeat tests at docs/features/robot-console.md:158-163. Check: Inspect the heartbeat response constructors and return types in `robot-console.fixture.ts`, `robot-console.test.ts`, and `robot-console-api.test.ts`. Run the repository's TypeScript check. Existing typed responses without `stop_run` confirm the concern; updated responses or independent mock types refute it.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

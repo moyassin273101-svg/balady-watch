@@ -323,6 +323,31 @@ describe("a stop Robot JS does not answer, or has nothing to stop", () => {
     expect(getRobotSession()).toBeNull();
   });
 
+  it("changes nothing when the same run is launched again before its start answered", async () => {
+    let answer: (outcome: string) => void = () => undefined;
+    robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const first = launchStartedRun(uipath());
+    await expect(launchStartedRun(uipath())).resolves.toBe("robot.launchError.alreadyStarting");
+    expect(robotJs.launchWithRobotJs).toHaveBeenCalledTimes(1);
+    expect(robot.cancelRobotRun).not.toHaveBeenCalled();
+    answer("started");
+    await expect(first).resolves.toBeNull();
+    expect(getRobotSession()?.runId).toBe(7);
+  });
+
+  it("still stops a run cancelled while starting, after a second launch of it was turned away", async () => {
+    let answer: (outcome: string) => void = () => undefined;
+    robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    robotJs.stopCurrentProcess.mockResolvedValue(true);
+    const first = launchStartedRun(uipath());
+    await launchStartedRun(uipath());
+    await cancelRunFromCard(7);
+    answer("started");
+    await expect(first).resolves.toBeNull();
+    expect(robotJs.stopCurrentProcess).toHaveBeenCalledTimes(1);
+    expect(getRobotSession()).toBeNull();
+  });
+
   it("cancels the run and says why when the same process is still starting or stopping here", async () => {
     robotJs.launchWithRobotJs.mockResolvedValue("busy");
     await expect(launchStartedRun(uipath())).resolves.toBe("robot.launchError.busy");

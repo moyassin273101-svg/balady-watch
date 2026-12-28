@@ -26,6 +26,9 @@ function stopWithin(processName: string): Promise<boolean> {
   return within(stopCurrentProcess(processName).catch(() => false), ROBOT_ANSWER_MS, false);
 }
 
+/** i18n key: this tab is already starting this very run. */
+export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
+
 /** Runs Robot JS is starting right now; true once the run was cancelled from this tab meanwhile. */
 const launching = new Map<number, boolean>();
 
@@ -43,6 +46,9 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
   const { run_id: runId, launch } = started;
   if (started.status !== "ready" || !launch) return null;
   if (launch.provider === "uipath") {
+    // The same run is already being started here (a second button, a second click): this
+    // call changes nothing, so it neither cancels the run nor forgets the first call's mark.
+    if (launching.has(runId)) return ALREADY_STARTING;
     launching.set(runId, false);
     const outcome = await launchWithRobotJs(launch).catch((): RobotJsOutcome => "failed");
     const cancelled = launching.get(runId) === true;

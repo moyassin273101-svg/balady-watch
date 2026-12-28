@@ -8,7 +8,7 @@ import { useRobotAction } from "@/hooks/use-robot-action";
 import { formatDateTime } from "@/lib/datetime";
 import { relaunchRobotRun, robotStepLabel } from "@/lib/robot";
 import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
-import { cancelRunFromCard } from "@/lib/robot-launch";
+import { cancelAction } from "@/lib/robot-action";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
 
 import { CancelRunDialog } from "./cancel-run-dialog";
@@ -97,20 +97,15 @@ function RobotRunSteps({ steps }: { steps: RobotRunStepOut[] }) {
 function RobotRunActions({ run, canRun, launchedHere, onChange }: RobotRunCardProps) {
   const t = useTranslate();
   const { pending, error, run: act } = useRobotAction(onChange);
-  const { launch: canLaunch, cancel: canCancel } = runCardActions(run, canRun, launchedHere);
+  const { launch: canLaunch, cancel: canCancel, visible } = runCardActions(run, canRun, launchedHere, error);
   const [gate, setGate] = useState<CancelGate>("closed");
   // «إلغاء التشغيل» only asks: the dialog's confirm is what cancels (lib/robot-cancel.ts).
   const onGate = (event: CancelGateEvent): void => {
     const step = cancelGateStep(gate, event);
     setGate(step.gate);
-    if (step.cancel) void act(cancelHere);
+    if (step.cancel) void act(cancelAction(run.id, (key) => t(key)));
   };
-  // The cancel went through, but the robot this tab started did not take the stop: say so.
-  const cancelHere = async (): Promise<void> => {
-    if ((await cancelRunFromCard(run.id)) === false) throw new Error(t("robot.cancelStopUnsure"));
-  };
-  // The message of a cancel stays after the run is cancelled and its buttons are gone.
-  if (!canLaunch && !canCancel && !error) return null;
+  if (!visible) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">

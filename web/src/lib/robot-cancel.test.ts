@@ -60,8 +60,9 @@ describe("the run card's buttons", () => {
   });
 
   it("shows cancel to a caller who may cancel but not run (cancel_any), and no launch", () => {
-    expect(runCardActions(run("running", true), false, false)).toEqual({ launch: false, cancel: true });
-    expect(runCardActions(run("ready", true), false, false)).toEqual({ launch: false, cancel: true });
+    const seen = { launch: false, cancel: true, visible: true };
+    expect(runCardActions(run("running", true), false, false)).toEqual(seen);
+    expect(runCardActions(run("ready", true), false, false)).toEqual(seen);
   });
 
   it("hides cancel when the API says no, whatever the status", () => {

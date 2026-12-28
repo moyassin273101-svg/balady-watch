@@ -30,6 +30,10 @@ export function runCardActions(
   run: Pick<RobotRunDetail, "status" | "can_cancel">,
   canRun: boolean,
   launchedHere: boolean,
-): { launch: boolean; cancel: boolean } {
-  return { launch: canRun && run.status === "ready" && !launchedHere, cancel: run.can_cancel === true };
+  error: string | null = null,
+): { launch: boolean; cancel: boolean; visible: boolean } {
+  const launch = canRun && run.status === "ready" && !launchedHere;
+  const cancel = run.can_cancel === true;
+  // An action's message stays after the run is cancelled and its buttons are gone.
+  return { launch, cancel, visible: launch || cancel || error !== null };
 }

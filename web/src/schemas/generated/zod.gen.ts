@@ -533,7 +533,8 @@ export const zConsoleHeartbeat = z.object({
  */
 export const zConsoleState = z.object({
     last_seen_at: z.iso.datetime({ offset: true, local: true }).nullable(),
-    state: z.string()
+    state: z.string(),
+    stop_run: z.boolean().optional().default(false)
 });
 
 /**

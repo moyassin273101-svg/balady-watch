@@ -12,6 +12,8 @@ existing /rpa/runs/{id}/steps|files|result callbacks. The first callback starts 
   `ready` again, its tokens void) with an alert; a console silent for 3 heartbeats is
   `offline` with an alert. Both are applied by sweep(), which robots.sweep() calls.
 - Every reserve, release and start failure is audited (`robot_run.reserve` / `.release`).
+- The heartbeat's answer tells the console to stop a run it holds that ended without the
+  robot's success (cancelled, failed, expired): `stop_run`.
 """
 import logging
 import os
@@ -35,6 +37,8 @@ NOT_FOUND_AR = "هذا التشغيل غير موجود"
 NOT_ALLOWED_AR = "هذه العملية غير مسموح بها لجهاز الروبوت"
 TAKEN_AR = "هذا التشغيل محجوز بالفعل أو غير جاهز للبدء"
 START_LOST_AR = "حجز جهاز الروبوت التشغيل رقم {run} ولم يبدأ خلال {secs} ثانية؛ أُعيد التشغيل جاهزًا"
+# A run its console must stop: it ended, and not by the robot's own success.
+STOP_STATUSES: tuple[str, ...] = ("cancelled", "failed", "expired")
 OFFLINE_AR = "توقف جهاز الروبوت عن إرسال الإشارة منذ {at}؛ تحقّق من تشغيله ومن الشبكة"
 
 
@@ -59,6 +63,13 @@ def settings() -> ConsoleSettings:
         processes=tuple(p.strip() for p in raw.split(",") if p.strip()),
         heartbeat_seconds=_num("RPA_CONSOLE_HEARTBEAT_SECONDS", 30, 5, 300),
         start_seconds=_num("RPA_CONSOLE_START_SECONDS", 120, 30, 1800))
+
+
+@dataclass(frozen=True)
+class Beat:
+    """A heartbeat's answer: the console, and whether it must stop the run it reported."""
+    console: RobotConsole
+    stop_run: bool = False
 
 
 def owns(run: RobotRun) -> bool:
@@ -160,22 +171,27 @@ def reserve(session: Session, principal: Principal, run_id: int,
 
 
 def heartbeat(session: Session, principal: Principal, run_id: int | None,
-              now: datetime | None = None) -> RobotConsole:
-    """The console is alive (busy with run_id, or idle). Commits."""
+              now: datetime | None = None) -> Beat:
+    """The console is alive (busy with run_id, or idle). `stop_run` for the reported run
+    only, which is this console's own in its tenant (any other is 404): true once that run
+    was cancelled, failed or expired, so the device stops its process. Commits."""
     from app.services import robots
     at = now or utc_now()
     robots.sweep(session, principal.tenant_id, at)
     console = console_of(session, principal, at)
+    stop = False
     if run_id is not None:
         run = session.scalars(select(RobotRun).where(
             RobotRun.tenant_id == principal.tenant_id, RobotRun.id == run_id,
             RobotRun.console_id == console.id)).first()
         if run is None:
             raise RobotError(NOT_FOUND_AR, 404)
-        set_fields(run, last_heartbeat_at=at)
+        stop = run.status in STOP_STATUSES
+        if not stop:
+            set_fields(run, last_heartbeat_at=at)
     set_fields(console, state="busy" if run_id is not None else "idle", last_seen_at=at)
     session.commit()
-    return console
+    return Beat(console, stop)
 
 
 def sweep(session: Session, tid: str, at: datetime) -> None:

@@ -29,7 +29,7 @@ from app.models import LOCK_STATUSES, Alert, RobotConsole, RobotDefinition, Robo
 from app.services import audit
 from app.services.access import Principal
 from app.services.masar_work import set_fields
-from app.services.robot_errors import RobotError
+from app.services.robot_errors import RobotError, ended_reason
 from app.timeutil import utc_now
 
 log = logging.getLogger(__name__)
@@ -70,6 +70,7 @@ class Beat:
     """A heartbeat's answer: the console, and whether it must stop the run it reported."""
     console: RobotConsole
     stop_run: bool = False
+    ended_reason: str | None = None     # why the reported run is over; None while it is live
 
 
 def owns(run: RobotRun) -> bool:
@@ -179,19 +180,19 @@ def heartbeat(session: Session, principal: Principal, run_id: int | None,
     at = now or utc_now()
     robots.sweep(session, principal.tenant_id, at)
     console = console_of(session, principal, at)
-    stop = False
+    stop, reason = False, None
     if run_id is not None:
         run = session.scalars(select(RobotRun).where(
             RobotRun.tenant_id == principal.tenant_id, RobotRun.id == run_id,
             RobotRun.console_id == console.id)).first()
         if run is None:
             raise RobotError(NOT_FOUND_AR, 404)
-        stop = run.status in STOP_STATUSES
+        stop, reason = run.status in STOP_STATUSES, ended_reason(run.status)
         if run.status in LOCK_STATUSES:         # a finished run's beat is not moved
             set_fields(run, last_heartbeat_at=at)
     set_fields(console, state="busy" if run_id is not None else "idle", last_seen_at=at)
     session.commit()
-    return Beat(console, stop)
+    return Beat(console, stop, reason)
 
 
 def sweep(session: Session, tid: str, at: datetime) -> None:

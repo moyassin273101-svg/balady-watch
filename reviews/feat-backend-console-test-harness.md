@@ -1,8 +1,7 @@
 # Review: feat/backend-console-test-harness
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: exited with code 1: coderabbit error: Review failed: Reviews are not available on this organization's usage-based plan right now. | Previous local review has no stored findings.
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: coderabbit-cli (coderabbit-cli)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -22,3 +21,16 @@ approve with nits
 - Handoff and docs are consistent with the code checked: `docs/features/robot-console-test.md` (roles, refusals, audit actions, process table against `app/portals/adapters/balady.py`, env names against `.env.example`, `RPA_CONSOLE_START_SECONDS` 120 and the critical alert against `robot_console.sweep`), `docs/AUDIT.md` row matches the actions the harness writes (`robot_run.console_test`, `robot_definition.update`, `user.create`, `user_role.grant`), and `docs/COMMANDS.md` / `docs/LAYOUT.md` entries match.
 - This PR adds a CLI command that grants a role (`set-console-operator`): per `docs/REVIEW_GATE.md` "Codex reviews still owed" (after 2026-12-22), the PR touches permissions, so a Codex round may be owed before merge — a gate/owner call, not a diff finding.
 - File and function sizes are within limits (console_harness.py 174 lines, cli_console.py 79, test file 216; longest function ~30 lines), type hints are on every new signature, and the tests run on in-memory SQLite with no network and no machine clock (`utc_now()` only).
+
+## Round 2
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...21bdaddae242 on 2026-12-28 09:13._
+
+### Verdict
+approve
+
+### Findings
+None.
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

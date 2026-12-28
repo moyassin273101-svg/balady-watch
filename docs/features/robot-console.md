@@ -90,7 +90,9 @@ cancellation and leaves it on a normal finish (`app/services/robot_errors.py`
 
 | Run status | Console heartbeat `ended_reason` | `stop_run` | Tab heartbeat `POST /api/v1/robot-runs/{run_id}/heartbeat` |
 |---|---|---|---|
-| `ready`, `running` (or idle) | `null` | false | 204 |
+| idle (no `run_id`) | `null` | false | not applicable |
+| `ready` and launched, `running` | `null` | false | 204 |
+| `queued`, or `ready` and not launched | `null` | false | 409, no code (not over) |
 | `cancelled` | `cancelled` | true | 409 `code: run_cancelled` |
 | `done` | `completed` | false | 409 `code: run_completed` |
 | `failed` | `failed` | true | 409 `code: run_failed` |

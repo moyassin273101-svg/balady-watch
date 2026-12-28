@@ -5,7 +5,7 @@ import { useTranslate } from "@refinedev/core";
 import { BTN_DANGER, BTN_SECONDARY, Notice } from "@/components/ui/form-bits";
 import { Modal } from "@/components/ui/modal";
 
-/** Asked before a run is cancelled: the robot stops at once, the portal action may be half-done. */
+/** Asked before a run is cancelled: the robot may go on for a moment, the portal action may be half-done. */
 export function CancelRunDialog({ name, onConfirm, onClose }: {
   name: string;
   onConfirm: () => void;

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { RobotRunStatus } from "@/types";
+
 import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "./robot-cancel";
 
 /** The card's wiring: the gate's state, and the cancel request it lets through. */
@@ -49,10 +51,10 @@ describe("the confirm in front of «إلغاء التشغيل»", () => {
 });
 
 describe("the run card's buttons", () => {
-  const run = (status: string, can_cancel: boolean) => ({ status, can_cancel });
+  const run = (status: RobotRunStatus, can_cancel: boolean) => ({ status, can_cancel });
 
   it("shows cancel whenever the API says can_cancel, also for a running run", () => {
-    for (const status of ["queued", "ready", "running"]) {
+    for (const status of ["queued", "ready", "running"] as const) {
       expect(runCardActions(run(status, true), true, false).cancel, status).toBe(true);
     }
   });
@@ -63,7 +65,7 @@ describe("the run card's buttons", () => {
   });
 
   it("hides cancel when the API says no, whatever the status", () => {
-    for (const status of ["queued", "ready", "running", "done", "cancelled", "failed"]) {
+    for (const status of ["queued", "ready", "running", "done", "cancelled", "failed", "expired"] as const) {
       expect(runCardActions(run(status, false), true, false).cancel, status).toBe(false);
     }
     // A field that is missing or not a boolean (an older API) is a no.

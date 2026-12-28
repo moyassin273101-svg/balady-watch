@@ -76,7 +76,7 @@ runs, reserves one and starts the process. The process then reports through the 
   `submit_renewal` the next run of the step is `check_status` (no blind re-submission,
   `app/services/robot_guards.py`).
 - **The account is released at once** (architect decision 2026-12-28, `docs/DECISIONS.md`):
-  until the device stops the process (the page does not read `stop_run` yet), the UiPath
+  until the device stops the process (the console page does, on `stop_run`), the UiPath
   process goes on while the account is already free for the next run, as after `TAB_CLOSED`
   and the timeouts. With one robot PC the console reserves nothing while its own process
   runs, so an overlap needs a second trigger (a browser launch, a second device). Holding
@@ -204,10 +204,13 @@ robot does not take or takes late, a 404 meanwhile, a job that ends while its st
 التشغيل»), `nav.test.ts`.
 
 «إلغاء التشغيل» on a run's card (the case page) is shown whenever the run's `can_cancel`
-is true (queued, ready or running) and first opens a confirm dialog: if the robot
-is running a stop is asked of it within moments (with the device's next heartbeat, and it
-can fail), and the portal action may be left half-done. Only the
-dialog's «تأكيد الإلغاء» calls `POST /robot-runs/{id}/cancel` (`lib/robot-cancel.ts`).
+is true (queued, ready or running) and first opens a confirm dialog: the run is cancelled
+on the platform, the robot may not stop at once, and the portal action may be left
+half-done. Only the dialog's «تأكيد الإلغاء» calls `POST /robot-runs/{id}/cancel`
+(`lib/robot-cancel.ts`). What then stops the robot: the console, for a run it holds (with
+its next heartbeat; it can fail); the tab itself, for a run it launched with «تشغيل على
+جهازي» and cancels (`lib/robot-launch.ts` `cancelRunFromCard`); nothing, for a
+browser-launched run cancelled from another browser (`docs/features/case-detail.md` §8).
 
 Web limits:
 - The event has no process name, so the allow-list is applied to the reservation's launch

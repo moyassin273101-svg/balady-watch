@@ -6,8 +6,9 @@ import { useState } from "react";
 
 import { useRobotAction } from "@/hooks/use-robot-action";
 import { formatDateTime } from "@/lib/datetime";
-import { cancelRobotRun, relaunchRobotRun, robotStepLabel } from "@/lib/robot";
+import { relaunchRobotRun, robotStepLabel } from "@/lib/robot";
 import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
+import { cancelRunFromCard } from "@/lib/robot-launch";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
 
 import { CancelRunDialog } from "./cancel-run-dialog";
@@ -102,7 +103,7 @@ function RobotRunActions({ run, canRun, launchedHere, onChange }: RobotRunCardPr
   const onGate = (event: CancelGateEvent): void => {
     const step = cancelGateStep(gate, event);
     setGate(step.gate);
-    if (step.cancel) void act(() => cancelRobotRun(run.id));
+    if (step.cancel) void act(() => cancelRunFromCard(run.id));
   };
   if (!canLaunch && !canCancel) return null;
 

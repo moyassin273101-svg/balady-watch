@@ -1,6 +1,8 @@
+import type { RobotRunDetail } from "@/types";
+
 /**
- * The gate in front of «إلغاء التشغيل»: cancelling a run stops the robot at once and may
- * leave the portal action half-done, so the button only asks, and the dialog's confirm
+ * The gate in front of «إلغاء التشغيل»: cancelling a run may stop the robot and leave the
+ * portal action half-done, so the button only asks, and the dialog's confirm
  * button is the one step that cancels. No React here: the card keeps the state.
  */
 export type CancelGate = "closed" | "asking";
@@ -25,7 +27,7 @@ export function cancelGateStep(gate: CancelGate, event: CancelGateEvent): Cancel
  * for a `ready` run of the caller's own task (`canRun`) that this tab has not launched.
  */
 export function runCardActions(
-  run: { status: string; can_cancel: boolean },
+  run: Pick<RobotRunDetail, "status" | "can_cancel">,
   canRun: boolean,
   launchedHere: boolean,
 ): { launch: boolean; cancel: boolean } {

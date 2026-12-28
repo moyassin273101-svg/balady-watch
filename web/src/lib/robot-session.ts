@@ -10,6 +10,8 @@ export interface RobotSession {
   runId: number;
   launchToken: string;
   heartbeatSeconds: number;
+  /** The UiPath process this tab started for the run through Robot JS; null for another provider. */
+  processName: string | null;
 }
 
 /**
@@ -38,7 +40,8 @@ async function beat(session: RobotSession): Promise<void> {
 export function startRobotSession(runId: number, launch: RobotLaunch): void {
   stopRobotSession();
   const heartbeatSeconds = launch.heartbeat_seconds > 0 ? launch.heartbeat_seconds : DEFAULT_HEARTBEAT_SECONDS;
-  const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds };
+  const processName = launch.provider === "uipath" ? launch.process_name : null;
+  const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds, processName };
   current = session;
   timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);
   window.addEventListener("pagehide", onPageHide);

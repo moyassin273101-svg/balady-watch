@@ -19,7 +19,7 @@ describe("the heartbeat says stop_run for the current run", () => {
     const { robotConsole, deps } = await running();
     deps.heartbeat.mockResolvedValueOnce("stop");
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(deps.robot.stop).toHaveBeenCalledTimes(1);
+    expect(deps.robot.stop.mock.calls).toEqual([[ALLOWED]]);
     const state = robotConsole.getSnapshot();
     expect(state.current).toBeNull();
     expect(state.heartbeatFailed).toBe(false);

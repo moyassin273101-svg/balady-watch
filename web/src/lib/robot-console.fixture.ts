@@ -49,8 +49,8 @@ export function setup(overrides: Partial<ConsoleConfig> = {}) {
         outcome: "started",
         finished: new Promise<boolean>((resolve) => jobs.set(l.process_name, resolve)),
       })),
-      stop: vi.fn(async (): Promise<boolean> => {
-        for (const end of jobs.values()) end(false); // a stopped job ends as a fault
+      stop: vi.fn(async (processName: string): Promise<boolean> => {
+        jobs.get(processName)?.(false); // a stopped job ends as a fault
         return true;
       }),
     },

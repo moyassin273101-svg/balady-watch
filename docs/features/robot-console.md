@@ -110,7 +110,7 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
 - **On `stop_run`:** a heartbeat whose answer has `stop_run: true` for the run the page
   shows stops that run's process through Robot JS: `UiPathRobot.stopProcess(process)`, which
   in `@uipath/robot` 1.3.3 stops **by process, not by job**, so `robot-js.ts` keeps the
-  `RobotProcess` it started with. Once the robot takes the stop the page records the run as
+  `RobotProcess` it started with and stops it only when its name is the run's process. Once the robot takes the stop the page records the run as
   «أُوقفت», shows why (`error.stopped`), beats as idle and takes the next run; the job's own
   end, when it comes, adds no second record. The stop is asked once per run: a beat that
   says stop again while it waits, or after the device is idle, changes nothing. If the robot

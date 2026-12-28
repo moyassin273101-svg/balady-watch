@@ -106,14 +106,15 @@ export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOut
 }
 
 /**
- * Stop the process this tab started, on the local robot (`UiPathRobot.stopProcess`). True
- * once the robot took the stop. False when nothing started here is running (a second or a
- * late stop: nothing is sent) or the stop failed; then the process is kept for another try.
- * The SDK's answer or error is never logged or returned.
+ * Stop the process this tab started, on the local robot (`UiPathRobot.stopProcess`), if it
+ * is the one named: a stop meant for one run never reaches another run's process. True
+ * once the robot took the stop. False when no such process started here is running (a
+ * second or a late stop: nothing is sent) or the stop failed; then it is kept for another
+ * try. The SDK's answer or error is never logged or returned.
  */
-export async function stopCurrentProcess(): Promise<boolean> {
+export async function stopCurrentProcess(processName: string): Promise<boolean> {
   const held = running;
-  if (!held) return false;
+  if (!held || held.process.name !== processName) return false;
   running = null; // a second call while this one waits sends nothing
   try {
     await held.sdk.stopProcess(held.process);

@@ -264,7 +264,7 @@ export class RobotConsole {
     const shown = (): boolean => this.snapshot.current?.runId === run.runId;
     if (!shown() || this.stopping.has(run.runId)) return;
     this.stopping.add(run.runId);
-    const stopped = await within(this.deps.robot.stop().catch(() => false), ROBOT_ANSWER_MS, false);
+    const stopped = await within(this.deps.robot.stop(run.processName).catch(() => false), ROBOT_ANSWER_MS, false);
     // Not stopped: the process may still run, the PC stays busy and the next beat asks again.
     if (!stopped || !shown()) this.stopping.delete(run.runId);
     if (!shown()) return; // its job ended meanwhile: jobEnded recorded it

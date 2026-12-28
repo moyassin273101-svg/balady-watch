@@ -70,8 +70,8 @@ export interface ConsoleDeps {
   robot: {
     check: () => Promise<RobotJsCheck>;
     start: (launch: RobotLaunch) => Promise<RobotJsStart>;
-    /** Stop the process started here; false when the robot did not take the stop. */
-    stop: () => Promise<boolean>;
+    /** Stop the named process started here; false when the robot did not take the stop. */
+    stop: (processName: string) => Promise<boolean>;
   };
   now?: () => Date;
 }

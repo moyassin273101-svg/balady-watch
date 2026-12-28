@@ -1,8 +1,7 @@
 # Review: feat/web-cancel-button-running
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: coderabbit-cli (coderabbit-cli)  
+**Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
 
@@ -22,3 +21,19 @@ _Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: us
 - Pre-existing and untouched by this diff, worth a separate cleanup: `docs/features/robot-console.md:79` says "the page does not read `stop_run` yet" while lines 131-147 (and `robot-console-stop.test.ts`) describe the page acting on it.
 - File sizes are fine: `robot-run-card.tsx` 145 lines, `RobotRunActions` 50 lines, `robot-cancel.ts` 33, the test 79.
 - The web-only change plus `web/`'s sections of the two feature docs stays within the frontend ownership area in `AGENTS.md`.
+
+## Round 2
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...253f5c0de2f1 on 2026-12-28 16:19._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** web/src/components/robot/robot-run-card.tsx:106 — rule coderabbit: Question: If platform cancellation succeeds but the local Robot JS stop rejects, can the new handler lose the successful cancellation or leave the card pending? The call at web/src/components/robot/robot-run-card.tsx:106 now combines platform cancellation with local process handling. Check: Inspect `cancelRunFromCard` and `useRobotAction`. Make the cancel request succeed, then reject the process stop. Confirm that the card refreshes to `cancelled`, clears pending state, and shows the stop failure so the user knows to check the robot PC. The helper and action-hook implementations are not supplied.
+2. **[major]** web/src/components/robot/robot-run-card.tsx:106 — rule coderabbit: Question: If this tab launched run A and a manager cancels run B, can `cancelRunFromCard(B)` stop A's process? The card now exposes cancellation independently of `canRun` at web/src/components/robot/robot-run-card.tsx:58 and web/src/components/robot/robot-run-card.tsx:100. Check: Inspect `cancelRunFromCard` in `web/src/lib/robot-launch.ts` and its session lookup in `web/src/lib/robot-session.ts`. Confirm that the requested run ID matches the locally launched run before stopping its process. A focused test must cancel B on the platform without stopping A. These implementations are not supplied.
+3. **[major]** web/src/lib/robot-launch.ts:45 — rule coderabbit: **Check the active session again after cancellation completes.** A replacement session can start while `cancelRobotRun` is pending. Line 45 then stops the replacement session's heartbeats and removes its page-hide handler. Validate session object identity after the `await` before clearing shared session state. <details> <summary>Step by step</summary> 1. `cancelRunFromCard(7)` captures run 7's session and waits for cancellation. (web/src/lib/robot-launch.ts:42-43) 2. `launchStartedRun` completes for run 8. `startRobotSession` replaces the active session and its timer. (web/src/lib/robot-launch.ts:30, web/src/lib/robot-session.ts:40-48) 3. **The old cancellation clears run 8's session.** The guard checks the captured run 7 object, but `stopRobotSession()` clears the current session. (web/src/lib/robot-launch.ts:44-45, web/src/lib/robot-session.ts:52-58) **Expected** — Cancelling run 7 preserves run 8's session. **From code** — Run 8 loses its session and heartbeats. </details> Based on learnings, asynchronous work that outlives a state reset must validate active identity before changing shared state. <!-- coderabbit-global-learning v1 gid=47c6de1a6cf86d00 scope=practice -->
+4. **[major]** web/src/lib/robot.ts:45 — rule coderabbit: Question: Does the backend cancellation endpoint accept a run whose status is `running`, as the changed comment promises? If the endpoint rejects that state, `cancelRunFromCard` rejects before stopping the local session or process. (web/src/lib/robot-launch.ts:43-46) Check: Inspect the cancellation route's state guard and `openapi.json` at the reviewed revision. A backend test that cancels a running run and checks the resulting status and account release would confirm the contract. Rejection of that state would refute it. As per coding guidelines, "`openapi.json` is the contract between backend and frontend."
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

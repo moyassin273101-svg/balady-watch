@@ -32,16 +32,25 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
 }
 
 /**
- * Cancel a run from its card. A run this tab launched («تشغيل على جهازي») is held by no
- * robot console, so the platform sends nobody a stop for it: once the cancel is accepted,
- * this tab stops the UiPath process it started and its heartbeats. A run another tab or a
- * console started is not this tab's to stop. A stop the robot does not take is not an
- * error here: the confirm dialog tells the user to check the robot PC.
+ * Cancel a run from its card (POST /robot-runs/{id}/cancel accepts a queued, ready or
+ * running run). A run this tab launched («تشغيل على جهازي») is held by no robot console,
+ * so the platform sends nobody a stop for it: once the cancel is accepted, this tab stops
+ * its heartbeats and the UiPath process it started.
+ *
+ * Returns null when there was no process of this tab to stop (another tab's or a console's
+ * run, a mock run, or another run launched here since), true when the robot took the stop,
+ * false when it did not (or the process had ended): the card then asks the user to check
+ * the robot PC. A refused cancel throws and stops nothing.
  */
-export async function cancelRunFromCard(runId: number): Promise<void> {
+export async function cancelRunFromCard(runId: number): Promise<boolean | null> {
   const session = getRobotSession();
   await cancelRobotRun(runId);
-  if (session?.runId !== runId) return;
-  stopRobotSession();
-  if (session.processName !== null) await stopCurrentProcess(session.processName).catch(() => false);
+  if (session?.runId !== runId) return null;
+  // Meanwhile the session may have ended by itself (its heartbeat saw the cancel) or been
+  // replaced by another launch: only this run's own session and process are touched.
+  const now = getRobotSession();
+  if (now !== null && now !== session) return null;
+  if (now === session) stopRobotSession();
+  if (session.processName === null) return null;
+  return stopCurrentProcess(session.processName).catch(() => false);
 }

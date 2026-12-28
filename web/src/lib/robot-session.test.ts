@@ -147,7 +147,7 @@ describe("cancelRunFromCard", () => {
 
   it("stops the process and the heartbeats of a run this tab launched, after the cancel", async () => {
     await launchStartedRun(uipath());
-    await cancelRunFromCard(7);
+    await expect(cancelRunFromCard(7)).resolves.toBe(true);
     expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
     expect(robotJs.stopCurrentProcess.mock.calls).toEqual([["Balady_License"]]);
     expect(getRobotSession()).toBeNull();
@@ -163,18 +163,43 @@ describe("cancelRunFromCard", () => {
 
   it("only cancels a run this tab did not launch", async () => {
     await launchStartedRun(uipath());
-    await cancelRunFromCard(8);
+    await expect(cancelRunFromCard(8)).resolves.toBeNull();
     expect(robot.cancelRobotRun).toHaveBeenCalledWith(8);
     expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
     expect(getRobotSession()?.runId).toBe(7);
   });
 
-  it("calls no Robot JS stop for a mock run, and a failed stop is not an error", async () => {
+  it("calls no Robot JS stop for a mock run", async () => {
     await launchStartedRun(started());
-    await cancelRunFromCard(7);
+    await expect(cancelRunFromCard(7)).resolves.toBeNull();
     expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
+    expect(getRobotSession()).toBeNull();
+  });
+
+  it("keeps the cancel and answers false when the robot does not take the stop", async () => {
     await launchStartedRun(uipath());
     robotJs.stopCurrentProcess.mockRejectedValueOnce(new Error("x"));
-    await expect(cancelRunFromCard(7)).resolves.toBeUndefined();
+    await expect(cancelRunFromCard(7)).resolves.toBe(false);
+    await launchStartedRun(uipath());
+    robotJs.stopCurrentProcess.mockResolvedValueOnce(false);
+    await expect(cancelRunFromCard(7)).resolves.toBe(false);
+    expect(getRobotSession()).toBeNull();
+  });
+
+  it("still stops the process when the session ended by itself while the cancel was sent", async () => {
+    await launchStartedRun(uipath());
+    robot.cancelRobotRun.mockImplementationOnce(async () => stopRobotSession()); // its heartbeat saw the cancel
+    await expect(cancelRunFromCard(7)).resolves.toBe(true);
+    expect(robotJs.stopCurrentProcess).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves another run launched here while the cancel was sent: its session and its process", async () => {
+    await launchStartedRun(uipath());
+    robot.cancelRobotRun.mockImplementationOnce(async () => {
+      await launchStartedRun(started({ run_id: 8, launch: launch({ provider: "uipath" }) }));
+    });
+    await expect(cancelRunFromCard(7)).resolves.toBeNull();
+    expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
+    expect(getRobotSession()?.runId).toBe(8);
   });
 });

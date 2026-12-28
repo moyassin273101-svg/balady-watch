@@ -103,9 +103,14 @@ function RobotRunActions({ run, canRun, launchedHere, onChange }: RobotRunCardPr
   const onGate = (event: CancelGateEvent): void => {
     const step = cancelGateStep(gate, event);
     setGate(step.gate);
-    if (step.cancel) void act(() => cancelRunFromCard(run.id));
+    if (step.cancel) void act(cancelHere);
   };
-  if (!canLaunch && !canCancel) return null;
+  // The cancel went through, but the robot this tab started did not take the stop: say so.
+  const cancelHere = async (): Promise<void> => {
+    if ((await cancelRunFromCard(run.id)) === false) throw new Error(t("robot.cancelStopUnsure"));
+  };
+  // The message of a cancel stays after the run is cancelled and its buttons are gone.
+  if (!canLaunch && !canCancel && !error) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">

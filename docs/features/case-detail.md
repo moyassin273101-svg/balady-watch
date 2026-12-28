@@ -183,7 +183,8 @@ A failed action shows the API's message under the form; nothing is retried.
 - Cancelling a running run and the robot: a run a robot console holds is stopped by the
   console (`docs/features/robot-console.md`, "On `stop_run`"). A run launched from a
   browser tab («تشغيل على جهازي») is stopped only when it is cancelled **from that tab**
-  (`cancelRunFromCard`: the tab stops the process it started). Cancelled from another
+  (`cancelRunFromCard`: the tab stops the process it started; if the robot does not take
+  the stop the card says so, `robot.cancelStopUnsure`). Cancelled from another
   browser (a manager), nothing tells the launching tab to stop the process: its heartbeat
   only learns that the run is no longer active, not why, so the UiPath process runs on. The
   confirm dialog therefore promises no stop and asks the user to check the robot PC.

@@ -95,7 +95,9 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
   The platform does not reach the robot: its later callbacks get **409** and change nothing
   (stop on a 409, do not retry), and a console that holds the run is told to stop it by its
   heartbeat (`stop_run`). As after a closed tab, the next robot step is `check_status`
-  before any new `submit_renewal`.
+  before any new `submit_renewal`. The lock is released at once, not when the process
+  ends (decision 2026-12-28, `docs/DECISIONS.md`): the cancelled robot may still be on the
+  portal for a short time.
 - **Robot diagnostics page.** `GET /robots/diagnostics` (server side) plus checks the web
   runs in the operator's browser; see the API contract.
 - **One run = one transaction.** In attended mode the input comes from the process input

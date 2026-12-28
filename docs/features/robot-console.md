@@ -77,8 +77,13 @@ runs, reserves one and starts the process. The process then reports through the 
 - The robot may have reached the portal before it stopped. After a cancelled
   `submit_renewal` the next run of the step is `check_status` (no blind re-submission,
   `app/services/robot_guards.py`).
-- Until the device stops the process (the page does not read `stop_run` yet), the UiPath
-  process goes on while the account is already free for the next run, as after `TAB_CLOSED`.
+- **The account is released at once** (architect decision 2026-12-28, `docs/DECISIONS.md`):
+  until the device stops the process (the page does not read `stop_run` yet), the UiPath
+  process goes on while the account is already free for the next run, as after `TAB_CLOSED`
+  and the timeouts. With one robot PC the console reserves nothing while its own process
+  runs, so an overlap needs a second trigger (a browser launch, a second device). Holding
+  the account until the device confirms the stop is deferred to a separate PR, after the
+  web reads `stop_run`.
 
 ## Tests
 `tests/test_robot_console_stop.py`: a cancelled run its device holds → `stop_run` true; a

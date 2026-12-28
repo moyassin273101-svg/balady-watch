@@ -17,3 +17,17 @@ export function cancelGateStep(gate: CancelGate, event: CancelGateEvent): Cancel
   // A confirm with no dialog asking (a second click, a stale handler) cancels nothing.
   return { gate: "closed", cancel: event === "confirm" && gate === "asking" };
 }
+
+/**
+ * The buttons of a run's card. Cancel follows the API's `can_cancel` alone (the run is
+ * queued, ready or running, and the caller is the account's robot operator or may cancel
+ * any run): the run's status and the task are not asked again here. «تشغيل على جهازي» is
+ * for a `ready` run of the caller's own task (`canRun`) that this tab has not launched.
+ */
+export function runCardActions(
+  run: { status: string; can_cancel: boolean },
+  canRun: boolean,
+  launchedHere: boolean,
+): { launch: boolean; cancel: boolean } {
+  return { launch: canRun && run.status === "ready" && !launchedHere, cancel: run.can_cancel === true };
+}

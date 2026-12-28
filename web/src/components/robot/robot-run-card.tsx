@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useRobotAction } from "@/hooks/use-robot-action";
 import { formatDateTime } from "@/lib/datetime";
 import { cancelRobotRun, relaunchRobotRun, robotStepLabel } from "@/lib/robot";
-import { cancelGateStep, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
+import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
 
 import { CancelRunDialog } from "./cancel-run-dialog";
@@ -28,7 +28,7 @@ const STEP_CLASS: Record<RobotRunStepOut["status"], string> = {
 
 interface RobotRunCardProps {
   run: RobotRunDetail;
-  /** The caller may launch/cancel this run (its task's `can_run_robot`). */
+  /** The caller may launch this run (its task's `can_run_robot`). Cancel: the run's own `can_cancel`. */
   canRun: boolean;
   /** This tab launched the run and is sending its heartbeats. */
   launchedHere: boolean;
@@ -54,7 +54,7 @@ export function RobotRunCard({ run, canRun, launchedHere, onChange }: RobotRunCa
       )}
       {launchedHere && <p className="text-xs text-warning-ink">{t("robot.launchedHere")}</p>}
       <RobotRunSteps steps={run.steps} />
-      {canRun && <RobotRunActions run={run} launchedHere={launchedHere} onChange={onChange} />}
+      <RobotRunActions run={run} canRun={canRun} launchedHere={launchedHere} onChange={onChange} />
     </article>
   );
 }
@@ -93,11 +93,10 @@ function RobotRunSteps({ steps }: { steps: RobotRunStepOut[] }) {
   );
 }
 
-function RobotRunActions({ run, launchedHere, onChange }: Omit<RobotRunCardProps, "canRun">) {
+function RobotRunActions({ run, canRun, launchedHere, onChange }: RobotRunCardProps) {
   const t = useTranslate();
   const { pending, error, run: act } = useRobotAction(onChange);
-  const canLaunch = run.status === "ready" && !launchedHere;
-  const canCancel = run.status === "queued" || run.status === "ready";
+  const { launch: canLaunch, cancel: canCancel } = runCardActions(run, canRun, launchedHere);
   const [gate, setGate] = useState<CancelGate>("closed");
   // «إلغاء التشغيل» only asks: the dialog's confirm is what cancels (lib/robot-cancel.ts).
   const onGate = (event: CancelGateEvent): void => {

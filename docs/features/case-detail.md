@@ -175,9 +175,10 @@ A failed action shows the API's message under the form; nothing is retried.
 - `documents[]` is not shown on the page; there is no document download endpoint yet (when
   it is added it writes `document.download`, `docs/AUDIT.md`).
 - No operation cancels a case yet (the state exists only).
-- The run card shows its cancel button from `can_run_robot`, not from the run's
-  `can_cancel` flag the contract describes, so a licensing manager (`robots:cancel_any`) has
-  no cancel button on this page. Frontend follow-up.
+- The run card shows «إلغاء التشغيل» from the run's `can_cancel` alone (a queued, ready or
+  running run; the account's robot operator or `robots:cancel_any`, so a licensing manager
+  has it too), behind the confirm dialog. «تشغيل على جهازي» stays with the task's
+  `can_run_robot` (`lib/robot-cancel.ts` `runCardActions`, `robot-cancel.test.ts`).
 - **Evidence without upload permission (open, a backend/permissions decision):** a step with
   `requires_evidence` can be assigned to a role without `documents:create` (`procurement`,
   `regional_manager`, `finance_approver`). The page now says so instead of offering a picker

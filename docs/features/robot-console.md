@@ -203,7 +203,8 @@ robot does not take or takes late, a 404 meanwhile, a job that ends while its st
 (also `stopCurrentProcess`), `robot-cancel.test.ts` (the confirm in front of «إلغاء
 التشغيل»), `nav.test.ts`.
 
-«إلغاء التشغيل» on a run's card (the case page) first opens a confirm dialog: if the robot
+«إلغاء التشغيل» on a run's card (the case page) is shown whenever the run's `can_cancel`
+is true (queued, ready or running) and first opens a confirm dialog: if the robot
 is running a stop is asked of it within moments (with the device's next heartbeat, and it
 can fail), and the portal action may be left half-done. Only the
 dialog's «تأكيد الإلغاء» calls `POST /robot-runs/{id}/cancel` (`lib/robot-cancel.ts`).

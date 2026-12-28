@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { cancelGateStep, type CancelGate, type CancelGateEvent } from "./robot-cancel";
+import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "./robot-cancel";
 
 /** The card's wiring: the gate's state, and the cancel request it lets through. */
 function card() {
@@ -45,5 +45,35 @@ describe("the confirm in front of «إلغاء التشغيل»", () => {
     press("confirm");
     press("confirm");
     expect(cancelRobotRun).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the run card's buttons", () => {
+  const run = (status: string, can_cancel: boolean) => ({ status, can_cancel });
+
+  it("shows cancel whenever the API says can_cancel, also for a running run", () => {
+    for (const status of ["queued", "ready", "running"]) {
+      expect(runCardActions(run(status, true), true, false).cancel, status).toBe(true);
+    }
+  });
+
+  it("shows cancel to a caller who may cancel but not run (cancel_any), and no launch", () => {
+    expect(runCardActions(run("running", true), false, false)).toEqual({ launch: false, cancel: true });
+    expect(runCardActions(run("ready", true), false, false)).toEqual({ launch: false, cancel: true });
+  });
+
+  it("hides cancel when the API says no, whatever the status", () => {
+    for (const status of ["queued", "ready", "running", "done", "cancelled", "failed"]) {
+      expect(runCardActions(run(status, false), true, false).cancel, status).toBe(false);
+    }
+    // A field that is missing or not a boolean (an older API) is a no.
+    expect(runCardActions({ status: "ready" } as never, true, false).cancel).toBe(false);
+  });
+
+  it("offers the launch only for a ready run of the caller's task that this tab did not launch", () => {
+    expect(runCardActions(run("ready", true), true, false).launch).toBe(true);
+    expect(runCardActions(run("ready", true), true, true).launch).toBe(false);
+    expect(runCardActions(run("running", true), true, false).launch).toBe(false);
+    expect(runCardActions(run("queued", true), true, false).launch).toBe(false);
   });
 });

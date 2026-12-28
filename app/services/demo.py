@@ -89,11 +89,16 @@ def _is_local(url: URL) -> bool:
     return (url.host or "").lower() in LOCAL_HOSTS and not overrides
 
 
+def database_target(session: Session) -> tuple[str, bool]:
+    """The session's database without its password, and whether it is local (_is_local)."""
+    url = session.get_bind().url
+    return url.render_as_string(hide_password=True), _is_local(url)
+
+
 def demo_target(session: Session) -> str:
     """The database demo-seed would wipe, without its password. DemoError unless local."""
-    url = session.get_bind().url
-    shown = url.render_as_string(hide_password=True)
-    if not _is_local(url):
+    shown, local = database_target(session)
+    if not local:
         raise DemoError(f"بيانات العرض تُحمَّل في قاعدة بيانات محلية فقط (ملف SQLite، أو خادم "
                         f"على 127.0.0.1 أو localhost)، والقاعدة الحالية {shown} — لم يُحذف شيء")
     return shown

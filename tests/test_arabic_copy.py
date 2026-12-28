@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCANNED = ["app", "api", "workflows", "agents", "orchestrator", "cli.py", "cli_demo.py"]
+SCANNED = ["app", "api", "workflows", "agents", "orchestrator", "cli.py", "cli_demo.py",
+           "cli_console.py"]
 
 DIACRITICS = re.compile(r"[ً-ْـ]")
 WORD = re.compile(r"[ء-ي]+")

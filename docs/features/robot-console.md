@@ -263,8 +263,12 @@ Web limits:
   started, so a reload, which forgets the job, also loses the stop.
 - The stop is by process name, the only key Robot JS has: two jobs of the same process
   started from one tab (the console, then «تشغيل على جهازي» on a case page in that tab)
-  cannot be told apart, and a stop request already sent when its job ends on its own may
-  reach the next job of that process. The console itself runs one job at a time.
+  could not be told apart. `robot-js.ts` therefore runs one job of a process at a time in
+  the tab: a start is refused (`busy`) while a start or a stop of the process is in flight,
+  or while its job runs and the robot has not taken a stop for it, so a stop request cannot
+  reach a job started after it was sent. The console itself runs one job at a time; a run
+  it reserves while the tab already runs that process elsewhere is skipped (`error.busy`,
+  like a process that is not published) and later runs are still taken.
 - Whether Robot JS settles `startJob`'s promise after `stopProcess` is not known yet: if it
   does not, the next run starts 10 s after the robot took the stop, and that start may fail
   if the robot is still closing the stopped job (the run is then skipped with its error).

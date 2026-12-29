@@ -184,9 +184,20 @@ A failed action shows the API's message under the form; nothing is retried.
   console (`docs/features/robot-console.md`, "On `stop_run`"). A run launched from a
   browser tab («تشغيل على جهازي») is stopped only when it is cancelled **from that tab**
   (`cancelRunFromCard`: the tab stops the process it started; if the robot does not take
-  the stop the card says so, `robot.cancelStopUnsure`). A run cancelled from that tab
+  the stop, or does not answer in 20 s, the card says so, `robot.cancelStopUnsure`; a job
+  that had already ended by itself needs no stop and gets no message). A run cancelled from that tab
   while Robot JS is still starting it gets no heartbeat session, and its process is stopped
-  as soon as the start answers (`launchStartedRun`). Cancelled from another
+  as soon as the start answers (`launchStartedRun`). Robot JS stops by process name, so
+  `robot-js.ts` runs one job of a process at a time in the tab: no start is accepted while
+  a start or a stop of the process is still in flight, or while its job runs and the robot
+  has not taken a stop for it. «تشغيل على جهازي» then answers `robot.launchError.busy` and
+  the new run is cancelled, instead of a stop reaching the wrong run's job. A second
+  «تشغيل على جهازي» for a run this tab is already launching sends no launch request
+  (`launchRunFromCard`: the request would replace the tokens of the job being started) and
+  shows `robot.launchError.alreadyStarting`. A start or a
+  stop Robot JS never answers keeps the process busy in that tab until the page is reloaded
+  (the card stops waiting for a stop after 20 s; the name stays held). A start reported as
+  missing components starts no job if Robot JS answers it later. Cancelled from another
   browser (a manager), nothing tells the launching tab to stop the process: its heartbeat
   only learns that the run is no longer active, not why, so the UiPath process runs on. The
   confirm dialog therefore promises no stop and asks the user to check the robot PC.

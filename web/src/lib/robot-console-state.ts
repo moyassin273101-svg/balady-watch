@@ -24,7 +24,7 @@ export interface ConsoleHistoryItem extends ConsoleRun {
 /** i18n key under `robotConsole.error`, its values, and the API's own Arabic text if any. */
 export interface ConsoleError {
   key:
-    | ("missing" | "noAnswer" | "processMissing" | "failed" | "notAllowed" | "reserve")
+    | ("missing" | "noAnswer" | "processMissing" | "busy" | "failed" | "notAllowed" | "reserve")
     | ("faulted" | "released" | "stopped" | "stopFailed");
   run: number;
   process?: string;

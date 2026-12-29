@@ -225,6 +225,29 @@ describe("Robot JS not available", () => {
     expect(robotConsole.getSnapshot().error?.key).toBe("processMissing");
     expect(robotConsole.getSnapshot().current?.runId).toBe(8);
   });
+
+  it("skips a run whose process this tab already runs (busy), frees its start slot and takes later runs", async () => {
+    const { robotConsole, deps, ready, jobs } = await started();
+    deps.robot.start.mockResolvedValueOnce({ outcome: "busy" }); // e.g. a browser-launched job of it
+    ready(7);
+    await settle();
+    expect(robotConsole.getSnapshot().error).toEqual({ key: "busy", run: 7, process: ALLOWED });
+    expect(robotConsole.getSnapshot().current).toBeNull();
+    expect(robotConsole.getSnapshot().robot).toBe("ok"); // Robot JS answered: beats and reserves go on
+    ready(8); // the other job has ended: the next run starts
+    await settle();
+    expect(deps.reserve).toHaveBeenLastCalledWith(8);
+    expect(robotConsole.getSnapshot().current?.runId).toBe(8);
+    jobs.get(ALLOWED)?.(true);
+    ready(7); // the skipped run is not asked for again until «إعادة الفحص»
+    await settle();
+    expect(deps.reserve).toHaveBeenCalledTimes(2);
+    robotConsole.recheck();
+    await settle();
+    ready(7);
+    await settle();
+    expect(deps.reserve).toHaveBeenLastCalledWith(7);
+  });
 });
 
 describe("recheck while Robot JS answers", () => {

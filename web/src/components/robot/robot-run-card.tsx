@@ -6,9 +6,9 @@ import { useState } from "react";
 
 import { useRobotAction } from "@/hooks/use-robot-action";
 import { formatDateTime } from "@/lib/datetime";
-import { relaunchRobotRun, robotStepLabel } from "@/lib/robot";
+import { robotStepLabel } from "@/lib/robot";
 import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
-import { cancelAction } from "@/lib/robot-action";
+import { cancelAction, launchAction } from "@/lib/robot-action";
 import type { RobotRunDetail, RobotRunStepOut } from "@/types";
 
 import { CancelRunDialog } from "./cancel-run-dialog";
@@ -113,7 +113,7 @@ function RobotRunActions({ run, canRun, launchedHere, onChange }: RobotRunCardPr
         <button
           type="button"
           disabled={pending}
-          onClick={() => void act(() => relaunchRobotRun(run.id))}
+          onClick={() => void act(launchAction(run.id, (key) => t(key)))}
           className="rounded-[10px] bg-brand px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
         >
           {t("robot.launchHere")}

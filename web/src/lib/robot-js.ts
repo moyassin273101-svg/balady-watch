@@ -14,7 +14,8 @@ import type { RobotLaunch } from "@/types";
  */
 type RobotSdk = (typeof import("@uipath/robot"))["UiPathRobot"];
 
-export type RobotJsOutcome = "started" | "missing" | "processMissing" | "failed";
+/** "busy": this tab already runs, starts or stops the same process (`isBusy`), so nothing was started. */
+export type RobotJsOutcome = "started" | "missing" | "processMissing" | "busy" | "failed";
 
 let loading: Promise<RobotSdk | null> | null = null;
 /** Resolves the launch that is waiting when the SDK reports `missing-components`. */
@@ -61,19 +62,38 @@ export async function checkRobotJs(): Promise<RobotJsCheck> {
 type RobotProcess = Awaited<ReturnType<RobotSdk["getProcesses"]>>[number];
 
 /**
- * The processes this tab started whose jobs have not all ended, by process name. Robot JS
+ * The process of each job this tab started that has not ended, by process name. Robot JS
  * 1.3.3 stops by process (`stopProcess(process)`), not by job: this is the handle a stop
- * needs, and jobs of one process cannot be told apart. `jobs`: how many are still running
- * (a second start never makes the first one unstoppable). `stop`: the stop request sent
- * for the running jobs, kept once the robot took it.
+ * needs, and two jobs of one process could not be told apart. `stop`: the stop request sent
+ * for the job, kept once the robot took it (`taken`).
  */
 interface Running {
   sdk: RobotSdk;
   process: RobotProcess;
-  jobs: number;
   stop: Promise<boolean> | null;
+  taken: boolean;
 }
 const running = new Map<string, Running>();
+/** Process names with a start asked of Robot JS and not answered yet. */
+const starting = new Set<string>();
+/** Process names with a stop request not answered yet (also after its job ended by itself). */
+const stopping = new Set<string>();
+
+/**
+ * One job of a process at a time in this tab, because a stop is by process name: no start
+ * is accepted while a start or a stop of the process is in flight, or while its job runs
+ * and the robot has not taken a stop for it. A stop meant for one run's job can then never
+ * reach another run's.
+ */
+function isBusy(name: string): boolean {
+  const held = running.get(name);
+  return starting.has(name) || stopping.has(name) || (held !== undefined && !held.taken);
+}
+
+/** True while a job of the named process that this tab started has not ended. */
+export function hasRunningProcess(processName: string): boolean {
+  return running.has(processName);
+}
 
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
 export type RobotJsStart =
@@ -86,22 +106,34 @@ export type RobotJsStart =
  * that, and never the job's output or its error (they may hold the run's token).
  */
 export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStart> {
+  const name = launch.process_name;
+  if (isBusy(name)) return { outcome: "busy" };
+  starting.add(name);
+  try {
+    return await startProcess(launch);
+  } finally {
+    starting.delete(name);
+  }
+}
+
+async function startProcess(launch: RobotLaunch): Promise<RobotJsStart> {
   const sdk = await loadRobotJs();
   if (!sdk) return { outcome: "missing" };
-  const result = await withMissingComponents(async () => {
+  const result = await withMissingComponents(async (lost) => {
     sdk.init();
     const process = (await sdk.getProcesses()).find((p) => p.name === launch.process_name);
+    // Answered after the caller was told "missing": the name is free again and may hold
+    // another job, so nothing is started or recorded here (no await from here to the record).
+    if (lost()) return "missing" as const;
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
-    const held = running.get(process.name) ?? { sdk, process, jobs: 0, stop: null };
+    // A new record per job: an older job the robot was told to stop keeps its own.
+    const held: Running = { sdk, process, stop: null, taken: false };
     const ended = (ok: boolean) => (): boolean => {
-      held.jobs -= 1;
-      if (held.jobs === 0 && running.get(process.name) === held) running.delete(process.name);
+      if (running.get(process.name) === held) running.delete(process.name);
       return ok;
     };
     const finished = sdk.startJob(job).then(ended(true), ended(false));
-    held.jobs += 1;
-    held.stop = null; // a stop the robot took was for the jobs before this one
     running.set(process.name, held);
     return { finished };
   });
@@ -128,25 +160,46 @@ export async function launchWithRobotJs(launch: RobotLaunch): Promise<RobotJsOut
 export async function stopCurrentProcess(processName: string): Promise<boolean> {
   const held = running.get(processName);
   if (!held) return false;
-  held.stop ??= Promise.resolve()
+  if (held.stop) return held.stop;
+  stopping.add(processName);
+  held.stop = Promise.resolve()
     .then(() => held.sdk.stopProcess(held.process))
     .then(
       () => true,
-      () => ((held.stop = null), false),
-    );
+      () => false,
+    )
+    .then((taken) => {
+      // Answered, whatever happened to the job meanwhile. A refused request is forgotten:
+      // the next call sends it again.
+      stopping.delete(processName);
+      held.taken = taken;
+      if (!taken) held.stop = null;
+      return taken;
+    });
   return held.stop;
 }
 
-/** Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error. */
-async function withMissingComponents<T>(call: () => Promise<T>): Promise<T | "missing" | "failed"> {
+/**
+ * Run an SDK call; "missing" if the SDK reports missing components first, "failed" on error.
+ * The call may still be running when "missing" is answered: `lost()` tells it so, and it
+ * must then start nothing.
+ */
+async function withMissingComponents<T>(
+  call: (lost: () => boolean) => Promise<T>,
+): Promise<T | "missing" | "failed"> {
+  let answered = false;
   const missing = new Promise<"missing">((resolve) => {
-    onMissingComponents = () => resolve("missing");
+    onMissingComponents = () => {
+      answered = true; // at once: the call may be answered in this same task
+      resolve("missing");
+    };
   });
   try {
-    return await Promise.race([call(), missing]);
+    return await Promise.race([call(() => answered), missing]);
   } catch {
     return "failed";
   } finally {
+    answered = true;
     onMissingComponents = null;
   }
 }

@@ -14,6 +14,8 @@ export interface RobotSession {
   heartbeatSeconds: number;
   /** The UiPath process this tab started for the run through Robot JS; null for another provider. */
   processName: string | null;
+  /** That process's job as it ran when the session started (lib/robot-js.ts `runningJobOf`); null: none. */
+  job: object | null;
 }
 
 /**
@@ -23,8 +25,8 @@ export interface RobotSession {
  */
 let current: RobotSession | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
-/** The run cancelled elsewhere whose process this tab could not stop (null: none). */
-let stopUnsure: number | null = null;
+/** The session of the run cancelled elsewhere whose job this tab could not stop (null: none). */
+let stopUnsure: RobotSession | null = null;
 /** Counts the launches from this tab: a stop still in progress for an older run says nothing after a newer one. */
 let launches = 0;
 /** How many times a cancelled run's process is asked to stop before the tab says it could not. */
@@ -64,23 +66,28 @@ async function beat(session: RobotSession): Promise<void> {
 /**
  * Stop the process of a run the platform cancelled. No more heartbeats will ask again, so a
  * stop the robot refuses or does not answer is sent again after a heartbeat period, a few
- * times. Every attempt is for the job that ran when the cancel was learnt: once that job has
- * ended, a later job of the same process (another run launched here) is never asked to stop.
+ * times. Every attempt is for the job this session started with: once that job has ended,
+ * another job of the same process (a later run launched here, a run the robot console in
+ * this tab took) is never asked to stop.
  * If the job still runs after the last attempt, the tab says so on the run's card
  * (`getStopUnsureRun`), unless another run was launched here since.
  */
 async function stopCancelled(session: RobotSession, processName: string): Promise<void> {
-  const job = runningJobOf(processName);
   const launchesThen = launches;
-  const stillRuns = (): boolean => job !== null && runningJobOf(processName) === job;
+  const stillRuns = (): boolean => runsStill(session);
   for (let attempt = 1; stillRuns(); attempt += 1) {
     if (await stopProcessWithin(processName)) return;
     if (attempt === CANCELLED_STOP_ATTEMPTS) break;
     await new Promise((done) => setTimeout(done, session.heartbeatSeconds * 1000));
   }
   if (!stillRuns() || launches !== launchesThen) return;
-  stopUnsure = session.runId;
+  stopUnsure = session;
   emit();
+}
+
+/** True while the job the session started with has not ended. */
+function runsStill(session: RobotSession): boolean {
+  return session.processName !== null && session.job !== null && runningJobOf(session.processName) === session.job;
 }
 
 /** Start heartbeats and the pagehide beacon for a launched run (replaces any previous one). */
@@ -88,7 +95,8 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   stopRobotSession();
   const heartbeatSeconds = launch.heartbeat_seconds > 0 ? launch.heartbeat_seconds : DEFAULT_HEARTBEAT_SECONDS;
   const processName = launch.provider === "uipath" ? launch.process_name : null;
-  const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds, processName };
+  const job = processName === null ? null : (runningJobOf(processName) ?? null);
+  const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds, processName, job };
   current = session;
   stopUnsure = null;
   launches += 1;
@@ -111,9 +119,12 @@ export function getRobotSession(): RobotSession | null {
   return current;
 }
 
-/** The run cancelled elsewhere whose robot this tab could not stop, until the next launch here. */
+/**
+ * The run cancelled elsewhere whose robot this tab could not stop: until its job ends after
+ * all (a stop taken late) or the next launch here.
+ */
 export function getStopUnsureRun(): number | null {
-  return stopUnsure;
+  return stopUnsure !== null && runsStill(stopUnsure) ? stopUnsure.runId : null;
 }
 
 export function subscribeRobotSession(listener: () => void): () => void {

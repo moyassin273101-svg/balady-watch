@@ -193,10 +193,10 @@ A failed action shows the API's message under the form; nothing is retried.
   `run_failed`, `run_expired`), a 409 without a code and a 404 only stop the heartbeats:
   the platform decides, and nothing is left to stop. A stop the robot does not take there
   (or does not answer in 20 s) is sent again after a heartbeat period, three times in all
-  (no heartbeat is left to ask again), always for the job that ran when the cancel was
-  learnt: a later run's job of the same process is never asked to stop. If the job still
-  runs after the last attempt, the run's card in that tab shows `robot.cancelStopUnsure`
-  until the next launch from it. A run cancelled from that tab
+  (no heartbeat is left to ask again), always for the job the tab started for that run: another job of the same process (a
+  later run, a run the robot console in the same tab took) is never asked to stop. If the
+  job still runs after the last attempt, the run's card in that tab shows
+  `robot.cancelStopUnsure` until the job ends after all or the next launch from the tab. A run cancelled from that tab
   while Robot JS is still starting it gets no heartbeat session, and its process is stopped
   as soon as the start answers (`launchStartedRun`). Robot JS stops by process name, so
   `robot-js.ts` runs one job of a process at a time in the tab: no start is accepted while

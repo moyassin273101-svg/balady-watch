@@ -1,6 +1,6 @@
 # Review: fix/web-robot-launch-hardening
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -39,6 +39,23 @@ changes requested
 
 ### Findings
 1. **[major]** web/src/lib/robot-launch.ts:76 — rule coderabbit: Question: If cancellation succeeds during startup and all later stop attempts fail, does the card display `robot.cancelStopUnsure` without an active session? This path starts background cleanup and returns `null` immediately (web/src/lib/robot-launch.ts:74-77). The cleanup can set `stopUnsure` while `getRobotSession()` remains `null` (web/src/lib/robot-session.ts:139-141). Check: Inspect `web/src/hooks/use-robot-session.ts` and `web/src/components/robot/robot-run-card.tsx`. Confirm that they observe `getStopUnsureRun()` independently of the current session. Exercise cancellation during startup, resolve startup successfully, and refuse all stop attempts. The cancelled run's card must display the warning without another render-triggering action. <!-- coderabbit-global-learning v1 gid=47c6de1a6cf86d00 scope=practice -->
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+**Extra round (owner decision 2026-12-30):** round 4 of fix/web-robot-launch-hardening, reviewer coderabbit - round 3 (coderabbit-cli) left 1 major as a question the code answers (the unsure-stop message is read from the store independently of the session, and subscribers are notified); its only gap, a test of that notification for a run cancelled while starting whose stops all fail, is added in d996819 with no behaviour change. The owner authorized a fourth and final round in the conversation.
+
+## Round 4
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...d996819a3098 on 2026-12-30 00:22._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** web/src/lib/robot-js.ts:151 — rule coderabbit: Question: If cancelled job A still runs after all stop attempts fail, does completion of an unrelated job B preserve A's `robot.cancelStopUnsure` warning? Line 151 notifies subscribers for every job completion without identifying the completed job. The documented warning must remain until A ends or another launch clears it (docs/features/case-detail.md:195-198). Check: Inspect the `subscribeRobotJobs` callback in `web/src/lib/robot-session.ts`. Start B on a different process before A's warning appears. Then end B while A still runs, without another launch. A's warning must remain. End A and confirm that its warning clears. This distinguishes job-specific cleanup from clearing the warning on any completion. The omitted implementation could not be retrieved at the reviewed revision.
+2. **[major]** web/src/lib/robot-launch.ts:107 — rule coderabbit: **Retain the cancelled run’s job if its session appears during the cancellation request.** The `before` snapshot cannot identify a session created and replaced while `cancelRobotRun` is pending. The accepted cancellation can then leave that run’s job running without heartbeats. <details> <summary>Step by step</summary> 1. Run 7 is still starting. Its cancellation captures `before = null` and waits for the API response. (web/src/lib/robot-launch.ts:107-108) 2. Run 7 starts before that response. Its cancellation mark is not set, so it gets a session. (web/src/lib/robot-launch.ts:74-90) 3. Run 8 starts another process and replaces run 7’s session. (web/src/lib/robot-session.ts:169-176) 4. **The accepted cancellation passes the original null snapshot to cleanup.** (web/src/lib/robot-launch.ts:109-110) 5. Cleanup sees run 8 as current and returns because `before` is null. Run 7’s job receives no stop request. (web/src/lib/robot-session.ts:102-105) **Expected** — Stop run 7’s job and preserve run 8’s session. **From code** — Preserve run 8’s session, but leave run 7’s job running. </details> Retain a per-run job reference across the pending cancellation, including sessions created during
+3. **[major]** web/src/lib/robot-session.ts:164 — rule coderabbit: Question: Can `runningJobOf` return a replacement job before a cancelled launch’s continuation runs? The continuation calls `stopJobOfCancelledRun` after `launchWithRobotJs` resolves. That helper captures whichever job currently owns the process name, not an identity returned by the launch. If the original job has ended and another job now owns that name, cancellation could stop the replacement. (web/src/lib/robot-launch.ts:72-76, web/src/lib/robot-session.ts:150-165) Check: Inspect `launchWithRobotJs` and job notifications in `web/src/lib/robot-js.ts` at the reviewed revision. Check whether the original job can end and a replacement can start before the awaiting caller resumes. A focused test must verify that cancellation does not stop the replacement job. A guarantee that this ordering cannot occur would refute the concern. <!-- coderabbit-global-learning v1 gid=47c6de1a6cf86d00 scope=practice -->
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

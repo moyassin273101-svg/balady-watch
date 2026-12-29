@@ -102,7 +102,8 @@ cancellation and leaves it on a normal finish (`app/services/robot_errors.py`
 - **A run a browser launched** («تشغيل على جهازي») is held by no console: its tab learns the
   reason from its own heartbeat's 409. `run_cancelled` is the case of a run cancelled from
   another browser (a manager with `robots:cancel_any`): the tab should stop the robot it
-  started. Web: to be wired by the frontend session (today the tab only stops sending).
+  started. Web: the tab does so since `feat/web-consume-cancel-reason` (`robot-session.ts`;
+  `docs/features/case-detail.md` §8); the other codes only stop its heartbeat.
 - The 409 keeps its Arabic `detail` and the `X-Run-Id` header. A run that is not over
   (`queued`, or `ready` and not launched) answers 409 without a code.
 - Who learns it: the tab heartbeat still needs `robots:run` and the account's robot
@@ -161,7 +162,9 @@ Opened on the robot PC by its `robot_console` user (page guard and menu link:
 - **One process at a time:** nothing is reserved while a job runs. `startJob`'s promise
   ends the job for the page (finished, or faulted / stopped). The job is remembered while
   the tab lives, also when the user moves to another page and back.
-- **On `stop_run`:** a heartbeat whose answer has `stop_run: true` for the run the page
+- **On `stop_run`:** a heartbeat whose answer has `stop_run: true`, or
+  `ended_reason: "cancelled"` (the platform sends both for a cancelled run; either is the
+  same single stop, `robot-console-api.ts`), for the run the page
   shows (an answer about an older run is dropped) stops that run's process through Robot JS:
   `UiPathRobot.stopProcess(process)`, which in `@uipath/robot` 1.3.3 stops **by process, not
   by job**, so `robot-js.ts` keeps the `RobotProcess` of each process it started, by name,

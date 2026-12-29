@@ -49,14 +49,21 @@ export async function cancelRobotRun(runId: number): Promise<void> {
 
 /**
  * POST /robot-runs/{id}/heartbeat. "stopped" when the run is no longer active (409) or
- * gone (404): the caller stops sending. Network and other errors keep the heartbeat going.
+ * gone (404): the caller stops sending. "cancelled" when the 409 says why and the reason is
+ * `run_cancelled` (maybe from another browser): the caller also stops the robot it started.
+ * The other reasons (run_completed, run_failed, run_expired) and a 409 without a code are
+ * "stopped". Network and other errors keep the heartbeat going.
  */
-export async function sendHeartbeat(runId: number): Promise<"ok" | "stopped" | "error"> {
+export type HeartbeatOutcome = "ok" | "stopped" | "cancelled" | "error";
+
+export async function sendHeartbeat(runId: number): Promise<HeartbeatOutcome> {
   try {
     await apiFetch<null>(`/robot-runs/${runId}/heartbeat`, { method: "POST" });
     return "ok";
   } catch (cause) {
-    if (cause instanceof ApiError && (cause.status === 409 || cause.status === 404)) return "stopped";
+    if (!(cause instanceof ApiError)) return "error";
+    if (cause.status === 409 && cause.code === "run_cancelled") return "cancelled";
+    if (cause.status === 409 || cause.status === 404) return "stopped";
     return "error";
   }
 }

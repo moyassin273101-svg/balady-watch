@@ -1,9 +1,8 @@
 "use client";
 
 import { cancelRobotRun, relaunchRobotRun } from "./robot";
-import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
-import { hasRunningProcess, launchWithRobotJs, stopCurrentProcess, type RobotJsOutcome } from "./robot-js";
-import { getRobotSession, startRobotSession, stopRobotSession } from "./robot-session";
+import { hasRunningProcess, launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
+import { getRobotSession, startRobotSession, stopProcessWithin, stopRobotSession } from "./robot-session";
 import type { RobotRunStarted } from "@/types";
 
 /** i18n key of the Arabic message for a Robot JS launch failure. */
@@ -13,18 +12,16 @@ const LAUNCH_ERROR_KEYS: Record<Exclude<RobotJsOutcome, "started">, string> = {
   busy: "robot.launchError.busy",
   failed: "robot.launchError.failed",
 };
+/** The same failures when the run could not be cancelled either: the message does not say it was. */
+const LAUNCH_ERROR_NOT_CANCELLED_KEYS: typeof LAUNCH_ERROR_KEYS = {
+  missing: "robot.launchErrorNotCancelled.missing",
+  processMissing: "robot.launchErrorNotCancelled.processMissing",
+  busy: "robot.launchErrorNotCancelled.busy",
+  failed: "robot.launchErrorNotCancelled.failed",
+};
 
 /** i18n key: the run is cancelled, but the stop of the process this tab started is not confirmed. */
 export const CANCEL_STOP_UNSURE = "robot.cancelStopUnsure";
-
-/**
- * Ask Robot JS to stop the process and wait at most ROBOT_ANSWER_MS: with no answer (the
- * consent prompt, a robot that hangs) the stop counts as not taken, so the card never
- * stays waiting for a run the platform has already cancelled.
- */
-function stopWithin(processName: string): Promise<boolean> {
-  return within(stopCurrentProcess(processName).catch(() => false), ROBOT_ANSWER_MS, false);
-}
 
 /** i18n key: this tab is already starting this very run. */
 export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
@@ -74,11 +71,17 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
     if (cancelled) {
       // Nothing started, or the job has already ended by itself: no stop and no message.
       if (outcome !== "started" || !hasRunningProcess(launch.process_name)) return null;
-      return (await stopWithin(launch.process_name)) ? null : CANCEL_STOP_UNSURE;
+      return (await stopProcessWithin(launch.process_name)) ? null : CANCEL_STOP_UNSURE;
     }
     if (outcome !== "started") {
-      await cancelRobotRun(runId).catch(() => undefined);
-      return LAUNCH_ERROR_KEYS[outcome];
+      // The message says the run was cancelled only when the platform accepted the cancel.
+      // Any refusal counts as not cancelled, also of a run that was over already: the
+      // message then asks the user to look at the card, and never claims a cancel.
+      const accepted = await cancelRobotRun(runId).then(
+        () => true,
+        () => false,
+      );
+      return (accepted ? LAUNCH_ERROR_KEYS : LAUNCH_ERROR_NOT_CANCELLED_KEYS)[outcome];
     }
   }
   startRobotSession(runId, launch);
@@ -113,5 +116,5 @@ export async function cancelRunFromCard(runId: number): Promise<boolean | null> 
   if (!session) return null;
   if (now === session) stopRobotSession();
   if (session.processName === null || !hasRunningProcess(session.processName)) return null;
-  return stopWithin(session.processName);
+  return stopProcessWithin(session.processName);
 }

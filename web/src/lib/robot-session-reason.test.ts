@@ -1,0 +1,264 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { RobotLaunch, RobotRunStarted } from "@/types";
+
+/**
+ * Why a run this tab launched is over (the heartbeat's 409 `code`, #172), with the real
+ * lib/robot-js.ts over a fake UiPathRobot: what reaches the robot is what is counted.
+ */
+const robot = vi.hoisted(() => ({
+  sendHeartbeat: vi.fn(),
+  abandonRun: vi.fn(),
+  cancelRobotRun: vi.fn(),
+  relaunchRobotRun: vi.fn(),
+}));
+vi.mock("./robot", () => robot);
+const sdk = vi.hoisted(() => ({
+  settings: { disableTelemetry: false },
+  on: vi.fn(),
+  init: vi.fn(),
+  getProcesses: vi.fn(),
+  createJob: vi.fn((id: string) => ({ id })),
+  startJob: vi.fn(),
+  stopProcess: vi.fn(),
+}));
+vi.mock("@uipath/robot", () => ({ UiPathRobot: sdk }));
+
+const PROCESS = { id: "p1", name: "Balady_License" };
+const BEAT_MS = 15_000;
+
+function started(provider: RobotLaunch["provider"] = "uipath"): RobotRunStarted {
+  const launch: RobotLaunch = {
+    provider,
+    mode: "attended",
+    process_name: PROCESS.name,
+    launch_token: "tok",
+    heartbeat_seconds: 15,
+    input_arguments: { in_BW_Input: "{}" },
+  };
+  return { run_id: 7, status: "ready", queue_position: null, start_before: null, launch };
+}
+
+/** Fresh modules (no job left from another test), with run 7 launched from this tab. */
+async function launched(provider: RobotLaunch["provider"] = "uipath") {
+  vi.resetModules();
+  const launchLib = await import("./robot-launch");
+  const session = await import("./robot-session");
+  let endJob: () => void = () => undefined;
+  sdk.startJob.mockReturnValue(new Promise<void>((resolve) => (endJob = resolve)));
+  await expect(launchLib.launchStartedRun(started(provider))).resolves.toBeNull();
+  expect(session.getRobotSession()?.runId).toBe(7);
+  return { ...launchLib, ...session, endJob };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  sdk.getProcesses.mockResolvedValue([PROCESS]);
+  sdk.stopProcess.mockResolvedValue(undefined);
+  robot.sendHeartbeat.mockResolvedValue("ok");
+  robot.cancelRobotRun.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
+  it("stops the run's process on this device once, and the heartbeats", async () => {
+    const tab = await launched();
+    robot.sendHeartbeat.mockResolvedValue("cancelled"); // e.g. a manager, from another browser
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    expect(sdk.stopProcess).toHaveBeenCalledWith(PROCESS);
+    expect(tab.getRobotSession()).toBeNull();
+    await vi.advanceTimersByTimeAsync(4 * BEAT_MS);
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(1);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the robot once when the card's own cancel and the heartbeat both see it", async () => {
+    const tab = await launched();
+    let accept: () => void = () => undefined;
+    robot.cancelRobotRun.mockReturnValueOnce(new Promise<void>((resolve) => (accept = resolve)));
+    const fromCard = tab.cancelRunFromCard(7);
+    robot.sendHeartbeat.mockResolvedValue("cancelled"); // the beat learns it before the card's answer
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    accept();
+    await expect(fromCard).resolves.toBe(true); // the card joins the stop already sent
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for no stop when the job had already ended by itself", async () => {
+    const tab = await launched();
+    tab.endJob();
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(tab.getRobotSession()).toBeNull();
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+  });
+
+  it("says so on the run when the robot never answers the stop, and sends no more heartbeats", async () => {
+    const tab = await launched();
+    const heard = vi.fn();
+    tab.subscribeRobotSession(heard);
+    sdk.stopProcess.mockReturnValue(new Promise(() => undefined)); // e.g. the consent prompt
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(BEAT_MS + 20_000);
+    expect(tab.getStopUnsureRun()).toBeNull(); // still trying
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(tab.getStopUnsureRun()).toBe(7);
+    expect(heard).toHaveBeenCalledTimes(2); // the session ended; the card is told the stop is unsure
+    expect(tab.getRobotSession()).toBeNull();
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1); // one request, still unanswered
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when the robot refuses the stop, and says nothing once it takes it", async () => {
+    const tab = await launched();
+    sdk.stopProcess.mockRejectedValueOnce(new Error("refused")).mockResolvedValue(undefined);
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BEAT_MS); // the next attempt, a heartbeat period later
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(2);
+    expect(tab.getStopUnsureRun()).toBeNull();
+  });
+
+  it("stops asking after three refusals and says so; the next launch here clears the message", async () => {
+    const tab = await launched();
+    sdk.stopProcess.mockRejectedValue(new Error("refused"));
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(tab.CANCELLED_STOP_ATTEMPTS);
+    expect(tab.getStopUnsureRun()).toBe(7);
+    tab.startRobotSession(8, started("mock").launch as RobotLaunch);
+    expect(tab.getStopUnsureRun()).toBeNull();
+    tab.stopRobotSession();
+  });
+
+  it("never stops a later run's job of the same process: the job ended and run 8 started between two attempts", async () => {
+    const tab = await launched();
+    sdk.stopProcess.mockRejectedValueOnce(new Error("refused")).mockResolvedValue(undefined);
+    robot.sendHeartbeat.mockResolvedValueOnce("cancelled").mockResolvedValue("ok");
+    await vi.advanceTimersByTimeAsync(BEAT_MS); // run 7: cancelled, first stop refused
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    tab.endJob(); // run 7's job ends by itself while the tab waits to ask again
+    await vi.advanceTimersByTimeAsync(0);
+    sdk.startJob.mockReturnValue(new Promise(() => undefined));
+    await expect(tab.launchStartedRun({ ...started(), run_id: 8 })).resolves.toBeNull();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1); // nothing reached run 8's job
+    expect(tab.getRobotSession()?.runId).toBe(8);
+    expect(tab.getStopUnsureRun()).toBeNull();
+    tab.stopRobotSession();
+  });
+
+  it("does not bring the message back after a later launch here cleared it", async () => {
+    const tab = await launched();
+    sdk.stopProcess.mockRejectedValue(new Error("refused"));
+    robot.sendHeartbeat.mockResolvedValueOnce("cancelled").mockResolvedValue("ok");
+    await vi.advanceTimersByTimeAsync(BEAT_MS); // run 7's stop is still being asked
+    tab.startRobotSession(8, started("mock").launch as RobotLaunch);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(tab.CANCELLED_STOP_ATTEMPTS); // the job itself is still asked
+    expect(tab.getStopUnsureRun()).toBeNull();
+    tab.stopRobotSession();
+  });
+
+  it("leaves a job the robot console of this tab started for the same process: the session's own job is over", async () => {
+    const tab = await launched();
+    const robotJs = await import("./robot-js");
+    tab.endJob(); // run 7's job ended, the platform has not heard: the session still beats
+    await vi.advanceTimersByTimeAsync(0);
+    sdk.startJob.mockReturnValue(new Promise(() => undefined));
+    const other = { ...started().launch } as RobotLaunch; // e.g. a run the console reserved
+    await expect(robotJs.startWithRobotJs(other)).resolves.toMatchObject({ outcome: "started" });
+    expect(tab.getRobotSession()?.runId).toBe(7);
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(tab.getRobotSession()).toBeNull();
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+    expect(tab.getStopUnsureRun()).toBeNull();
+  });
+
+  it("takes the message away when the robot takes the stop late and the job ends", async () => {
+    const tab = await launched();
+    let take: () => void = () => undefined;
+    sdk.stopProcess.mockReturnValue(new Promise<void>((resolve) => (take = resolve))); // the consent prompt
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(tab.getStopUnsureRun()).toBe(7);
+    take(); // the user answers the prompt at last
+    tab.endJob();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tab.getStopUnsureRun()).toBeNull();
+  });
+
+  it("ignores a late answer about the previous run: the run launched since keeps its session and its job", async () => {
+    const tab = await launched();
+    const robotJs = await import("./robot-js");
+    let answer: (outcome: string) => void = () => undefined;
+    robot.sendHeartbeat.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await vi.advanceTimersByTimeAsync(BEAT_MS); // run 7's heartbeat is on its way
+    tab.endJob();
+    await vi.advanceTimersByTimeAsync(0);
+    sdk.startJob.mockReturnValue(new Promise(() => undefined));
+    await expect(tab.launchStartedRun({ ...started(), run_id: 8 })).resolves.toBeNull();
+    const job8 = robotJs.runningJobOf(PROCESS.name);
+    answer("cancelled"); // run 7 was cancelled: answered only now
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+    expect(tab.getRobotSession()?.runId).toBe(8);
+    expect(job8).not.toBeNull();
+    expect(robotJs.runningJobOf(PROCESS.name)).toBe(job8); // run 8's job still runs
+    expect(tab.getStopUnsureRun()).toBeNull();
+    expect(robot.sendHeartbeat).toHaveBeenCalledWith(8); // and run 8 is still kept alive
+    tab.stopRobotSession();
+  });
+
+  it("says nothing when the job ends by itself between two attempts", async () => {
+    const tab = await launched();
+    sdk.stopProcess.mockRejectedValue(new Error("refused"));
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    tab.endJob();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    expect(tab.getStopUnsureRun()).toBeNull();
+  });
+
+  it("has no process to stop for a mock run: only the heartbeats stop", async () => {
+    const tab = await launched("mock");
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(tab.getRobotSession()).toBeNull();
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+  });
+});
+
+describe("the heartbeat says the run is over for another reason", () => {
+  // lib/robot.ts answers "stopped" for run_completed, run_failed, run_expired, a 409 with no code and a 404.
+  it("stops the heartbeats and leaves the process alone", async () => {
+    const tab = await launched();
+    robot.sendHeartbeat.mockResolvedValue("stopped");
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(tab.getRobotSession()).toBeNull();
+    await vi.advanceTimersByTimeAsync(4 * BEAT_MS);
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(1);
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+  });
+
+  it("keeps beating, and stops nothing, through an error", async () => {
+    const tab = await launched();
+    robot.sendHeartbeat.mockResolvedValue("error");
+    await vi.advanceTimersByTimeAsync(2 * BEAT_MS);
+    expect(tab.getRobotSession()?.runId).toBe(7);
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(2);
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+  });
+});

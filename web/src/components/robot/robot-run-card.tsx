@@ -5,6 +5,7 @@ import { Check, Circle, Loader2, X, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useRobotAction } from "@/hooks/use-robot-action";
+import { useRobotStopUnsure } from "@/hooks/use-robot-session";
 import { formatDateTime } from "@/lib/datetime";
 import { robotStepLabel } from "@/lib/robot";
 import { cancelGateStep, runCardActions, type CancelGate, type CancelGateEvent } from "@/lib/robot-cancel";
@@ -38,6 +39,8 @@ interface RobotRunCardProps {
 
 export function RobotRunCard({ run, canRun, launchedHere, onChange }: RobotRunCardProps) {
   const t = useTranslate();
+  // Cancelled from another browser, and the robot this tab started did not take the stop.
+  const stopUnsure = useRobotStopUnsure() === run.id;
   return (
     <article className="space-y-3 rounded-lg border border-line p-3">
       <header className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -54,6 +57,11 @@ export function RobotRunCard({ run, canRun, launchedHere, onChange }: RobotRunCa
         </p>
       )}
       {launchedHere && <p className="text-xs text-warning-ink">{t("robot.launchedHere")}</p>}
+      {stopUnsure && (
+        <p role="alert" className="text-sm text-danger-ink">
+          {t("robot.cancelStopUnsure")}
+        </p>
+      )}
       <RobotRunSteps steps={run.steps} />
       <RobotRunActions run={run} canRun={canRun} launchedHere={launchedHere} onChange={onChange} />
     </article>

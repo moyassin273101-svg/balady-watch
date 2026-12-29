@@ -11,6 +11,7 @@ const robotJs = vi.hoisted(() => ({
   launchWithRobotJs: vi.fn(),
   stopCurrentProcess: vi.fn(),
   hasRunningProcess: vi.fn(),
+  runningJobOf: vi.fn(),
 }));
 vi.mock("./robot-js", () => robotJs);
 
@@ -401,4 +402,15 @@ describe("a launch turned away", () => {
     expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
     expect(getRobotSession()).toBeNull();
   });
+
+  it.each(["busy", "missing", "processMissing", "failed"])(
+    "does not say the run was cancelled when the cancel after a %s start is refused or lost",
+    async (outcome) => {
+      robotJs.launchWithRobotJs.mockResolvedValue(outcome);
+      robot.cancelRobotRun.mockRejectedValue(new Error("network"));
+      await expect(launchStartedRun(uipath())).resolves.toBe(`robot.launchErrorNotCancelled.${outcome}`);
+      expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
+      expect(getRobotSession()).toBeNull();
+    },
+  );
 });

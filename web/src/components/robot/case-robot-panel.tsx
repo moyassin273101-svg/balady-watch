@@ -8,17 +8,20 @@ import { PanelError } from "@/components/ui/screen-state";
 import { useRobotSession } from "@/hooks/use-robot-session";
 import { panelErrorMessage, panelState } from "@/lib/panel-state";
 import { isActiveRun, openRobotTask } from "@/lib/robot";
-import { stopRobotSession } from "@/lib/robot-session";
+import { endSessionOfFinishedRun } from "@/lib/robot-session";
 import type { CaseDetail, RobotRunDetail } from "@/types";
 
 import { RobotRunButton } from "./robot-run-button";
 import { RobotRunCard } from "./robot-run-card";
 
-/** Stop heartbeats once the run this tab launched has finished. */
+/**
+ * End the tab's session once the run it launched has finished; a cancelled run's robot is
+ * stopped first (lib/robot-session.ts `endSessionOfFinishedRun`, which decides everything).
+ */
 function useStopFinishedSession(runId: number | undefined, runs: RobotRunDetail[]): void {
   const sessionRun = runId === undefined ? undefined : runs.find((run) => run.id === runId);
   useEffect(() => {
-    if (sessionRun && !isActiveRun(sessionRun.status)) stopRobotSession();
+    if (sessionRun) endSessionOfFinishedRun([sessionRun]);
   }, [sessionRun]);
 }
 

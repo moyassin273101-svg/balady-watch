@@ -29,6 +29,11 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let stopUnsure: RobotSession | null = null;
 /** The session kept alive while its cancelled run's job is asked to stop, with that work (null: none). */
 let ending: { session: RobotSession; done: Promise<void> } | null = null;
+/**
+ * The session of every run this tab started a job for, by run id, kept while that job runs:
+ * a cancel accepted later finds the run's job whichever run holds the tab's session by then.
+ */
+const jobSessions = new Map<number, RobotSession>();
 /** Counts the launches from this tab: a stop still in progress for an older run says nothing after a newer one. */
 let launches = 0;
 /** How many times a cancelled run's process is asked to stop before the tab says it could not. */
@@ -94,15 +99,16 @@ function finishSession(session: RobotSession, cancelled: boolean): Promise<void>
 
 /**
  * The run was cancelled from this tab and the platform accepted it (lib/robot-launch.ts):
- * if it is the session's run, it ends as for a cancel learnt from the platform. `before` is
- * the tab's session when the cancel was sent: if it was the run's and another launch has
- * replaced it since, the job it started is still that run's to stop (by job, as always),
- * and the newer run keeps its session.
+ * if it is the session's run, it ends as for a cancel learnt from the platform. If another
+ * launch has replaced the run's session, whenever that happened, the job this tab started
+ * for the run is still that run's to stop (found by run id; by job, as always), and the
+ * newer run keeps its session.
  */
-export function endSessionOfCancelledRun(runId: number, before: RobotSession | null = null): Promise<void> {
+export function endSessionOfCancelledRun(runId: number): Promise<void> {
   if (current?.runId === runId) return finishSession(current, true);
-  if (before === null || before.runId !== runId || before.processName === null) return Promise.resolve();
-  return ending?.session === before ? ending.done : stopCancelled(before, before.processName);
+  const session = jobSessions.get(runId);
+  if (session === undefined || session.processName === null) return Promise.resolve();
+  return ending?.session === session ? ending.done : stopCancelled(session, session.processName);
 }
 
 /**
@@ -171,6 +177,8 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   const session = sessionOf(runId, launch);
   const { heartbeatSeconds } = session;
   current = session;
+  for (const [id, old] of jobSessions) if (!runsStill(old)) jobSessions.delete(id);
+  if (session.job !== null) jobSessions.set(runId, session);
   stopUnsure = null;
   launches += 1;
   timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);

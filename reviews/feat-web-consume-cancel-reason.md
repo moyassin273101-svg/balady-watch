@@ -1,6 +1,6 @@
 # Review: feat/web-consume-cancel-reason
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -43,6 +43,21 @@ changes requested
 1. **[major]** docs/features/case-detail.md:190 — rule coderabbit: Question: If run 7's heartbeat is pending when its job ends and run 8 starts the same process, can a late `run_cancelled` response stop run 8 or clear run 8's session? The required job isolation is documented at docs/features/case-detail.md:196-197, but `robot-session.ts` is not supplied. Check: Inspect the heartbeat completion handler in `web/src/lib/robot-session.ts`. Hold run 7's heartbeat pending, start run 8 after run 7's job ends, then resolve the old heartbeat as cancelled. Confirm that run 8 keeps its session and receives no stop request.
 2. **[major]** web/src/lib/robot-session.ts:79 — rule coderabbit: Question: Can a delayed stop confirmation terminate a later job of the same process? A cancellation heartbeat can start a stop request at web/src/lib/robot-session.ts:79. While its consent prompt remains open, the original job can end and the console can start another job. The identity check prevents another attempt, but it cannot withdraw the pending request. Check: Inspect `stopCurrentProcess` and the pinned UiPath SDK's `stopProcess` implementation. Confirm whether the pending request targets the original job or whichever job runs when consent arrives. A focused check should end job A, start job B of the same process, then approve A's pending stop. Job B must remain running. <!-- coderabbit-global-learning v1 gid=47c6de1a6cf86d00 scope=practice -->
 3. **[minor]** web/src/i18n/ar.json:309 — rule coderabbit: **Do not increase this oversized file's line count.** The supplied file reaches Line 1387. These six added lines increase a file that already exceeds the 300-line limit. Reduce its line count while retaining the translation keys, or obtain an explicit exception. As per coding guidelines: “File size: 300 lines (tests 500), a function 60; oversized files only shrink.”
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+**Extra round (owner decision 2026-12-29):** round 4 of feat/web-consume-cancel-reason, reviewer coderabbit - round 3 (coderabbit-cli) left 2 majors as questions and 1 minor, none an open bug; the sequence of finding 1 (a late run_cancelled answer about the previous run) is now locked by a test in 0120dff, with no behaviour change. The owner authorized a fourth and final round in the conversation.
+
+## Round 4
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...0120dfffbc96 on 2026-12-29 13:45._
+
+### Verdict
+approve
+
+### Findings
+None.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

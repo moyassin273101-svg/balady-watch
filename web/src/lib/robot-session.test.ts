@@ -299,6 +299,21 @@ describe("a run cancelled while Robot JS is still starting it", () => {
     expect(getRobotSession()).toBeNull();
   });
 
+  it("tells the card's subscribers of that message, with no session to carry it", async () => {
+    const answer = slowStart();
+    const launched = launchStartedRun(uipath());
+    await cancelRunFromCard(7);
+    robotJs.stopCurrentProcess.mockResolvedValue(false);
+    const seen: (number | null)[] = []; // what useRobotStopUnsure reads at each notification
+    subscribeRobotSession(() => seen.push(getStopUnsureRun()));
+    answer("started");
+    await launched;
+    await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+    expect(robotJs.stopCurrentProcess).toHaveBeenCalledTimes(3);
+    expect(seen).toEqual([7]); // one notification, after the last refusal; no session started or ended
+    expect(getRobotSession()).toBeNull();
+  });
+
   it("never asks a later job of the process: the first stop is refused, the job ends and another starts before the retry", async () => {
     const answer = slowStart();
     const launched = launchStartedRun(uipath());

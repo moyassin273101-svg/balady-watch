@@ -199,6 +199,28 @@ describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
     expect(tab.getStopUnsureRun()).toBeNull();
   });
 
+  it("ignores a late answer about the previous run: the run launched since keeps its session and its job", async () => {
+    const tab = await launched();
+    const robotJs = await import("./robot-js");
+    let answer: (outcome: string) => void = () => undefined;
+    robot.sendHeartbeat.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await vi.advanceTimersByTimeAsync(BEAT_MS); // run 7's heartbeat is on its way
+    tab.endJob();
+    await vi.advanceTimersByTimeAsync(0);
+    sdk.startJob.mockReturnValue(new Promise(() => undefined));
+    await expect(tab.launchStartedRun({ ...started(), run_id: 8 })).resolves.toBeNull();
+    const job8 = robotJs.runningJobOf(PROCESS.name);
+    answer("cancelled"); // run 7 was cancelled: answered only now
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).not.toHaveBeenCalled();
+    expect(tab.getRobotSession()?.runId).toBe(8);
+    expect(job8).not.toBeNull();
+    expect(robotJs.runningJobOf(PROCESS.name)).toBe(job8); // run 8's job still runs
+    expect(tab.getStopUnsureRun()).toBeNull();
+    expect(robot.sendHeartbeat).toHaveBeenCalledWith(8); // and run 8 is still kept alive
+    tab.stopRobotSession();
+  });
+
   it("says nothing when the job ends by itself between two attempts", async () => {
     const tab = await launched();
     sdk.stopProcess.mockRejectedValue(new Error("refused"));

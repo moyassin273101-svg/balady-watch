@@ -228,11 +228,22 @@ describe("cancelRunFromCard", () => {
     expect(getStopUnsureRun()).toBeNull();
   });
 
-  it("leaves another run launched here while the cancel was sent: its session and its process", async () => {
+  it("still stops its own job when another run was launched here while the cancel was sent, and leaves that run", async () => {
     await launchStartedRun(uipath());
     robot.cancelRobotRun.mockImplementationOnce(async () => {
-      await launchStartedRun(started({ run_id: 8, launch: launch({ provider: "uipath" }) }));
+      // Run 8, another process, takes the tab's session before run 7's cancel is answered.
+      await launchStartedRun(started({ run_id: 8, launch: launch({ provider: "uipath", process_name: "Other" }) }));
     });
+    await cancelRunFromCard(7);
+    await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+    expect(robotJs.stopCurrentProcess.mock.calls).toEqual([["Balady_License"]]); // run 7's, once
+    expect(getRobotSession()?.runId).toBe(8);
+    expect(robot.sendHeartbeat).toHaveBeenCalledWith(8);
+    expect(robot.sendHeartbeat).not.toHaveBeenCalledWith(7);
+  });
+
+  it("asks nothing of a run that never had a session here when another run holds it", async () => {
+    await launchStartedRun(started({ run_id: 8, launch: launch({ provider: "uipath" }) }));
     await cancelRunFromCard(7);
     await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
     expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
@@ -286,6 +297,21 @@ describe("a run cancelled while Robot JS is still starting it", () => {
     expect(robotJs.stopCurrentProcess).toHaveBeenCalledTimes(3);
     expect(getStopUnsureRun()).toBe(7);
     expect(getRobotSession()).toBeNull();
+  });
+
+  it("never asks a later job of the process: the first stop is refused, the job ends and another starts before the retry", async () => {
+    const answer = slowStart();
+    const launched = launchStartedRun(uipath());
+    await cancelRunFromCard(7);
+    robotJs.stopCurrentProcess.mockResolvedValue(false);
+    answer("started");
+    await launched;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(robotJs.stopCurrentProcess).toHaveBeenCalledTimes(1); // refused
+    robotJs.runningJobOf.mockReturnValue({ job: 2 }); // run 7's job is over; the name now holds another job
+    await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+    expect(robotJs.stopCurrentProcess).toHaveBeenCalledTimes(1);
+    expect(getStopUnsureRun()).toBeNull();
   });
 
   it("stops nothing and cancels nothing again when the start fails after the cancel", async () => {

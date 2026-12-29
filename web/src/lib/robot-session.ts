@@ -94,10 +94,15 @@ function finishSession(session: RobotSession, cancelled: boolean): Promise<void>
 
 /**
  * The run was cancelled from this tab and the platform accepted it (lib/robot-launch.ts):
- * if it is the session's run, it ends as for a cancel learnt from the platform.
+ * if it is the session's run, it ends as for a cancel learnt from the platform. `before` is
+ * the tab's session when the cancel was sent: if it was the run's and another launch has
+ * replaced it since, the job it started is still that run's to stop (by job, as always),
+ * and the newer run keeps its session.
  */
-export function endSessionOfCancelledRun(runId: number): Promise<void> {
-  return current?.runId === runId ? finishSession(current, true) : Promise.resolve();
+export function endSessionOfCancelledRun(runId: number, before: RobotSession | null = null): Promise<void> {
+  if (current?.runId === runId) return finishSession(current, true);
+  if (before === null || before.runId !== runId || before.processName === null) return Promise.resolve();
+  return ending?.session === before ? ending.done : stopCancelled(before, before.processName);
 }
 
 /**

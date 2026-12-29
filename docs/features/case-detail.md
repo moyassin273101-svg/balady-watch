@@ -209,6 +209,8 @@ A failed action shows the API's message under the form; nothing is retried.
     heartbeat. A run cancelled while Robot JS is still starting it gets no session; the job
     that started after all is stopped the same way (attempts and message included), and the
     session of another run launched meanwhile is not touched.
+    A run whose session another launch replaced while its cancel was being sent still has its
+    own job stopped; the newer run keeps its session.
   - **One job of a process per tab.** Robot JS stops by process, so `robot-js.ts` accepts
     no start while a start or a stop of the process is in flight, or while its job runs and
     the robot has not taken a stop for it. «تشغيل على جهازي» then answers

@@ -2,7 +2,7 @@
 
 import { cancelRobotRun, relaunchRobotRun } from "./robot";
 import { launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
-import { endSessionOfCancelledRun, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
+import { endSessionOfCancelledRun, getRobotSession, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
 import type { RobotRunStarted } from "@/types";
 
 /** i18n key of the Arabic message for a Robot JS launch failure. */
@@ -99,11 +99,13 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
  * the stop or the attempts are used up (the card then asks the user to check the robot PC:
  * `getStopUnsureRun`). The card does not wait for that. A run whose launch request or start
  * is still on its way here is only marked: `launchStartedRun` starts nothing for it, or
- * stops what did start. Another run's session and job are never touched.
+ * stops what did start. Another run's session and job are never touched, also when that
+ * run was launched here while the cancel was sent: the cancelled run's job is still stopped.
  * A refused cancel throws and stops nothing.
  */
 export async function cancelRunFromCard(runId: number): Promise<void> {
+  const before = getRobotSession(); // the run's own session may be replaced while the cancel is sent
   await cancelRobotRun(runId);
   cancelledHere.add(runId);
-  void endSessionOfCancelledRun(runId);
+  void endSessionOfCancelledRun(runId, before);
 }

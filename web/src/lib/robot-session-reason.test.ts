@@ -87,7 +87,8 @@ describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
     robot.sendHeartbeat.mockResolvedValue("cancelled"); // the beat learns it before the card's answer
     await vi.advanceTimersByTimeAsync(BEAT_MS);
     accept();
-    await expect(fromCard).resolves.toBe(true); // the card joins the stop already sent
+    await expect(fromCard).resolves.toBeUndefined(); // the card's cancel joins the stop already sent
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
   });
 
@@ -100,20 +101,49 @@ describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
     expect(sdk.stopProcess).not.toHaveBeenCalled();
   });
 
-  it("says so on the run when the robot never answers the stop, and sends no more heartbeats", async () => {
+  it("keeps the session and its heartbeats while a stop is never answered, then says so and ends", async () => {
     const tab = await launched();
     const heard = vi.fn();
     tab.subscribeRobotSession(heard);
     sdk.stopProcess.mockReturnValue(new Promise(() => undefined)); // e.g. the consent prompt
     robot.sendHeartbeat.mockResolvedValue("cancelled");
-    await vi.advanceTimersByTimeAsync(BEAT_MS + 20_000);
+    await vi.advanceTimersByTimeAsync(BEAT_MS + 20_000); // the first attempt got no answer in time
+    expect(tab.getRobotSession()?.runId).toBe(7);
     expect(tab.getStopUnsureRun()).toBeNull(); // still trying
+    await vi.advanceTimersByTimeAsync(2 * BEAT_MS);
+    expect(tab.getRobotSession()?.runId).toBe(7);
+    expect(robot.sendHeartbeat.mock.calls.length).toBeGreaterThan(2); // the heartbeats go on meanwhile
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(tab.getStopUnsureRun()).toBe(7);
-    expect(heard).toHaveBeenCalledTimes(2); // the session ended; the card is told the stop is unsure
     expect(tab.getRobotSession()).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(2); // the card is told the stop is unsure; then the session ended
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1); // one request, still unanswered
-    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(1);
+    const beats = robot.sendHeartbeat.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(beats); // none after the session ended
+  });
+
+  it("ends the session once the robot takes the stop, with one stop however many heartbeats saw the cancel", async () => {
+    const tab = await launched();
+    const ended = vi.fn(() => tab.getRobotSession());
+    tab.subscribeRobotSession(ended);
+    let take: () => void = () => undefined;
+    sdk.stopProcess.mockReturnValue(new Promise<void>((resolve) => (take = resolve)));
+    robot.sendHeartbeat.mockResolvedValue("cancelled");
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(tab.getRobotSession()?.runId).toBe(7); // asked, not yet confirmed: the session stays
+    await vi.advanceTimersByTimeAsync(BEAT_MS); // a second heartbeat says cancelled again
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+    take();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tab.getRobotSession()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(ended).toHaveBeenCalledTimes(1); // ended once
+    expect(ended).toHaveReturnedWith(null);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    expect(tab.getStopUnsureRun()).toBeNull();
+    expect(robot.sendHeartbeat).toHaveBeenCalledTimes(2);
   });
 
   it("asks again when the robot refuses the stop, and says nothing once it takes it", async () => {
@@ -122,8 +152,10 @@ describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
     robot.sendHeartbeat.mockResolvedValue("cancelled");
     await vi.advanceTimersByTimeAsync(BEAT_MS);
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
+    expect(tab.getRobotSession()?.runId).toBe(7); // refused: the session waits for the next attempt
     await vi.advanceTimersByTimeAsync(BEAT_MS); // the next attempt, a heartbeat period later
     expect(sdk.stopProcess).toHaveBeenCalledTimes(2);
+    expect(tab.getRobotSession()).toBeNull();
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(sdk.stopProcess).toHaveBeenCalledTimes(2);
     expect(tab.getStopUnsureRun()).toBeNull();
@@ -193,10 +225,14 @@ describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
     robot.sendHeartbeat.mockResolvedValue("cancelled");
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(tab.getStopUnsureRun()).toBe(7);
+    const heard = vi.fn(() => tab.getStopUnsureRun());
+    tab.subscribeRobotSession(heard);
     take(); // the user answers the prompt at last
     tab.endJob();
     await vi.advanceTimersByTimeAsync(0);
     expect(tab.getStopUnsureRun()).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(1); // told when the job ended: the card reads again, with no other render
+    expect(heard).toHaveReturnedWith(null);
   });
 
   it("ignores a late answer about the previous run: the run launched since keeps its session and its job", async () => {

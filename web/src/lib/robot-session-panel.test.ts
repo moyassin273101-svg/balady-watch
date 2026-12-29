@@ -76,8 +76,8 @@ describe("the case page is open and the run is cancelled from another browser", 
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
     expect(sdk.stopProcess).toHaveBeenCalledWith(PROCESS);
     expect(tab.getRobotSession()).toBeNull();
-    // Decided in one step: the heartbeats end at once and the stop reaches the robot in the same tick.
-    expect(order).toEqual(["session ended", "stop asked"]);
+    // The session ends only after the robot took the stop.
+    expect(order).toEqual(["stop asked", "session ended"]);
     await vi.advanceTimersByTimeAsync(4 * BEAT_MS);
     expect(api.sendHeartbeat).not.toHaveBeenCalled(); // the heartbeats ended with the session
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
@@ -107,19 +107,23 @@ describe("the case page is open and the run is cancelled from another browser", 
 
   it("is one stop when the card's own cancel in this tab and the list both see it", async () => {
     const tab = await caseOpen();
-    await expect(tab.cancelRunFromCard(7)).resolves.toBe(true);
+    await expect(tab.cancelRunFromCard(7)).resolves.toBeUndefined();
     tab.endSessionOfFinishedRun([{ id: 7, status: "cancelled" }]);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
   });
 
-  it("asks again when the robot refuses, then says so on the card, as for the heartbeat", async () => {
+  it("asks again when the robot refuses, keeps the session meanwhile, then says so on the card", async () => {
     const tab = await caseOpen();
     sdk.stopProcess.mockRejectedValue(new Error("refused"));
     tab.endSessionOfFinishedRun([{ id: 7, status: "cancelled" }]);
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    tab.endSessionOfFinishedRun([{ id: 7, status: "cancelled" }]); // a refresh while the stop is asked again
+    expect(tab.getRobotSession()?.runId).toBe(7);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(sdk.stopProcess).toHaveBeenCalledTimes(tab.CANCELLED_STOP_ATTEMPTS);
     expect(tab.getStopUnsureRun()).toBe(7);
+    expect(tab.getRobotSession()).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | built (backend and web) |
-| Last updated | 2026-12-29: the launching tab stops its robot when its heartbeat says the run was cancelled (`run_cancelled`, also from another browser), and a launch error no longer says the run was cancelled when that cancel failed (`feat/web-consume-cancel-reason`, tests only, not in a browser). 2026-12-28: the run card's cancel button follows `can_cancel` (also a running run; `feat/web-cancel-button-running`, not checked in a browser). 2026-12-13: §5 checked against `web/src`, then the four web limits of §8 fixed (`fix/web-case-detail-gaps`) and checked in a browser as `admin` and `procurement` |
+| Last updated | 2026-12-29: robot launch and stop hardening in the launching tab (`fix/web-robot-launch-hardening`, tests only, not in a browser): a cancelled run keeps its session until the stop is confirmed or given up, see §8. 2026-12-29: the launching tab stops its robot when its heartbeat says the run was cancelled (`run_cancelled`, also from another browser), and a launch error no longer says the run was cancelled when that cancel failed (`feat/web-consume-cancel-reason`, tests only, not in a browser). 2026-12-28: the run card's cancel button follows `can_cancel` (also a running run; `feat/web-cancel-button-running`, not checked in a browser). 2026-12-13: §5 checked against `web/src`, then the four web limits of §8 fixed (`fix/web-case-detail-gaps`) and checked in a browser as `admin` and `procurement` |
 | Owners | backend: backend session · web: frontend session |
 | Design | `docs/DESIGN.md` §3, §6; `docs/API_CONTRACT_P2.md` (cases, agent steps, robot runs, event stream) |
 
@@ -182,43 +182,52 @@ A failed action shows the API's message under the form; nothing is retried.
   `can_run_robot` (`lib/robot-cancel.ts` `runCardActions`, `robot-cancel.test.ts`).
 - Cancelling a running run and the robot: a run a robot console holds is stopped by the
   console (`docs/features/robot-console.md`, "On `stop_run`"). A run launched from a
-  browser tab («تشغيل على جهازي») is stopped by that tab, in two ways. Cancelled **from that
-  tab** (`cancelRunFromCard`: the tab stops the process it started; if the robot does not take
-  the stop, or does not answer in 20 s, the card says so, `robot.cancelStopUnsure`; a job
-  that had already ended by itself needs no stop and gets no message). Cancelled **from
-  another browser** (a manager with `robots:cancel_any`): the tab's next heartbeat is
-  answered 409 `code: run_cancelled`, and `robot-session.ts` then stops the heartbeats and
-  the process it started for that run (once: a card cancel that sees it too joins the same
-  request; within one heartbeat period, 15 s by default). With the case page open, the
-  run list (refreshed every 5 s and on stream events) usually shows the cancel first: the
-  panel hands it to the same step (`endSessionOfFinishedRun`), so whichever of the two
-  learns it first stops the robot and the other finds the session gone. The other codes (`run_completed`,
-  `run_failed`, `run_expired`), a 409 without a code and a 404 only stop the heartbeats:
-  the platform decides, and nothing is left to stop. A stop the robot does not take there
-  (or does not answer in 20 s) is sent again after a heartbeat period, three times in all
-  (no heartbeat is left to ask again), always for the job the tab started for that run: another job of the same process (a
-  later run, a run the robot console in the same tab took) is never asked to stop. If the
-  job still runs after the last attempt, the run's card in that tab shows
-  `robot.cancelStopUnsure` until the job ends after all or the next launch from the tab. A run cancelled from that tab
-  while Robot JS is still starting it gets no heartbeat session, and its process is stopped
-  as soon as the start answers (`launchStartedRun`). Robot JS stops by process name, so
-  `robot-js.ts` runs one job of a process at a time in the tab: no start is accepted while
-  a start or a stop of the process is still in flight, or while its job runs and the robot
-  has not taken a stop for it. «تشغيل على جهازي» then answers `robot.launchError.busy` and
-  asks the platform to cancel the new run, instead of a stop reaching the wrong run's job.
-  Every launch error (`busy`, `missing`, `processMissing`, `failed`) says the run was
-  cancelled and the account released only when that cancel was accepted; when the request
-  is refused or lost the message is `robot.launchErrorNotCancelled.*`: it says the cancel
-  did not go through and asks the user to cancel the run from its card. A second
-  «تشغيل على جهازي» for a run this tab is already launching sends no launch request
-  (`launchRunFromCard`: the request would replace the tokens of the job being started) and
-  shows `robot.launchError.alreadyStarting`. A start or a
-  stop Robot JS never answers keeps the process busy in that tab until the page is reloaded
-  (the card stops waiting for a stop after 20 s; the name stays held). A start reported as
-  missing components starts no job if Robot JS answers it later. A tab that was closed or
-  reloaded has forgotten the job it started: a run cancelled after that is not stopped by
-  anyone, so the confirm dialog still promises no stop and asks the user to check the robot
-  PC.
+  browser tab («تشغيل على جهازي») is stopped by that tab (`web/src/lib/robot-session.ts`):
+  - **How the tab learns of the cancel.** From its own card (`cancelRunFromCard`, once the
+    platform accepted the cancel), from its next heartbeat (409 `code: run_cancelled`, a
+    cancel from another browser; within one heartbeat period, 15 s by default), or from the
+    case page's run list (refreshed every 5 s and on stream events;
+    `endSessionOfFinishedRun`). All three go through one step (`finishSession`): whoever
+    comes second joins the stop already asked, so the robot is asked once.
+  - **The session waits for the stop.** A cancelled run whose job still runs keeps its
+    session, heartbeats included, while the tab asks Robot JS to stop the process: an
+    attempt the robot refuses or does not answer in 20 s is sent again after a heartbeat
+    period, three times in all. The session ends when the robot took the stop, when the job
+    ended, or after the last attempt; in that last case the run's card shows
+    `robot.cancelStopUnsure` (check the robot PC) until the job ends after all (`robot-js.ts`
+    tells the card when it does) or the next launch from the tab. The card's own cancel does
+    not wait for the robot: its button is free as soon as the platform accepted the cancel,
+    and the message comes from the session.
+  - **By job, never by name alone.** Every attempt is for the job the tab started for that
+    run: once it has ended, another job of the same process (a later run, a run the robot
+    console in the same tab took) is never asked to stop.
+  - **Other endings.** `run_completed`, `run_failed`, `run_expired`, a 409 without a code
+    and a 404 end the session and stop nothing: the platform decides.
+  - **Cancel and launch from the same tab.** A run this tab cancelled is never started: a
+    launch block that arrives after the accepted cancel (the launch request was answered
+    first, its answer came later; «تشغيل الروبوت» or «تشغيل على جهازي») starts no job and no
+    heartbeat. A run cancelled while Robot JS is still starting it gets no session; the job
+    that started after all is stopped the same way (attempts and message included), and the
+    session of another run launched meanwhile is not touched.
+  - **One job of a process per tab.** Robot JS stops by process, so `robot-js.ts` accepts
+    no start while a start or a stop of the process is in flight, or while its job runs and
+    the robot has not taken a stop for it. «تشغيل على جهازي» then answers
+    `robot.launchError.busy` and asks the platform to cancel the new run. Every launch error
+    (`busy`, `missing`, `processMissing`, `failed`) says the run was cancelled and the
+    account released only when that cancel was accepted; otherwise the message is
+    `robot.launchErrorNotCancelled.*`. A second «تشغيل على جهازي» for a run this tab is
+    already launching sends no launch request (`robot.launchError.alreadyStarting`).
+  - **Missing components.** Each call waiting for Robot JS when it reports
+    `missing-components` has its own entry: a check and a start that wait together are both
+    answered, and the process name is not left reserved. A start reported as missing starts
+    no job if Robot JS answers it later.
+  - **Not handled yet** (the second hardening PR): two tabs of one browser can start the
+    same process together (the one-job rule is per tab); a tab that was closed or reloaded
+    has forgotten the job it started, so a run cancelled after that is stopped by nobody and
+    the confirm dialog still promises no stop. Also: a start or a stop Robot JS never
+    answers keeps the process busy in that tab until the page is reloaded; while a cancelled
+    run's stop is still being asked, its card keeps the «launched here» note and shows no
+    "stopping" state.
 - **Evidence without upload permission (open, a backend/permissions decision):** a step with
   `requires_evidence` can be assigned to a role without `documents:create` (`procurement`,
   `regional_manager`, `finance_approver`). The page now says so instead of offering a picker

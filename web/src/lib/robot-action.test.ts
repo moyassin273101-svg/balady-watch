@@ -26,41 +26,30 @@ function card() {
 
 beforeEach(() => void vi.clearAllMocks());
 
-describe("the card when the cancel succeeds but the robot does not take the stop", () => {
-  it("clears the waiting state, refreshes the run and shows the message", async () => {
+describe("the card's cancel", () => {
+  it("clears the waiting state and refreshes the run once the cancel went through, without waiting for the robot", async () => {
     const { state, ui } = card();
-    launchLib.cancelRunFromCard.mockResolvedValue(false); // cancelled on the platform; stop not taken
-    await runRobotAction(cancelAction(7, ui.t), ui);
+    launchLib.cancelRunFromCard.mockResolvedValue(undefined);
+    await runRobotAction(cancelAction(7), ui);
     expect(launchLib.cancelRunFromCard).toHaveBeenCalledWith(7);
     expect(state.log).toEqual(["pending=true", "pending=false", "refresh"]);
-    expect(state.pending).toBe(false);
-    expect(state.refreshed).toBe(1);
-    expect(state.error).toBe("ar:robot.cancelStopUnsure");
+    expect(state).toMatchObject({ pending: false, error: null, refreshed: 1 });
   });
 
-  it("keeps the message on screen once the refreshed run is cancelled and has no button", () => {
+  it("keeps an action's message on screen once the refreshed run is cancelled and has no button", () => {
     const cancelled = { status: "cancelled", can_cancel: false } as const;
-    expect(runCardActions(cancelled, true, true, "ar:robot.cancelStopUnsure")).toEqual({
+    expect(runCardActions(cancelled, true, true, "ar:robot.launchError.busy")).toEqual({
       launch: false,
       cancel: false,
       visible: true,
     });
     expect(runCardActions(cancelled, true, true, null).visible).toBe(false);
   });
-});
-
-describe("the card's cancel in the other cases", () => {
-  it.each([true, null])("shows no message when the stop answered %s", async (stopped) => {
-    const { state, ui } = card();
-    launchLib.cancelRunFromCard.mockResolvedValue(stopped);
-    await runRobotAction(cancelAction(7, ui.t), ui);
-    expect(state).toMatchObject({ pending: false, error: null, refreshed: 1 });
-  });
 
   it("shows the API's message, stops waiting and refreshes when the cancel is refused", async () => {
     const { state, ui } = card();
     launchLib.cancelRunFromCard.mockRejectedValue(new Error("لا يمكن إلغاء هذا التشغيل"));
-    await runRobotAction(cancelAction(7, ui.t), ui);
+    await runRobotAction(cancelAction(7), ui);
     expect(state).toMatchObject({ pending: false, error: "لا يمكن إلغاء هذا التشغيل", refreshed: 1 });
   });
 });

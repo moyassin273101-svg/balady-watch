@@ -2,7 +2,7 @@
 
 import { abandonRun, isActiveRun, sendHeartbeat } from "./robot";
 import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
-import { runningJobOf, stopCurrentProcess } from "./robot-js";
+import { runningJobOf, stopCurrentProcess, subscribeRobotJobs } from "./robot-js";
 import type { RobotLaunch, RobotRunDetail } from "@/types";
 
 /** Default heartbeat period when the launch block does not give one (contract: 15 s). */
@@ -25,8 +25,10 @@ export interface RobotSession {
  */
 let current: RobotSession | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
-/** The session of the run cancelled elsewhere whose job this tab could not stop (null: none). */
+/** The session of the cancelled run whose job this tab could not stop (null: none). */
 let stopUnsure: RobotSession | null = null;
+/** The session kept alive while its cancelled run's job is asked to stop, with that work (null: none). */
+let ending: { session: RobotSession; done: Promise<void> } | null = null;
 /** Counts the launches from this tab: a stop still in progress for an older run says nothing after a newer one. */
 let launches = 0;
 /** How many times a cancelled run's process is asked to stop before the tab says it could not. */
@@ -42,19 +44,20 @@ function onPageHide(): void {
 }
 
 /**
- * Ask Robot JS to stop the process and wait at most ROBOT_ANSWER_MS: with no answer (the
- * consent prompt, a robot that hangs) the stop counts as not taken. A second request for
- * the same job joins the first (lib/robot-js.ts): the robot is asked once.
+ * Ask Robot JS to stop the session's process and wait at most ROBOT_ANSWER_MS: with no
+ * answer (the consent prompt, a robot that hangs) the stop counts as not taken. A second
+ * request for the same job joins the first (lib/robot-js.ts): the robot is asked once.
+ * Called only while the session's own job runs (`runsStill`), in the same task.
  */
-export function stopProcessWithin(processName: string): Promise<boolean> {
+function stopJobWithin(processName: string): Promise<boolean> {
   return within(stopCurrentProcess(processName).catch(() => false), ROBOT_ANSWER_MS, false);
 }
 
 /**
- * One heartbeat. The platform decides: when it says the run is over, this tab stops
- * sending. Only when it says the run was cancelled (maybe from another browser) is the
- * process this tab started for it stopped as well; a run that completed, failed or expired
- * has nothing to stop. A session already ended here (the card's own cancel) is left alone.
+ * One heartbeat. The platform decides: when it says the run is over, the session ends.
+ * Only when it says the run was cancelled (maybe from another browser) is the process this
+ * tab started for it stopped as well; a run that completed, failed or expired has nothing
+ * to stop. A session already ended here is left alone.
  */
 async function beat(session: RobotSession): Promise<void> {
   const outcome = await sendHeartbeat(session.runId);
@@ -64,17 +67,35 @@ async function beat(session: RobotSession): Promise<void> {
 
 /**
  * The platform says the session's run is over: the one way a session ends for that reason,
- * whoever learnt it first (the heartbeat, or the case page's run list). For a cancelled
- * run the stop of the session's own job is asked first, then the heartbeats end; the
- * attempts go on after that (`stopCancelled`). Whoever comes second finds the session
- * gone and does nothing: one stop, never two.
+ * whoever learnt it first (the heartbeat, the case page's run list, the card's own cancel).
+ * A cancelled run whose job still runs keeps its session, heartbeats included, until the
+ * robot took the stop, the job ended, or the attempts are used up (`stopCancelled`); only
+ * then does the session end. Whoever learns of the cancel meanwhile joins that same work:
+ * one stop, never two.
  */
 function finishSession(session: RobotSession, cancelled: boolean): Promise<void> {
   if (current !== session) return Promise.resolve();
+  if (ending?.session === session) return ending.done;
   const name = session.processName;
-  const stopped = cancelled && name !== null ? stopCancelled(session, name) : Promise.resolve();
-  stopRobotSession();
-  return stopped;
+  if (!cancelled || name === null || !runsStill(session)) {
+    stopRobotSession();
+    return Promise.resolve();
+  }
+  const done = stopCancelled(session, name).then(() => {
+    if (ending?.session === session) ending = null;
+    // Another run launched here meanwhile has replaced the session: it is not this one's to end.
+    if (current === session) stopRobotSession();
+  });
+  ending = { session, done };
+  return done;
+}
+
+/**
+ * The run was cancelled from this tab and the platform accepted it (lib/robot-launch.ts):
+ * if it is the session's run, it ends as for a cancel learnt from the platform.
+ */
+export function endSessionOfCancelledRun(runId: number): Promise<void> {
+  return current?.runId === runId ? finishSession(current, true) : Promise.resolve();
 }
 
 /**
@@ -92,8 +113,8 @@ export function endSessionOfFinishedRun(runs: readonly Pick<RobotRunDetail, "id"
 }
 
 /**
- * Stop the process of a run the platform cancelled. No more heartbeats will ask again, so a
- * stop the robot refuses or does not answer is sent again after a heartbeat period, a few
+ * Stop the process of a cancelled run. The heartbeats' answers do not ask again, so a stop
+ * the robot refuses or does not answer is sent again after a heartbeat period, a few
  * times. Every attempt is for the job this session started with: once that job has ended,
  * another job of the same process (a later run launched here, a run the robot console in
  * this tab took) is never asked to stop.
@@ -104,7 +125,7 @@ async function stopCancelled(session: RobotSession, processName: string): Promis
   const launchesThen = launches;
   const stillRuns = (): boolean => runsStill(session);
   for (let attempt = 1; stillRuns(); attempt += 1) {
-    if (await stopProcessWithin(processName)) return;
+    if (await stopJobWithin(processName)) return;
     if (attempt === CANCELLED_STOP_ATTEMPTS) break;
     await new Promise((done) => setTimeout(done, session.heartbeatSeconds * 1000));
   }
@@ -118,13 +139,30 @@ function runsStill(session: RobotSession): boolean {
   return session.processName !== null && session.job !== null && runningJobOf(session.processName) === session.job;
 }
 
-/** Start heartbeats and the pagehide beacon for a launched run (replaces any previous one). */
-export function startRobotSession(runId: number, launch: RobotLaunch): void {
-  stopRobotSession();
+/** The run with the job Robot JS holds for its process right now: call it as soon as the start answered. */
+function sessionOf(runId: number, launch: RobotLaunch): RobotSession {
   const heartbeatSeconds = launch.heartbeat_seconds > 0 ? launch.heartbeat_seconds : DEFAULT_HEARTBEAT_SECONDS;
   const processName = launch.provider === "uipath" ? launch.process_name : null;
   const job = processName === null ? null : (runningJobOf(processName) ?? null);
-  const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds, processName, job };
+  return { runId, launchToken: launch.launch_token, heartbeatSeconds, processName, job };
+}
+
+/**
+ * A run cancelled from this tab while Robot JS was still starting it (lib/robot-launch.ts):
+ * it gets no session and no heartbeat, and the job that started after all is stopped like
+ * any cancelled run's, by job and with the same attempts and message. The session of
+ * another run launched here meanwhile is not touched.
+ */
+export function stopJobOfCancelledRun(runId: number, launch: RobotLaunch): Promise<void> {
+  const session = sessionOf(runId, launch);
+  return session.processName === null ? Promise.resolve() : stopCancelled(session, session.processName);
+}
+
+/** Start heartbeats and the pagehide beacon for a launched run (replaces any previous one). */
+export function startRobotSession(runId: number, launch: RobotLaunch): void {
+  stopRobotSession();
+  const session = sessionOf(runId, launch);
+  const { heartbeatSeconds } = session;
   current = session;
   stopUnsure = null;
   launches += 1;
@@ -133,7 +171,7 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   emit();
 }
 
-/** Stop heartbeats (run finished, cancelled, or the server said it is no longer active). */
+/** End the session: no more heartbeats (the run is over, or another run is launched here). */
 export function stopRobotSession(): void {
   if (timer !== null) clearInterval(timer);
   timer = null;
@@ -148,12 +186,18 @@ export function getRobotSession(): RobotSession | null {
 }
 
 /**
- * The run cancelled elsewhere whose robot this tab could not stop: until its job ends after
- * all (a stop taken late) or the next launch here.
+ * The cancelled run whose robot this tab could not stop: until its job ends after all (a
+ * stop taken late; lib/robot-js.ts says when, and the subscribers are told) or the next
+ * launch here.
  */
 export function getStopUnsureRun(): number | null {
   return stopUnsure !== null && runsStill(stopUnsure) ? stopUnsure.runId : null;
 }
+
+// A job that ends may be the one a message is about: the subscribers read again.
+subscribeRobotJobs(() => {
+  if (stopUnsure !== null) emit();
+});
 
 export function subscribeRobotSession(listener: () => void): () => void {
   listeners.add(listener);

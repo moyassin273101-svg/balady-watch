@@ -39,7 +39,7 @@ interface RobotRunCardProps {
 
 export function RobotRunCard({ run, canRun, launchedHere, onChange }: RobotRunCardProps) {
   const t = useTranslate();
-  // Cancelled from another browser, and the robot this tab started did not take the stop.
+  // Cancelled (here or from another browser), and the robot this tab started did not take the stop.
   const stopUnsure = useRobotStopUnsure() === run.id;
   return (
     <article className="space-y-3 rounded-lg border border-line p-3">
@@ -111,7 +111,7 @@ function RobotRunActions({ run, canRun, launchedHere, onChange }: RobotRunCardPr
   const onGate = (event: CancelGateEvent): void => {
     const step = cancelGateStep(gate, event);
     setGate(step.gate);
-    if (step.cancel) void act(cancelAction(run.id, (key) => t(key)));
+    if (step.cancel) void act(cancelAction(run.id));
   };
   if (!visible) return null;
 

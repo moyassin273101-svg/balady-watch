@@ -1,8 +1,8 @@
 "use client";
 
 import { cancelRobotRun, relaunchRobotRun } from "./robot";
-import { hasRunningProcess, launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
-import { getRobotSession, startRobotSession, stopProcessWithin, stopRobotSession } from "./robot-session";
+import { launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
+import { endSessionOfCancelledRun, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
 import type { RobotRunStarted } from "@/types";
 
 /** i18n key of the Arabic message for a Robot JS launch failure. */
@@ -20,14 +20,17 @@ const LAUNCH_ERROR_NOT_CANCELLED_KEYS: typeof LAUNCH_ERROR_KEYS = {
   failed: "robot.launchErrorNotCancelled.failed",
 };
 
-/** i18n key: the run is cancelled, but the stop of the process this tab started is not confirmed. */
-export const CANCEL_STOP_UNSURE = "robot.cancelStopUnsure";
-
 /** i18n key: this tab is already starting this very run. */
 export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
 
-/** Runs Robot JS is starting right now; true once the run was cancelled from this tab meanwhile. */
-const launching = new Map<number, boolean>();
+/** Runs Robot JS is starting right now. */
+const launching = new Set<number>();
+/**
+ * Runs whose cancel from this tab the platform accepted. A cancelled run is never ready
+ * again, so the mark stays: a launch block for it that arrives later (its request was
+ * answered before the cancel, its answer came after) starts nothing.
+ */
+const cancelledHere = new Set<number>();
 /** Runs this tab is launching again: from before the launch request until the start answered. */
 const relaunching = new Set<number>();
 
@@ -53,25 +56,25 @@ export async function launchRunFromCard(runId: number): Promise<string | null> {
  * tab sends heartbeats. If Robot JS cannot start it, the run is cancelled to free the
  * account. Returns an i18n error key, or null on success.
  *
- * A run cancelled from this tab while Robot JS was still starting it gets no session, and
- * the process that started after all is stopped here (CANCEL_STOP_UNSURE if the robot does
- * not take the stop): a cancelled run never leaves a robot running behind it.
+ * A run this tab has cancelled is never started. One cancelled while Robot JS was still
+ * starting it gets no session, and the job that started after all is stopped like any
+ * cancelled run's (lib/robot-session.ts): a cancelled run never leaves a robot running
+ * behind it.
  */
 export async function launchStartedRun(started: RobotRunStarted): Promise<string | null> {
   const { run_id: runId, launch } = started;
-  if (started.status !== "ready" || !launch) return null;
+  if (started.status !== "ready" || !launch || cancelledHere.has(runId)) return null;
   if (launch.provider === "uipath") {
     // The same run is already being started here (a second button, a second click): this
     // call changes nothing, so it neither cancels the run nor forgets the first call's mark.
     if (launching.has(runId)) return ALREADY_STARTING;
-    launching.set(runId, false);
+    launching.add(runId);
     const outcome = await launchWithRobotJs(launch).catch((): RobotJsOutcome => "failed");
-    const cancelled = launching.get(runId) === true;
     launching.delete(runId);
-    if (cancelled) {
-      // Nothing started, or the job has already ended by itself: no stop and no message.
-      if (outcome !== "started" || !hasRunningProcess(launch.process_name)) return null;
-      return (await stopProcessWithin(launch.process_name)) ? null : CANCEL_STOP_UNSURE;
+    if (cancelledHere.has(runId)) {
+      // Cancelled from this tab meanwhile: no session; what started after all is stopped.
+      if (outcome === "started") void stopJobOfCancelledRun(runId, launch);
+      return null;
     }
     if (outcome !== "started") {
       // The message says the run was cancelled only when the platform accepted the cancel.
@@ -92,29 +95,15 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
  * Cancel a run from its card (POST /robot-runs/{id}/cancel accepts a queued, ready or
  * running run). A run this tab launched («تشغيل على جهازي») is held by no robot console,
  * so the platform sends nobody a stop for it: once the cancel is accepted, this tab stops
- * its heartbeats and the UiPath process it started. A run Robot JS is still starting here
- * is marked instead: `launchStartedRun` stops it as soon as the start answers.
- *
- * Returns null when there was no process of this tab to stop now (another tab's or a
- * console's run, a mock run, another run launched here since, a start still waiting, a job
- * that had already ended by itself), true when the robot took the stop, false when it did
- * not or did not answer in ROBOT_ANSWER_MS: the card then asks the user to check the robot
- * PC. A refused cancel throws and stops nothing.
+ * the job it started for the run through the run's session, which ends when the robot took
+ * the stop or the attempts are used up (the card then asks the user to check the robot PC:
+ * `getStopUnsureRun`). The card does not wait for that. A run whose launch request or start
+ * is still on its way here is only marked: `launchStartedRun` starts nothing for it, or
+ * stops what did start. Another run's session and job are never touched.
+ * A refused cancel throws and stops nothing.
  */
-export async function cancelRunFromCard(runId: number): Promise<boolean | null> {
-  const before = getRobotSession();
+export async function cancelRunFromCard(runId: number): Promise<void> {
   await cancelRobotRun(runId);
-  if (launching.has(runId)) {
-    launching.set(runId, true);
-    return null;
-  }
-  // The run's session as it is now: started while the cancel was sent, still there, or ended
-  // by itself meanwhile (its heartbeat saw the cancel). Another run's session is not touched.
-  const now = getRobotSession();
-  const ended = now === null && before?.runId === runId ? before : null;
-  const session = now?.runId === runId ? now : ended;
-  if (!session) return null;
-  if (now === session) stopRobotSession();
-  if (session.processName === null || !hasRunningProcess(session.processName)) return null;
-  return stopProcessWithin(session.processName);
+  cancelledHere.add(runId);
+  void endSessionOfCancelledRun(runId);
 }

@@ -18,13 +18,20 @@ type RobotSdk = (typeof import("@uipath/robot"))["UiPathRobot"];
 export type RobotJsOutcome = "started" | "missing" | "processMissing" | "busy" | "failed";
 
 let loading: Promise<RobotSdk | null> | null = null;
-/** Resolves the launch that is waiting when the SDK reports `missing-components`. */
-let onMissingComponents: (() => void) | null = null;
+/**
+ * The calls waiting when the SDK reports `missing-components`, each with its own entry: the
+ * event answers all of them, and a call that settles removes only its own.
+ */
+const missingWaiters = new Set<() => void>();
+/** Told each time a job this tab started ends (lib/robot-session.ts). */
+const jobListeners = new Set<() => void>();
 
 /** Turn telemetry off. Must run before any other SDK call. */
 export function configureRobotJs(sdk: Pick<RobotSdk, "settings" | "on">): void {
   sdk.settings.disableTelemetry = true;
-  sdk.on("missing-components", () => onMissingComponents?.());
+  sdk.on("missing-components", () => {
+    for (const answer of [...missingWaiters]) answer();
+  });
 }
 
 /** Load the SDK once, in the browser only (it touches `window` when imported). */
@@ -90,11 +97,6 @@ function isBusy(name: string): boolean {
   return starting.has(name) || stopping.has(name) || (held !== undefined && !held.taken);
 }
 
-/** True while a job of the named process that this tab started has not ended. */
-export function hasRunningProcess(processName: string): boolean {
-  return running.has(processName);
-}
-
 /**
  * The job of the named process that this tab started and that has not ended, as an opaque
  * handle (null: none): the same handle means the same job, so a caller that waits can tell
@@ -102,6 +104,12 @@ export function hasRunningProcess(processName: string): boolean {
  */
 export function runningJobOf(processName: string): object | null {
   return running.get(processName) ?? null;
+}
+
+/** Call `listener` each time a job this tab started ends, until the returned function is called. */
+export function subscribeRobotJobs(listener: () => void): () => void {
+  jobListeners.add(listener);
+  return () => void jobListeners.delete(listener);
 }
 
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
@@ -140,6 +148,7 @@ async function startProcess(launch: RobotLaunch): Promise<RobotJsStart> {
     const held: Running = { sdk, process, stop: null, taken: false };
     const ended = (ok: boolean) => (): boolean => {
       if (running.get(process.name) === held) running.delete(process.name);
+      for (const listener of [...jobListeners]) listener();
       return ok;
     };
     const finished = sdk.startJob(job).then(ended(true), ended(false));
@@ -197,18 +206,20 @@ async function withMissingComponents<T>(
   call: (lost: () => boolean) => Promise<T>,
 ): Promise<T | "missing" | "failed"> {
   let answered = false;
+  let waiter = (): void => undefined;
   const missing = new Promise<"missing">((resolve) => {
-    onMissingComponents = () => {
+    waiter = () => {
       answered = true; // at once: the call may be answered in this same task
       resolve("missing");
     };
   });
+  missingWaiters.add(waiter);
   try {
     return await Promise.race([call(() => answered), missing]);
   } catch {
     return "failed";
   } finally {
     answered = true;
-    onMissingComponents = null;
+    missingWaiters.delete(waiter);
   }
 }

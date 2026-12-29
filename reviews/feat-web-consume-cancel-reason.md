@@ -1,7 +1,8 @@
 # Review: feat/web-consume-cancel-reason
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -61,3 +62,19 @@ None.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...03527ceec187 on 2026-12-29 19:32._
+
+### Verdict
+owner approval
+
+### Reason
+Panel bug fixed in 03527ce: the case panel's cancelled final-state now routes through the session stop path (stop process once, then end session) instead of pre-empting it. 13 panel-level tests, 1058 vitest + eslint/tsc/build green, /security-review clean, semgrep clean, openapi + generated web types unchanged. Round cap reached; wait-for-stop-confirmation deferred to a post-device-test hardening follow-up.
+
+### Approved commits
+- 03527ce fix(web): the case page stops the robot of a run it sees cancelled, instead of only ending the tab's session
+
+### Findings
+None.

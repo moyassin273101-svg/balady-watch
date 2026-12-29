@@ -1,8 +1,8 @@
 # Review: fix/web-cancel-followups
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>); round 6: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
+**Round 6:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -77,6 +77,22 @@ Round-4 items 1 (robot-launch guard ordering) and 2 (cancelled-during-start mess
 
 ### Approved commits
 - 5f98cdb fix(web): a run this tab is already launching gets no second launch request; no stop message for a job that already ended
+
+### Findings
+None.
+
+## Round 6
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...1cb8cfb2aa7d on 2026-12-29 11:54._
+
+### Verdict
+owner approval
+
+### Reason
+Merge of origin/main (#172) into the branch; one doc conflict in robot-console.md resolved with main's text; web checks green on the merged tree
+
+### Approved commits
+- 1cb8cfb Merge origin/main into fix/web-cancel-followups
 
 ### Findings
 None.

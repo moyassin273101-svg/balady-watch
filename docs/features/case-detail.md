@@ -192,8 +192,9 @@ A failed action shows the API's message under the form; nothing is retried.
   request; within one heartbeat period, 15 s by default). The other codes (`run_completed`,
   `run_failed`, `run_expired`), a 409 without a code and a 404 only stop the heartbeats:
   the platform decides, and nothing is left to stop. A stop the robot does not take there
-  (or does not answer in 20 s) shows nothing in that tab: the canceller's confirm dialog
-  already asks to check the robot PC. A run cancelled from that tab
+  (or does not answer in 20 s) is sent again after a heartbeat period, three times in all
+  (no heartbeat is left to ask again); if the job still runs then, the run's card in that
+  tab shows `robot.cancelStopUnsure` until the next launch from it. A run cancelled from that tab
   while Robot JS is still starting it gets no heartbeat session, and its process is stopped
   as soon as the start answers (`launchStartedRun`). Robot JS stops by process name, so
   `robot-js.ts` runs one job of a process at a time in the tab: no start is accepted while

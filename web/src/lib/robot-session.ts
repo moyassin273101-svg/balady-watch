@@ -23,6 +23,10 @@ export interface RobotSession {
  */
 let current: RobotSession | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+/** The run cancelled elsewhere whose process this tab could not stop (null: none). */
+let stopUnsure: number | null = null;
+/** How many times a cancelled run's process is asked to stop before the tab says it could not. */
+export const CANCELLED_STOP_ATTEMPTS = 3;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -52,8 +56,24 @@ async function beat(session: RobotSession): Promise<void> {
   const outcome = await sendHeartbeat(session.runId);
   if (outcome === "ok" || outcome === "error" || current !== session) return;
   stopRobotSession();
-  if (outcome !== "cancelled" || session.processName === null) return;
-  if (hasRunningProcess(session.processName)) await stopProcessWithin(session.processName);
+  if (outcome === "cancelled" && session.processName !== null) await stopCancelled(session, session.processName);
+}
+
+/**
+ * Stop the process of a run the platform cancelled. No more heartbeats will ask again, so a
+ * stop the robot refuses or does not answer is sent again after a heartbeat period, a few
+ * times; meanwhile lib/robot-js.ts starts no other job of that process. If the job still
+ * runs after that, the tab says so on the run's card (`getStopUnsureRun`).
+ */
+async function stopCancelled(session: RobotSession, processName: string): Promise<void> {
+  for (let attempt = 1; hasRunningProcess(processName); attempt += 1) {
+    if (await stopProcessWithin(processName)) return;
+    if (attempt === CANCELLED_STOP_ATTEMPTS) break;
+    await new Promise((done) => setTimeout(done, session.heartbeatSeconds * 1000));
+  }
+  if (!hasRunningProcess(processName)) return;
+  stopUnsure = session.runId;
+  emit();
 }
 
 /** Start heartbeats and the pagehide beacon for a launched run (replaces any previous one). */
@@ -63,6 +83,7 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   const processName = launch.provider === "uipath" ? launch.process_name : null;
   const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds, processName };
   current = session;
+  stopUnsure = null;
   timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);
   window.addEventListener("pagehide", onPageHide);
   emit();
@@ -80,6 +101,11 @@ export function stopRobotSession(): void {
 
 export function getRobotSession(): RobotSession | null {
   return current;
+}
+
+/** The run cancelled elsewhere whose robot this tab could not stop, until the next launch here. */
+export function getStopUnsureRun(): number | null {
+  return stopUnsure;
 }
 
 export function subscribeRobotSession(listener: () => void): () => void {

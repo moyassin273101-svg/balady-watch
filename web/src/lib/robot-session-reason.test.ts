@@ -92,6 +92,20 @@ describe("the heartbeat says the run was cancelled (409 run_cancelled)", () => {
     expect(sdk.stopProcess).toHaveBeenCalledTimes(1);
   });
 
+  it("says so on the run after the card's own cancel when the robot refuses every stop, until the job ends", async () => {
+    const tab = await launched();
+    sdk.stopProcess.mockRejectedValue(new Error("refused"));
+    await expect(tab.cancelRunFromCard(7)).resolves.toBeUndefined(); // the action is over at once
+    expect(tab.getStopUnsureRun()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(sdk.stopProcess).toHaveBeenCalledTimes(tab.CANCELLED_STOP_ATTEMPTS);
+    expect(tab.getStopUnsureRun()).toBe(7); // what the card shows as robot.cancelStopUnsure
+    expect(tab.getRobotSession()).toBeNull();
+    tab.endJob();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tab.getStopUnsureRun()).toBeNull();
+  });
+
   it("asks for no stop when the job had already ended by itself", async () => {
     const tab = await launched();
     tab.endJob();

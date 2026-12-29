@@ -4,7 +4,6 @@ const launchLib = vi.hoisted(() => ({
   cancelRunFromCard: vi.fn(),
   launchStartedRun: vi.fn(),
   launchRunFromCard: vi.fn(),
-  CANCEL_STOP_UNSURE: "robot.cancelStopUnsure",
 }));
 vi.mock("./robot-launch", () => launchLib);
 

@@ -9,7 +9,7 @@ export function useRobotSession(): RobotSession | null {
   return useSyncExternalStore(subscribeRobotSession, getRobotSession, () => null);
 }
 
-/** The run cancelled elsewhere whose robot this tab was asked to stop and could not (null: none). */
+/** The cancelled run whose robot this tab was asked to stop and could not (null: none). */
 export function useRobotStopUnsure(): number | null {
   return useSyncExternalStore(subscribeRobotSession, getStopUnsureRun, () => null);
 }

@@ -81,11 +81,13 @@ function finishSession(session: RobotSession, cancelled: boolean): Promise<void>
     stopRobotSession();
     return Promise.resolve();
   }
-  const done = stopCancelled(session, name).then(() => {
+  const end = (): void => {
     if (ending?.session === session) ending = null;
     // Another run launched here meanwhile has replaced the session: it is not this one's to end.
     if (current === session) stopRobotSession();
-  });
+  };
+  // Whatever happens to the attempts (a subscriber that throws), the session does not stay for ever.
+  const done = stopCancelled(session, name).then(end, end);
   ending = { session, done };
   return done;
 }

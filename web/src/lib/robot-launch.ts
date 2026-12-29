@@ -27,8 +27,8 @@ export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
 const launching = new Set<number>();
 /**
  * Runs whose cancel from this tab the platform accepted. A cancelled run is never ready
- * again, so the mark stays: a launch block for it that arrives later (its request was
- * answered before the cancel, its answer came after) starts nothing.
+ * again, so the mark stays: a launch block for it that reaches the tab after the cancel's
+ * answer (the platform issued it before the cancel) starts nothing.
  */
 const cancelledHere = new Set<number>();
 /** Runs this tab is launching again: from before the launch request until the start answered. */

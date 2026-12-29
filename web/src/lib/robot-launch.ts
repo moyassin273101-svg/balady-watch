@@ -75,11 +75,13 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
     }
     if (outcome !== "started") {
       // The message says the run was cancelled only when the platform accepted the cancel.
-      const cancelled = await cancelRobotRun(runId).then(
+      // Any refusal counts as not cancelled, also of a run that was over already: the
+      // message then asks the user to look at the card, and never claims a cancel.
+      const accepted = await cancelRobotRun(runId).then(
         () => true,
         () => false,
       );
-      return (cancelled ? LAUNCH_ERROR_KEYS : LAUNCH_ERROR_NOT_CANCELLED_KEYS)[outcome];
+      return (accepted ? LAUNCH_ERROR_KEYS : LAUNCH_ERROR_NOT_CANCELLED_KEYS)[outcome];
     }
   }
   startRobotSession(runId, launch);

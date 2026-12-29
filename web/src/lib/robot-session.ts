@@ -1,9 +1,9 @@
 "use client";
 
-import { abandonRun, sendHeartbeat } from "./robot";
+import { abandonRun, isActiveRun, sendHeartbeat } from "./robot";
 import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
 import { runningJobOf, stopCurrentProcess } from "./robot-js";
-import type { RobotLaunch } from "@/types";
+import type { RobotLaunch, RobotRunDetail } from "@/types";
 
 /** Default heartbeat period when the launch block does not give one (contract: 15 s). */
 export const DEFAULT_HEARTBEAT_SECONDS = 15;
@@ -58,9 +58,37 @@ export function stopProcessWithin(processName: string): Promise<boolean> {
  */
 async function beat(session: RobotSession): Promise<void> {
   const outcome = await sendHeartbeat(session.runId);
-  if (outcome === "ok" || outcome === "error" || current !== session) return;
+  if (outcome === "ok" || outcome === "error") return;
+  await finishSession(session, outcome === "cancelled");
+}
+
+/**
+ * The platform says the session's run is over: the one way a session ends for that reason,
+ * whoever learnt it first (the heartbeat, or the case page's run list). For a cancelled
+ * run the stop of the session's own job is asked first, then the heartbeats end; the
+ * attempts go on after that (`stopCancelled`). Whoever comes second finds the session
+ * gone and does nothing: one stop, never two.
+ */
+function finishSession(session: RobotSession, cancelled: boolean): Promise<void> {
+  if (current !== session) return Promise.resolve();
+  const name = session.processName;
+  const stopped = cancelled && name !== null ? stopCancelled(session, name) : Promise.resolve();
   stopRobotSession();
-  if (outcome === "cancelled" && session.processName !== null) await stopCancelled(session, session.processName);
+  return stopped;
+}
+
+/**
+ * The case page's run list (components/robot/case-robot-panel.tsx), each time it changes:
+ * when it shows the run this tab launched in a final status, the session ends. The list is
+ * refreshed more often than the heartbeat, so it is usually the first to show a run
+ * cancelled from another browser: that goes through the same stop as the heartbeat's
+ * `run_cancelled`. Done, failed and expired runs have nothing to stop.
+ */
+export function endSessionOfFinishedRun(runs: readonly Pick<RobotRunDetail, "id" | "status">[]): void {
+  const session = current;
+  const run = session === null ? undefined : runs.find((candidate) => candidate.id === session.runId);
+  if (session === null || run === undefined || isActiveRun(run.status)) return;
+  void finishSession(session, run.status === "cancelled");
 }
 
 /**

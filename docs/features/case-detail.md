@@ -189,7 +189,10 @@ A failed action shows the API's message under the form; nothing is retried.
   another browser** (a manager with `robots:cancel_any`): the tab's next heartbeat is
   answered 409 `code: run_cancelled`, and `robot-session.ts` then stops the heartbeats and
   the process it started for that run (once: a card cancel that sees it too joins the same
-  request; within one heartbeat period, 15 s by default). The other codes (`run_completed`,
+  request; within one heartbeat period, 15 s by default). With the case page open, the
+  run list (refreshed every 5 s and on stream events) usually shows the cancel first: the
+  panel hands it to the same step (`endSessionOfFinishedRun`), so whichever of the two
+  learns it first stops the robot and the other finds the session gone. The other codes (`run_completed`,
   `run_failed`, `run_expired`), a 409 without a code and a 404 only stop the heartbeats:
   the platform decides, and nothing is left to stop. A stop the robot does not take there
   (or does not answer in 20 s) is sent again after a heartbeat period, three times in all

@@ -95,6 +95,15 @@ export function hasRunningProcess(processName: string): boolean {
   return running.has(processName);
 }
 
+/**
+ * The job of the named process that this tab started and that has not ended, as an opaque
+ * handle (null: none): the same handle means the same job, so a caller that waits can tell
+ * its job from a later one of the same process.
+ */
+export function runningJobOf(processName: string): object | null {
+  return running.get(processName) ?? null;
+}
+
 /** A start: the outcome and, once started, whether the job ended well (false: faulted or stopped). */
 export type RobotJsStart =
   | { outcome: "started"; finished: Promise<boolean> }

@@ -2,7 +2,7 @@
 
 import { abandonRun, sendHeartbeat } from "./robot";
 import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
-import { hasRunningProcess, stopCurrentProcess } from "./robot-js";
+import { runningJobOf, stopCurrentProcess } from "./robot-js";
 import type { RobotLaunch } from "@/types";
 
 /** Default heartbeat period when the launch block does not give one (contract: 15 s). */
@@ -25,6 +25,8 @@ let current: RobotSession | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 /** The run cancelled elsewhere whose process this tab could not stop (null: none). */
 let stopUnsure: number | null = null;
+/** Counts the launches from this tab: a stop still in progress for an older run says nothing after a newer one. */
+let launches = 0;
 /** How many times a cancelled run's process is asked to stop before the tab says it could not. */
 export const CANCELLED_STOP_ATTEMPTS = 3;
 const listeners = new Set<() => void>();
@@ -62,16 +64,21 @@ async function beat(session: RobotSession): Promise<void> {
 /**
  * Stop the process of a run the platform cancelled. No more heartbeats will ask again, so a
  * stop the robot refuses or does not answer is sent again after a heartbeat period, a few
- * times; meanwhile lib/robot-js.ts starts no other job of that process. If the job still
- * runs after that, the tab says so on the run's card (`getStopUnsureRun`).
+ * times. Every attempt is for the job that ran when the cancel was learnt: once that job has
+ * ended, a later job of the same process (another run launched here) is never asked to stop.
+ * If the job still runs after the last attempt, the tab says so on the run's card
+ * (`getStopUnsureRun`), unless another run was launched here since.
  */
 async function stopCancelled(session: RobotSession, processName: string): Promise<void> {
-  for (let attempt = 1; hasRunningProcess(processName); attempt += 1) {
+  const job = runningJobOf(processName);
+  const launchesThen = launches;
+  const stillRuns = (): boolean => job !== null && runningJobOf(processName) === job;
+  for (let attempt = 1; stillRuns(); attempt += 1) {
     if (await stopProcessWithin(processName)) return;
     if (attempt === CANCELLED_STOP_ATTEMPTS) break;
     await new Promise((done) => setTimeout(done, session.heartbeatSeconds * 1000));
   }
-  if (!hasRunningProcess(processName)) return;
+  if (!stillRuns() || launches !== launchesThen) return;
   stopUnsure = session.runId;
   emit();
 }
@@ -84,6 +91,7 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   const session: RobotSession = { runId, launchToken: launch.launch_token, heartbeatSeconds, processName };
   current = session;
   stopUnsure = null;
+  launches += 1;
   timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);
   window.addEventListener("pagehide", onPageHide);
   emit();

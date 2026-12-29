@@ -11,6 +11,7 @@ const robotJs = vi.hoisted(() => ({
   launchWithRobotJs: vi.fn(),
   stopCurrentProcess: vi.fn(),
   hasRunningProcess: vi.fn(),
+  runningJobOf: vi.fn(),
 }));
 vi.mock("./robot-js", () => robotJs);
 

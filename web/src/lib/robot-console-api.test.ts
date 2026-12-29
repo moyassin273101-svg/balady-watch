@@ -83,6 +83,25 @@ describe("console requests", () => {
     }
   });
 
+  it("says stop for ended_reason=cancelled, with or without stop_run, and not for the other reasons", async () => {
+    const state = { state: "idle", last_seen_at: null };
+    // What the platform sends for a cancelled run: both fields, one single "stop".
+    api.apiFetch.mockResolvedValue({ data: { ...state, stop_run: true, ended_reason: "cancelled" } });
+    await expect(sendConsoleHeartbeat(7)).resolves.toBe("stop");
+    api.apiFetch.mockResolvedValue({ data: { ...state, stop_run: false, ended_reason: "cancelled" } });
+    await expect(sendConsoleHeartbeat(7)).resolves.toBe("stop");
+    await expect(sendConsoleHeartbeat(null)).resolves.toBe("ok"); // no run reported: nothing to stop
+    for (const ended_reason of ["completed", null, undefined, "CANCELLED", true]) {
+      api.apiFetch.mockResolvedValue({ data: { ...state, stop_run: false, ended_reason } });
+      await expect(sendConsoleHeartbeat(7), String(ended_reason)).resolves.toBe("ok");
+    }
+    // stop_run is unchanged: a failed or expired run still stops by it.
+    for (const ended_reason of ["failed", "expired"]) {
+      api.apiFetch.mockResolvedValue({ data: { ...state, stop_run: true, ended_reason } });
+      await expect(sendConsoleHeartbeat(7), ended_reason).resolves.toBe("stop");
+    }
+  });
+
   it("tells a run that is no longer this device's (404) from other failures", async () => {
     api.apiFetch.mockRejectedValue(new api.ApiError(404, "غير موجود"));
     await expect(sendConsoleHeartbeat(7)).resolves.toBe("notOwned");

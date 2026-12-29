@@ -1,6 +1,8 @@
 "use client";
 
 import { abandonRun, sendHeartbeat } from "./robot";
+import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
+import { hasRunningProcess, stopCurrentProcess } from "./robot-js";
 import type { RobotLaunch } from "@/types";
 
 /** Default heartbeat period when the launch block does not give one (contract: 15 s). */
@@ -31,9 +33,27 @@ function onPageHide(): void {
   if (current) abandonRun(current.runId, current.launchToken);
 }
 
+/**
+ * Ask Robot JS to stop the process and wait at most ROBOT_ANSWER_MS: with no answer (the
+ * consent prompt, a robot that hangs) the stop counts as not taken. A second request for
+ * the same job joins the first (lib/robot-js.ts): the robot is asked once.
+ */
+export function stopProcessWithin(processName: string): Promise<boolean> {
+  return within(stopCurrentProcess(processName).catch(() => false), ROBOT_ANSWER_MS, false);
+}
+
+/**
+ * One heartbeat. The platform decides: when it says the run is over, this tab stops
+ * sending. Only when it says the run was cancelled (maybe from another browser) is the
+ * process this tab started for it stopped as well; a run that completed, failed or expired
+ * has nothing to stop. A session already ended here (the card's own cancel) is left alone.
+ */
 async function beat(session: RobotSession): Promise<void> {
   const outcome = await sendHeartbeat(session.runId);
-  if (outcome === "stopped" && current === session) stopRobotSession();
+  if (outcome === "ok" || outcome === "error" || current !== session) return;
+  stopRobotSession();
+  if (outcome !== "cancelled" || session.processName === null) return;
+  if (hasRunningProcess(session.processName)) await stopProcessWithin(session.processName);
 }
 
 /** Start heartbeats and the pagehide beacon for a launched run (replaces any previous one). */

@@ -17,8 +17,15 @@ const STREAM_PATH = "/rpa/console/stream";
 /** `data` of the stream's `run_ready` event (ConsoleRunReady): ids and the action only. */
 const zRunReady = z.object({ run_id: z.int().gte(1).lte(2147483647), action: z.string().max(100) });
 
-/** The heartbeat's answer (ConsoleState) when it tells the device to stop the run it reported. */
-const zStopRun = z.object({ stop_run: z.literal(true) });
+/**
+ * The heartbeat's answer (ConsoleState) when it tells the device to stop the run it
+ * reported: `stop_run`, or the reason `ended_reason: "cancelled"` (the platform sends both
+ * for a cancelled run; either one is the same single stop).
+ */
+const zStopRun = z.union([
+  z.object({ stop_run: z.literal(true) }),
+  z.object({ ended_reason: z.literal("cancelled") }),
+]);
 
 async function result<T>(call: () => Promise<{ data: T }>): Promise<ApiResult<T>> {
   try {
@@ -42,7 +49,8 @@ export function reserveRun(runId: number): Promise<ApiResult<ConsoleReservation>
 /**
  * POST /rpa/console/heartbeat, with the run the device executes (null when idle).
  * "notOwned": the run is no longer this device's (404), so the beat was not counted.
- * "stop": the answer's `stop_run` is true for that run (cancelled, failed or expired).
+ * "stop": the answer's `stop_run` is true for that run (cancelled, failed or expired), or
+ * its `ended_reason` is "cancelled". A completed run (`ended_reason: "completed"`) is "ok".
  */
 export async function sendConsoleHeartbeat(runId: number | null): Promise<BeatOutcome> {
   const sent = await result(() =>

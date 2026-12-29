@@ -64,6 +64,25 @@ describe("robot API calls", () => {
     await expect(sendHeartbeat(7)).resolves.toBe(expected);
   });
 
+  it.each([
+    ["run_cancelled", "cancelled"],
+    ["run_completed", "stopped"],
+    ["run_failed", "stopped"],
+    ["run_expired", "stopped"],
+    [null, "stopped"],
+    ["something_new", "stopped"],
+  ])("heartbeat answered 409 with code %s -> %s", async (code, expected) => {
+    api.apiFetch.mockRejectedValue(new ApiError(409, "x", null, code));
+    await expect(sendHeartbeat(7)).resolves.toBe(expected);
+  });
+
+  it("reads run_cancelled from a 409 only: a 404 or a 500 that carried it changes nothing", async () => {
+    api.apiFetch.mockRejectedValue(new ApiError(404, "x", null, "run_cancelled"));
+    await expect(sendHeartbeat(7)).resolves.toBe("stopped");
+    api.apiFetch.mockRejectedValue(new ApiError(500, "x", null, "run_cancelled"));
+    await expect(sendHeartbeat(7)).resolves.toBe("error");
+  });
+
   it("heartbeat 204 -> ok", async () => {
     api.apiFetch.mockResolvedValue({ data: null, total: null });
     await expect(sendHeartbeat(7)).resolves.toBe("ok");

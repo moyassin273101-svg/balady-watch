@@ -136,6 +136,17 @@ describe("a launch that fails and whose cancel the platform accepted", () => {
     expect(lib.getRobotSession()?.runId).toBe(8);
   });
 
+  it("never stops another run's job of the same process: the cancelled run had none", async () => {
+    await lib.launchStartedRun(started(7));
+    robotJs.launchWithRobotJs.mockResolvedValue("busy"); // run 7's job holds the process
+    await expect(lib.launchStartedRun(started(9))).resolves.toBe("robot.launchError.busy");
+    expect(robot.cancelRobotRun).toHaveBeenCalledWith(9);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
+    expect(lib.getRobotSession()?.runId).toBe(7);
+    expect(lib.followsJobOf(7)).toBe(true);
+  });
+
   it("marks and stops nothing when the platform refused the cancel", async () => {
     await sevenThenEight();
     robotJs.launchWithRobotJs.mockResolvedValue("busy");

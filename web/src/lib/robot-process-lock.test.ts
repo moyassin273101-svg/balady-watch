@@ -86,6 +86,26 @@ describe("one job of a process among the browser's tabs", () => {
     expect([...locks.held]).toEqual(["balady-watch:robot-process:Balady_License"]);
   });
 
+  it("frees the process once the robot took a stop, also when the job's end is never reported", async () => {
+    const first = await openTab();
+    const second = await openTab();
+    await first.launchWithRobotJs(launch);
+    await expect(first.stopCurrentProcess("Balady_License")).resolves.toBe(true);
+    expect(locks.held.size).toBe(0);
+    // As in one tab before the lock: a stop the robot took no longer keeps the process busy.
+    await expect(first.launchWithRobotJs(launch)).resolves.toBe("started");
+    await expect(second.launchWithRobotJs(launch)).resolves.toBe("busy");
+  });
+
+  it("keeps the process when the robot refused the stop", async () => {
+    sdk.stopProcess.mockRejectedValueOnce(new Error("refused"));
+    const first = await openTab();
+    const second = await openTab();
+    await first.launchWithRobotJs(launch);
+    await expect(first.stopCurrentProcess("Balady_License")).resolves.toBe(false);
+    await expect(second.launchWithRobotJs(launch)).resolves.toBe("busy");
+  });
+
   it("does not hold another process back", async () => {
     const first = await openTab();
     const second = await openTab();

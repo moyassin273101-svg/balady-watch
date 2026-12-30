@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactElement } from "react";
+
 import { usePreviousRobotSession } from "@/hooks/use-previous-robot-session";
 import { translate as t } from "@/i18n/provider";
 import { dismissPreviousSession } from "@/lib/robot-previous-session";
@@ -10,7 +12,7 @@ import { dismissPreviousSession } from "@/lib/robot-previous-session";
  * cancels the run; nothing is stopped from here (lib/robot-previous-session.ts).
  * Uses the i18n `translate` directly: the app shell renders it outside the Refine context.
  */
-export function PreviousSessionNotice() {
+export function PreviousSessionNotice(): ReactElement | null {
   const runs = usePreviousRobotSession();
   if (runs.length === 0) return null;
   return (

@@ -188,6 +188,27 @@ describe("the browser's record", () => {
     expect(page.getPreviousSessionRuns()).toEqual([]);
   });
 
+  it("never keeps a session from starting or ending when storage throws", async () => {
+    const refuse = (): never => {
+      throw new Error("QuotaExceededError");
+    };
+    const broken = { getItem: refuse, setItem: refuse, removeItem: refuse };
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn(), localStorage: broken });
+    vi.useFakeTimers();
+    try {
+      const page = await loadPage();
+      expect(() => page.startRobotSession(7, launch)).not.toThrow();
+      expect(page.getRobotSession()?.runId).toBe(7);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(robot.sendHeartbeat).toHaveBeenCalledWith(7);
+      robotJs.runningJobOf.mockReturnValue(null);
+      expect(jobEnded).not.toThrow();
+      expect(() => page.stopRobotSession()).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps only the newest records", async () => {
     const page = await loadPage();
     for (let runId = 1; runId <= page.MAX_RECORDS + 3; runId += 1) page.rememberLaunchedJob(runId, "P");

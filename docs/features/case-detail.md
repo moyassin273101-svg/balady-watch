@@ -226,8 +226,9 @@ A failed action shows the API's message under the form; nothing is retried.
     answered, and the process name is not left reserved. A start reported as missing starts
     no job if Robot JS answers it later.
   - **One job of a process among the browser's tabs.** The tab that starts a process also
-    holds a Web Lock named after it until the job ends (`lib/robot-process-lock.ts`; the
-    robot console's starts too). A start from another tab of the same browser meanwhile is
+    holds a Web Lock named after it for as long as the job keeps the tab itself busy: until
+    it ends, or the robot took a stop for it (`lib/robot-process-lock.ts`; the robot
+    console's starts too). A start from another tab of the same browser meanwhile is
     `busy`, exactly as in the tab itself. The browser frees the lock when the tab closes or
     reloads. Without Web Locks (an insecure context, an old browser, a refusal) nothing is
     locked and the per-tab rule alone applies. Another browser or another PC is not covered:

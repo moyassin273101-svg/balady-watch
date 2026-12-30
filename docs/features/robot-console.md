@@ -273,7 +273,8 @@ Web limits:
   it reserves while the tab already runs that process elsewhere is skipped (`error.busy`,
   like a process that is not published) and later runs are still taken.
   The same holds among the tabs of one browser (2026-12-30): the tab that starts a process
-  holds a Web Lock named after it until the job ends (`lib/robot-process-lock.ts`), so a run
+  holds a Web Lock named after it until the job ends or the robot took its stop
+  (`lib/robot-process-lock.ts`), so a run
   the console reserves while another tab runs its process is skipped with `error.busy` too.
 - Whether Robot JS settles `startJob`'s promise after `stopProcess` is not known yet: if it
   does not, the next run starts 10 s after the robot took the stop, and that start may fail

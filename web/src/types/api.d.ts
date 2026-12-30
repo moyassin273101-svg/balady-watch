@@ -1194,7 +1194,8 @@ export interface paths {
         put?: never;
         /**
          * Launch Robot Run
-         * @description Launch block of a `ready` run again, with new tokens (the old ones stop working).
+         * @description Launch block of a `ready` run nobody launched yet. A launched run is never launched
+         *     again: a second tab would start the same process beside the first.
          */
         post: operations["launch_robot_run_robot_runs__run_id__launch_post"];
         delete?: never;
@@ -3048,7 +3049,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired, run_already_live
              * @default null
              */
             code: string | null;
@@ -9879,7 +9880,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description The run is not ready */
+            /** @description The run is not ready, or its process is already live on the account (`code`: run_already_live, X-Run-Id) */
             409: {
                 headers: {
                     [name: string]: unknown;

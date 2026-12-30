@@ -48,6 +48,7 @@ ERROR_CODES: tuple[str, ...] = (
     "run_completed",              # 409, tab heartbeat: the robot finished: nothing to stop
     "run_failed",                 # 409, tab heartbeat: the run failed (error or timeout)
     "run_expired",                # 409, tab heartbeat: the run was not started in time
+    "run_already_live",           # 409, launch: the process is already live on the account
 )
 
 

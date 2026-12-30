@@ -44,8 +44,11 @@ runs, reserves one and starts the process. The process then reports through the 
   `RPA_CONSOLE_PROCESSES` the run button makes the run `ready` with no launch block
   (`launch: null`, no tokens). The first to take it owns it: a console's reserve, or the
   operator's `POST /robot-runs/{id}/launch` from the browser. The other gets 409 («هذا
-  التشغيل محجوز بالفعل أو غير جاهز للبدء»). Each claim is one conditional UPDATE. The owner
-  of a browser launch may launch again; a released reservation frees the run for either.
+  التشغيل محجوز بالفعل أو غير جاهز للبدء»). Each claim is one conditional UPDATE. A released
+  reservation frees the run for either. A launched run is never launched again, by its
+  owner either (since 2026-12-30): 409 `code: run_already_live`, so a second tab cannot
+  start the same process beside the first (`robot_guards.launch_refusal`,
+  `tests/test_robot_duplicate_launch.py`).
 - A robot callback locks the run's row before it compares the token, so a release or a new
   reservation never interleaves with a callback's write.
 - The stream sends nothing at or after the token's expiry (checked before each event).

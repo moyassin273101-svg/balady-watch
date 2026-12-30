@@ -14,7 +14,12 @@
   (app/rules.py check_dependencies): the engine hands the step to a person with the reason
   in Arabic (dependency_guard), and a run is refused meanwhile (next_definition).
 - The submission step's run that finished `done` makes the license in_renewal
-  (app/services/renewal_status.py)."""
+  (app/services/renewal_status.py).
+- One live launch of a robot process per portal account (owner, 2026-12-30). A run that was
+  launched (a browser tab or a robot console holds its tokens) and is still ready or running
+  is never launched again: a second launch would start a second job of the same process
+  beside the first. The server decides; the web's Web Lock only saves the request
+  (launch_refusal, robot_console.claim_launch)."""
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 
@@ -22,10 +27,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import rules
-from app.models import ACTIVE_RUN_STATUSES, OPEN_TASK_STATES, RobotDefinition, RobotRun, Task
+from app.models import (
+    ACTIVE_RUN_STATUSES,
+    LOCK_STATUSES,
+    OPEN_TASK_STATES,
+    RobotDefinition,
+    RobotRun,
+    Task,
+)
 from app.services import renewal_status
 from app.services.agent_steps import record_agent_step
 from app.services.handoff import HANDOFF_ROLES, REVIEW_ROLES, hand_to_human, is_handoff
+from app.services.robot_console import TAKEN_AR
 from app.services.robot_errors import RobotError
 from app.templates import EXPIRING
 
@@ -34,6 +47,9 @@ FAILED_STATUSES: tuple[str, ...] = ("failed", "expired")
 SUBMIT, STATUS = "submit_renewal", "check_status"
 GUARD_TOOL = "robot_guard"
 CONTRACT_MISMATCH = "ROBOT_CONTRACT_MISMATCH"
+LIVE_AR = ("بدأ تشغيل هذا الروبوت بالفعل على هذا الحساب من صفحة أخرى أو من جهاز الروبوت؛ "
+           "لا يُشغَّل مرة ثانية قبل أن ينتهي التشغيل الجاري أو يُلغى")
+LIVE_CODE = "run_already_live"
 DEPENDENCY_AR = "لا يُشغَّل روبوت تقديم التجديد قبل معالجة المتطلبات: {issues}"
 
 
@@ -85,6 +101,28 @@ def next_definition(session: Session, task: Task,
         raise RobotError("يجب التأكد من حالة الطلب على البوابة قبل تقديم جديد، ولا يوجد "
                          "روبوت متابعة معرَّف", 409)
     return status
+
+
+def live_launch(session: Session, run: RobotRun) -> RobotRun | None:
+    """The launched run that holds the run's portal account with the same robot process
+    (ready or running, its tokens with a tab or a console): the run itself once it was
+    launched, or the account's current run. Tenant-scoped; None when there is none."""
+    return session.scalars(select(RobotRun).join(
+        RobotDefinition, RobotDefinition.id == RobotRun.robot_definition_id).where(
+        RobotRun.tenant_id == run.tenant_id, RobotDefinition.tenant_id == run.tenant_id,
+        RobotRun.portal_account_id == run.portal_account_id,
+        RobotDefinition.uipath_process_name == run.definition.uipath_process_name,
+        RobotRun.status.in_(LOCK_STATUSES), RobotRun.launched_at.is_not(None))
+        .order_by(RobotRun.id)).first()
+
+
+def launch_refusal(session: Session, run: RobotRun) -> RobotError:
+    """Why a launch the platform did not grant is refused (409): the process is already
+    live on the account (LIVE_CODE, with the live run's id), or the run is not ready."""
+    live = live_launch(session, run)
+    if live is None:
+        return RobotError(TAKEN_AR, 409, int(run.id))
+    return RobotError(LIVE_AR, 409, int(live.id), code=LIVE_CODE)
 
 
 def after_finish(session: Session, run: RobotRun, at: datetime) -> None:

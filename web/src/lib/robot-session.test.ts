@@ -62,6 +62,7 @@ beforeEach(async () => {
     addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
     removeEventListener: (type: string) => listeners.delete(type),
   });
+  vi.stubGlobal("navigator", {}); // no Web Locks here (the tabs' locks: robot-process-lock.test.ts)
   robot.sendHeartbeat.mockResolvedValue("ok");
   robot.cancelRobotRun.mockResolvedValue(undefined);
   robotJs.runningJobOf.mockReturnValue(JOB);
@@ -254,16 +255,19 @@ describe("cancelRunFromCard", () => {
 describe("a run cancelled while Robot JS is still starting it", () => {
   const uipath = (): RobotRunStarted => started({ launch: launch({ provider: "uipath" }) });
   /** A start that answers when the test says. */
-  function slowStart(): (outcome: string) => void {
+  /** Launch run 7 and wait until Robot JS was asked to start it: it answers with `answer`. */
+  async function slowLaunch(): Promise<{ answer: (outcome: string) => void; launched: Promise<string | null> }> {
     let answer: (outcome: string) => void = () => undefined;
     robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    return (outcome) => answer(outcome);
+    const launched = launchStartedRun(uipath());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(robotJs.launchWithRobotJs).toHaveBeenCalledTimes(1);
+    return { answer, launched };
   }
   beforeEach(() => void robotJs.stopCurrentProcess.mockResolvedValue(true));
 
   it("stops the process once the start answers, and leaves no session behind", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await cancelRunFromCard(7); // nothing to stop yet
     expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
     answer("started");
@@ -275,8 +279,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("leaves the session of another run launched here meanwhile", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await launchStartedRun(started({ run_id: 8 })); // a mock run, launched while run 7 is starting
     await cancelRunFromCard(7);
     answer("started");
@@ -287,8 +290,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("asks again, then says so on the run, when the robot does not take that stop", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await cancelRunFromCard(7);
     robotJs.stopCurrentProcess.mockResolvedValue(false);
     answer("started");
@@ -300,8 +302,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("tells the card's subscribers of that message, with no session to carry it", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await cancelRunFromCard(7);
     robotJs.stopCurrentProcess.mockResolvedValue(false);
     const seen: (number | null)[] = []; // what useRobotStopUnsure reads at each notification
@@ -315,8 +316,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("never asks a later job of the process: the first stop is refused, the job ends and another starts before the retry", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await cancelRunFromCard(7);
     robotJs.stopCurrentProcess.mockResolvedValue(false);
     answer("started");
@@ -330,8 +330,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("stops nothing and cancels nothing again when the start fails after the cancel", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await cancelRunFromCard(7);
     answer("failed");
     await expect(launched).resolves.toBeNull();
@@ -341,8 +340,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("starts the session as usual when the cancel was refused", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     robot.cancelRobotRun.mockRejectedValueOnce(new Error("مرفوض"));
     await expect(cancelRunFromCard(7)).rejects.toThrow("مرفوض");
     answer("started");
@@ -352,8 +350,7 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("is one stop when the start answered while the cancel was sent", async () => {
-    const answer = slowStart();
-    const launched = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     robot.cancelRobotRun.mockImplementationOnce(async () => {
       answer("started");
       await launched; // the session exists before the cancel comes back
@@ -365,12 +362,11 @@ describe("a run cancelled while Robot JS is still starting it", () => {
   });
 
   it("asks for no stop when the job ended before the start answered", async () => {
-    const answer = slowStart();
-    const first = launchStartedRun(uipath());
+    const { answer, launched } = await slowLaunch();
     await cancelRunFromCard(7);
     robotJs.runningJobOf.mockReturnValue(null); // started and already over
     answer("started");
-    await expect(first).resolves.toBeNull();
+    await expect(launched).resolves.toBeNull();
     await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
     expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
     expect(getRobotSession()).toBeNull();

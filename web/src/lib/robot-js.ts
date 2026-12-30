@@ -1,5 +1,6 @@
 "use client";
 
+import { acquireProcessLock, type ProcessLock } from "./robot-process-lock";
 import type { RobotLaunch } from "@/types";
 
 /**
@@ -14,7 +15,10 @@ import type { RobotLaunch } from "@/types";
  */
 type RobotSdk = (typeof import("@uipath/robot"))["UiPathRobot"];
 
-/** "busy": this tab already runs, starts or stops the same process (`isBusy`), so nothing was started. */
+/**
+ * "busy": this tab already runs, starts or stops the same process (`isBusy`), or another tab
+ * of this browser runs it (lib/robot-process-lock.ts), so nothing was started.
+ */
 export type RobotJsOutcome = "started" | "missing" | "processMissing" | "busy" | "failed";
 
 let loading: Promise<RobotSdk | null> | null = null;
@@ -72,13 +76,15 @@ type RobotProcess = Awaited<ReturnType<RobotSdk["getProcesses"]>>[number];
  * The process of each job this tab started that has not ended, by process name. Robot JS
  * 1.3.3 stops by process (`stopProcess(process)`), not by job: this is the handle a stop
  * needs, and two jobs of one process could not be told apart. `stop`: the stop request sent
- * for the job, kept once the robot took it (`taken`).
+ * for the job, kept once the robot took it (`taken`). `release`: frees the process for the
+ * browser's other tabs (lib/robot-process-lock.ts).
  */
 interface Running {
   sdk: RobotSdk;
   process: RobotProcess;
   stop: Promise<boolean> | null;
   taken: boolean;
+  release: () => void;
 }
 const running = new Map<string, Running>();
 /** Process names with a start asked of Robot JS and not answered yet. */
@@ -121,14 +127,32 @@ export type RobotJsStart =
  * Start the launch block's process on the local attended robot (`createJob` + `startJob`,
  * @uipath/robot 1.3.3). `startJob`'s promise settles when the job ends: `finished` carries
  * that, and never the job's output or its error (they may hold the run's token).
+ *
+ * The process's lock among the browser's tabs is taken first and kept for as long as the
+ * job keeps this tab busy (`isBusy`): until it ends, or the robot took a stop for it. While
+ * another tab holds it, nothing is started here ("busy").
  */
 export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStart> {
   const name = launch.process_name;
   if (isBusy(name)) return { outcome: "busy" };
   starting.add(name);
+  let lock: ProcessLock | null = null;
   try {
-    return await startProcess(launch);
+    lock = await acquireProcessLock(name);
+    if (lock === null) return { outcome: "busy" };
+    const started = await startProcess(launch);
+    if (started.outcome === "started") {
+      // The job has the lock now: it is freed when the job ends, not when the start answered,
+      // or when the robot took its stop (a job whose end Robot JS never reports must not keep
+      // the process from this tab or the others for ever).
+      const job = running.get(name);
+      if (job) job.release = lock.release;
+      void started.finished.then(lock.release);
+      lock = null;
+    }
+    return started;
   } finally {
+    lock?.release();
     starting.delete(name);
   }
 }
@@ -145,7 +169,7 @@ async function startProcess(launch: RobotLaunch): Promise<RobotJsStart> {
     if (!process) return "processMissing" as const;
     const job = sdk.createJob(process.id, launch.input_arguments);
     // A new record per job: an older job the robot was told to stop keeps its own.
-    const held: Running = { sdk, process, stop: null, taken: false };
+    const held: Running = { sdk, process, stop: null, taken: false, release: () => undefined };
     const ended = (ok: boolean) => (): boolean => {
       if (running.get(process.name) === held) running.delete(process.name);
       for (const listener of [...jobListeners]) listener();
@@ -191,7 +215,8 @@ export async function stopCurrentProcess(processName: string): Promise<boolean> 
       // the next call sends it again.
       stopping.delete(processName);
       held.taken = taken;
-      if (!taken) held.stop = null;
+      if (taken) held.release();
+      else held.stop = null;
       return taken;
     });
   return held.stop;

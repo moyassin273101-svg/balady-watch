@@ -1,8 +1,8 @@
 # Review: fix/backend-duplicate-run-guard
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
+**Round 3 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
 
 ## Round 1
 
@@ -46,3 +46,22 @@ approve with nits
 - Process, not code: `docs/REVIEW_GATE.md` "Codex reviews still owed" (after 2026-12-22) covers PRs touching robot callbacks/tokens; this branch changes when launch/callback token hashes are issued and cleared, so the owner may owe it a Codex round and a row in that table.
 - Stale comments in `web/` (frontend-owned, untouched by this diff): `web/src/lib/robot.ts:39` ("old tokens stop working") and `web/src/lib/robot-launch.ts:38-41` ("The request itself replaces the run's tokens") now contradict the server rule ("The first launch keeps its tokens"); ask the frontend session to update them.
 - Text nit: `docs/API_CONTRACT_P2.md:466` puts the new clause and the next sentence on one ~120-character line while the rest of the paragraph wraps near 100; rewrap it.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: usage/rate limit reached) - origin/main...cdedaee15caa on 2026-12-30 10:03._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[nit]** `tests/test_robot_duplicate_launch.py:238-241` — rule 4.3: the other tenant's `RobotRun` is inserted with `case_id=9001, task_id=9001` and no `Case`/`Task` rows exist (`case_id`/`task_id` are non-nullable FKs, `app/models/robots.py:111-112`). It passes only because unit tests run on SQLite with foreign keys not enforced; the same insert fails on PostgreSQL if this file ever runs against it. Fix: create the other tenant's case and task (e.g. via the `world` helpers with a second tenant) and use their ids, or at least assert the ids come from real rows.
+2. **[nit]** `tests/test_robot_duplicate_launch.py:203` — rule 8.1: the test reaches `robot_console.timedelta…`, a `datetime` name that only exists in that module through its own `from datetime import …` import. Fix: `from datetime import datetime, timedelta` in the test and drop the module-qualified access.
+3. **[nit]** `docs/features/case-detail.md:228` — rule 10.2: the case-detail handoff (frontend-owned section) still claims under "Not handled yet" that "two tabs of one browser can start the same process together (the one-job rule is per tab)"; for the same ready run the server now refuses the second tab, so the sentence holds only for different runs/accounts of the same process, and §8 does not mention the 409 `run_already_live` a launched-elsewhere card produces on click. Fix: the backend may not edit this file — record it under the PR's "Requests to other owners" for the frontend session, with the replacement wording.
+
+### Notes
+- Round-2 finding verified fixed: `robot_guards.launch_refusal` (`app/services/robot_guards.py:119-126`) returns `TAKEN_AR`/requested-run id when `live is None or run.status not in ACTIVE_RUN_STATUSES`, and `LIVE_CODE` + the live run's id only when the requested run is still active (`queued`) or is itself the live run; regression test `test_a_finished_run_is_only_not_ready_whatever_runs_on_its_account` (`tests/test_robot_duplicate_launch.py:182-194`) pins it, and `docs/API_CONTRACT_P2.md` matches.
+- The rule holds end-to-end: `claim_launch` gates on `launched_at IS NULL` in one conditional UPDATE, so two launches settle on one winner; a refused launch writes no audit row and leaves the first launch's token hashes untouched; `_release` clears `launched_at` + token hashes so a released reservation is launchable (`test_a_released_reservation_may_be_launched`); `live_launch` filters `tenant_id` on both tables (proved by the other-tenant test). `openapi.json` / `web/src/types/api.d.ts` regenerated, `tests/test_robot_console.py` asserts `(409, "run_already_live")`, `docs/AUDIT.md` consistent.
+- Still open from round 2: no 2026-12-30 entry in `docs/DECISIONS.md` while the code (`robot_guards.py:18`) and `docs/rpa/BALADY_ROBOT_CONTRACT.md` cite the owner rule by date; and `web/src/lib/robot.ts:39` / `web/src/lib/robot-launch.ts:38-41` still describe token replacement — frontend-owned, so list both with finding 3 under "Requests to other owners".
+- `run_item` still exposes no `launched_at` (`app/services/robot_views.py:101-115`), so the card offers «تشغيل على جهازي» for a ready run launched by another tab or a console and the user learns on click; acceptable as designed ("the server decides") and an additive follow-up if the frontend wants to hide the button.
+- This is the third and last allowed AI round; no blocker or major is open on the diff. Checklist 9 (MCP verification), 6.3 (behaviour change in the PR text) and 10.3 (Claude security-review section) are still not checkable from the diff alone — confirm in the PR before push.

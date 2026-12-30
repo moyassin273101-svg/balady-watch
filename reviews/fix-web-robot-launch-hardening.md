@@ -1,7 +1,8 @@
 # Review: fix/web-robot-launch-hardening
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -59,3 +60,19 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...f0632750df6a on 2026-12-30 08:10._
+
+### Verdict
+owner approval
+
+### Reason
+Bug 2 fixed in f063275: robot-session saves each run's task by run id (not a before-snapshot), so an accepted cancel finds its target regardless of session replacement, closing the session-replacement class (also closed a second open case + an old round-1 test). 1068 vitest + eslint/tsc green, build compiled, /security-review clean, semgrep clean, openapi + generated types + deps unchanged. Round cap reached; adjacent card-run-button race (unverified reachability) + minor retry/memory notes deferred to PR2.
+
+### Approved commits
+- f063275 fix(web): an accepted cancel finds the run's job by run id, whichever run holds the tab's session
+
+### Findings
+None.

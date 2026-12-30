@@ -98,11 +98,14 @@ def start_robot_run(task_id: DbId, tasks: BackgroundTasks,
 
 
 @router.post("/robot-runs/{run_id}/launch", response_model=RobotRunStarted,
-             responses={**NOT_FOUND, 409: {"description": "The run is not ready"}})
+             responses={**NOT_FOUND, 409: {"description": "The run is not ready, or its process "
+                                                          "is already live on the account "
+                                                          "(`code`: run_already_live, X-Run-Id)"}})
 def launch_robot_run(run_id: DbId, tasks: BackgroundTasks,
                      principal: Principal = Depends(require("robots", "run")),
                      db: Session = Depends(get_db)) -> dict:
-    """Launch block of a `ready` run again, with new tokens (the old ones stop working)."""
+    """Launch block of a `ready` run nobody launched yet. A launched run is never launched
+    again: a second tab would start the same process beside the first."""
     try:
         run, body = svc.launch(db, principal, run_id)
     except svc.RobotError as e:

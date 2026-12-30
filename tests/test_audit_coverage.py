@@ -138,7 +138,9 @@ def test_closing_a_case_is_audited_as_the_system(session: Session, world: dict) 
 # --- Robot runs ------------------------------------------------------------------------------
 
 
-def test_a_run_is_audited_from_start_to_result(session: Session, world: dict) -> None:  # noqa: F811
+def test_a_run_is_audited_from_start_to_result(session: Session, world: dict,  # noqa: F811
+                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RPA_CONSOLE_PROCESSES", "Balady_License")   # ready, not yet launched
     use_provider(session, "uipath")
     op = principal(session, OPERATOR)
     task = robot_task(session, world["cases"]["RYD-001"])

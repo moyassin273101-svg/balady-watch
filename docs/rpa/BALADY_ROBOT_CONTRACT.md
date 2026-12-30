@@ -76,7 +76,7 @@ RPA Bridge ─► robot_run_steps / case_events (live panel), releases the lock,
 - **The robot operator.** Each portal account has exactly one robot operator
   (`portal_accounts.robot_operator_user_id`, admin setting, audited): the user whose PC has
   UiPath Assistant and the Robot JS add-on. Only that user sees "تشغيل الروبوت" and can
-  start, launch or re-launch runs on the account; the user must also hold the
+  start or launch runs on the account (a launched run is never launched a second time); the user must also hold the
   `robot_operator` role (`robots:run`). Others see the run status and the queue only.
 - **HTTPS.** The platform (web and API, and so `RPA_CALLBACK_BASE_URL`) is served over HTTPS
   everywhere except local development on `localhost`/`127.0.0.1`. The API refuses to start

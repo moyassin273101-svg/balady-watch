@@ -31,7 +31,7 @@ triggers refuse UPDATE, DELETE and TRUNCATE; migration 0005). Code: `app/service
 | Nafath confirmed | `task.nafath_confirmed` | `system` | `nafath.on_robot_step` | `test_task_emails.py` |
 | Email link used | `task_link.use` | user | `task_links.resolve` | `test_audit_api.py` |
 | Robot run requested | `robot_run.start` | operator, or `agent` | `robots.request_run`, `agent_checks.request_agent_run` | `test_audit_coverage.py` |
-| Launch block re-issued (new tokens) | `robot_run.launch` | operator | `robots.launch` | `test_audit_coverage.py` |
+| Launch block issued to the operator's browser (a refused second launch changes nothing and is not audited) | `robot_run.launch` | operator | `robots.launch` | `test_audit_coverage.py` |
 | Robot run cancelled | `robot_run.cancel` | user | `robots.cancel` | `test_audit_coverage.py` |
 | Robot result (done, failed, contract mismatch) | `robot_run.result` | `robot` | `robot_results.record_result` | `test_audit_coverage.py` |
 | Tab closed, start or callback timeout | `robot_run.abandon`, `robot_run.timeout` | `system` | `robots.abandon`, `robots.sweep` | `test_audit_coverage.py` |

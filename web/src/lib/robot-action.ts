@@ -1,4 +1,4 @@
-import { cancelRunFromCard, CANCEL_STOP_UNSURE, launchRunFromCard, launchStartedRun } from "./robot-launch";
+import { cancelRunFromCard, launchRunFromCard, launchStartedRun } from "./robot-launch";
 import type { RobotRunStarted } from "@/types";
 
 /** What a robot button shows while and after its action (hooks/use-robot-action.ts keeps it). */
@@ -42,11 +42,10 @@ export function launchAction(runId: number, t: (key: string) => string): () => P
 }
 
 /**
- * The card's cancel as a button action: the cancel went through, but the robot this tab
- * started did not take the stop → the card says so (the run is refreshed as cancelled).
+ * The card's cancel as a button action. The stop of a robot this tab started goes on after
+ * the cancel went through; if the robot does not take it, the card says so on its own
+ * (hooks/use-robot-session.ts `useRobotStopUnsure`).
  */
-export function cancelAction(runId: number, t: (key: string) => string): () => Promise<void> {
-  return async () => {
-    if ((await cancelRunFromCard(runId)) === false) throw new Error(t(CANCEL_STOP_UNSURE));
-  };
+export function cancelAction(runId: number): () => Promise<void> {
+  return () => cancelRunFromCard(runId);
 }

@@ -43,8 +43,9 @@ runs, reserves one and starts the process. The process then reports through the 
 - **One owner per ready run, first come, in both directions.** For a process in
   `RPA_CONSOLE_PROCESSES` the run button makes the run `ready` with no launch block
   (`launch: null`, no tokens). The first to take it owns it: a console's reserve, or the
-  operator's `POST /robot-runs/{id}/launch` from the browser. The other gets 409 («هذا
-  التشغيل محجوز بالفعل أو غير جاهز للبدء»). Each claim is one conditional UPDATE. A released
+  operator's `POST /robot-runs/{id}/launch` from the browser. The other gets 409: a console's
+  reserve after a browser launch «هذا التشغيل محجوز بالفعل أو غير جاهز للبدء», a browser
+  launch after a console's reserve `code: run_already_live`. Each claim is one conditional UPDATE. A released
   reservation frees the run for either. A launched run is never launched again, by its
   owner either (since 2026-12-30): 409 `code: run_already_live`, so a second tab cannot
   start the same process beside the first (`robot_guards.launch_refusal`,

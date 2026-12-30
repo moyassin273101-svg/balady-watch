@@ -5,7 +5,7 @@ callback in robot_results, the read models in robot_views.
 
 Rules (docs/rpa/BALADY_ROBOT_CONTRACT.md §1, docs/API_CONTRACT_P2.md):
 - Only the portal account's robot operator (who also holds robots:run on the case's branch)
-  starts, launches or re-launches runs.
+  starts or launches runs (a launched run is never launched again).
 - One ready/running run per account (partial unique index), the rest queue in id order.
 - A launched attended run whose tab stops sending heartbeats (or sends the pagehide beacon)
   fails with TAB_CLOSED; a ready run not started in time expires, a running run without
@@ -43,7 +43,7 @@ from app.models import (
     UserRole,
     case_ref,
 )
-from app.services import audit, nafath, robot_console
+from app.services import audit, nafath, robot_console, robot_guards
 from app.services.access import Principal
 from app.services.events import emit
 from app.services.robot_definitions import case_definitions
@@ -274,14 +274,14 @@ def _operator_run(session: Session, principal: Principal, run_id: int) -> RobotR
 
 def launch(session: Session, principal: Principal, run_id: int,
            now: datetime | None = None) -> tuple[RobotRun, dict[str, Any]]:
-    """Re-issue the launch block of a `ready` run (new tokens; the old ones stop). Commits."""
+    """The launch block of a `ready` run nobody launched yet; a live one is refused. Commits."""
     at = now or utc_now()
     sweep(session, principal.tenant_id, at)
     run = _operator_run(session, principal, run_id)
     if not may_run(principal, run.account, run.case.asset.branch_id):
         raise RobotError("تشغيل الروبوت متاح فقط لمشغّل الروبوت المعيَّن على الحساب", 403)
-    if not robot_console.claim_launch(session, run, at):    # not ready, or a console's
-        raise RobotError(robot_console.TAKEN_AR, 409, run.id)
+    if not robot_console.claim_launch(session, run, at):    # not ready, or already live
+        raise robot_guards.launch_refusal(session, run)
     body = _launch(session, run, at)
     audit_run(session, run, audit.actor_of(principal), "launch")
     session.commit()

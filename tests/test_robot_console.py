@@ -260,12 +260,12 @@ def test_two_first_calls_make_one_console_row(session: Session, ready: RobotRun)
 
 def test_an_operator_cannot_launch_a_run_a_console_holds(session: Session,
                                                          ready: RobotRun) -> None:
-    """The console's tokens stay valid: a launch would re-issue them (review round 2)."""
+    """The console's tokens stay valid: the launch is refused as a duplicate."""
     robot_console.reserve(session, principal(session, DEVICE), ready.id, NOW)
     held = session.get(RobotRun, ready.id).callback_token_hash
     with pytest.raises(svc.RobotError) as refused:
         svc.launch(session, principal(session, OPERATOR), ready.id, NOW)
-    assert refused.value.status == 409
+    assert (refused.value.status, refused.value.code) == (409, "run_already_live")
     session.expire_all()
     assert session.get(RobotRun, ready.id).callback_token_hash == held
 
@@ -319,7 +319,11 @@ def test_a_console_cannot_reserve_a_run_the_operator_launched(session: Session,
     session.expire_all()
     run = session.get(RobotRun, ready.id)
     assert run.callback_token_hash == held and run.console_id is None
-    svc.launch(session, principal(session, OPERATOR), ready.id, NOW)    # its owner may again
+    with pytest.raises(svc.RobotError) as again:                 # nor its owner a second time
+        svc.launch(session, principal(session, OPERATOR), ready.id, NOW)
+    assert (again.value.status, again.value.code) == (409, "run_already_live")
+    session.expire_all()
+    assert session.get(RobotRun, ready.id).callback_token_hash == held
 
 
 def test_a_callback_locks_the_run_row_before_the_token_check(session: Session,

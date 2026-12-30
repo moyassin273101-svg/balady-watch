@@ -89,11 +89,13 @@ def first_block(session: Session, run: RobotRun, at: datetime) -> dict[str, Any]
 
 
 def claim_launch(session: Session, run: RobotRun, at: datetime) -> bool:
-    """The operator's browser takes a ready run no console holds. One conditional UPDATE, as
-    in reserve(): of a launch and a reservation at the same time, one wins."""
+    """The operator's browser takes a ready run nobody launched yet (no console, no other
+    tab). One conditional UPDATE, as in reserve(): of two launches, or of a launch and a
+    reservation at the same time, one wins; a launched run is never launched again."""
     won = session.execute(  # type: ignore[attr-defined]
         update(RobotRun).where(RobotRun.tenant_id == run.tenant_id, RobotRun.id == run.id,
-                               RobotRun.status == "ready", RobotRun.console_id.is_(None))
+                               RobotRun.status == "ready", RobotRun.console_id.is_(None),
+                               RobotRun.launched_at.is_(None))
         .values(launched_at=at).execution_options(synchronize_session=False)).rowcount
     if won == 1:
         session.refresh(run)

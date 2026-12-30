@@ -383,9 +383,20 @@ The platform is served over HTTPS (Robot JS runs from the platform's page); only
 development uses `http://localhost`.
 
 ### `POST /robot-runs/{id}/launch` · `robots:run`
-For the account's robot operator, on a run that is `ready` (e.g. it was `queued`, or the page reloaded):
-returns the same body as above with a **new** callback token (the previous one stops
-working). Not `ready` → **409**.
+For the account's robot operator, on a run that is `ready` and that nobody launched yet (it
+was `queued` and its turn came, its process is a robot console's, or a console's reservation
+was released): returns the same body as above, with the run's tokens. Not `ready` → **409**.
+
+**One live launch per process and account (since 2026-12-30).** A run that was launched
+(its tokens are with a browser tab or a robot console) and is still `ready` or `running` is
+never launched again: **409** with `code: run_already_live` and the live run's id in
+`X-Run-Id`. The same answer for a `queued` run while the account's current run is a live
+one of the same process. The first launch keeps its tokens. The platform decides this; a
+lock in the browser only saves the request. Before this date a second launch of a launched
+`ready` run was granted with new tokens, which let a second tab start the same process
+beside the first. A launch that never reached its tab ends as `TAB_CLOSED` after
+`RPA_HEARTBEAT_TIMEOUT_SECONDS` without a heartbeat (or the operator cancels it); the
+task's next run then starts as usual.
 
 ### `POST /robot-runs/{id}/cancel` · `robots:read` + operator or `robots:cancel_any`
 The account's robot operator (or a holder of `robots:cancel_any`: `licensing_manager`,
@@ -451,8 +462,8 @@ Called by the robot (UiPath or mock) during a Robot Run; specified in
 `docs/rpa/BALADY_ROBOT_CONTRACT.md`. Auth: `Authorization: Bearer <run callback token>`
 (one random token per run, stored as SHA-256; accepted only while the run is `ready` or
 `running`, so it lives at most `RPA_START_TIMEOUT_MINUTES` before the first callback and then
-until the run ends or goes stale (`RPA_STALE_MINUTES` without a callback); a re-launch
-replaces it). A `done` result without the action's output keys fails the run with
+until the run ends or goes stale (`RPA_STALE_MINUTES` without a callback); a launched
+run is not launched again, so the token is never replaced while it is valid). A `done` result without the action's output keys fails the run with
 `SYSTEM_ERROR`. Not Keycloak. The token reaches the robot through the browser that launched the
 run (input argument); robot results are still verified by `agent_check`.
 

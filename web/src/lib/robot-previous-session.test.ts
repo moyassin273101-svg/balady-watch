@@ -171,6 +171,8 @@ describe("the browser's record", () => {
     storage.values.set(KEY + "5", JSON.stringify({ processName: 5, at: now }));
     storage.values.set(KEY + "6", "not json");
     storage.values.set(KEY + "x", record(now));
+    storage.values.set(KEY + "1e3", record(now)); // not the key of run 1000
+    storage.values.set(KEY, record(now)); // not the key of run 0
     storage.values.set("someone-else", "kept");
     await page.checkPreviousSession(now);
     expect(page.getPreviousSessionRuns()).toEqual([4]);

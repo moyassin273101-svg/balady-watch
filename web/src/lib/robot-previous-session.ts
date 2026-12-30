@@ -50,9 +50,12 @@ function storage(): Storage | null {
 /** The record under the key, or null when it is not one. Storage is never trusted. */
 function parse(key: string, value: string | null): LaunchedJob | null {
   try {
-    const runId = Number(key.slice(PREFIX.length));
+    const suffix = key.slice(PREFIX.length);
+    const runId = Number(suffix);
     const { processName, at } = JSON.parse(value ?? "null") as Record<string, unknown>;
-    if (!Number.isSafeInteger(runId) || typeof processName !== "string" || typeof at !== "number") return null;
+    // The key is the run id as this module writes it: "1e3" or "" is not a record of run 1000 or 0.
+    if (!Number.isSafeInteger(runId) || String(runId) !== suffix) return null;
+    if (typeof processName !== "string" || typeof at !== "number") return null;
     return { runId, processName, at };
   } catch {
     return null;

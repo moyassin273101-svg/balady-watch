@@ -3,6 +3,7 @@
 import { abandonRun, isActiveRun, sendHeartbeat } from "./robot";
 import { ROBOT_ANSWER_MS, within } from "./robot-console-state";
 import { runningJobOf, stopCurrentProcess, subscribeRobotJobs } from "./robot-js";
+import { forgetLaunchedJob, rememberLaunchedJob } from "./robot-previous-session";
 import type { RobotLaunch, RobotRunDetail } from "@/types";
 
 /** Default heartbeat period when the launch block does not give one (contract: 15 s). */
@@ -32,6 +33,9 @@ let ending: { session: RobotSession; done: Promise<void> } | null = null;
 /**
  * The session of every run this tab started a job for, by run id, kept while that job runs:
  * a cancel accepted later finds the run's job whichever run holds the tab's session by then.
+ * An entry goes as soon as its job ended (`dropEndedJobs`): there is nothing left to stop.
+ * The browser keeps a record of the same jobs for the page that loads after this one
+ * (lib/robot-previous-session.ts).
  */
 const jobSessions = new Map<number, RobotSession>();
 /** Counts the launches from this tab: a stop still in progress for an older run says nothing after a newer one. */
@@ -147,6 +151,27 @@ async function stopCancelled(session: RobotSession, processName: string): Promis
   emit();
 }
 
+/**
+ * Forget the jobs that ended, here and in the browser's record. A stop already being asked
+ * for one of them holds its own session and sees for itself that the job is gone.
+ */
+function dropEndedJobs(): void {
+  for (const [id, old] of jobSessions) {
+    if (runsStill(old)) continue;
+    jobSessions.delete(id);
+    forgetLaunchedJob(id);
+  }
+}
+
+/**
+ * True while the job this tab started for the run has not ended, whichever run holds the
+ * tab's session: the run needs no second start from here (lib/robot-launch.ts).
+ */
+export function followsJobOf(runId: number): boolean {
+  const session = jobSessions.get(runId);
+  return session !== undefined && runsStill(session);
+}
+
 /** True while the job the session started with has not ended. */
 function runsStill(session: RobotSession): boolean {
   return session.processName !== null && session.job !== null && runningJobOf(session.processName) === session.job;
@@ -177,8 +202,11 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   const session = sessionOf(runId, launch);
   const { heartbeatSeconds } = session;
   current = session;
-  for (const [id, old] of jobSessions) if (!runsStill(old)) jobSessions.delete(id);
-  if (session.job !== null) jobSessions.set(runId, session);
+  dropEndedJobs();
+  if (session.job !== null && session.processName !== null) {
+    jobSessions.set(runId, session);
+    rememberLaunchedJob(runId, session.processName);
+  }
   stopUnsure = null;
   launches += 1;
   timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);
@@ -209,8 +237,10 @@ export function getStopUnsureRun(): number | null {
   return stopUnsure !== null && runsStill(stopUnsure) ? stopUnsure.runId : null;
 }
 
-// A job that ends may be the one a message is about: the subscribers read again.
+// A job that ended is forgotten at once, and may be the one a message is about: the
+// subscribers read again.
 subscribeRobotJobs(() => {
+  dropEndedJobs();
   if (stopUnsure !== null) emit();
 });
 

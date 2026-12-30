@@ -53,6 +53,8 @@ async function caseOpen(provider: RobotLaunch["provider"] = "uipath") {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  // No Web Locks here: the per-tab rule alone (the tabs' lock: robot-process-lock.test.ts).
+  vi.stubGlobal("navigator", {});
   order.length = 0;
   sdk.getProcesses.mockResolvedValue([PROCESS]);
   sdk.stopProcess.mockImplementation(async () => void order.push("stop asked"));

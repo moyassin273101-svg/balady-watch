@@ -51,6 +51,8 @@ async function freshModule(): Promise<typeof import("./robot-js")> {
 
 beforeEach(() => {
   vi.stubGlobal("window", {});
+  // No Web Locks here: the per-tab rule alone (the tabs' lock: robot-process-lock.test.ts).
+  vi.stubGlobal("navigator", {});
   sdk.log.length = 0;
   sdk.handlers.clear();
   sdk.settings._disable = false;

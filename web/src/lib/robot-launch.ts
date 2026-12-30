@@ -2,7 +2,7 @@
 
 import { cancelRobotRun, relaunchRobotRun } from "./robot";
 import { launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
-import { endSessionOfCancelledRun, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
+import { endSessionOfCancelledRun, followsJobOf, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
 import type { RobotRunStarted } from "@/types";
 
 /** i18n key of the Arabic message for a Robot JS launch failure. */
@@ -22,15 +22,29 @@ const LAUNCH_ERROR_NOT_CANCELLED_KEYS: typeof LAUNCH_ERROR_KEYS = {
 
 /** i18n key: this tab is already starting this very run. */
 export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
+/** i18n key: the job this tab started for this very run still runs. */
+export const ALREADY_RUNNING = "robot.launchError.alreadyRunning";
 
 /** Runs Robot JS is starting right now. */
 const launching = new Set<number>();
 /**
  * Runs whose cancel from this tab the platform accepted. A cancelled run is never ready
- * again, so the mark stays: a launch block for it that reaches the tab after the cancel's
- * answer (the platform issued it before the cancel) starts nothing.
+ * again, so a mark is never taken back: a launch block for it that reaches the tab after
+ * the cancel's answer (the platform issued it before the cancel) starts nothing. Such a
+ * block is seconds late at most, so only the newest CANCELLED_KEPT marks are kept and the
+ * set does not grow for as long as the tab lives.
  */
 const cancelledHere = new Set<number>();
+export const CANCELLED_KEPT = 100;
+
+function markCancelled(runId: number): void {
+  cancelledHere.delete(runId); // marked again: it counts as the newest
+  cancelledHere.add(runId);
+  for (const oldest of cancelledHere) {
+    if (cancelledHere.size <= CANCELLED_KEPT) break;
+    cancelledHere.delete(oldest);
+  }
+}
 /** Runs this tab is launching again: from before the launch request until the start answered. */
 const relaunching = new Set<number>();
 
@@ -39,9 +53,16 @@ const relaunching = new Set<number>();
  * it. The request itself replaces the run's tokens, so a second trigger for a run this tab
  * is already launching sends nothing (ALREADY_STARTING): the job being started keeps
  * tokens that still work. Returns an i18n error key, or null; a refused request throws.
+ *
+ * The platform keeps a run `ready` until its robot's first callback, so the card of a run
+ * whose job this tab started can offer the button again once another run has taken the
+ * tab's session. Nothing is sent then either (ALREADY_RUNNING): a new launch block would
+ * take the running job's tokens away, Robot JS would answer "busy", and the run would be
+ * cancelled under a robot that goes on working.
  */
 export async function launchRunFromCard(runId: number): Promise<string | null> {
   if (relaunching.has(runId) || launching.has(runId)) return ALREADY_STARTING;
+  if (followsJobOf(runId)) return ALREADY_RUNNING;
   relaunching.add(runId);
   try {
     return await launchStartedRun(await relaunchRobotRun(runId));
@@ -84,6 +105,10 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
         () => true,
         () => false,
       );
+      // An accepted cancel is the tab's own, whatever asked for it: the run is marked, and
+      // what this tab holds for it (a session, a job that runs after all) ends as for the
+      // card's cancel. A cancel from here never leaves a robot of the run working.
+      if (accepted) afterAcceptedCancel(runId);
       return (accepted ? LAUNCH_ERROR_KEYS : LAUNCH_ERROR_NOT_CANCELLED_KEYS)[outcome];
     }
   }
@@ -106,6 +131,10 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
  */
 export async function cancelRunFromCard(runId: number): Promise<void> {
   await cancelRobotRun(runId);
-  cancelledHere.add(runId);
+  afterAcceptedCancel(runId);
+}
+
+function afterAcceptedCancel(runId: number): void {
+  markCancelled(runId);
   void endSessionOfCancelledRun(runId);
 }

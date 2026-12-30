@@ -1,5 +1,6 @@
 "use client";
 
+import { acquireProcessLock, type ProcessLock } from "./robot-process-lock";
 import type { RobotLaunch } from "@/types";
 
 /**
@@ -14,7 +15,10 @@ import type { RobotLaunch } from "@/types";
  */
 type RobotSdk = (typeof import("@uipath/robot"))["UiPathRobot"];
 
-/** "busy": this tab already runs, starts or stops the same process (`isBusy`), so nothing was started. */
+/**
+ * "busy": this tab already runs, starts or stops the same process (`isBusy`), or another tab
+ * of this browser runs it (lib/robot-process-lock.ts), so nothing was started.
+ */
 export type RobotJsOutcome = "started" | "missing" | "processMissing" | "busy" | "failed";
 
 let loading: Promise<RobotSdk | null> | null = null;
@@ -121,14 +125,27 @@ export type RobotJsStart =
  * Start the launch block's process on the local attended robot (`createJob` + `startJob`,
  * @uipath/robot 1.3.3). `startJob`'s promise settles when the job ends: `finished` carries
  * that, and never the job's output or its error (they may hold the run's token).
+ *
+ * The process's lock among the browser's tabs is taken first and kept until the job ends:
+ * while another tab holds it, nothing is started here ("busy").
  */
 export async function startWithRobotJs(launch: RobotLaunch): Promise<RobotJsStart> {
   const name = launch.process_name;
   if (isBusy(name)) return { outcome: "busy" };
   starting.add(name);
+  let lock: ProcessLock | null = null;
   try {
-    return await startProcess(launch);
+    lock = await acquireProcessLock(name);
+    if (lock === null) return { outcome: "busy" };
+    const started = await startProcess(launch);
+    if (started.outcome === "started") {
+      // The job has the lock now: it is freed when the job ends, not when the start answered.
+      void started.finished.then(lock.release);
+      lock = null;
+    }
+    return started;
   } finally {
+    lock?.release();
     starting.delete(name);
   }
 }

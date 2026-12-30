@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { PreviousSessionNotice } from "@/components/robot/previous-session-notice";
 import { NoPermissionState } from "@/components/ui/no-permission-state";
 import { canOpenPage } from "@/lib/page-permissions";
 import { useAuth } from "@/providers/auth-provider";
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         roleNames={roleNames}
         onLogout={logout}
       />
+      <PreviousSessionNotice />
       {/* A page the user may not open is never rendered, so it makes no API call. */}
       <main className="flex-1 p-4 lg:p-8">
         {canOpenPage(user.permissions, pathname) ? children : <NoPermissionState />}

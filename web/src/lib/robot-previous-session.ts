@@ -104,6 +104,18 @@ export async function checkPreviousSession(now: number = Date.now()): Promise<vo
   show(left);
 }
 
+/**
+ * Does another tab of this browser follow the job started for the run? True when the
+ * browser's record names the run and a tab holds its process's lock. This page's own jobs
+ * are lib/robot-session.ts's to answer (`followsJobOf`). Unknown counts as no: the platform
+ * decides then, as before.
+ */
+export async function isFollowedElsewhere(runId: number, now: number = Date.now()): Promise<boolean> {
+  if (followedHere.has(runId)) return false;
+  const job = read(now).find((candidate) => candidate.runId === runId);
+  return job !== undefined && (await isProcessLockHeld(job.processName)) === true;
+}
+
 /** The operator has checked the robot PC: the notice and its records go. */
 export function dismissPreviousSession(): void {
   for (const runId of previous) forgetLaunchedJob(runId);

@@ -15,7 +15,7 @@ const robotJs = vi.hoisted(() => ({
 }));
 vi.mock("./robot-js", () => robotJs);
 
-import { fakeStorage } from "./robot-locks.fixture";
+import { fakeLocks, fakeStorage } from "./robot-locks.fixture";
 import type { RobotLaunch, RobotRunStarted } from "@/types";
 
 type Launch = typeof import("./robot-launch");
@@ -110,6 +110,45 @@ describe("the run button that comes back on the card of a run whose job still ru
     expect(robot.cancelRobotRun).toHaveBeenCalledWith(7);
     expect(robotJs.stopCurrentProcess).toHaveBeenCalledWith("Balady_License");
     expect(lib.getRobotSession()?.runId).toBe(8);
+  });
+});
+
+describe("the run button on the same card in another tab of the browser", () => {
+  const LOCK = "balady-watch:robot-process:Balady_License";
+  /** The other tab's record of run 7's job, and whether that tab still holds the process. */
+  function otherTab(holdsProcess: boolean, runId = 7): void {
+    const locks = fakeLocks();
+    if (holdsProcess) locks.held.add(LOCK);
+    vi.stubGlobal("navigator", { locks });
+    storage.values.set(KEY, JSON.stringify([{ runId, processName: "Balady_License", at: Date.now() }]));
+  }
+
+  it("sends nothing while the other tab's job for the run still runs", async () => {
+    otherTab(true);
+    await expect(lib.launchRunFromCard(7)).resolves.toBe(lib.ALREADY_RUNNING_ELSEWHERE);
+    expect(robot.relaunchRobotRun).not.toHaveBeenCalled();
+    expect(robotJs.launchWithRobotJs).not.toHaveBeenCalled();
+    expect(robot.cancelRobotRun).not.toHaveBeenCalled();
+  });
+
+  it("launches once no tab holds the run's process any more (the other tab was closed)", async () => {
+    otherTab(false);
+    robot.relaunchRobotRun.mockResolvedValue(started(7));
+    await expect(lib.launchRunFromCard(7)).resolves.toBeNull();
+    expect(robot.relaunchRobotRun).toHaveBeenCalledWith(7);
+  });
+
+  it("launches a run the browser has no record of, whoever holds the process", async () => {
+    otherTab(true, 5);
+    robot.relaunchRobotRun.mockResolvedValue(started(7));
+    await lib.launchRunFromCard(7);
+    expect(robot.relaunchRobotRun).toHaveBeenCalledWith(7);
+  });
+
+  it("frees the card for a second try after the answer", async () => {
+    otherTab(true);
+    await lib.launchRunFromCard(7);
+    await expect(lib.launchRunFromCard(7)).resolves.toBe(lib.ALREADY_RUNNING_ELSEWHERE);
   });
 });
 

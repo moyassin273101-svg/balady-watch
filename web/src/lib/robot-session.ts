@@ -202,15 +202,18 @@ export function startRobotSession(runId: number, launch: RobotLaunch): void {
   const session = sessionOf(runId, launch);
   const { heartbeatSeconds } = session;
   current = session;
+  stopUnsure = null;
+  launches += 1;
+  timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);
+  window.addEventListener("pagehide", onPageHide);
+  // The browser's record comes last, after the heartbeat and the beacon are in place. Its
+  // helpers swallow every storage failure (lib/robot-previous-session.ts): the record is
+  // only for the notice of a later page, and never decides whether a session runs.
   dropEndedJobs();
   if (session.job !== null && session.processName !== null) {
     jobSessions.set(runId, session);
     rememberLaunchedJob(runId, session.processName);
   }
-  stopUnsure = null;
-  launches += 1;
-  timer = setInterval(() => void beat(session), heartbeatSeconds * 1000);
-  window.addEventListener("pagehide", onPageHide);
   emit();
 }
 

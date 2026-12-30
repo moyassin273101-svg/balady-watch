@@ -156,7 +156,7 @@ A failed action shows the API's message under the form; nothing is retried.
 | Stream | `tests/test_case_stream.py`: `test_stream_follows_the_branch_scope`, `test_stream_resumes_after_last_event_id`, `test_stream_takes_the_token_from_the_header_only`, `test_stream_closes_when_the_token_expires` |
 | Robot button | `tests/test_robots.py::test_case_detail_shows_the_button_to_the_account_operator_only` |
 | Rate limit | `tests/test_rate_limit.py`: `test_reads_and_writes_count_separately`, `test_every_operation_documents_the_429_with_retry_after` |
-| Web | `web/src/lib/`: `permissions.test.ts` (exact, resource wildcard, action wildcard, `*:*`, no match), `panel-state.test.ts` (an error is never empty), `route-id.test.ts`, `human-tasks.test.ts` (admin and escalated tasks, `evidenceMode`), `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts`; the launching tab: `robot-session*.test.ts`, `robot-js.test.ts`, `robot-process-lock.test.ts` (two tabs, one process), `robot-previous-session.test.ts` (the notice after a reload, no automatic stop), `robot-launch-hardening.test.ts` (the run button that came back, bounded memory); `components/layout/nav.test.ts` (wildcards). Library tests: no component test of the page yet |
+| Web | `web/src/lib/`: `permissions.test.ts` (exact, resource wildcard, action wildcard, `*:*`, no match), `panel-state.test.ts` (an error is never empty), `route-id.test.ts`, `human-tasks.test.ts` (admin and escalated tasks, `evidenceMode`), `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts`; the launching tab: `robot-session*.test.ts`, `robot-js.test.ts`, `robot-process-lock.test.ts` (two tabs, one process: "refuses a second tab's start of the same process while the first tab's job runs", "frees the process once the robot took a stop, also when the job's end is never reported", "starts as before when the browser has no Web Locks"), `robot-previous-session.test.ts` ("shows the notice after a reload while the run's job had not ended, and stops nothing", "keeps no token in the browser's record", "never keeps a session from starting or ending when storage throws"), `robot-launch-hardening.test.ts` (the run button that came back: "sends nothing: no new launch block, no cancel, and the robot keeps its tokens", "sends nothing while the other tab's job for the run still runs"; bounded memory: "keeps the newest cancel marks only, and they still hold a late launch block back", "forgets a run's job as soon as it ended, without waiting for the next launch"); `components/layout/nav.test.ts` (wildcards). Library tests: no component test of the page yet |
 
 ## 7. Security notes
 - **IDOR/BOLA:** the case id is a plain integer, so scope is checked on every read; out of
@@ -236,7 +236,10 @@ A failed action shows the API's message under the form; nothing is retried.
   - **The run button that comes back.** The platform keeps a run `ready` until its robot's
     first callback, so once another run has taken the tab's session, the card of a run
     whose job this tab started offers «تشغيل على جهازي» again. Pressing it sends nothing
-    while that job runs (`robot.launchError.alreadyRunning`, `followsJobOf`): before this, the
+    while that job runs (`robot.launchError.alreadyRunning`, `followsJobOf`), and nothing from
+    the same card in another tab of the browser while the tab that started the job still
+    holds its process (`robot.launchError.alreadyRunningElsewhere`, the browser's record
+    below and the process's Web Lock): before this, the
     launch request replaced the running job's tokens, Robot JS answered `busy` and the run
     was cancelled under a robot that went on working. And whenever a failed launch ends in a
     cancel the platform accepted, the tab treats it as its own cancel: the run is marked and

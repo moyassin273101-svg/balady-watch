@@ -2,6 +2,7 @@
 
 import { cancelRobotRun, relaunchRobotRun } from "./robot";
 import { launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
+import { isFollowedElsewhere } from "./robot-previous-session";
 import { endSessionOfCancelledRun, followsJobOf, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
 import type { RobotRunStarted } from "@/types";
 
@@ -24,6 +25,8 @@ const LAUNCH_ERROR_NOT_CANCELLED_KEYS: typeof LAUNCH_ERROR_KEYS = {
 export const ALREADY_STARTING = "robot.launchError.alreadyStarting";
 /** i18n key: the job this tab started for this very run still runs. */
 export const ALREADY_RUNNING = "robot.launchError.alreadyRunning";
+/** i18n key: another tab of this browser started this very run's job, and it still runs. */
+export const ALREADY_RUNNING_ELSEWHERE = "robot.launchError.alreadyRunningElsewhere";
 
 /** Runs Robot JS is starting right now. */
 const launching = new Set<number>();
@@ -58,13 +61,16 @@ const relaunching = new Set<number>();
  * whose job this tab started can offer the button again once another run has taken the
  * tab's session. Nothing is sent then either (ALREADY_RUNNING): a new launch block would
  * take the running job's tokens away, Robot JS would answer "busy", and the run would be
- * cancelled under a robot that goes on working.
+ * cancelled under a robot that goes on working. The same card in another tab of the browser
+ * is held back the same way (ALREADY_RUNNING_ELSEWHERE): the browser's record names the run
+ * and a tab still holds its process (lib/robot-previous-session.ts).
  */
 export async function launchRunFromCard(runId: number): Promise<string | null> {
   if (relaunching.has(runId) || launching.has(runId)) return ALREADY_STARTING;
   if (followsJobOf(runId)) return ALREADY_RUNNING;
   relaunching.add(runId);
   try {
+    if (await isFollowedElsewhere(runId)) return ALREADY_RUNNING_ELSEWHERE;
     return await launchStartedRun(await relaunchRobotRun(runId));
   } finally {
     relaunching.delete(runId);

@@ -1,8 +1,8 @@
 # Review: fix/backend-duplicate-run-guard
 
-**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free)  
+**Reviewed by:** round 1: opencode (opencode/deepseek-v4.1-flash-free); round 2: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md  
-**Round 1 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
+**Round 2 moved to opencode/deepseek-v4.1-flash-free:** coderabbit-cli: usage/rate limit reached
 
 ## Round 1
 
@@ -22,3 +22,27 @@ approve with nits
 - The card still offers «تشغيل على جهازي» for any ready run this tab did not launch (`web/src/lib/robot-cancel.ts:35`), including one already launched by a console or another tab; the user learns it on click. As designed ("the server decides"), but `run_item` exposes no `launched_at`, so consider adding it (additive) as a follow-up so the card can hide a button that can only 409.
 - Stale docstrings left from the old behaviour: `app/services/robots.py:8` ("launches or re-launches runs") and `tests/test_robot_console.py:263` ("a launch would re-issue them"); harmless, worth rewording when touching them next.
 - Only the diff was provided; checklist 9 (MCP verification section), 6.3 (behaviour change called out in the PR description) and 10.3 (Claude security-review section) could not be checked here — confirm them in the PR before the round.
+
+## Round 2
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free; after coderabbit-cli: usage/rate limit reached) - origin/main...626fbdd2dce5 on 2026-12-30 09:57._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `app/services/robot_guards.py:122-125` — rule 1.1, 1.2: `launch_refusal` returns the duplicate-launch refusal for any refused launch while a live run of the same process exists on the account, including a request for a run that is already finished (`done`/`failed`/`expired`/`cancelled`). For such a run `claim_launch` (`app/services/robot_console.py:91-102`) fails because the status is not `ready`, then `live_launch` (`robot_guards.py:106-116`) finds the account's current live run, so the caller gets `409` with `code: run_already_live` and `X-Run-Id` naming a *different* run. `docs/API_CONTRACT_P2.md:388-394` promises `run_already_live` + the live run's id only for a launched `ready`/`running` run and for a `queued` run; for any other non-`ready` run the contract says a plain 409 ("Not `ready` → **409**"). A stale tab that retries `POST /robot-runs/{id}/launch` on an old run is told another run is live (with its id) instead of that this run is not ready. Fix: keep the `LIVE_CODE` answer only when the requested run is `queued` or is itself the live run; otherwise answer `TAKEN_AR` with the requested run's id:
+   ```python
+   live = live_launch(session, run)
+   if live is None or run.status not in ACTIVE_RUN_STATUSES:
+       return RobotError(TAKEN_AR, 409, int(run.id))
+   return RobotError(LIVE_AR, 409, int(live.id), code=LIVE_CODE)
+   ```
+   and add a regression test to `tests/test_robot_duplicate_launch.py` (a finished launched run of the same process/account while its successor is live → `TAKEN_AR`, `code is None`, `X-Run-Id` = the requested run).
+
+### Notes
+- Verified good: `claim_launch` and `reserve` both gate on `launched_at IS NULL` in one conditional UPDATE (one winner under PostgreSQL READ COMMITTED; covered by the new tests); `_release` (`robot_console.py:230-240`) clears `launched_at` with the token hashes so a released reservation is launchable again; `live_launch` filters `tenant_id` on both `robot_runs` and `robot_definitions` (proved by `test_another_tenants_live_run_is_not_in_the_way_and_is_never_shown`); `app/services/robots.py` stays at its pre-PR length (exempt file did not grow); `LIVE_AR` is MSA ("ثانية", no colloquial forms); `ERROR_CODES` / `openapi.json` / `web/src/types/api.d.ts` all carry `run_already_live`.
+- `docs/DECISIONS.md`: the 2026-12-30 owner rule ("one live launch per robot process and portal account") is cited in code comments (`app/services/robot_guards.py:18`) but has no entry in the decisions log (newest row is 2026-12-28); add a line if the owner wants it logged like 2026-12-28.
+- Process, not code: `docs/REVIEW_GATE.md` "Codex reviews still owed" (after 2026-12-22) covers PRs touching robot callbacks/tokens; this branch changes when launch/callback token hashes are issued and cleared, so the owner may owe it a Codex round and a row in that table.
+- Stale comments in `web/` (frontend-owned, untouched by this diff): `web/src/lib/robot.ts:39` ("old tokens stop working") and `web/src/lib/robot-launch.ts:38-41` ("The request itself replaces the run's tokens") now contradict the server rule ("The first launch keeps its tokens"); ask the frontend session to update them.
+- Text nit: `docs/API_CONTRACT_P2.md:466` puts the new clause and the next sentence on one ~120-character line while the rest of the paragraph wraps near 100; rewrap it.

@@ -5,7 +5,7 @@ callback in robot_results, the read models in robot_views.
 
 Rules (docs/rpa/BALADY_ROBOT_CONTRACT.md §1, docs/API_CONTRACT_P2.md):
 - Only the portal account's robot operator (who also holds robots:run on the case's branch)
-  starts, launches or re-launches runs.
+  starts or launches runs (a launched run is never launched again).
 - One ready/running run per account (partial unique index), the rest queue in id order.
 - A launched attended run whose tab stops sending heartbeats (or sends the pagehide beacon)
   fails with TAB_CLOSED; a ready run not started in time expires, a running run without

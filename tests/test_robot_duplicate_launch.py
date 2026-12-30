@@ -179,6 +179,21 @@ def test_the_next_run_is_launched_once_the_live_one_is_over(session: Session,
     assert _is_duplicate(_refused(session, waiting), waiting)
 
 
+def test_a_finished_run_is_only_not_ready_whatever_runs_on_its_account(
+        session: Session, world: dict) -> None:  # noqa: F811
+    """A stale tab's launch of an old run: this run is not ready; the live one is not named."""
+    op = principal(session, OPERATOR)
+    old = _request(session, world)
+    waiting = _request(session, world, "RYD-002")
+    svc.cancel(session, op, old.id, T0)
+    svc.launch(session, op, waiting.id, T0)             # the same process, live now
+    session.refresh(old)
+    assert old.status == "cancelled" and robot_guards.live_launch(session, old).id == waiting.id
+    error = _refused(session, old)
+    assert (error.status, error.code, error.run_id, error.message) == (
+        409, None, old.id, robot_console.TAKEN_AR)
+
+
 def test_a_released_reservation_may_be_launched(session: Session, world: dict,  # noqa: F811
                                                 grant, console_process: None) -> None:  # noqa: ANN001
     """The console did not start its run in time: the run is ready again, for one owner."""

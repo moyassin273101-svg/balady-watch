@@ -118,9 +118,10 @@ def live_launch(session: Session, run: RobotRun) -> RobotRun | None:
 
 def launch_refusal(session: Session, run: RobotRun) -> RobotError:
     """Why a launch the platform did not grant is refused (409): the process is already
-    live on the account (LIVE_CODE, with the live run's id), or the run is not ready."""
+    live on the account (LIVE_CODE, with the live run's id), or the run is not ready. A
+    run that is over is only "not ready", whatever runs on its account now."""
     live = live_launch(session, run)
-    if live is None:
+    if live is None or run.status not in ACTIVE_RUN_STATUSES:
         return RobotError(TAKEN_AR, 409, int(run.id))
     return RobotError(LIVE_AR, 409, int(live.id), code=LIVE_CODE)
 

@@ -15,14 +15,14 @@ const robotJs = vi.hoisted(() => ({
 }));
 vi.mock("./robot-js", () => robotJs);
 
-import { fakeLocks, fakeStorage } from "./robot-locks.fixture";
+import { fakeLocks, fakeStorage, type FakeLocks } from "./robot-locks.fixture";
 import type { RobotLaunch, RobotRunStarted } from "@/types";
 
 type Launch = typeof import("./robot-launch");
 type Session = typeof import("./robot-session");
 let lib: Launch & Session;
 
-const KEY = "balady-watch:robot-launched-jobs";
+const KEY = "balady-watch:robot-launched-job:";
 /** The job Robot JS holds for each process, as lib/robot-js.ts would say it. */
 let jobs: Record<string, object | null>;
 let storage: ReturnType<typeof fakeStorage>;
@@ -49,7 +49,8 @@ function jobEnded(process: string): void {
 }
 
 function recorded(): number[] {
-  return (JSON.parse(storage.values.get(KEY) ?? "[]") as { runId: number }[]).map((job) => job.runId);
+  const keys = [...storage.values.keys()].filter((key) => key.startsWith(KEY));
+  return keys.map((key) => Number(key.slice(KEY.length))).sort((x, y) => x - y);
 }
 
 beforeEach(async () => {
@@ -114,41 +115,63 @@ describe("the run button that comes back on the card of a run whose job still ru
 });
 
 describe("the run button on the same card in another tab of the browser", () => {
-  const LOCK = "balady-watch:robot-process:Balady_License";
-  /** The other tab's record of run 7's job, and whether that tab still holds the process. */
-  function otherTab(holdsProcess: boolean, runId = 7): void {
-    const locks = fakeLocks();
-    if (holdsProcess) locks.held.add(LOCK);
-    vi.stubGlobal("navigator", { locks });
-    storage.values.set(KEY, JSON.stringify([{ runId, processName: "Balady_License", at: Date.now() }]));
+  let locks: FakeLocks;
+  /** Another tab follows a job of the run: it holds the run's lock. */
+  function otherTabFollows(runId: number): void {
+    locks.held.add(`balady-watch:robot-run:${runId}`);
   }
+  beforeEach(() => {
+    locks = fakeLocks();
+    vi.stubGlobal("navigator", { locks });
+  });
 
   it("sends nothing while the other tab's job for the run still runs", async () => {
-    otherTab(true);
+    otherTabFollows(7);
     await expect(lib.launchRunFromCard(7)).resolves.toBe(lib.ALREADY_RUNNING_ELSEWHERE);
     expect(robot.relaunchRobotRun).not.toHaveBeenCalled();
     expect(robotJs.launchWithRobotJs).not.toHaveBeenCalled();
     expect(robot.cancelRobotRun).not.toHaveBeenCalled();
   });
 
-  it("launches once no tab holds the run's process any more (the other tab was closed)", async () => {
-    otherTab(false);
+  it("launches once no tab holds the run's lock any more (the other tab was closed)", async () => {
     robot.relaunchRobotRun.mockResolvedValue(started(7));
     await expect(lib.launchRunFromCard(7)).resolves.toBeNull();
     expect(robot.relaunchRobotRun).toHaveBeenCalledWith(7);
   });
 
-  it("launches a run the browser has no record of, whoever holds the process", async () => {
-    otherTab(true, 5);
+  it("launches a run while another tab follows another run of the same process: the lock is the run's", async () => {
+    otherTabFollows(5);
+    locks.held.add("balady-watch:robot-process:Balady_License");
     robot.relaunchRobotRun.mockResolvedValue(started(7));
     await lib.launchRunFromCard(7);
     expect(robot.relaunchRobotRun).toHaveBeenCalledWith(7);
   });
 
   it("frees the card for a second try after the answer", async () => {
-    otherTab(true);
+    otherTabFollows(7);
     await lib.launchRunFromCard(7);
     await expect(lib.launchRunFromCard(7)).resolves.toBe(lib.ALREADY_RUNNING_ELSEWHERE);
+  });
+
+  it("holds the run's lock from before the start until the run's job ended", async () => {
+    let heldAtStart = false;
+    robotJs.launchWithRobotJs.mockImplementation(() => {
+      heldAtStart = locks.held.has("balady-watch:robot-run:7");
+      return Promise.resolve("started");
+    });
+    await lib.launchStartedRun(started(7));
+    expect(heldAtStart).toBe(true);
+    await lib.launchStartedRun(started(8, "Masar_Clearance")); // the session moves on, the job runs
+    expect(locks.held.has("balady-watch:robot-run:7")).toBe(true);
+    jobEnded("Balady_License");
+    await vi.waitFor(() => expect(locks.held.has("balady-watch:robot-run:7")).toBe(false));
+    expect(locks.held.has("balady-watch:robot-run:8")).toBe(true);
+  });
+
+  it("gives the run's lock back when nothing was started", async () => {
+    robotJs.launchWithRobotJs.mockResolvedValue("busy");
+    await lib.launchStartedRun(started(7));
+    await vi.waitFor(() => expect(locks.held.size).toBe(0));
   });
 });
 
@@ -207,6 +230,19 @@ describe("what the tab remembers does not grow", () => {
     // The one mark beyond the bound is gone: run 1 was cancelled long before.
     await lib.launchStartedRun(started(1));
     expect(robotJs.launchWithRobotJs).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the mark of a run whose launch is still on its way, however many cancels follow", async () => {
+    let answer: (outcome: string) => void = () => undefined;
+    robotJs.launchWithRobotJs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const starting = lib.launchStartedRun(started(1));
+    await vi.advanceTimersByTimeAsync(0);
+    for (let runId = 1; runId <= lib.CANCELLED_KEPT + 5; runId += 1) await lib.cancelRunFromCard(runId);
+    answer("started");
+    await starting;
+    // Run 1's mark is older than the bound, and still there: no session, and its job is stopped.
+    expect(lib.getRobotSession()).toBeNull();
+    expect(robotJs.stopCurrentProcess).toHaveBeenCalledWith("Balady_License");
   });
 
   it("counts a run cancelled twice as the newest mark", async () => {

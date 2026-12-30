@@ -18,8 +18,8 @@ vi.mock("./robot-js", () => robotJs);
 import { fakeLocks, fakeStorage, type FakeLocks } from "./robot-locks.fixture";
 import type { RobotLaunch } from "@/types";
 
-const KEY = "balady-watch:robot-launched-jobs";
-const LOCK = "balady-watch:robot-process:Balady_License";
+const KEY = "balady-watch:robot-launched-job:";
+const LOCK = "balady-watch:robot-run:7";
 const launch: RobotLaunch = {
   provider: "uipath",
   mode: "attended",
@@ -80,8 +80,9 @@ describe("a robot left by a closed or reloaded tab", () => {
   it("keeps no token in the browser's record", async () => {
     const page = await loadPage();
     page.startRobotSession(7, launch);
-    const stored = storage.values.get(KEY) ?? "";
-    expect(JSON.parse(stored)).toEqual([{ runId: 7, processName: "Balady_License", at: expect.any(Number) }]);
+    expect([...storage.values.keys()]).toEqual([KEY + "7"]);
+    const stored = storage.values.get(KEY + "7") ?? "";
+    expect(JSON.parse(stored)).toEqual({ processName: "Balady_License", at: expect.any(Number) });
     expect(stored).not.toContain("SECRET");
     page.stopRobotSession();
   });
@@ -94,11 +95,11 @@ describe("a robot left by a closed or reloaded tab", () => {
     page.stopRobotSession();
   });
 
-  it("shows nothing while another tab of the browser still runs the process", async () => {
+  it("shows nothing while another tab of the browser still follows the run's job", async () => {
     const before = await loadPage();
     before.startRobotSession(7, launch);
     before.stopRobotSession();
-    locks.held.add(LOCK); // the other tab's job holds the process
+    locks.held.add(LOCK); // the other tab holds the run's lock
     const second = await loadPage();
     await second.checkPreviousSession();
     expect(second.getPreviousSessionRuns()).toEqual([]);
@@ -109,7 +110,7 @@ describe("a robot left by a closed or reloaded tab", () => {
     before.startRobotSession(7, launch);
     robotJs.runningJobOf.mockReturnValue(null);
     jobEnded();
-    expect(storage.values.has(KEY)).toBe(false);
+    expect(storage.values.size).toBe(0);
     before.stopRobotSession();
     const after = await loadPage();
     await after.checkPreviousSession();
@@ -119,7 +120,7 @@ describe("a robot left by a closed or reloaded tab", () => {
   it("writes no record for a run without a job of this tab (another provider)", async () => {
     const page = await loadPage();
     page.startRobotSession(7, { ...launch, provider: "mock" });
-    expect(storage.values.has(KEY)).toBe(false);
+    expect(storage.values.size).toBe(0);
     page.stopRobotSession();
   });
 
@@ -141,7 +142,7 @@ describe("a robot left by a closed or reloaded tab", () => {
     await after.checkPreviousSession();
     after.dismissPreviousSession();
     expect(after.getPreviousSessionRuns()).toEqual([]);
-    expect(storage.values.has(KEY)).toBe(false);
+    expect(storage.values.size).toBe(0);
     const later = await loadPage();
     await later.checkPreviousSession();
     expect(later.getPreviousSessionRuns()).toEqual([]);
@@ -160,23 +161,61 @@ describe("a robot left by a closed or reloaded tab", () => {
 });
 
 describe("the browser's record", () => {
-  it("ignores a record that is too old, and anything that is not a record", async () => {
+  const record = (at: number, processName = "Balady_License"): string => JSON.stringify({ processName, at });
+
+  it("drops a record no tab follows once it is too old, and anything that is not a record", async () => {
     const page = await loadPage();
     const now = Date.now();
-    const old = { runId: 3, processName: "Balady_License", at: now - page.MAX_AGE_MS };
-    const fresh = { runId: 4, processName: "Balady_License", at: now - page.MAX_AGE_MS + 1000 };
-    storage.values.set(KEY, JSON.stringify([old, fresh, { runId: "5" }, null, "x", { runId: 6, at: now }]));
+    storage.values.set(KEY + "3", record(now - page.MAX_AGE_MS));
+    storage.values.set(KEY + "4", record(now - page.MAX_AGE_MS + 1000));
+    storage.values.set(KEY + "5", JSON.stringify({ processName: 5, at: now }));
+    storage.values.set(KEY + "6", "not json");
+    storage.values.set(KEY + "x", record(now));
+    storage.values.set("someone-else", "kept");
     await page.checkPreviousSession(now);
     expect(page.getPreviousSessionRuns()).toEqual([4]);
+    expect([...storage.values.keys()].sort()).toEqual([KEY + "4", "someone-else"]);
   });
 
-  it("survives storage that holds no list, is not JSON, or is blocked", async () => {
+  it("keeps the record of a job a tab still follows, however old and however many there are", async () => {
     const page = await loadPage();
-    for (const value of ['{"runId":1}', "not json", ""]) {
-      storage.values.set(KEY, value);
-      await page.checkPreviousSession();
-      expect(page.getPreviousSessionRuns()).toEqual([]);
+    const now = Date.now();
+    for (let runId = 1; runId <= 40; runId += 1) {
+      storage.values.set(KEY + String(runId), record(now - 10 * page.MAX_AGE_MS));
+      locks.held.add(`balady-watch:robot-run:${runId}`);
     }
+    await page.checkPreviousSession(now);
+    expect(page.getPreviousSessionRuns()).toEqual([]);
+    expect(storage.values.size).toBe(40);
+  });
+
+  it("lets two tabs write and remove their records without losing the other's", async () => {
+    const first = await loadPage();
+    first.rememberLaunchedJob(7, "Balady_License");
+    const second = await loadPage();
+    second.rememberLaunchedJob(8, "Masar_Clearance");
+    first.forgetLaunchedJob(7);
+    expect([...storage.values.keys()]).toEqual([KEY + "8"]);
+    first.rememberLaunchedJob(9, "Balady_License");
+    second.forgetLaunchedJob(8);
+    expect([...storage.values.keys()]).toEqual([KEY + "9"]);
+  });
+
+  it("does not show a record that went while the locks were asked about", async () => {
+    const page = await loadPage();
+    storage.values.set(KEY + "7", record(Date.now()));
+    storage.values.set(KEY + "8", record(Date.now()));
+    const query = locks.query;
+    locks.query = () => {
+      storage.values.delete(KEY + "7"); // its job ended in its own tab meanwhile
+      return query();
+    };
+    await page.checkPreviousSession();
+    expect(page.getPreviousSessionRuns()).toEqual([8]);
+  });
+
+  it("survives storage that is blocked", async () => {
+    const page = await loadPage();
     const blocked = {
       get localStorage(): never {
         throw new Error("SecurityError");
@@ -184,6 +223,7 @@ describe("the browser's record", () => {
     };
     vi.stubGlobal("window", blocked);
     expect(() => page.rememberLaunchedJob(7, "Balady_License")).not.toThrow();
+    expect(() => page.forgetLaunchedJob(7)).not.toThrow();
     await page.checkPreviousSession();
     expect(page.getPreviousSessionRuns()).toEqual([]);
   });
@@ -192,7 +232,7 @@ describe("the browser's record", () => {
     const refuse = (): never => {
       throw new Error("QuotaExceededError");
     };
-    const broken = { getItem: refuse, setItem: refuse, removeItem: refuse };
+    const broken = { getItem: refuse, setItem: refuse, removeItem: refuse, key: refuse, length: 1 };
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn(), localStorage: broken });
     vi.useFakeTimers();
     try {
@@ -207,12 +247,5 @@ describe("the browser's record", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("keeps only the newest records", async () => {
-    const page = await loadPage();
-    for (let runId = 1; runId <= page.MAX_RECORDS + 3; runId += 1) page.rememberLaunchedJob(runId, "P");
-    const kept = (JSON.parse(storage.values.get(KEY) ?? "[]") as { runId: number }[]).map((job) => job.runId);
-    expect(kept).toEqual([4, 5, 6, 7, 8]);
   });
 });

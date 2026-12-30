@@ -156,7 +156,7 @@ A failed action shows the API's message under the form; nothing is retried.
 | Stream | `tests/test_case_stream.py`: `test_stream_follows_the_branch_scope`, `test_stream_resumes_after_last_event_id`, `test_stream_takes_the_token_from_the_header_only`, `test_stream_closes_when_the_token_expires` |
 | Robot button | `tests/test_robots.py::test_case_detail_shows_the_button_to_the_account_operator_only` |
 | Rate limit | `tests/test_rate_limit.py`: `test_reads_and_writes_count_separately`, `test_every_operation_documents_the_429_with_retry_after` |
-| Web | `web/src/lib/`: `permissions.test.ts` (exact, resource wildcard, action wildcard, `*:*`, no match), `panel-state.test.ts` (an error is never empty), `route-id.test.ts`, `human-tasks.test.ts` (admin and escalated tasks, `evidenceMode`), `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts`; the launching tab: `robot-session*.test.ts`, `robot-js.test.ts`, `robot-process-lock.test.ts` (two tabs, one process: "refuses a second tab's start of the same process while the first tab's job runs", "frees the process once the robot took a stop, also when the job's end is never reported", "starts as before when the browser has no Web Locks"), `robot-previous-session.test.ts` ("shows the notice after a reload while the run's job had not ended, and stops nothing", "keeps no token in the browser's record", "never keeps a session from starting or ending when storage throws"), `robot-launch-hardening.test.ts` (the run button that came back: "sends nothing: no new launch block, no cancel, and the robot keeps its tokens", "sends nothing while the other tab's job for the run still runs"; bounded memory: "keeps the newest cancel marks only, and they still hold a late launch block back", "forgets a run's job as soon as it ended, without waiting for the next launch"); `components/layout/nav.test.ts` (wildcards). Library tests: no component test of the page yet |
+| Web | `web/src/lib/`: `permissions.test.ts` (exact, resource wildcard, action wildcard, `*:*`, no match), `panel-state.test.ts` (an error is never empty), `route-id.test.ts`, `human-tasks.test.ts` (admin and escalated tasks, `evidenceMode`), `case-stream.test.ts`, `sse.test.ts`, `query-retry.test.ts`, `rate-limit.test.ts`, `evidence.test.ts`, `agent-steps.test.ts`, `robot.test.ts`, `coalesce.test.ts`; the launching tab: `robot-session*.test.ts`, `robot-js.test.ts`, `robot-process-lock.test.ts` (two tabs, one process: "refuses a second tab's start of the same process while the first tab's job runs", "frees the process once the robot took a stop, also when the job's end is never reported", "starts as before when the browser has no Web Locks"), `robot-previous-session.test.ts` ("shows the notice after a reload while the run's job had not ended, and stops nothing", "keeps no token in the browser's record", "lets two tabs write and remove their records without losing the other's", "keeps the record of a job a tab still follows, however old and however many there are", "never keeps a session from starting or ending when storage throws"), `robot-launch-hardening.test.ts` (the run button that came back: "sends nothing: no new launch block, no cancel, and the robot keeps its tokens", "sends nothing while the other tab's job for the run still runs", "holds the run's lock from before the start until the run's job ended"; bounded memory: "keeps the newest cancel marks only, and they still hold a late launch block back", "keeps the mark of a run whose launch is still on its way, however many cancels follow", "forgets a run's job as soon as it ended, without waiting for the next launch"); `components/layout/nav.test.ts` (wildcards). Library tests: no component test of the page yet |
 
 ## 7. Security notes
 - **IDOR/BOLA:** the case id is a plain integer, so scope is checked on every read; out of
@@ -238,26 +238,33 @@ A failed action shows the API's message under the form; nothing is retried.
     whose job this tab started offers «تشغيل على جهازي» again. Pressing it sends nothing
     while that job runs (`robot.launchError.alreadyRunning`, `followsJobOf`), and nothing from
     the same card in another tab of the browser while the tab that started the job still
-    holds its process (`robot.launchError.alreadyRunningElsewhere`, the browser's record
-    below and the process's Web Lock): before this, the
+    follows it (`robot.launchError.alreadyRunningElsewhere`): that tab holds a second Web
+    Lock named after the run, from before the start until the job ended, so the answer is
+    about this run and not about some job of the same process. Before this, the
     launch request replaced the running job's tokens, Robot JS answered `busy` and the run
     was cancelled under a robot that went on working. And whenever a failed launch ends in a
     cancel the platform accepted, the tab treats it as its own cancel: the run is marked and
     what the tab holds for it (a session, a job) is ended or stopped.
-  - **After a closed or reloaded tab.** The browser keeps, in localStorage, the run id, the
-    process name and the time of each job a tab started from a card and that has not ended
-    (`lib/robot-previous-session.ts`; never a token; at most 5 records, 4 hours). A page that
-    loads and finds a record whose job no tab follows (not this page, and no tab holds the
-    process's Web Lock) shows `robot.previousSession.notice` above every page: the robot may
-    still be working, check the robot PC or cancel the run from its card; «تم التحقق»
-    removes it. **Nothing is stopped automatically**: the page has no handle of that job,
+  - **After a closed or reloaded tab.** The browser keeps, in localStorage, one entry per
+    run (named after the run id) with the process name and the time of each job a tab
+    started from a card and that has not ended (`lib/robot-previous-session.ts`; never a
+    token). An entry is written and removed whole, so two tabs never overwrite each other's
+    record, and it stays for as long as a tab follows its job: there is no cap on their
+    number or age while the run's lock is held. A page that loads and finds a record whose
+    job no tab follows (not this page, and no tab holds the run's Web Lock) shows
+    `robot.previousSession.notice` above every page: the robot may still be working, check
+    it in UiPath Assistant on the robot PC and stop it there; the text says that cancelling
+    the run on the platform does not stop that robot. «تم التحقق» removes the notice and
+    its records; a record nobody follows or dismisses goes after 24 hours.
+    **Nothing is stopped automatically**: the page has no handle of that job,
     and a stop by process name could reach another run's job (owner decision 2026-12-30).
     The notice does not ask the platform: a tab that goes away fails its run within a minute
     (`TAB_CLOSED`) while the robot may go on, so the run's status says nothing about the
     robot. A job that ended while no page was open still shows the notice once. Where Web
     Locks is missing, a second tab shows it while the first still follows the job.
   - **What the tab remembers is bounded.** The cancel marks keep the newest 100 runs (a
-    launch block can be seconds late, not hundreds of cancels late), and a run's job is
+    launch block can be seconds late, not hundreds of cancels late; the mark of a run whose
+    launch is still on its way here is never dropped), and a run's job is
     forgotten as soon as it ended, not at the next launch. A stop already being asked holds
     its own session, so pruning never drops it; a cancel after another launch replaced the
     session still finds the run's job while it runs.
@@ -274,6 +281,8 @@ A failed action shows the API's message under the form; nothing is retried.
     only spare the request inside one browser. A server-side guard that refuses a second
     live launch of the same process is the authority (in progress on
     `fix/backend-duplicate-run-guard`); the web shows its Arabic 409 as any refused launch.
+    It also covers what the web cannot: two tabs that press the same card's run button at
+    the same moment both send the launch request before either holds a lock.
 - **Evidence without upload permission (open, a backend/permissions decision):** a step with
   `requires_evidence` can be assigned to a role without `documents:create` (`procurement`,
   `regional_manager`, `finance_approver`). The page now says so instead of offering a picker

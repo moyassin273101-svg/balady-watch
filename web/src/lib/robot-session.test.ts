@@ -62,6 +62,7 @@ beforeEach(async () => {
     addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
     removeEventListener: (type: string) => listeners.delete(type),
   });
+  vi.stubGlobal("navigator", {}); // no Web Locks here (the tabs' locks: robot-process-lock.test.ts)
   robot.sendHeartbeat.mockResolvedValue("ok");
   robot.cancelRobotRun.mockResolvedValue(undefined);
   robotJs.runningJobOf.mockReturnValue(JOB);

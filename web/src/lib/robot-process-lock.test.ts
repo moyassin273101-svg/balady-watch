@@ -156,17 +156,23 @@ describe("without Web Locks", () => {
   });
 });
 
-describe("isProcessLockHeld", () => {
-  it("says whether a tab holds the process, and null when that cannot be known", async () => {
-    const tab = await openTab();
-    const { isProcessLockHeld } = await import("./robot-process-lock");
-    await expect(isProcessLockHeld("Balady_License")).resolves.toBe(false);
-    await tab.launchWithRobotJs(launch);
-    await expect(isProcessLockHeld("Balady_License")).resolves.toBe(true);
-    await expect(isProcessLockHeld("Masar_Clearance")).resolves.toBe(false);
+describe("the run's lock", () => {
+  it("is one per run among the tabs, and says whether a tab holds it (null: cannot be known)", async () => {
+    const { acquireRunLock, isRunLockHeld } = await import("./robot-process-lock");
+    await expect(isRunLockHeld(7)).resolves.toBe(false);
+    const lock = await acquireRunLock(7);
+    await expect(acquireRunLock(7)).resolves.toBeNull();
+    await expect(isRunLockHeld(7)).resolves.toBe(true);
+    // Another run, also of the same process, and a run whose number only starts the same.
+    await expect(isRunLockHeld(8)).resolves.toBe(false);
+    await expect(isRunLockHeld(70)).resolves.toBe(false);
+    lock?.release();
+    await vi.waitFor(() => expect(locks.held.size).toBe(0));
+    await expect(isRunLockHeld(7)).resolves.toBe(false);
     vi.stubGlobal("navigator", { locks: { query: () => Promise.reject(new Error("no")) } });
-    await expect(isProcessLockHeld("Balady_License")).resolves.toBeNull();
+    await expect(isRunLockHeld(7)).resolves.toBeNull();
     vi.stubGlobal("navigator", {});
-    await expect(isProcessLockHeld("Balady_License")).resolves.toBeNull();
+    await expect(isRunLockHeld(7)).resolves.toBeNull();
+    await expect(acquireRunLock(7)).resolves.not.toBeNull();
   });
 });

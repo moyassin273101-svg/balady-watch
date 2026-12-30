@@ -26,10 +26,18 @@ export function fakeLocks(): FakeLocks {
   };
 }
 
-export function fakeStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> & { values: Map<string, string> } {
+export type FakeStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length"> & {
+  values: Map<string, string>;
+};
+
+export function fakeStorage(): FakeStorage {
   const values = new Map<string, string>();
   return {
     values,
+    get length(): number {
+      return values.size;
+    },
+    key: (index) => [...values.keys()][index] ?? null,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => void values.set(key, value),
     removeItem: (key) => void values.delete(key),

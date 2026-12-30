@@ -2,9 +2,9 @@
 
 import { cancelRobotRun, relaunchRobotRun } from "./robot";
 import { launchWithRobotJs, type RobotJsOutcome } from "./robot-js";
-import { isFollowedElsewhere } from "./robot-previous-session";
+import { claimRun, isFollowedElsewhere, releaseRun } from "./robot-previous-session";
 import { endSessionOfCancelledRun, followsJobOf, startRobotSession, stopJobOfCancelledRun } from "./robot-session";
-import type { RobotRunStarted } from "@/types";
+import type { RobotLaunch, RobotRunStarted } from "@/types";
 
 /** i18n key of the Arabic message for a Robot JS launch failure. */
 const LAUNCH_ERROR_KEYS: Record<Exclude<RobotJsOutcome, "started">, string> = {
@@ -30,12 +30,15 @@ export const ALREADY_RUNNING_ELSEWHERE = "robot.launchError.alreadyRunningElsewh
 
 /** Runs Robot JS is starting right now. */
 const launching = new Set<number>();
+/** Runs this tab is launching again: from before the launch request until the start answered. */
+const relaunching = new Set<number>();
 /**
  * Runs whose cancel from this tab the platform accepted. A cancelled run is never ready
  * again, so a mark is never taken back: a launch block for it that reaches the tab after
  * the cancel's answer (the platform issued it before the cancel) starts nothing. Such a
  * block is seconds late at most, so only the newest CANCELLED_KEPT marks are kept and the
- * set does not grow for as long as the tab lives.
+ * set does not grow for as long as the tab lives. The mark of a run whose launch is still
+ * on its way here is the one that matters, and is kept whatever its age.
  */
 const cancelledHere = new Set<number>();
 export const CANCELLED_KEPT = 100;
@@ -45,11 +48,9 @@ function markCancelled(runId: number): void {
   cancelledHere.add(runId);
   for (const oldest of cancelledHere) {
     if (cancelledHere.size <= CANCELLED_KEPT) break;
-    cancelledHere.delete(oldest);
+    if (!launching.has(oldest) && !relaunching.has(oldest)) cancelledHere.delete(oldest);
   }
 }
-/** Runs this tab is launching again: from before the launch request until the start answered. */
-const relaunching = new Set<number>();
 
 /**
  * «تشغيل على جهازي» on a ready run: ask the platform for a fresh launch block, then start
@@ -62,8 +63,8 @@ const relaunching = new Set<number>();
  * tab's session. Nothing is sent then either (ALREADY_RUNNING): a new launch block would
  * take the running job's tokens away, Robot JS would answer "busy", and the run would be
  * cancelled under a robot that goes on working. The same card in another tab of the browser
- * is held back the same way (ALREADY_RUNNING_ELSEWHERE): the browser's record names the run
- * and a tab still holds its process (lib/robot-previous-session.ts).
+ * is held back the same way (ALREADY_RUNNING_ELSEWHERE): that tab holds the run's lock for
+ * as long as it follows the job (lib/robot-previous-session.ts).
  */
 export async function launchRunFromCard(runId: number): Promise<string | null> {
   if (relaunching.has(runId) || launching.has(runId)) return ALREADY_STARTING;
@@ -96,27 +97,42 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
     // call changes nothing, so it neither cancels the run nor forgets the first call's mark.
     if (launching.has(runId)) return ALREADY_STARTING;
     launching.add(runId);
-    const outcome = await launchWithRobotJs(launch).catch((): RobotJsOutcome => "failed");
-    launching.delete(runId);
-    if (cancelledHere.has(runId)) {
-      // Cancelled from this tab meanwhile: no session; what started after all is stopped.
-      if (outcome === "started") void stopJobOfCancelledRun(runId, launch);
-      return null;
+    try {
+      // The run's lock among the browser's tabs, from before the start: kept only while
+      // this tab follows a job of the run.
+      await claimRun(runId);
+      return await startOnRobot(runId, launch);
+    } finally {
+      launching.delete(runId);
+      if (!followsJobOf(runId)) releaseRun(runId);
     }
-    if (outcome !== "started") {
-      // The message says the run was cancelled only when the platform accepted the cancel.
-      // Any refusal counts as not cancelled, also of a run that was over already: the
-      // message then asks the user to look at the card, and never claims a cancel.
-      const accepted = await cancelRobotRun(runId).then(
-        () => true,
-        () => false,
-      );
-      // An accepted cancel is the tab's own, whatever asked for it: the run is marked, and
-      // what this tab holds for it (a session, a job that runs after all) ends as for the
-      // card's cancel. A cancel from here never leaves a robot of the run working.
-      if (accepted) afterAcceptedCancel(runId);
-      return (accepted ? LAUNCH_ERROR_KEYS : LAUNCH_ERROR_NOT_CANCELLED_KEYS)[outcome];
-    }
+  }
+  startRobotSession(runId, launch);
+  return null;
+}
+
+/** Start a ready `uipath` run through Robot JS: `launchStartedRun`'s rules. */
+async function startOnRobot(runId: number, launch: RobotLaunch): Promise<string | null> {
+  const outcome = await launchWithRobotJs(launch).catch((): RobotJsOutcome => "failed");
+  launching.delete(runId);
+  if (cancelledHere.has(runId)) {
+    // Cancelled from this tab meanwhile: no session; what started after all is stopped.
+    if (outcome === "started") void stopJobOfCancelledRun(runId, launch);
+    return null;
+  }
+  if (outcome !== "started") {
+    // The message says the run was cancelled only when the platform accepted the cancel.
+    // Any refusal counts as not cancelled, also of a run that was over already: the
+    // message then asks the user to look at the card, and never claims a cancel.
+    const accepted = await cancelRobotRun(runId).then(
+      () => true,
+      () => false,
+    );
+    // An accepted cancel is the tab's own, whatever asked for it: the run is marked, and
+    // what this tab holds for it (a session, a job that runs after all) ends as for the
+    // card's cancel. A cancel from here never leaves a robot of the run working.
+    if (accepted) afterAcceptedCancel(runId);
+    return (accepted ? LAUNCH_ERROR_KEYS : LAUNCH_ERROR_NOT_CANCELLED_KEYS)[outcome];
   }
   startRobotSession(runId, launch);
   return null;

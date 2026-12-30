@@ -53,16 +53,15 @@ function markCancelled(runId: number): void {
 }
 
 /**
- * «تشغيل على جهازي» on a ready run: ask the platform for a fresh launch block, then start
- * it. The request itself replaces the run's tokens, so a second trigger for a run this tab
- * is already launching sends nothing (ALREADY_STARTING): the job being started keeps
- * tokens that still work. Returns an i18n error key, or null; a refused request throws.
+ * «تشغيل على جهازي» on a ready run: ask the platform for the run's launch block, then start
+ * it. The platform gives it once: a run already launched is refused (409 `run_already_live`)
+ * and keeps its tokens. The checks here spare that request and say what this browser knows:
+ * a second trigger for a run this tab is already launching sends nothing (ALREADY_STARTING).
+ * Returns an i18n error key, or null; a refused request throws and cancels nothing.
  *
  * The platform keeps a run `ready` until its robot's first callback, so the card of a run
  * whose job this tab started can offer the button again once another run has taken the
- * tab's session. Nothing is sent then either (ALREADY_RUNNING): a new launch block would
- * take the running job's tokens away, Robot JS would answer "busy", and the run would be
- * cancelled under a robot that goes on working. The same card in another tab of the browser
+ * tab's session. Nothing is sent then either (ALREADY_RUNNING). The same card in another tab of the browser
  * is held back the same way (ALREADY_RUNNING_ELSEWHERE): that tab holds the run's lock for
  * as long as it follows the job (lib/robot-previous-session.ts).
  */
@@ -84,7 +83,11 @@ export async function launchRunFromCard(runId: number): Promise<string | null> {
  * tab sends heartbeats. If Robot JS cannot start it, the run is cancelled to free the
  * account. Returns an i18n error key, or null on success.
  *
- * A run this tab has cancelled is never started. One cancelled while Robot JS was still
+ * A run another tab of the browser follows (it holds the run's lock) is that tab's: nothing
+ * is started, and nothing cancelled under its robot (ALREADY_RUNNING_ELSEWHERE).
+ *
+ * A run this tab has cancelled is never started, also when the cancel came while the run's
+ * lock was asked for. One cancelled while Robot JS was still
  * starting it gets no session, and the job that started after all is stopped like any
  * cancelled run's (lib/robot-session.ts): a cancelled run never leaves a robot running
  * behind it.
@@ -100,7 +103,9 @@ export async function launchStartedRun(started: RobotRunStarted): Promise<string
     try {
       // The run's lock among the browser's tabs, from before the start: kept only while
       // this tab follows a job of the run.
-      await claimRun(runId);
+      const claimed = await claimRun(runId);
+      if (cancelledHere.has(runId)) return null; // cancelled while the lock was asked for
+      if (!claimed) return ALREADY_RUNNING_ELSEWHERE;
       return await startOnRobot(runId, launch);
     } finally {
       launching.delete(runId);

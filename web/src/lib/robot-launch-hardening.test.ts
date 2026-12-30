@@ -168,6 +168,37 @@ describe("the run button on the same card in another tab of the browser", () => 
     expect(locks.held.has("balady-watch:robot-run:8")).toBe(true);
   });
 
+  it("starts and cancels nothing when another tab took the run's lock during the launch request", async () => {
+    robot.relaunchRobotRun.mockImplementation(() => {
+      otherTabFollows(7); // after this card's own check, before the block arrived here
+      return Promise.resolve(started(7));
+    });
+    robotJs.launchWithRobotJs.mockResolvedValue("busy"); // what Robot JS would have said
+    await expect(lib.launchRunFromCard(7)).resolves.toBe(lib.ALREADY_RUNNING_ELSEWHERE);
+    expect(robotJs.launchWithRobotJs).not.toHaveBeenCalled();
+    expect(robot.cancelRobotRun).not.toHaveBeenCalled();
+    expect(lib.getRobotSession()).toBeNull();
+    expect(locks.held.has("balady-watch:robot-run:7")).toBe(true); // the other tab's, not given back
+  });
+
+  it("starts no job for a run cancelled while its lock was asked for, and gives the lock back", async () => {
+    let grant: () => void = () => undefined;
+    const request = locks.request;
+    locks.request = async (...args) => {
+      await new Promise<void>((resolve) => (grant = resolve));
+      return request(...args);
+    };
+    const launched = lib.launchStartedRun(started(7));
+    await vi.advanceTimersByTimeAsync(0);
+    await lib.cancelRunFromCard(7);
+    grant();
+    await expect(launched).resolves.toBeNull();
+    expect(robotJs.launchWithRobotJs).not.toHaveBeenCalled();
+    expect(robotJs.stopCurrentProcess).not.toHaveBeenCalled();
+    expect(lib.getRobotSession()).toBeNull();
+    await vi.waitFor(() => expect(locks.held.size).toBe(0));
+  });
+
   it("gives the run's lock back when nothing was started", async () => {
     robotJs.launchWithRobotJs.mockResolvedValue("busy");
     await lib.launchStartedRun(started(7));

@@ -206,7 +206,7 @@ A failed action shows the API's message under the form; nothing is retried.
   - **Cancel and launch from the same tab.** A run this tab cancelled is never started: a
     launch block that arrives after the accepted cancel (the launch request was answered
     first, its answer came later; «تشغيل الروبوت» or «تشغيل على جهازي») starts no job and no
-    heartbeat. A run cancelled while Robot JS is still starting it gets no session; the job
+    heartbeat, and neither does a run cancelled while the tab was asking for its Web Lock. A run cancelled while Robot JS is still starting it gets no session; the job
     that started after all is stopped the same way (attempts and message included), and the
     session of another run launched meanwhile is not touched.
     A run whose session another launch replaced (before its cancel, while the cancel was
@@ -232,7 +232,7 @@ A failed action shows the API's message under the form; nothing is retried.
     `busy`, exactly as in the tab itself. The browser frees the lock when the tab closes or
     reloads. Without Web Locks (an insecure context, an old browser, a refusal) nothing is
     locked and the per-tab rule alone applies. Another browser or another PC is not covered:
-    that is the platform's to refuse (backend follow-up below).
+    that is the platform's to refuse ("The platform decides" below).
   - **The run button that comes back.** The platform keeps a run `ready` until its robot's
     first callback, so once another run has taken the tab's session, the card of a run
     whose job this tab started offers «تشغيل على جهازي» again. Pressing it sends nothing
@@ -240,9 +240,9 @@ A failed action shows the API's message under the form; nothing is retried.
     the same card in another tab of the browser while the tab that started the job still
     follows it (`robot.launchError.alreadyRunningElsewhere`): that tab holds a second Web
     Lock named after the run, from before the start until the job ended, so the answer is
-    about this run and not about some job of the same process. Before this, the
-    launch request replaced the running job's tokens, Robot JS answered `busy` and the run
-    was cancelled under a robot that went on working. And whenever a failed launch ends in a
+    about this run and not about some job of the same process. A tab that finds the lock
+    taken only after its launch request (another tab was faster) starts nothing and cancels
+    nothing, with the same message. And whenever a failed launch ends in a
     cancel the platform accepted, the tab treats it as its own cancel: the run is marked and
     what the tab holds for it (a session, a job) is ended or stopped.
   - **After a closed or reloaded tab.** The browser keeps, in localStorage, one entry per
@@ -276,13 +276,13 @@ A failed action shows the API's message under the form; nothing is retried.
     being asked, its card keeps the «launched here» note and shows no "stopping" state.
     A cancel of a run whose session another launch replaced may be asked twice in a rare
     order (the robot still gets one stop request at a time).
-  - **Backend follow-up (a separate PR).** The platform still issues a second launch block
-    for a `ready` run that was already launched, and replaces its tokens: the web's locks
-    only spare the request inside one browser. A server-side guard that refuses a second
-    live launch of the same process is the authority (in progress on
-    `fix/backend-duplicate-run-guard`); the web shows its Arabic 409 as any refused launch.
-    It also covers what the web cannot: two tabs that press the same card's run button at
-    the same moment both send the launch request before either holds a lock.
+  - **The platform decides.** `POST /robot-runs/{id}/launch` gives the launch block of a
+    `ready` run once: a second launch, or one whose process is already live on the portal
+    account, is refused with 409 `code: run_already_live` and the running job keeps its
+    tokens (PR #176, `tests/test_robot_duplicate_launch.py`). The web shows the 409's Arabic
+    `detail` and cancels nothing. That also covers what the web cannot: two tabs that press
+    the same card's run button at the same moment, another browser, another PC. The locks
+    above spare the request and answer sooner.
 - **Evidence without upload permission (open, a backend/permissions decision):** a step with
   `requires_evidence` can be assigned to a role without `documents:create` (`procurement`,
   `regional_manager`, `finance_approver`). The page now says so instead of offering a picker

@@ -109,15 +109,17 @@ function show(runs: readonly number[]): void {
 
 /**
  * Before a run's job is started here (lib/robot-launch.ts): take the run's lock, so that
- * the other tabs see the run as followed from the first moment. Held already, by this tab
- * or another, or no Web Locks: nothing changes.
+ * the other tabs see the run as followed from the first moment. False: another tab holds it
+ * and follows the run, so nothing may be started or cancelled for it here. Held already by
+ * this tab, or no Web Locks: true, and nothing changes.
  */
-export async function claimRun(runId: number): Promise<void> {
-  if (runLocks.has(runId)) return;
+export async function claimRun(runId: number): Promise<boolean> {
+  if (runLocks.has(runId)) return true;
   const lock = await acquireRunLock(runId);
-  if (lock === null) return;
+  if (lock === null) return false;
   if (runLocks.has(runId)) lock.release();
   else runLocks.set(runId, lock);
+  return true;
 }
 
 /** No job of the run is followed here (nothing started, or it ended): the run's lock goes. */

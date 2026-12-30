@@ -36,7 +36,11 @@ export async function startRobotRun(taskId: number): Promise<RobotRunStarted> {
   return data;
 }
 
-/** POST /robot-runs/{id}/launch: a fresh launch block for a `ready` run (old tokens stop working). */
+/**
+ * POST /robot-runs/{id}/launch: the launch block of a `ready` run nobody launched yet. A run
+ * already launched (this tab, another one, a robot console) is refused with a 409
+ * (`run_already_live`) and keeps its tokens.
+ */
 export async function relaunchRobotRun(runId: number): Promise<RobotRunStarted> {
   const { data } = await apiFetch<RobotRunStarted>(`/robot-runs/${runId}/launch`, { method: "POST" });
   return data;

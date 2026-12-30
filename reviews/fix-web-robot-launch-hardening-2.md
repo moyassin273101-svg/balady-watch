@@ -1,7 +1,8 @@
 # Review: fix/web-robot-launch-hardening-2
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: coderabbit-cli (coderabbit-cli); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -71,3 +72,20 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...21d89cce7a54 on 2026-12-30 13:49._
+
+### Verdict
+owner approval
+
+### Reason
+PR2-web: round-4 notes 2 (cross-tab run lock) and 5 (cancel during lock wait -> no task start) fixed with tests; per-run localStorage key (atomic), no eviction while followed, no auto-stop; notice text corrected; #176 docs/comments updated; origin/main (incl #176) merged; notes 1/3/4 refuted by the code; 1118 vitest + eslint/tsc/build green, semgrep + security-review clean.
+
+### Approved commits
+- 21d89cc fix(web): a run cancelled during the lock wait starts no job, and a run another tab holds is left to it (round 4)
+- d289961 Merge remote-tracking branch 'origin/main' into fix/web-robot-launch-hardening-2
+
+### Findings
+None.

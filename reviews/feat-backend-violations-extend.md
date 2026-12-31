@@ -1,6 +1,6 @@
 # Review: feat/backend-violations-extend
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -49,3 +49,30 @@ changes requested
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
 
 **Extra round (owner decision 2026-12-31):** round 4 of feat/backend-violations-extend, reviewer opencode - the three AI rounds are used and round 3 left two majors, both questions about app/violation_rules.py, which that reviewer could not read; the author ran the code and both concerns are refuted (cr_number defaults to None, the alert rules return False on unset values); the owner authorized this one round.
+
+## Round 4
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...7cb98f5ae93d on 2026-12-31 12:02._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** app/violation_rules.py:79 — rule 1.1 (Correctness / edge cases): the national-ID refusal is applied to the five new text fields (`_details`, line 114) and to `license_no`, but not to `description`, which is the same kind of free text from the same robot details panel (up to 2000 chars). `Violation`'s docstring in `app/models/violations.py:6` still claims "No national ID is ever stored here", and §4 of SNAPSHOT_CONTRACT.md presents the ID rule as a property of the stored row. An ID-shaped number in `description` is still stored as sent. Fix: run `_is_national_id(text) or ID_INSIDE.search(_ascii(text))` on `description` in `_text` too (and on `municipality`/`regulation_item`), or state in `SNAPSHOT_CONTRACT.md` and the model docstring that those older free-text fields are exempt and why.
+
+2. **[minor]** tests/test_migrations.py:358 — rule 8.1 (Tests): the 0032 refusal test only exercises the `companies.cr_number` branch. The refusal path for the five new `violations` columns (`_count(violations, sa.or_(...))` and the "N violation(s) hold a value in ..." message) is untested, so a broken `or_`/`is_not(None)` count on `violations` would ship silently even though the migration's own docstring makes that its main guarantee ("it stops with the counts"). Fix: in the same test, insert one `violations` row with e.g. `invoice_no` set (needs `tenant_id`, `violation_no`, `needs_review`, `first_seen_at`, `last_seen_at`), assert the downgrade raises with "1 violation(s)" and that the columns remain, then clear and downgrade.
+
+3. **[minor]** docs/features/violations.md:57 — rule 10.2 (Feature handoff matches the diff): the first Alerts bullet still says "First import: one summary alert (total, unlinked, needs review) ... No `new` or `review` alerts". After this diff the summary counts five things (`total`, `unlinked`, `review`, `unpaid`, `repeat` — `SUMMARY_AR`) and suppresses four topics (`new`, `review`, `unpaid_fine`, `repeat`). The third bullet explains the new topics, but the list in the first bullet is now wrong. Fix: "(total, unlinked, needs review, unpaid fines, repeated) ... No `new`, `review`, `unpaid_fine` or `repeat` alerts".
+
+4. **[nit]** docs/rpa/SNAPSHOT_CONTRACT.md:84 — the table of "Text limits" puts `cr_number` at 16, while §4:102 says any `cr_number` that is not 10 ASCII digits is a `cr_unreadable` fault. For 11–16 characters the item is kept for review; at 17+ characters `check_item`'s limit loop raises `Invalid` and the **whole item is dropped** as `invalid` (`app/violation_rules.py:55-58`). A robot sending a 20-char CR loses the violation instead of getting it stored for review. Fix: document the two outcomes (limit → `invalid` item, other non-10-digit → `cr_unreadable`), or treat an over-long `cr_number` as `cr_unreadable` only.
+
+5. **[nit]** app/services/violation_alerts.py:69 — for a violation first seen on a later run already unpaid or repeated, `unpaid_fine`/`repeat` are inserted before `new`, so an alert list ordered by id shows the fine/repeat row above "مخالفة بلدية جديدة". Fix: emit the `new` alert first, then the two state alerts.
+
+6. **[nit]** CLAUDE.md:27 — still reads "alembic/ migrations (0001 → 0031)"; the diff added 0032 and updated `docs/LAYOUT.md` but not this map line. Fix: bump to 0032.
+
+### Notes
+- Round 3's two majors are refuted by the code as it stands: `Checked.cr_number` defaults to `None` (app/violation_rules.py:43) and both predicates return `False` on unset values, covered by `tests/test_violations_extend.py::test_an_empty_row_is_neither_unpaid_nor_repeated`.
+- Locking order is consistent: `_one` locks the violation row then the company (`FOR UPDATE OF companies`); 0032's downgrade takes `violations, companies` in the same order, so no deadlock, and the ACCESS EXCLUSIVE lock closes the count-then-drop race round 1 raised. The lock only holds because `alembic/env.py` wraps `run_migrations()` in `context.begin_transaction()` — worth keeping in mind if that env changes.
+- The two choices listed in `docs/DECISIONS.md` 2026-12-31 are implemented exactly as written and are still marked "for the owner to confirm": the CR is exempt from the national-ID shape check (a 10-digit CR starting with 1 or 2 is written to `companies.cr_number` and into `audit_log.after`), and one company row keeps only the first CR seen.
+- `GET /violations?invoice_status=none` filters on the stored value `none`; rows whose `invoice_status` is NULL (older data, or a faulty item) are not returned by it. That matches the contract's enum but is worth a line in the feature doc for the web screen.
+- Everything else on the checklist is clean: files within limits (longest touched code file `app/violation_rules.py` 201 lines, new test file 259), `openapi.json` plus the two generated web outputs regenerated in the same PR with no other `web/` change, additive only, new audit action `company.cr_number` documented in `docs/AUDIT.md` and tested, invented CR/ID values only, no item data in logs or verdicts.

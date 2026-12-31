@@ -353,3 +353,77 @@ def test_0031_downgrade_refuses_while_a_staged_template_is_stored(sqlite_engine:
         assert "stage" not in {col["name"] for col in inspect(c).get_columns("template_steps")}
         assert "portal_request_no" not in {col["name"]
                                            for col in inspect(c).get_columns("cases")}
+
+
+VIOLATION_ROW = ("INSERT INTO violations (id, tenant_id, violation_no, needs_review, "
+                 "first_seen_at, last_seen_at{more}) VALUES (1, 'deraah', 'V-1', 0, "
+                 "'2026-12-31', '2026-12-31'{values})")
+
+
+def _columns(c, table: str) -> set[str]:  # noqa: ANN001
+    return {col["name"] for col in inspect(c).get_columns(table)}
+
+
+def test_0032_downgrade_refuses_while_a_new_column_holds_a_value(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0032_violation_details")
+        c.execute(text("INSERT INTO companies (tenant_id, name, cr_number) "
+                       "VALUES ('deraah', 'x', '7000000000')"))
+        c.execute(text(VIOLATION_ROW.format(more=", invoice_no", values=", 'INV-1'")))
+    with sqlite_engine.begin() as c, pytest.raises(
+            RuntimeError, match=r"1 violation\(s\).*1 company row"):
+        command.downgrade(alembic_config(c), "0031_renewal_stages")
+    with sqlite_engine.begin() as c:
+        c.execute(text("UPDATE companies SET cr_number = NULL"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match=r"1 violation\(s\)"):
+        command.downgrade(alembic_config(c), "0031_renewal_stages")
+    with sqlite_engine.begin() as c:
+        assert "cr_number" in _columns(c, "companies") and "invoice_no" in _columns(
+            c, "violations")                                    # nothing was changed
+        c.execute(text("UPDATE violations SET invoice_no = NULL"))
+        command.downgrade(alembic_config(c), "0031_renewal_stages")
+        assert "invoice_no" not in _columns(c, "violations")
+
+
+def test_0033_moves_the_cr_and_refuses_to_downgrade_over_data(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0032_violation_details")
+        c.execute(text("INSERT INTO companies (id, tenant_id, name, cr_number) "
+                       "VALUES (7, 'deraah', 'x', '7000000000')"))
+        c.execute(text(VIOLATION_ROW.format(more="", values="")))
+        c.execute(text(
+            "INSERT INTO audit_log (tenant_id, actor, action, entity, entity_id, after, at) "
+            "VALUES ('deraah', 'robot_client:x', 'company.cr_number', 'company', '7', "
+            "'{\"cr_number\": \"7000000000\", \"violation_id\": 1}', '2026-12-31')"))
+        command.upgrade(alembic_config(c), "0033_violation_cases")
+        assert c.execute(text("SELECT cr_number FROM violations")).scalar_one() == "7000000000"
+        assert "cr_number" not in _columns(c, "companies")
+        for trigger, by in (("unpaid_fine", "NULL"), ("objection", "1"), ("expiring", "NULL")):
+            c.execute(text("INSERT INTO case_triggers (tenant_id, asset_kind, trigger, "
+                           "template_key, enabled, updated_by, updated_at) VALUES ('deraah', "
+                           f"'balady', '{trigger}', 'x', 1, {by}, '2026-12-31')"))
+    with sqlite_engine.begin() as c, pytest.raises(
+            RuntimeError, match=r"0 case\(s\).*1 case trigger\(s\).*1 violation\(s\)"):
+        command.downgrade(alembic_config(c), "0032_violation_details")
+    with sqlite_engine.begin() as c:
+        assert "violation_id" in _columns(c, "cases")           # nothing was changed
+        c.execute(text("UPDATE violations SET cr_number = NULL"))
+        c.execute(text("UPDATE case_triggers SET updated_by = NULL"))
+        command.downgrade(alembic_config(c), "0032_violation_details")
+        assert "violation_id" not in _columns(c, "cases")
+        assert "cr_number" in _columns(c, "companies")
+        assert c.execute(text("SELECT trigger FROM case_triggers")).scalars().all() == [
+            "expiring"]                                         # the untouched defaults go
+
+
+def test_0033_upgrade_refuses_a_cr_with_no_source_violation(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0032_violation_details")
+        c.execute(text("INSERT INTO companies (tenant_id, name, cr_number) "
+                       "VALUES ('deraah', 'x', '7000000000')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="1 company row"):
+        command.upgrade(alembic_config(c), "0033_violation_cases")
+    with sqlite_engine.begin() as c:
+        assert c.execute(text("SELECT cr_number FROM companies")).scalars().all()[-1] == (
+            "7000000000")                                       # nothing was changed
+        assert "cr_number" not in _columns(c, "violations")

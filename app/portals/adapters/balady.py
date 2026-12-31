@@ -5,7 +5,17 @@ Robot actions and steps follow docs/rpa/BALADY_ROBOT_CONTRACT.md.
 from dataclasses import replace
 
 from app.portals.base import AccountSpec, ExtractionSpec, PortalAdapter, RobotSpec
-from app.templates import CANCELLED, DAY, END, SUSPENDED, StageDef, StepDef, TemplateDef
+from app.templates import (
+    CANCELLED,
+    DAY,
+    END,
+    OBJECTION,
+    SUSPENDED,
+    UNPAID_FINE,
+    StageDef,
+    StepDef,
+    TemplateDef,
+)
 
 # DESIGN §3 "تجديد رخصة بلدي". Robot steps match docs/rpa/BALADY_ROBOT_CONTRACT.md actions.
 # v3 (owner, 2026-12-17): the robot submits the renewal first. The old first two steps (the
@@ -141,6 +151,22 @@ BALADY_REISSUE = TemplateDef(
                 requires_evidence=True),
     ),
 )
+# A violation of the license (owner, 2026-12-31): one person's step with its evidence, opened
+# with a button. The objection is due by the violation's own deadline when that comes first
+# (app/services/violation_cases.py).
+BALADY_PAY_FINE = TemplateDef(
+    kind="balady_pay_fine", asset_kind="balady", name="سداد غرامة مخالفة بلدية",
+    version=1, trigger=UNPAID_FINE,
+    steps=(StepDef(1, "pay_fine", "سداد غرامة المخالفة وإرفاق إيصال السداد", "human",
+                   default_role="accountant", sla_minutes=5 * DAY, requires_evidence=True),),
+)
+BALADY_FILE_OBJECTION = TemplateDef(
+    kind="balady_file_objection", asset_kind="balady", name="الاعتراض على مخالفة بلدية",
+    version=1, trigger=OBJECTION,
+    steps=(StepDef(1, "file_objection", "تقديم الاعتراض على المخالفة وإرفاق ما يثبته", "human",
+                   default_role="licensing_manager", sla_minutes=3 * DAY,
+                   requires_evidence=True),),
+)
 PROCESS = "Balady_License"
 MASAR_PROCESS = "Masar_Clearance"
 
@@ -184,5 +210,6 @@ ADAPTER = PortalAdapter(
         import_aliases=("بلدي", "رخصة بلدي", "رخصة بلدية"),
     ),
     nafath_step="nafath_approval",
-    situation_templates=(BALADY_SUSPENSION_LIFT, BALADY_REISSUE),
+    situation_templates=(BALADY_SUSPENSION_LIFT, BALADY_REISSUE, BALADY_PAY_FINE,
+                         BALADY_FILE_OBJECTION),
 )

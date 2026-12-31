@@ -1,6 +1,9 @@
 # Snapshot robot contract (Balady violations)
 
-Contract version: **`1`**. Status: implemented in `feat/backend-violations`.
+Contract version: **`1`**. Status: implemented in `feat/backend-violations`; the fields of
+2026-12-31 (`invoice_no`, `establishment_name`, `license_type`, `notes`, `raw_status`,
+`cr_number`) were added in `feat/backend-violations-extend`. They are optional, so the
+version stays `1`: a robot that does not send them keeps working, and what is stored stays.
 
 A **snapshot** robot reads a list from a portal and sends what it saw, as it is, once a day.
 It claims no work and changes nothing on the portal. The first snapshot action is
@@ -49,6 +52,12 @@ again after a timeout or a 5xx: the call is idempotent.
       "status": "open",
       "fine_amount": "1500.00",
       "invoice_status": "unpaid",
+      "invoice_no": "INV-2026-0042",
+      "establishment_name": "مؤسسة تجريبية",
+      "license_type": "رخصة تجارية",
+      "notes": "ملاحظة المراقب",
+      "raw_status": "معتمدة - مقبولة",
+      "cr_number": "7000000000",
       "details_read": true
     }
   ]
@@ -63,8 +72,16 @@ again after a timeout or a 5xx: the call is idempotent.
 - `status`: `open | objected | closed`; `invoice_status`: `unpaid | paid | none`.
 - `repeat_count`, `units`: integers 0–9999.
 - `details_read`: `false` when the robot could not open the violation's details.
+- `invoice_no`, `establishment_name`, `license_type`, `notes`, `raw_status` (all optional):
+  text, stored as sent. `raw_status` is the portal's own wording of the status; the robot
+  still maps it to `status`. **One value per field**: never the whole details panel in one
+  field, and `regulation_item` as text (`"3/2"`), never a date.
+- `cr_number` (optional): the Commercial Register number, a **string of exactly 10 ASCII
+  digits**: the register shown on this violation. It is never used to find a branch (one CR
+  covers several branches, a company has several CRs): see §4 "Commercial Register".
 - Text limits: `description` 2000, `municipality` 200, `regulation_item` 500,
-  `license_no` 64. Unknown fields at the top level of the request: 422 for the whole call; an
+  `license_no` 64, `invoice_no` 64, `establishment_name` 200, `license_type` 100,
+  `notes` 2000, `raw_status` 100. Unknown fields at the top level of the request: 422 for the whole call; an
   item's unknown fields are ignored (each item gets its own verdict).
 
 ## 4. Rules (never guess)
@@ -81,6 +98,8 @@ Each item is checked on its own. A **fault** keeps the item but stores it for re
 | `details_read: false` or an empty description | `details_unread` | no description |
 | `license_no` that looks like a national ID (10 digits starting with 1 or 2) | `license_is_national_id` | **nothing of it**, never logged |
 | an unknown `status` or `invoice_status` | `status_unknown` | not that field |
+| `description`, `municipality`, `regulation_item`, `invoice_no`, `establishment_name`, `license_type`, `notes` or `raw_status` with a number that looks like a national ID anywhere in it (10 digits starting with 1 or 2, in any digits); the last five also when the value is only a number in non-ASCII digits | `value_is_national_id` | **nothing of it**, never logged |
+| `cr_number` that is not a string of 10 ASCII digits (whatever its length) | `cr_unreadable` | no CR |
 
 - **Good values win:** an item with a fault never overwrites a value already stored; it only
   fills fields that are empty and updates `last_seen_at`. A clean item updates every field
@@ -88,8 +107,14 @@ Each item is checked on its own. A **fault** keeps the item but stores it for re
 - **Duplicates:** the same `violation_no` twice in one call: the second is `duplicate` and
   nothing of it is stored.
 - **Link:** the violation is linked to the tenant's current license with that number
-  (`assets.number`); no match, or several current licenses with that number: stored
+  (`assets.number`), or to the license that replaced the archived one with that number; no match, or several current licenses with that number: stored
   unlinked (visible only to global scope).
+- **Commercial Register:** a readable `cr_number` of an item **without any fault** is stored
+  on the violation (`violations.cr_number`), linked or not. The national-ID shape overlaps
+  the CR's (a CR may start with 1 or 2), so this one field is read as what the robot says it
+  is: the robot sends the portal's Commercial Register field here and nothing else.
+- **A national ID already stored** in `description`, `municipality` or `regulation_item`
+  (before 2026-12-31) is removed the next time the violation is read.
 - **Dates as a pair:** a new detection date and a stored deadline (or the other way round)
   that disagree are a `dates_inconsistent` fault; neither new date is stored.
 
@@ -118,7 +143,16 @@ other than `1`: 409 `ROBOT_CONTRACT_MISMATCH`, nothing stored.
 - From the second run: one alert per new violation, linked or not; one when a row needs
   review; one when an open, trusted objection deadline is within 7 days. Once per violation
   and topic (a DB unique key).
+- **Unpaid fine** (`unpaid_fine`, level warn): `invoice_status` is `unpaid` and
+  `fine_amount` is above zero. **Repeat** (`repeat`, level escalate): `repeat_count` is 2 or
+  more. Each is raised once, when a violation comes into that state (first seen that way,
+  or changed to it), from the second run on. The first import raises neither: its summary
+  alert counts them, and they do not alert on later runs while they stay as they were.
 - `GET /api/v1/violations` (filters, paging, `X-Total-Count`, branch scope) and `GET
   /api/v1/violations/summary` (open, objection deadline within 7 days, total fines of open
-  violations, needs review, unlinked).
+  violations, needs review, unpaid fines and their total, repeated, unlinked). The list
+  also filters by `invoice_status`.
+- A person may open a case from a violation or its alert (pay the fine, object):
+  `docs/features/violations.md`. The snapshot opens and closes none; a repeat count that
+  reaches 2 escalates the violation's running cases.
 - A violation missing from a later snapshot is not deleted or closed.

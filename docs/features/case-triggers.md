@@ -9,7 +9,9 @@
 
 ## 1. Purpose and user story
 A license can be in one of three **situations**: `expiring` (90 days or fewer left, today's
-renewal), `suspended`, `cancelled`. Each situation of a license kind opens its own case type.
+renewal), `suspended`, `cancelled`. Two more belong to its municipal violations,
+`unpaid_fine` and `objection` (2026-12-31, `violations.md`): a person's button opens their
+case, never the platform, and their templates have no robot step. Each situation of a license kind opens its own case type.
 The situations and the case templates are code (reviewed); **which** template runs, with
 which robot, and whether a case opens at all is a row the tenant's admin manages.
 
@@ -63,7 +65,8 @@ step of the two new templates, so a robot for them is added in the existing robo
 | `audit_log` | `case_trigger.update` (before/after), `case.open` (now with `trigger`, `robot_definition_id`), `task.skip` |
 
 Default rows (created on first use, not by the migration): `expiring` → the kind's renewal
-template, **enabled**; `suspended` and `cancelled` → their template, **disabled**, no robot.
+template, **enabled**; `suspended` and `cancelled` → their template, **disabled**, no robot;
+`unpaid_fine` and `objection` → their template, **enabled** (nothing opens by itself).
 A deploy therefore changes nothing.
 
 **Behaviour** (`app/services/case_opening.py`, `case_triggers.py`, `engine.py`):

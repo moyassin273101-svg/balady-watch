@@ -8,6 +8,7 @@ from .schemas_assets import AssetItem, DashboardSummary  # noqa: F401 - re-expor
 from .schemas_branches import BranchOut, BranchRegion  # noqa: F401 - re-exported
 from .schemas_common import MasarCandidate, MasarTaskFields, RobotRef, UtcDateTime  # noqa: F401
 from .schemas_stages import StageBrief, StageOut
+from .schemas_triggers import TriggerName
 
 
 class LicenseOut(BaseModel):
@@ -168,8 +169,11 @@ class CaseItem(BaseModel):
     region_code: str | None
     template_id: int
     template_kind: str
-    trigger: Literal["expiring", "suspended", "cancelled"] = Field(
-        "expiring", description="The license situation that opened the case")
+    trigger: TriggerName = Field(
+        "expiring", description="The situation that opened the case")
+    violation_id: int | None = Field(None, description=(
+        "The violation the case is about (trigger unpaid_fine or objection), else null"))
+    violation_no: str | None = None
     state: CaseState
     opened_at: UtcDateTime
     closed_at: UtcDateTime | None

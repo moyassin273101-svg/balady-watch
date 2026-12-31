@@ -117,6 +117,7 @@ app/
                      record_denied(), page() (docs/AUDIT.md)
     case_opening.py  open_case(), open_due_cases(), open_for_status() (audited: case.open)
     case_triggers.py the admin's links: situation → template, robot (case_trigger.update)
+    violation_cases.py a person opens a case about a violation; its buttons and alerts
     branches.py      create / edit / deactivate a branch, scoped (branch.create, branch.update)
     branch_import.py the branch part of a master sheet row
     master_sheet.py  the master sheet's columns and the reading of a row's licenses
@@ -233,6 +234,10 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0030 robot_consoles, console reservations on robot_runs
                      → 0031 template_steps.stage / proof; cases.portal_request_no;
                        robot actions read_nafath_status, attach_documents (renewal v5)
+                     → 0032 violations.invoice_no / establishment_name / license_type /
+                       notes / raw_status; companies.cr_number
+                     → 0033 cases.violation_id, triggers unpaid_fine / objection;
+                       cr_number moves from companies to violations
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py); mock_batch.py: the mock Masar batch robot
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

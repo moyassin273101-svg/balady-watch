@@ -1,8 +1,8 @@
 """The snapshot robot's daily list of Balady violations (docs/rpa/SNAPSHOT_CONTRACT.md).
 
 Each item is its own transaction. Faults are kept for review and never overwrite a trusted
-value; a national ID in the license field is dropped (never stored or logged). The tenant is
-the robot client's; nothing in the body names one.
+value; a national ID in the license field or in a text is dropped (never stored or logged).
+The tenant is the robot client's; nothing in the body names one.
 """
 import logging
 from datetime import date, datetime
@@ -13,10 +13,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Asset, RobotClient, Tenant, Violation, ViolationRun
-from app.services import audit, violation_alerts
+from app.services import audit, violation_alerts, violation_cases
 from app.services.masar_work import set_fields
 from app.timeutil import riyadh_today, utc_now
-from app.violation_rules import FIELDS, Checked, Invalid, check_item, dates_agree
+from app.violation_rules import (
+    FIELDS,
+    FREE_TEXT,
+    Checked,
+    Invalid,
+    check_item,
+    dates_agree,
+    has_national_id,
+)
 
 log = logging.getLogger(__name__)
 ACTION = "balady_violations"
@@ -58,14 +66,34 @@ def _run(session: Session, tid: str, run_key: str, at: datetime) -> ViolationRun
     return run
 
 
+def _replacement(session: Session, tid: str, number: str) -> Asset | None:
+    """The current license that replaced the archived one with this number (a renewal may
+    change the number while the portal still lists the old one); None when unclear."""
+    ends: dict[Any, Any] = {}
+    old: Any
+    for old in session.scalars(select(Asset).where(
+            Asset.tenant_id == tid, Asset.number == number, Asset.superseded_at.is_not(None))):
+        seen: set[Any] = set()
+        while old is not None and old.superseded_at is not None and old.id not in seen:
+            seen.add(old.id)
+            old = session.scalars(select(Asset).where(
+                Asset.tenant_id == tid, Asset.id == old.superseded_by_id)).first()
+        if old is not None and old.superseded_at is None:
+            ends[old.id] = old
+    return next(iter(ends.values())) if len(ends) == 1 else None
+
+
 def _link(session: Session, tid: str, row: Violation) -> bool:
-    """Link to the current license with the stored number (or unlink). True if changed."""
+    """Link to the current license with the stored number, or to the one that replaced it
+    (else unlink). True if changed."""
     asset = None
     if row.license_no:
         found = session.scalars(select(Asset).where(
             Asset.tenant_id == tid, Asset.number == row.license_no,
             Asset.superseded_at.is_(None)).limit(2)).all()
         asset = found[0] if len(found) == 1 else None    # several matches: no guess
+        if not found:
+            asset = _replacement(session, tid, str(row.license_no))
     new = (asset.id, asset.branch_id) if asset is not None else (None, None)
     if (row.asset_id, row.branch_id) == new:
         return False
@@ -82,7 +110,12 @@ def _apply(row: Violation, checked: Checked) -> bool:
         checked.values.pop("detected_on", None)
         checked.values.pop("objection_deadline", None)
         checked.fault("dates_inconsistent")
+    if checked.faults:          # shifted columns could put any number in the CR's place
+        checked.values.pop("cr_number", None)
     before = {name: getattr(row, name) for name in FIELDS}
+    for name in FREE_TEXT:      # stored before the platform looked for an ID in it
+        if has_national_id(before[name]):
+            setattr(row, name, None)
     flags = (row.needs_review, row.review_reason)
     for name, value in checked.values.items():
         if not checked.faults or getattr(row, name) is None:
@@ -104,10 +137,14 @@ def _one(session: Session, tid: str, run: ViolationRun, item: dict[str, Any],
         row = Violation(tenant_id=tid, violation_no=checked.number, first_seen_at=at)
         session.add(row)
     set_fields(row, last_seen_at=at)
+    before = violation_alerts.money_state(row)
     changed = _apply(row, checked)
     changed = _link(session, tid, row) or changed
     session.flush()
-    violation_alerts.after_item(session, row, created, bool(run.first_import), today, at)
+    violation_alerts.after_item(session, row, created, bool(run.first_import), today, at,
+                                before)
+    if violation_alerts.money_state(row)[1] and not before[1]:      # it has become a repeat
+        violation_cases.escalate_running(session, row, at)
     if checked.faults:
         out = _verdict(checked.number, "needs_review", ",".join(checked.faults))
     else:

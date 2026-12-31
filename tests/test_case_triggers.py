@@ -89,7 +89,9 @@ def test_the_default_rows_keep_todays_renewal(api_client: TestClient, session: S
             for t, r in found.items()} == {
         "expiring": ("balady_renewal", True, None),
         "suspended": ("balady_suspension_lift", False, None),
-        "cancelled": ("balady_reissue", False, None)}
+        "cancelled": ("balady_reissue", False, None),
+        "unpaid_fine": ("balady_pay_fine", True, None),       # opened by a button only
+        "objection": ("balady_file_objection", True, None)}
     assert found["suspended"]["trigger_ar"] == "رخصة موقوفة"
     assert found["suspended"]["templates"] == [{
         "key": "balady_suspension_lift", "name_ar": "رفع إيقاف رخصة بلدي",

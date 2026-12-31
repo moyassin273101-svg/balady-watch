@@ -1648,8 +1648,12 @@ export const zCaseItem = z.object({
     trigger: z.enum([
         'expiring',
         'suspended',
-        'cancelled'
-    ]).optional().default('expiring')
+        'cancelled',
+        'unpaid_fine',
+        'objection'
+    ]).optional().default('expiring'),
+    violation_id: z.int().nullish(),
+    violation_no: z.string().nullish()
 });
 
 /**
@@ -1886,8 +1890,12 @@ export const zCaseDetail = z.object({
     trigger: z.enum([
         'expiring',
         'suspended',
-        'cancelled'
-    ]).optional().default('expiring')
+        'cancelled',
+        'unpaid_fine',
+        'objection'
+    ]).optional().default('expiring'),
+    violation_id: z.int().nullish(),
+    violation_no: z.string().nullish()
 });
 
 /**
@@ -1942,7 +1950,9 @@ export const zCaseTriggerOut = z.object({
     trigger: z.enum([
         'expiring',
         'suspended',
-        'cancelled'
+        'cancelled',
+        'unpaid_fine',
+        'objection'
     ]),
     trigger_ar: z.string(),
     updated_at: z.iso.datetime({ offset: true, local: true }),
@@ -1997,22 +2007,80 @@ export const zValidationErrors = z.object({
 });
 
 /**
+ * ViolationCaseAction
+ *
+ * One case button of a violation (or of its alert).
+ */
+export const zViolationCaseAction = z.object({
+    can_open: z.boolean(),
+    label_ar: z.string(),
+    running_case_id: z.int().nullable(),
+    running_case_ref: z.string().nullable(),
+    trigger: z.enum(['unpaid_fine', 'objection'])
+});
+
+/**
+ * ViolationAlertOut
+ */
+export const zViolationAlertOut = z.object({
+    asset_id: z.int().nullable(),
+    branch_id: z.int().nullable(),
+    case_actions: z.array(zViolationCaseAction),
+    created_at: z.iso.datetime({ offset: true, local: true }),
+    id: z.int(),
+    level: z.string(),
+    message: z.string(),
+    topic: z.enum([
+        'new',
+        'deadline',
+        'review',
+        'unpaid_fine',
+        'repeat'
+    ]),
+    violation_id: z.int(),
+    violation_no: z.string()
+});
+
+/**
+ * ViolationCaseIn
+ */
+export const zViolationCaseIn = z.object({
+    trigger: z.enum(['unpaid_fine', 'objection'])
+});
+
+/**
+ * ViolationCaseOut
+ */
+export const zViolationCaseOut = z.object({
+    case_id: z.int(),
+    ref: z.string(),
+    trigger: z.enum(['unpaid_fine', 'objection'])
+});
+
+/**
  * ViolationOut
  */
 export const zViolationOut = z.object({
     asset_id: z.int().nullable(),
     branch_id: z.int().nullable(),
+    case_actions: z.array(zViolationCaseAction).optional(),
+    cr_number: z.string().nullish(),
     description: z.string().nullable(),
     detected_on: z.iso.date().nullable(),
+    establishment_name: z.string().nullish(),
     fine_amount: z.string().nullable(),
     first_seen_at: z.iso.datetime({ offset: true, local: true }),
     id: z.int(),
+    invoice_no: z.string().nullish(),
     invoice_status: z.string().nullable(),
     last_seen_at: z.iso.datetime({ offset: true, local: true }),
     license_no: z.string().nullable(),
+    license_type: z.string().nullish(),
     municipality: z.string().nullable(),
     needs_review: z.boolean(),
+    notes: z.string().nullish(),
     objection_deadline: z.iso.date().nullable(),
+    raw_status: z.string().nullish(),
     regulation_item: z.string().nullable(),
     repeat_count: z.int().nullable(),
     review_reason: z.string().nullable(),
@@ -2029,7 +2097,10 @@ export const zViolationSummary = z.object({
     needs_review: z.int(),
     open: z.int(),
     open_fines_total: z.string(),
-    unlinked: z.int()
+    repeated: z.int().optional().default(0),
+    unlinked: z.int(),
+    unpaid_fines: z.int().optional().default(0),
+    unpaid_fines_total: z.string().optional().default('0.00')
 });
 
 export const zListAuditLogAdminAuditLogGetQuery = z.object({
@@ -2903,6 +2974,11 @@ export const zGetViolationsViolationsGetQuery = z.object({
     branch_id: z.int().gte(1).lte(2147483647).nullish(),
     needs_review: z.boolean().nullish(),
     linked: z.boolean().nullish(),
+    invoice_status: z.enum([
+        'unpaid',
+        'paid',
+        'none'
+    ]).nullish(),
     deadline_within: z.int().gte(0).lte(365).nullish(),
     q: z.string().max(64).nullish(),
     limit: z.int().gte(1).lte(200).optional().default(50),
@@ -2916,7 +2992,37 @@ export const zGetViolationsViolationsGetQuery = z.object({
  */
 export const zGetViolationsViolationsGetResponse = z.array(zViolationOut);
 
+export const zGetViolationAlertsViolationsAlertsGetQuery = z.object({
+    topic: z.enum([
+        'new',
+        'deadline',
+        'review',
+        'unpaid_fine',
+        'repeat'
+    ]).nullish(),
+    limit: z.int().gte(1).lte(200).optional().default(50),
+    offset: z.int().gte(0).lte(2147483647).optional().default(0)
+});
+
+/**
+ * Response Get Violation Alerts Violations Alerts Get
+ *
+ * Successful Response
+ */
+export const zGetViolationAlertsViolationsAlertsGetResponse = z.array(zViolationAlertOut);
+
 /**
  * Successful Response
  */
 export const zGetViolationsSummaryViolationsSummaryGetResponse = zViolationSummary;
+
+export const zOpenViolationCaseViolationsViolationIdCasesPostBody = zViolationCaseIn;
+
+export const zOpenViolationCaseViolationsViolationIdCasesPostPath = z.object({
+    violation_id: z.int().gte(1).lte(2147483647)
+});
+
+/**
+ * Successful Response
+ */
+export const zOpenViolationCaseViolationsViolationIdCasesPostResponse = zViolationCaseOut;

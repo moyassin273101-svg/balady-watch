@@ -49,6 +49,7 @@ ERROR_CODES: tuple[str, ...] = (
     "run_failed",                 # 409, tab heartbeat: the run failed (error or timeout)
     "run_expired",                # 409, tab heartbeat: the run was not started in time
     "run_already_live",           # 409, launch: the process is already live on the account
+    "violation_case_running",     # 409: a case of this type runs for the violation
 )
 
 
@@ -167,6 +168,7 @@ ROUTE_ERRORS: dict[str, tuple[int, ...]] = {
     "get_master_import": (404, 409, 410),
     "commit_master_import": (404, 409, 410),
     "get_asset_documents": (404,),
+    "open_violation_case": (404, 409),
     "preview_license_import": (413, 415),
     "get_license_import": (404, 409, 410),
     "commit_license_import": (404, 409, 410),

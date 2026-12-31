@@ -8,8 +8,9 @@ from datetime import date, datetime, timedelta
 
 from jinja2 import Environment
 
-from app.models import Notification, case_ref
+from app.models import Notification, Violation, case_ref
 from app.portals import kind_labels
+from app.violation_rules import repeated
 
 RIYADH = timedelta(hours=3)
 PREFIX = {"assigned": "مطلوب", "reminder": "تذكير", "overdue": "متأخرة",
@@ -64,6 +65,18 @@ def local(at: datetime | None) -> str:
     return (at + RIYADH).strftime("%Y-%m-%d %H:%M") + " (توقيت الرياض)" if at else "—"
 
 
+def _violation_rows(v: Violation) -> list[tuple[str, str]]:
+    """What the case is about: the violation, its fine, its objection deadline."""
+    rows = [("رقم المخالفة", str(v.violation_no))]
+    if v.fine_amount is not None:
+        rows.append(("قيمة الغرامة", f"{v.fine_amount:.2f} ريال"))
+    if v.objection_deadline is not None:
+        rows.append(("آخر موعد للاعتراض", str(v.objection_deadline)))
+    if repeated(v.repeat_count):
+        rows.append(("عدد مرات التكرار", str(v.repeat_count)))
+    return rows
+
+
 def render(note: Notification, open_url: str, done_url: str, expires: datetime,
            today: date) -> Email:
     task, user = note.task, note.user
@@ -77,6 +90,8 @@ def render(note: Notification, open_url: str, done_url: str, expires: datetime,
              if asset.expiry_date else "—"),
             ("المطلوب", task.step.name),
             ("آخر موعد", local(task.due_at))]
+    if case.violation is not None:
+        rows[2:2] = _violation_rows(case.violation)
     if task.step.requires_evidence:
         rows.append(("الإثبات", "يجب رفع إثبات (PDF أو صورة) قبل الضغط على «تم التنفيذ»"))
     reason = (task.check_result or {}).get("reason")

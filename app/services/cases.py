@@ -106,7 +106,8 @@ def _case_item(c: Case, open_tasks: list[Task], today: date, now: datetime) -> d
         "branch_name": branch.name, "region_code": branch.region.code if branch.region else None,
         "template_id": c.template_id, "template_kind": c.template.kind,
         "template_version": c.template.version, "stage": stages.current_stage(c, open_tasks),
-        "trigger": c.trigger, "state": c.state, "outcome": c.outcome,
+        "trigger": c.trigger, "violation_id": c.violation_id,
+        "violation_no": c.violation.violation_no if c.violation is not None else None, "state": c.state, "outcome": c.outcome,
         "opened_at": c.opened_at, "closed_at": c.closed_at, "expiry_date": asset.expiry_date,
         "days_left": asset.days_left(today),
         "current_step": None if current is None else {
@@ -185,7 +186,7 @@ def list_cases(session: Session, branch_ids: Collection[int] | None,
     total = session.scalar(select(func.count()).select_from(q.subquery())) or 0
     page = session.scalars(
         q.options(joinedload(Case.asset).joinedload(Asset.branch).joinedload(Branch.region),
-                  joinedload(Case.template))
+                  joinedload(Case.template), joinedload(Case.violation))
         .order_by(case((overdue, 0), else_=1), Asset.expiry_date, Case.id)
         .limit(limit).offset(offset)).unique().all()
     tasks = _open_tasks(session, tid, [c.id for c in page])

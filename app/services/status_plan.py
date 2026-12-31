@@ -67,10 +67,11 @@ class StatusPlan:
 
 
 def _running(session: Session, asset: Asset, trigger: str | None) -> Case | None:
-    """The asset's running case of this situation, else its first running case (by id)."""
+    """The asset's running case of this situation, else its first running case (by id). A
+    case about a violation is not touched by the license's status: left out."""
     cases = list(session.scalars(select(Case).where(
         Case.tenant_id == asset.tenant_id, Case.asset_id == asset.id,
-        Case.state.in_(ACTIVE_CASE_STATES)).order_by(Case.id)))
+        Case.violation_id.is_(None), Case.state.in_(ACTIVE_CASE_STATES)).order_by(Case.id)))
     return next((c for c in cases if c.trigger == trigger), cases[0] if cases else None)
 
 

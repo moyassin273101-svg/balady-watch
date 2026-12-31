@@ -5,15 +5,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .schemas_common import DbId, UtcDateTime
 
-TriggerName = Literal["expiring", "suspended", "cancelled"]
+TriggerName = Literal["expiring", "suspended", "cancelled", "unpaid_fine", "objection"]
 
 
 class TriggerTemplateOut(BaseModel):
     key: str
     name_ar: str
     robot_step_key: str | None = Field(
-        description="The step a robot can be linked to; null: the template (renewal) uses "
-                    "each step's robot from the robot registry")
+        description="The step a robot can be linked to; null: no robot to link (the "
+                    "renewal uses each step's robot from the robot registry; a violation's "
+                    "template has persons' steps only)")
 
 
 class TriggerRobotOut(BaseModel):

@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    ColumnElement,
     DateTime,
     ForeignKey,
     Index,
@@ -17,13 +18,15 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
+    column,
     text,
 )
 from sqlalchemy.orm import relationship
 
 from app.db import Base
 from app.models.tenancy import TenantScoped
-from app.templates import EXPIRING, TRIGGERS
+from app.templates import EXPIRING, TRIGGERS, VIOLATION_TRIGGERS
 from app.timeutil import utc_now
 
 STEP_TYPES: tuple[str, ...] = ("robot", "human", "approval", "agent_check")
@@ -31,8 +34,8 @@ STEP_TYPES: tuple[str, ...] = ("robot", "human", "approval", "agent_check")
 CASE_STATES: tuple[str, ...] = (
     "open", "in_progress", "waiting_human", "escalated", "closed", "cancelled",
 )
-# A case in one of these states still runs; at most one per asset and situation (partial
-# unique index).
+# A case in one of these states still runs; at most one per license (or violation) and
+# situation (partial unique indexes).
 ACTIVE_CASE_STATES: tuple[str, ...] = ("open", "in_progress", "waiting_human", "escalated")
 
 TASK_STATES: tuple[str, ...] = (
@@ -51,6 +54,12 @@ ACTIONABLE_TASK_STATES: tuple[str, ...] = ("assigned", "rejected", "escalated")
 
 def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def _one_running(name: str, key: str, about: ColumnElement[bool]) -> Index:
+    where = and_(about, column("state").in_(ACTIVE_CASE_STATES))
+    return Index(name, "tenant_id", key, "trigger", unique=True, sqlite_where=where,
+                 postgresql_where=where)
 
 
 class WorkflowTemplate(TenantScoped, Base):
@@ -99,13 +108,20 @@ class Case(TenantScoped, Base):
     __table_args__ = (
         CheckConstraint(_in("state", CASE_STATES), name="state"),
         CheckConstraint(_in("trigger", TRIGGERS), name="trigger"),
-        # One running case per asset and situation.
-        Index("uq_cases_active_asset_trigger", "tenant_id", "asset_id", "trigger", unique=True,
-              sqlite_where=text(_in("state", ACTIVE_CASE_STATES)),
-              postgresql_where=text(_in("state", ACTIVE_CASE_STATES))),
+        # About a violation exactly when the situation is a violation's.
+        CheckConstraint(f"(violation_id IS NOT NULL) = ({_in('trigger', VIOLATION_TRIGGERS)})",
+                        name="violation"),
+        # One running case per license and situation, and one per violation and situation (a
+        # license may have several violations).
+        _one_running("uq_cases_active_asset_trigger", "asset_id",
+                     column("violation_id").is_(None)),
+        _one_running("uq_cases_active_violation_trigger", "violation_id",
+                     column("violation_id").is_not(None)),
     )
     id = Column(Integer, primary_key=True)
+    # Always set: the license gives the case its branch, so its scope and its assignees.
     asset_id = Column(Integer, ForeignKey("assets.id"), nullable=False, index=True)
+    violation_id = Column(Integer, ForeignKey("violations.id"), index=True)
     template_id = Column(Integer, ForeignKey("workflow_templates.id"), nullable=False,
                          index=True)
     # The situation that opened the case, and the robot linked to it at that moment: a
@@ -122,6 +138,7 @@ class Case(TenantScoped, Base):
     portal_request_no = Column(String(64))
     portal_submitted_at = Column(DateTime)
     asset = relationship("Asset")
+    violation = relationship("Violation")
     template = relationship("WorkflowTemplate")
     tasks = relationship("Task", back_populates="case", order_by="Task.id")
 

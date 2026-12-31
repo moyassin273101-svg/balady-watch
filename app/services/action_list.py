@@ -40,6 +40,7 @@ REASONS: dict[str, str] = {
 def _running_case() -> Any:
     return (select(func.min(Case.id)).where(Case.asset_id == Asset.id,
                                             Case.tenant_id == Asset.tenant_id,
+                                            Case.violation_id.is_(None),
                                             Case.state.in_(ACTIVE_CASE_STATES))
             .scalar_subquery())
 
@@ -53,7 +54,9 @@ def _assets(tid: str, branch_ids: Collection[int] | None) -> Any:
 
 def _asset_items(tid: str, branch_ids: Collection[int] | None, day: date) -> list[Any]:
     case_id = _running_case()
+    # a case about a violation does not renew the license: it never counts here
     has_case = exists().where(Case.asset_id == Asset.id, Case.tenant_id == tid,
+                              Case.violation_id.is_(None),
                               Case.state.in_(ACTIVE_CASE_STATES))
     blocked = Asset.status.in_(("suspended", "cancelled"))
     marked = Asset.expiry_update_due_at.is_not(None)

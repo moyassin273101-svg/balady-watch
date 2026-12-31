@@ -408,7 +408,8 @@ Create these workflows (right-click project → *Add → Folder*, then *New → 
   (String), `in_Data` (Dictionary(Of String, String), may be Nothing), `in_TakeScreenshot`
   (Boolean).
 - Body (whole body inside **Try Catch**, catch `Exception` → **Log Message** Warn
-  `"BW callback failed: " + exception.Message` and continue — never rethrow):
+  `"BW callback failed: " + exception.Message` and continue — never rethrow, except on a
+  409, see 4):
   1. If `in_Run("callback_base_url")` is empty → Log Message Info and exit (offline mode).
   2. If `in_TakeScreenshot`: **Take Screenshot** (screen) → **Save Image** to
      `Path.Combine(Path.GetTempPath(), "bw_" + in_Run("run_id") + "_" + in_Seq.ToString + ".png")`.
@@ -421,7 +422,14 @@ Create these workflows (right-click project → *Add → Folder*, then *New → 
      - Body: *multipart/form-data* — form field `meta` = the JSON text; file field
        `screenshot` = the PNG path (only if taken)
      - Timeout `in_Config("CallbackTimeoutMs")`
-     - Condition: status code 2xx (409 = already recorded → treat as success).
+     - Condition: status code 2xx. A step sent again is answered 2xx, so a retry is safe.
+     - **409 is not success and is never retried**: the run is over on the platform
+       (cancelled, tab closed, timed out, or its result already recorded: §1, §5.3) and
+       the callback changed nothing. Leave the Retry Scope at once, log a warning and
+       stop the transaction: no further portal action for this run. It is the one
+       exception to "never rethrow" above: throw a `BusinessRuleException` (the
+       REFramework does not retry it) with `SYSTEM_ERROR: the run is over on the
+       platform`. The result callback of Step 8 then also answers 409 and is not retried.
   5. **Delete File** the PNG (in a *Finally*).
 - Do not log the token, the request headers or the response body.
 

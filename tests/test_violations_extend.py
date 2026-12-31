@@ -66,6 +66,22 @@ def test_a_value_shaped_like_a_national_id_is_never_stored_or_logged(
     assert all(FAKE_ID not in str(a.after) for a in session.query(AuditLog))
 
 
+@pytest.mark.parametrize("written", [FAKE_ID, FAKE_ID.translate(
+    str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))])
+def test_a_national_id_inside_the_notes_is_never_stored(
+        api_client: TestClient, session: Session, token: str, written: str) -> None:  # noqa: F811
+    out = send(api_client, token, [item(notes=f"صاحب المنشأة ({written}) لم يحضر")])
+    assert verdicts(out) == ["needs_review"] and "value_is_national_id" in out[0]["detail"]
+    assert row(session).notes is None and written not in str(out)
+
+
+def test_a_longer_number_inside_a_text_is_not_an_id(api_client: TestClient, session: Session,
+                                                    token: str) -> None:  # noqa: F811
+    text = "رقم الفاتورة 123456789012"
+    assert verdicts(send(api_client, token, [item(notes=text)])) == ["created"]
+    assert row(session).notes == text
+
+
 def test_a_new_field_over_its_limit_is_one_invalid_item(api_client: TestClient,
                                                         token: str) -> None:  # noqa: F811
     out = send(api_client, token, [item("V-1", invoice_no="9" * 65), item("V-2")])
@@ -96,6 +112,14 @@ def test_the_cr_of_an_unlinked_violation_is_stored_nowhere(
     session.expire_all()
     assert session.get(Company, branch.company_id).cr_number is None
     assert row(session).branch_id is None
+
+
+def test_the_cr_of_an_item_with_a_fault_is_not_trusted(
+        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
+    out = send(api_client, token, [item(cr_number=CR, fine_amount="2026-12-01")])
+    assert "shifted_columns" in out[0]["detail"]
+    session.expire_all()
+    assert session.get(Company, branch.company_id).cr_number is None
 
 
 def test_a_cr_that_is_not_ten_digits_is_a_fault(api_client: TestClient, session: Session,

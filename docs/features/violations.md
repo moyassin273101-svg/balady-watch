@@ -50,8 +50,8 @@ detection, more than 90 days after, or detection in the future: often a swapped 
 month), `details_unread`, `license_is_national_id` (never stored or logged),
 `status_unknown`, `count_unreadable`. A fault never overwrites a stored value; a clean
 reading clears the mark. Duplicates in one call: `duplicate`. Since 2026-12-31 also
-`value_is_national_id` (one of the new text fields is nothing but an ID-shaped number: not
-stored, not logged) and `cr_unreadable` (not 10 digits).
+`value_is_national_id` (an ID-shaped number anywhere in one of the new text fields: the
+field is not stored, not logged) and `cr_unreadable` (not 10 digits).
 
 ## Alerts (`app/services/violation_alerts.py`)
 - First import: one summary alert (total, unlinked, needs review), updated page by page,

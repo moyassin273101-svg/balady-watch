@@ -15,6 +15,7 @@ NUMBER = re.compile(r"^[A-Za-z0-9/-]{1,64}$")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LOOKS_LIKE_DATE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}")
 NATIONAL_ID = re.compile(r"^[12][0-9]{9}$")      # checked on ASCII digits (see _ascii)
+ID_INSIDE = re.compile(r"(?<![0-9])[12][0-9]{9}(?![0-9])")     # one written inside a text
 CR_NUMBER = re.compile(r"^[0-9]{10}$")           # a Commercial Register number
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 MAX_FINE = Decimal("10000000")
@@ -23,7 +24,7 @@ REPEAT_FROM = 2                 # a repeat count from which the violation is esc
 TEXT_LIMITS = {"description": 2000, "municipality": 200, "regulation_item": 500,
                "license_no": 64, "invoice_no": 64, "establishment_name": 200,
                "license_type": 100, "notes": 2000, "raw_status": 100, "cr_number": 16}
-# Text stored as it is, unless the whole value is a number that looks like a national ID.
+# Text stored as it is, unless a number that looks like a national ID is anywhere in it.
 DETAIL_FIELDS = ("invoice_no", "establishment_name", "license_type", "notes", "raw_status")
 FIELDS = ("description", "detected_on", "license_no", "municipality", "regulation_item",
           "repeat_count", "units", "objection_deadline", "status", "fine_amount",
@@ -109,7 +110,7 @@ def _details(out: Checked, item: dict[str, Any]) -> None:
         text = _clean(item.get(name))
         if text is None:
             continue
-        if _is_national_id(text):
+        if _is_national_id(text) or ID_INSIDE.search(text.translate(DIGITS)):
             out.fault("value_is_national_id")       # never stored, never logged
         else:
             out.values[name] = text

@@ -127,7 +127,8 @@ def _one(session: Session, tid: str, run: ViolationRun, item: dict[str, Any],
     changed = _apply(row, checked)
     changed = _link(session, tid, row) or changed
     session.flush()
-    _company_cr(session, tid, row, checked.cr_number, actor)
+    if not checked.faults:      # shifted columns could put any number in the CR's place
+        _company_cr(session, tid, row, checked.cr_number, actor)
     violation_alerts.after_item(session, row, created, bool(run.first_import), today, at,
                                 before)
     if checked.faults:

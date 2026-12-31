@@ -12,7 +12,8 @@ Create Date: 2026-12-31
   violation and situation.
 - `violations.cr_number` replaces `companies.cr_number`: a company has several registers. A
   number already stored on a company goes to the violation it was read from (named by the
-  `company.cr_number` audit row, which stays).
+  `company.cr_number` audit row, which stays). The upgrade refuses while a number has no such
+  violation: nothing is dropped silently.
 
 Downgrade refuses while a case about a violation, a link an admin changed, or a violation
 with a CR number exists. The untouched default links are deleted (created again on use).
@@ -49,29 +50,47 @@ def _trigger_check(table: str, values: tuple[str, ...]) -> None:
         batch.create_check_constraint(op.f(f"ck_{table}_trigger"), _in("trigger", values))
 
 
-def _move_cr_numbers() -> None:
-    """companies.cr_number → the violation it was read from (its audit row names it)."""
+VIOLATIONS = sa.table("violations", sa.column("id"), sa.column("tenant_id"),
+                      sa.column("cr_number"))
+
+
+def _cr_moves() -> list[tuple[int, str]]:
+    """(violation id, CR number) of every companies.cr_number: the violation it was read from
+    (its audit row names it). Refuses, before any change, a number without one."""
     bind = op.get_bind()
     companies = sa.table("companies", sa.column("id"), sa.column("tenant_id"),
                          sa.column("cr_number"))
     log = sa.table("audit_log", sa.column("tenant_id"), sa.column("action"),
                    sa.column("entity_id"), sa.column("after", sa.JSON()))
-    violations = sa.table("violations", sa.column("id"), sa.column("tenant_id"),
-                          sa.column("cr_number"))
-    stored = {(c.tenant_id, str(c.id)): c.cr_number for c in bind.execute(
+    left = {(c.tenant_id, str(c.id)): c.cr_number for c in bind.execute(
         sa.select(companies).where(companies.c.cr_number.is_not(None)))}
-    if not stored:
-        return
-    for row in bind.execute(sa.select(log).where(log.c.action == "company.cr_number")).all():
-        number = stored.get((row.tenant_id, str(row.entity_id)))
-        source = (row.after or {}).get("violation_id")
-        if number is not None and source is not None:
-            bind.execute(sa.update(violations).where(
-                violations.c.id == source, violations.c.tenant_id == row.tenant_id)
-                .values(cr_number=number))
+    moves: list[tuple[int, str]] = []
+    rows = bind.execute(sa.select(log).where(
+        log.c.action == "company.cr_number")).all() if left else []
+    for row in rows:
+        key, after = (row.tenant_id, str(row.entity_id)), row.after or {}
+        if key not in left or after.get("cr_number") != left[key]:
+            continue
+        source = bind.execute(sa.select(VIOLATIONS.c.id).where(
+            VIOLATIONS.c.id == after.get("violation_id"),
+            VIOLATIONS.c.tenant_id == row.tenant_id)).scalar()
+        if source is not None:
+            moves.append((source, left.pop(key)))
+    if left:
+        raise RuntimeError(
+            f"cannot upgrade: {len(left)} company row(s) hold a CR number that no violation is "
+            "the source of (SELECT id FROM companies WHERE cr_number IS NOT NULL); keep it "
+            "elsewhere and clear it first. Nothing was changed.")
+    return moves
 
 
 def upgrade() -> None:
+    moves = _cr_moves()
+    with op.batch_alter_table("violations") as batch:
+        batch.add_column(sa.Column("cr_number", sa.String(10), nullable=True))
+    for violation_id, number in moves:
+        op.execute(sa.update(VIOLATIONS).where(VIOLATIONS.c.id == violation_id)
+                   .values(cr_number=number))
     op.drop_index("uq_cases_active_asset_trigger", table_name="cases")
     with op.batch_alter_table("cases") as batch:
         batch.add_column(sa.Column("violation_id", sa.Integer(), nullable=True))
@@ -86,9 +105,6 @@ def upgrade() -> None:
            f"violation_id IS NULL AND {_in('state', ACTIVE)}")
     _index("uq_cases_active_violation_trigger", "violation_id",
            f"violation_id IS NOT NULL AND {_in('state', ACTIVE)}")
-    with op.batch_alter_table("violations") as batch:
-        batch.add_column(sa.Column("cr_number", sa.String(10), nullable=True))
-    _move_cr_numbers()
     with op.batch_alter_table("companies") as batch:
         batch.drop_column("cr_number")
 

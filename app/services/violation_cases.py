@@ -83,6 +83,10 @@ def open_case(session: Session, principal: Principal, violation_id: int, trigger
         Asset.superseded_at.is_(None))).first() if row.asset_id is not None else None
     if asset is None:
         raise ViolationCaseError(NOT_LINKED)
+    if asset.branch_id != row.branch_id:    # the license moved since the last snapshot
+        if not principal.can("violation_cases", "open", asset.branch_id):
+            raise ViolationCaseError(NOT_FOUND, 404)
+        row.branch_id = asset.branch_id
     if not applies(row, trigger, today or riyadh_date(at)):
         raise ViolationCaseError(NOT_NOW[trigger])
     link = case_triggers.active_link(session, tid, asset.kind, trigger)

@@ -414,3 +414,16 @@ def test_0033_moves_the_cr_and_refuses_to_downgrade_over_data(sqlite_engine: Eng
         assert "cr_number" in _columns(c, "companies")
         assert c.execute(text("SELECT trigger FROM case_triggers")).scalars().all() == [
             "expiring"]                                         # the untouched defaults go
+
+
+def test_0033_upgrade_refuses_a_cr_with_no_source_violation(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0032_violation_details")
+        c.execute(text("INSERT INTO companies (tenant_id, name, cr_number) "
+                       "VALUES ('deraah', 'x', '7000000000')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="1 company row"):
+        command.upgrade(alembic_config(c), "0033_violation_cases")
+    with sqlite_engine.begin() as c:
+        assert c.execute(text("SELECT cr_number FROM companies")).scalars().all()[-1] == (
+            "7000000000")                                       # nothing was changed
+        assert "cr_number" not in _columns(c, "violations")

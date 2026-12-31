@@ -256,9 +256,29 @@ def test_roles_scope_and_tenant(api_client: TestClient, session: Session, token:
     assert open_(api_client, theirs.id, who=MANAGER).status_code == 404
     assert api_client.get("/api/v1/violations/alerts",
                           headers=auth("away@v.test")).json() == []
+    grant("both@v.test", "viewer")                  # reads every branch, opens on OTH-9 only
+    grant("both@v.test", "accountant", "branch", "OTH-9")
+    assert open_(api_client, vid, who="both@v.test").status_code == 403
     seen = api_client.get("/api/v1/violations", headers=auth(VIEWER)).json()
     assert all(v["case_actions"] == [] for v in seen)
     assert session.query(Case).count() == 0
+
+
+def test_a_license_moved_to_another_branch_is_opened_there_only(
+        api_client: TestClient, session: Session, token: str, people: None,  # noqa: F811
+        grant, licensed: Asset, branch: Branch) -> None:  # noqa: ANN001, F811
+    send(api_client, token, [item()])
+    other = Branch(tenant_id=T, company_id=branch.company_id, code="OTH-9", name="فرع آخر",
+                   city="جدة")
+    session.add(other)
+    session.flush()
+    licensed.branch_id = other.id                   # before the next snapshot
+    session.commit()
+    grant("here@v.test", "accountant", "branch", branch.code)
+    assert open_(api_client, row(session).id, who="here@v.test").status_code == 404
+    assert session.query(Case).count() == 0
+    opened(api_client, session)
+    assert row(session).branch_id == other.id
 
 
 # --- beside the license's own case ----------------------------------------------------------

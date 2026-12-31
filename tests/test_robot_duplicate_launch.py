@@ -5,6 +5,7 @@ from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, PortalAccount, RobotDefinition, RobotRun, Tenant, User
@@ -260,3 +261,18 @@ def test_another_tenants_live_run_is_not_in_the_way_and_is_never_shown(session: 
     assert (e.value.status, e.value.code, e.value.run_id) == (404, None, None)
     session.expire_all()
     assert session.get(RobotRun, foreign.id).status == "running"
+
+
+def test_a_run_that_ended_behind_the_callers_read_is_only_not_ready(session: Session,
+                                                                    world: dict) -> None:  # noqa: F811
+    """The narrow race: the requested run ended after the caller read it and before the
+    claim was lost. Its current state decides the reason, not the stale one."""
+    live = _request(session, world)
+    waiting = _request(session, world, "RYD-002")
+    assert (live.status, waiting.status) == ("ready", "queued")     # read, as launch() does
+    session.execute(update(RobotRun).where(RobotRun.id == waiting.id)
+                    .values(status="cancelled").execution_options(synchronize_session=False))
+    assert waiting.__dict__["status"] == "queued"                   # the stale read
+    error = robot_guards.launch_refusal(session, waiting)
+    assert (error.status, error.code, error.run_id, error.message) == (
+        409, None, waiting.id, robot_console.TAKEN_AR)

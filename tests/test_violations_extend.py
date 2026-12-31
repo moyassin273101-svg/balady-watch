@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import Alert, Asset, AuditLog, Branch, Company, Tenant
 from app.services import audit
 from app.services import robot_clients as clients
+from app.violation_rules import repeated, unpaid_fine
 from tests.conftest import auth
 
 from .test_violations_snapshot import (  # noqa: F401 - fixtures
@@ -104,6 +105,20 @@ def test_the_cr_goes_to_the_company_once_and_is_never_overwritten(
     session.expire_all()
     assert session.get(Company, branch.company_id).cr_number == CR
     assert session.query(AuditLog).filter_by(action="company.cr_number").count() == 1
+
+
+def test_a_cr_alone_on_an_unchanged_violation_still_reaches_the_company(
+        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
+    send(api_client, token, [item()])
+    for _ in range(2):              # the second time writes nothing again
+        assert verdicts(send(api_client, token, [item(cr_number=CR)])) == ["unchanged"]
+    session.expire_all()
+    assert session.get(Company, branch.company_id).cr_number == CR
+    assert session.query(AuditLog).filter_by(action="company.cr_number").count() == 1
+
+
+def test_an_empty_row_is_neither_unpaid_nor_repeated() -> None:
+    assert not unpaid_fine(None, None) and not repeated(None)
 
 
 def test_the_cr_of_an_unlinked_violation_is_stored_nowhere(

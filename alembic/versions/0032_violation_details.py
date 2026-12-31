@@ -41,6 +41,10 @@ def _count(table: sa.TableClause, condition: sa.ColumnElement[bool]) -> int:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name == "postgresql":
+        # No snapshot may write a value between the counts and the dropped columns. The
+        # order is the writer's (a violation, then its company), so the two never deadlock.
+        op.execute("LOCK TABLE violations, companies IN ACCESS EXCLUSIVE MODE")
     names = [name for name, _ in VIOLATION_COLUMNS]
     violations = sa.table("violations", *(sa.column(n) for n in names))
     companies = sa.table("companies", sa.column("cr_number"))

@@ -3,7 +3,8 @@
 One row per (tenant, violation number). A row with a fault the platform will not guess at is
 kept with `needs_review` and its reason; a fault never overwrites a value already stored.
 `asset_id`/`branch_id` are set when the license number matches a current license; an
-unlinked row is visible to global scope only. No national ID is ever stored in a text field.
+unlinked row is visible to global scope only. A free-text field that holds a
+national ID is never stored.
 `cr_number` is the Commercial Register that was fined, as the portal shows it on the
 violation: a company has several, so it never identifies a company, a branch or a license.
 """

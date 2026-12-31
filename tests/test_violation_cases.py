@@ -288,7 +288,7 @@ def test_a_new_license_takes_the_violation_and_its_case(
         licensed: Asset) -> None:  # noqa: F811
     send(api_client, token, [item()])
     case = opened(api_client, session)
-    new = Asset(tenant_id=T, branch_id=licensed.branch_id, kind="balady", number="B-100",
+    new = Asset(tenant_id=T, branch_id=licensed.branch_id, kind="balady", number="B-200",
                 expiry_date=licensed.expiry_date + timedelta(days=365))
     session.add(new)
     session.flush()
@@ -298,6 +298,35 @@ def test_a_new_license_takes_the_violation_and_its_case(
     assert (case.asset_id, case.state, row(session).asset_id) == (
         new.id, "waiting_human", new.id)
     assert session.query(AuditLog).filter_by(action="case.transfer").count() == 1
+    send(api_client, token, [item()])              # the portal still lists the old number
+    assert row(session).asset_id == new.id
+
+
+def test_a_case_on_another_branch_is_not_shown_through_its_violation(
+        api_client: TestClient, session: Session, token: str, people: None,  # noqa: F811
+        grant, branch: Branch) -> None:  # noqa: ANN001
+    send(api_client, token, [item()])
+    opened(api_client, session)
+    other = Branch(tenant_id=T, company_id=branch.company_id, code="OTH-9", name="فرع آخر",
+                   city="جدة")
+    session.add(other)
+    session.flush()
+    row(session).branch_id = other.id              # linked to another branch's license since
+    session.commit()
+    grant("there@v.test", "accountant", "branch", "OTH-9")
+    [seen] = api_client.get("/api/v1/violations", headers=auth("there@v.test")).json()
+    assert "unpaid_fine" not in [a["trigger"] for a in seen["case_actions"]]
+
+
+def test_a_finished_task_is_not_reopened_by_a_repeat(
+        api_client: TestClient, session: Session, token: str, people: None) -> None:  # noqa: F811
+    send(api_client, token, [item()])
+    case = opened(api_client, session)
+    assert complete(api_client, case.tasks[0], ACCOUNTANT, proof(session, case)
+                    ).status_code == 200
+    send(api_client, token, [item(repeat_count=2)])
+    session.expire_all()
+    assert [t.state for t in case.tasks] == ["done"]
 
 
 def test_the_database_ties_the_violation_to_the_situation(

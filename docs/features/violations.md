@@ -135,6 +135,8 @@ above). No real violation or license number in the repository.
   filed: its person finishes it with the evidence. Nothing stops both cases for one violation.
 - A national ID that stays in the portal's text keeps the violation in review, and a row in
   review takes no update of values already stored (e.g. `paid`) and raises no deadline alert.
+- `license_no` is refused only when the whole value looks like a national ID: a real license
+  number may hold ten digits. The robot sends the license number there and nothing else.
 - An ID stored in a description before 2026-12-31 stays until the violation is read again.
 - A violation missing from a later snapshot is kept as it is (not closed).
 - No web screen yet; the API is ready (`openapi.json`).

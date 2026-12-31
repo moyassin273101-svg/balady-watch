@@ -66,14 +66,34 @@ def _run(session: Session, tid: str, run_key: str, at: datetime) -> ViolationRun
     return run
 
 
+def _replacement(session: Session, tid: str, number: str) -> Asset | None:
+    """The current license that replaced the archived one with this number (a renewal may
+    change the number while the portal still lists the old one); None when unclear."""
+    ends: dict[Any, Any] = {}
+    old: Any
+    for old in session.scalars(select(Asset).where(
+            Asset.tenant_id == tid, Asset.number == number, Asset.superseded_at.is_not(None))):
+        seen: set[Any] = set()
+        while old is not None and old.superseded_at is not None and old.id not in seen:
+            seen.add(old.id)
+            old = session.scalars(select(Asset).where(
+                Asset.tenant_id == tid, Asset.id == old.superseded_by_id)).first()
+        if old is not None and old.superseded_at is None:
+            ends[old.id] = old
+    return next(iter(ends.values())) if len(ends) == 1 else None
+
+
 def _link(session: Session, tid: str, row: Violation) -> bool:
-    """Link to the current license with the stored number (or unlink). True if changed."""
+    """Link to the current license with the stored number, or to the one that replaced it
+    (else unlink). True if changed."""
     asset = None
     if row.license_no:
         found = session.scalars(select(Asset).where(
             Asset.tenant_id == tid, Asset.number == row.license_no,
             Asset.superseded_at.is_(None)).limit(2)).all()
         asset = found[0] if len(found) == 1 else None    # several matches: no guess
+        if not found:
+            asset = _replacement(session, tid, str(row.license_no))
     new = (asset.id, asset.branch_id) if asset is not None else (None, None)
     if (row.asset_id, row.branch_id) == new:
         return False

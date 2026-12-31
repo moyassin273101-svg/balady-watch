@@ -190,6 +190,10 @@ def _move_violations(session: Session, olds: list[Asset], new: Asset, actor: aud
                      ) -> None:
     """The violations of the archived licenses, and their running cases, follow the new one."""
     ids = [a.id for a in olds]
+    # Locked first: a case being opened on one of them commits before its cases are read.
+    session.scalars(select(Violation.id).where(
+        Violation.tenant_id == new.tenant_id, Violation.asset_id.in_(ids))
+        .order_by(Violation.id).with_for_update()).all()
     for case in session.scalars(select(Case).where(
             Case.tenant_id == new.tenant_id, Case.asset_id.in_(ids),
             Case.violation_id.is_not(None), Case.state.in_(ACTIVE_CASE_STATES))).all():

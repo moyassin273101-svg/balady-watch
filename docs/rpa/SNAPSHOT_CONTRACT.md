@@ -107,7 +107,7 @@ Each item is checked on its own. A **fault** keeps the item but stores it for re
 - **Duplicates:** the same `violation_no` twice in one call: the second is `duplicate` and
   nothing of it is stored.
 - **Link:** the violation is linked to the tenant's current license with that number
-  (`assets.number`); no match, or several current licenses with that number: stored
+  (`assets.number`), or to the license that replaced the archived one with that number; no match, or several current licenses with that number: stored
   unlinked (visible only to global scope).
 - **Commercial Register:** a readable `cr_number` of an item **without any fault** is stored
   on the violation (`violations.cr_number`), linked or not. The national-ID shape overlaps

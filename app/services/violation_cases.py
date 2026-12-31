@@ -17,9 +17,9 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from app.models import ACTIVE_CASE_STATES, Alert, Asset, Case, Violation, case_ref
+from app.models import ACTIVE_CASE_STATES, Alert, Asset, Case, Task, Violation, case_ref
 from app.portals.registry import templates_for
 from app.services import audit, case_triggers, engine, notify
 from app.services.access import Principal
@@ -63,7 +63,7 @@ def applies(row: Any, trigger: str, today: date) -> bool:
 def _running(session: Session, tid: str, ids: Sequence[int]) -> dict[Any, Any]:
     return {(c.violation_id, c.trigger): c for c in session.scalars(select(Case).where(
         Case.tenant_id == tid, Case.violation_id.in_(ids),
-        Case.state.in_(ACTIVE_CASE_STATES)))} if ids else {}
+        Case.state.in_(ACTIVE_CASE_STATES)).options(joinedload(Case.asset)))} if ids else {}
 
 
 def open_case(session: Session, principal: Principal, violation_id: int, trigger: str,
@@ -139,8 +139,16 @@ def _escalate(session: Session, task: Any, row: Any, at: datetime) -> None:
 
 def escalate_running(session: Session, row: Any, at: datetime) -> None:
     """A snapshot says the violation is a repeat now: its running cases are escalated once."""
-    for case in _running(session, str(row.tenant_id), [row.id]).values():
-        task = engine.current_task(session, case)
+    fresh = {"populate_existing": True}
+    for found in _running(session, str(row.tenant_id), [row.id]).values():
+        # Locked and read again: a task a person is finishing right now is not reopened.
+        case = session.scalars(select(Case).where(Case.id == found.id).with_for_update()
+                               .execution_options(**fresh)).one()
+        session.scalars(select(Task).where(Task.case_id == case.id).with_for_update()
+                        .execution_options(**fresh)).all()
+        if case.state not in ACTIVE_CASE_STATES:
+            continue
+        task: Any = engine.current_task(session, case)
         if task is not None and task.state in ("assigned", "rejected"):
             _escalate(session, task, row, at)
 
@@ -164,7 +172,8 @@ def actions(session: Session, principal: Principal, rows: Sequence[Any],
         out[r.id] = []
         for t in VIOLATION_TRIGGERS:
             case = running.get((r.id, t))
-            if case is not None and not principal.can("cases", "read", r.branch_id):
+            if case is not None and not principal.can("cases", "read",
+                                                      case.asset.branch_id):
                 continue
             can_open = (case is None and enabled.get((kinds.get(r.asset_id, ""), t), False)
                         and applies(r, t, day)

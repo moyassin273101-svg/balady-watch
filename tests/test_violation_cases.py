@@ -258,7 +258,7 @@ def test_roles_scope_and_tenant(api_client: TestClient, session: Session, token:
                           headers=auth("away@v.test")).json() == []
     grant("both@v.test", "viewer")                  # reads every branch, opens on OTH-9 only
     grant("both@v.test", "accountant", "branch", "OTH-9")
-    assert open_(api_client, vid, who="both@v.test").status_code == 403
+    assert open_(api_client, vid, who="both@v.test").status_code == 404
     seen = api_client.get("/api/v1/violations", headers=auth(VIEWER)).json()
     assert all(v["case_actions"] == [] for v in seen)
     assert session.query(Case).count() == 0
@@ -276,6 +276,8 @@ def test_a_license_moved_to_another_branch_is_opened_there_only(
     session.commit()
     grant("here@v.test", "accountant", "branch", branch.code)
     assert open_(api_client, row(session).id, who="here@v.test").status_code == 404
+    [seen] = api_client.get("/api/v1/violations", headers=auth("here@v.test")).json()
+    assert seen["case_actions"] == []               # no button that would be refused
     assert session.query(Case).count() == 0
     opened(api_client, session)
     assert row(session).branch_id == other.id

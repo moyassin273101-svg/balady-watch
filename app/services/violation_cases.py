@@ -32,7 +32,6 @@ from app.timeutil import riyadh_date, riyadh_day_bounds, utc_now
 from app.violation_rules import objection_open, repeated, unpaid_fine
 
 NOT_FOUND = "هذه المخالفة غير موجودة"
-FORBIDDEN = "ليست لديك صلاحية فتح حالة لهذه المخالفة"
 NOT_LINKED = "المخالفة غير مربوطة برخصة حالية؛ لا يمكن فتح حالة لها"
 NOT_NOW = {UNPAID_FINE: "لا توجد غرامة غير مسددة على هذه المخالفة",
            OBJECTION: "لا يمكن الاعتراض على هذه المخالفة: ليست مفتوحة، أو لا يوجد موعد "
@@ -60,6 +59,11 @@ def applies(row: Any, trigger: str, today: date) -> bool:
     return objection_open(row.status, row.objection_deadline, today)
 
 
+def _may_open(principal: Principal, branch_id: int | None) -> bool:
+    return (principal.can("assets", "read", branch_id)
+            and principal.can("violation_cases", "open", branch_id))
+
+
 def _running(session: Session, tid: str, ids: Sequence[int]) -> dict[Any, Any]:
     return {(c.violation_id, c.trigger): c for c in session.scalars(select(Case).where(
         Case.tenant_id == tid, Case.violation_id.in_(ids),
@@ -69,22 +73,20 @@ def _running(session: Session, tid: str, ids: Sequence[int]) -> dict[Any, Any]:
 def open_case(session: Session, principal: Principal, violation_id: int, trigger: str,
               today: date | None = None, now: datetime | None = None) -> Any:
     """Open the case of this situation for the violation and give its first task to the
-    template's role on the branch. 404 out of scope, 403 without the permission there, 409
+    template's role on the branch. 404 outside the branches the caller may open cases on, 409
     when the case does not apply or already runs. Audited (`case.open`). Commits."""
     at, tid = now or utc_now(), principal.tenant_id
     row: Any = session.scalars(select(Violation).where(
         Violation.tenant_id == tid, Violation.id == violation_id).with_for_update()).first()
-    if row is None or not principal.can("assets", "read", row.branch_id):
+    if row is None or not _may_open(principal, row.branch_id):
         raise ViolationCaseError(NOT_FOUND, 404)
-    if not principal.can("violation_cases", "open", row.branch_id):
-        raise ViolationCaseError(FORBIDDEN, 403)
     asset: Any = session.scalars(select(Asset).where(
         Asset.tenant_id == tid, Asset.id == row.asset_id,
         Asset.superseded_at.is_(None))).first() if row.asset_id is not None else None
     if asset is None:
         raise ViolationCaseError(NOT_LINKED)
     if asset.branch_id != row.branch_id:    # the license moved since the last snapshot
-        if not principal.can("violation_cases", "open", asset.branch_id):
+        if not _may_open(principal, asset.branch_id):
             raise ViolationCaseError(NOT_FOUND, 404)
         row.branch_id = asset.branch_id
     if not applies(row, trigger, today or riyadh_date(at)):
@@ -167,21 +169,21 @@ def actions(session: Session, principal: Principal, rows: Sequence[Any],
     linked: Sequence[Any] = session.scalars(select(Asset).where(
         Asset.tenant_id == tid, Asset.superseded_at.is_(None),
         Asset.id.in_({r.asset_id for r in rows if r.asset_id is not None}))).all()
-    kinds = {asset.id: asset.kind for asset in linked}
+    assets = {asset.id: asset for asset in linked}
     enabled = {(kind, t): bool(templates_for(kind, t)) and case_triggers.active_link(
         session, tid, kind, t, create=False) is not None
-        for kind in set(kinds.values()) for t in VIOLATION_TRIGGERS}
+        for kind in {asset.kind for asset in linked} for t in VIOLATION_TRIGGERS}
     out: dict[Any, list[dict[str, Any]]] = {}
     for r in rows:
-        out[r.id] = []
+        out[r.id], asset = [], assets.get(r.asset_id)
         for t in VIOLATION_TRIGGERS:
             case = running.get((r.id, t))
             if case is not None and not principal.can("cases", "read",
                                                       case.asset.branch_id):
                 continue
-            can_open = (case is None and enabled.get((kinds.get(r.asset_id, ""), t), False)
-                        and applies(r, t, day)
-                        and principal.can("violation_cases", "open", r.branch_id))
+            can_open = (case is None and asset is not None and enabled[(asset.kind, t)]
+                        and applies(r, t, day) and _may_open(principal, r.branch_id)
+                        and _may_open(principal, asset.branch_id))
             if case is not None or can_open:
                 out[r.id].append({"trigger": t, "label_ar": TRIGGER_LABELS_AR[t],
                                   "can_open": can_open,

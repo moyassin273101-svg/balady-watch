@@ -85,6 +85,9 @@ def _cr_moves() -> list[tuple[int, str]]:
 
 
 def upgrade() -> None:
+    if op.get_bind().dialect.name == "postgresql":
+        # No snapshot of the old version may store a CR number after it is read here.
+        op.execute("LOCK TABLE violations, companies IN ACCESS EXCLUSIVE MODE")
     moves = _cr_moves()
     with op.batch_alter_table("violations") as batch:
         batch.add_column(sa.Column("cr_number", sa.String(10), nullable=True))

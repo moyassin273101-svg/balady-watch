@@ -47,3 +47,5 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+**Extra round (owner decision 2026-12-31):** round 4 of feat/backend-violations-extend, reviewer opencode - the three AI rounds are used and round 3 left two majors, both questions about app/violation_rules.py, which that reviewer could not read; the author ran the code and both concerns are refuted (cr_number defaults to None, the alert rules return False on unset values); the owner authorized this one round.

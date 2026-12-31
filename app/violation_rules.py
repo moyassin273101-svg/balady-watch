@@ -23,12 +23,14 @@ MAX_OBJECTION_DAYS = 90
 REPEAT_FROM = 2                 # a repeat count from which the violation is escalated
 TEXT_LIMITS = {"description": 2000, "municipality": 200, "regulation_item": 500,
                "license_no": 64, "invoice_no": 64, "establishment_name": 200,
-               "license_type": 100, "notes": 2000, "raw_status": 100, "cr_number": 16}
+               "license_type": 100, "notes": 2000, "raw_status": 100}
 # Text stored as it is, unless a number that looks like a national ID is anywhere in it.
 DETAIL_FIELDS = ("invoice_no", "establishment_name", "license_type", "notes", "raw_status")
 FIELDS = ("description", "detected_on", "license_no", "municipality", "regulation_item",
           "repeat_count", "units", "objection_deadline", "status", "fine_amount",
-          "invoice_status", *DETAIL_FIELDS)
+          "invoice_status", "cr_number", *DETAIL_FIELDS)
+# Free text of the portal: a national ID written in one is never stored either.
+FREE_TEXT = ("description", "municipality", "regulation_item")
 
 
 class Invalid(Exception):
@@ -40,7 +42,6 @@ class Checked:
     number: str
     values: dict[str, Any] = field(default_factory=dict)   # trusted values only
     faults: list[str] = field(default_factory=list)        # reason codes, in order
-    cr_number: str | None = None        # the company's, never a column of the violation
 
     def fault(self, code: str) -> None:
         if code not in self.faults:
@@ -76,15 +77,23 @@ def _clean(value: object) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
 
+def has_national_id(value: object) -> bool:
+    """A number that looks like a national ID anywhere in the text, in any digits."""
+    return isinstance(value, str) and ID_INSIDE.search(_ascii(value)) is not None
+
+
 def _text(out: Checked, item: dict[str, Any]) -> None:
-    for name in ("municipality", "regulation_item"):
-        if (value := _clean(item.get(name))) is not None:
-            out.values[name] = value
-    description = _clean(item.get("description"))
-    if item.get("details_read") is False or description is None:
+    unread = item.get("details_read") is False or _clean(item.get("description")) is None
+    if unread:
         out.fault("details_unread")
-    else:
-        out.values["description"] = description
+    for name in FREE_TEXT:
+        value = _clean(item.get(name))
+        if value is None or (unread and name == "description"):
+            continue
+        if has_national_id(value):
+            out.fault("value_is_national_id")       # never stored, never logged
+        else:
+            out.values[name] = value
 
 
 def _license(out: Checked, value: object) -> None:
@@ -109,21 +118,21 @@ def _is_national_id(text: str) -> bool:
 
 
 def _details(out: Checked, item: dict[str, Any]) -> None:
-    """The invoice number, the establishment, the license type, the notes and the portal's
-    own status text; and the Commercial Register number, which is the company's."""
+    """The invoice number, the establishment, the license type, the notes, the portal's own
+    status text, and the Commercial Register number."""
     for name in DETAIL_FIELDS:
         text = _clean(item.get(name))
         if text is None:
             continue
-        if _is_national_id(text) or ID_INSIDE.search(_ascii(text)):
+        if _is_national_id(text) or has_national_id(text):
             out.fault("value_is_national_id")       # never stored, never logged
         else:
             out.values[name] = text
-    cr = _clean(item.get("cr_number"))
-    if cr is None:
+    cr = item.get("cr_number")
+    if cr is None or (isinstance(cr, str) and not cr.strip()):
         return
-    if CR_NUMBER.fullmatch(cr):      # the field is the CR: the national-ID shape overlaps it
-        out.cr_number = cr
+    if isinstance(cr, str) and CR_NUMBER.fullmatch(cr.strip()):
+        out.values["cr_number"] = cr.strip()     # the CR's own shape overlaps a national ID's
     else:
         out.fault("cr_unreadable")
 
@@ -137,6 +146,11 @@ def unpaid_fine(invoice_status: object, fine_amount: object) -> bool:
 def repeated(repeat_count: object) -> bool:
     """A repeat count of REPEAT_FROM or more; False when it is not set (None)."""
     return type(repeat_count) is int and repeat_count >= REPEAT_FROM
+
+
+def objection_open(status: object, deadline: object, today: date) -> bool:
+    """The violation can still be objected to: open, with a stored deadline not yet past."""
+    return status == "open" and isinstance(deadline, date) and today <= deadline
 
 
 def _date(out: Checked, value: object) -> date | None:

@@ -215,6 +215,7 @@ CHANGING_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/admin/robot-clients/{key}/rotate"): "robot_client.rotate",
     ("POST", "/admin/robot-clients/{key}/revoke"): "robot_client.revoke",
     ("PATCH", "/admin/case-triggers/{trigger_id}"): "case_trigger.update",
+    ("POST", "/violations/{violation_id}/cases"): "case.open",
     ("PUT", "/admin/portal-accounts/{key}"): "portal_account.update",
     ("POST", "/tasks/{task_id}/robot-run"): "robot_run.start",
     ("POST", "/robot-runs/{run_id}/launch"): "robot_run.launch",

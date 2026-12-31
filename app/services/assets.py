@@ -58,6 +58,7 @@ def get_asset(session: Session, principal: Principal, asset_id: int,
     asset = asset_in_scope(session, principal, asset_id)
     case_id = session.scalar(select(func.min(Case.id)).where(
         Case.tenant_id == asset.tenant_id, Case.asset_id == asset.id,
+        Case.violation_id.is_(None),            # the license's own case, not a violation's
         Case.state.in_(ACTIVE_CASE_STATES)))
     return _item(asset, case_id, today or riyadh_today())
 
@@ -74,7 +75,7 @@ def list_assets(session: Session, branch_ids: Collection[int] | None,
     # One running case per situation is allowed: the row shows the oldest (the renewal,
     # when there is one), and the asset is listed once.
     running = (select(func.min(Case.id)).where(
-        Case.asset_id == Asset.id, Case.tenant_id == tid,
+        Case.asset_id == Asset.id, Case.tenant_id == tid, Case.violation_id.is_(None),
         Case.state.in_(ACTIVE_CASE_STATES)).correlate(Asset).scalar_subquery())
     q = (select(Asset, running)
          .join(Branch, Asset.branch_id == Branch.id)

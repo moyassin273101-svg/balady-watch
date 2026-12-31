@@ -8,13 +8,15 @@ The old license's running renewal case (at most one) is never left on an archive
 - otherwise (a correction, or an older certificate) the platform cannot know what the case
   should become, so the caller must say: `transfer` (the case continues on the new
   license) or `cancel`. Without an answer nothing is saved (SupersedeError, 409).
+A running case about a violation (pay the fine, object) goes on: it moves to the new
+license with the violation, whatever the expiry.
 A robot working on the case right now blocks all three: wait for it to finish. Who may do
 this is the caller's concern: app/services/intake.py asks for assets:update on the branch.
 """
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -26,6 +28,7 @@ from app.models import (
     Branch,
     Case,
     RobotRun,
+    Violation,
 )
 from app.services import audit, expiry_missing, renewal_status
 from app.services.events import emit
@@ -166,7 +169,7 @@ def _check_cases(session: Session, tenant_id: str, found: Plan, may_settle: bool
     suspension, reissuing) is never settled here: it is finished first."""
     other = session.scalars(select(Case.id).where(
         Case.tenant_id == tenant_id, Case.asset_id.in_([a.id for a in found.assets]),
-        Case.trigger != EXPIRING, Case.state.in_(ACTIVE_CASE_STATES))).first() \
+        Case.trigger != EXPIRING, Case.violation_id.is_(None), Case.state.in_(ACTIVE_CASE_STATES))).first() \
         if found.assets else None
     if other is not None:
         raise SupersedeError(OTHER_CASE, "other_case_running")
@@ -183,6 +186,23 @@ def _check_cases(session: Session, tenant_id: str, found: Plan, may_settle: bool
                              "several_running_cases")
 
 
+def _move_violations(session: Session, olds: list[Asset], new: Asset, actor: audit.Actor
+                     ) -> None:
+    """The violations of the archived licenses, and their running cases, follow the new one."""
+    ids = [a.id for a in olds]
+    for case in session.scalars(select(Case).where(
+            Case.tenant_id == new.tenant_id, Case.asset_id.in_(ids),
+            Case.violation_id.is_not(None), Case.state.in_(ACTIVE_CASE_STATES))).all():
+        before = {"asset_id": case.asset_id}
+        case.asset_id = new.id
+        audit.record(session, case.tenant_id, actor, "case.transfer", "case", case.id,
+                     before=before, after={"asset_id": new.id, "reason": "superseded"})
+        emit(session, case.tenant_id, case.id, "case")
+    session.execute(update(Violation).where(
+        Violation.tenant_id == new.tenant_id, Violation.asset_id.in_(ids)).values(
+        asset_id=new.id))
+
+
 def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
               case_action: str | None = None, may_settle: bool = True,
               picked_id: int | None = None) -> list[Asset]:
@@ -196,6 +216,8 @@ def supersede(session: Session, new: Asset, actor: audit.Actor, at: datetime,
     if found.case is not None:
         done = _settle_case(session, found.case, found.case_rule or "ask", new, case_action,
                             actor, at)
+    if found.assets:
+        _move_violations(session, found.assets, new, actor)
     for old in found.assets:
         old.superseded_by_id, old.superseded_at = new.id, at
         expiry_missing.clear(session, old, at, "superseded")   # the new license has its date

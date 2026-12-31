@@ -65,6 +65,8 @@ def after_item(session: Session, row: Violation, created: bool, first_import: bo
     """The alerts one stored item calls for. `before` is money_state() of the row before
     this item was written: only a violation that comes into the state alerts."""
     if not first_import:
+        if created:
+            _add(session, row, "new", NEW_AR.format(no=row.violation_no), at)
         unpaid, repeat = money_state(row)
         if unpaid and not before[0]:
             _add(session, row, "unpaid_fine", UNPAID_AR.format(
@@ -72,8 +74,6 @@ def after_item(session: Session, row: Violation, created: bool, first_import: bo
         if repeat and not before[1]:
             _add(session, row, "repeat", REPEAT_AR.format(
                 no=row.violation_no, count=row.repeat_count), at)
-        if created:
-            _add(session, row, "new", NEW_AR.format(no=row.violation_no), at)
         if row.needs_review:
             _add(session, row, "review",
                  REVIEW_AR.format(no=row.violation_no, why=row.review_reason or "-"), at)

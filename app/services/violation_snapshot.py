@@ -1,8 +1,8 @@
 """The snapshot robot's daily list of Balady violations (docs/rpa/SNAPSHOT_CONTRACT.md).
 
 Each item is its own transaction. Faults are kept for review and never overwrite a trusted
-value; a national ID in the license field is dropped (never stored or logged). The tenant is
-the robot client's; nothing in the body names one.
+value; a national ID in the license field or in a text is dropped (never stored or logged).
+The tenant is the robot client's; nothing in the body names one.
 """
 import logging
 from datetime import date, datetime
@@ -12,11 +12,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Asset, Branch, Company, RobotClient, Tenant, Violation, ViolationRun
-from app.services import audit, violation_alerts
+from app.models import Asset, RobotClient, Tenant, Violation, ViolationRun
+from app.services import audit, violation_alerts, violation_cases
 from app.services.masar_work import set_fields
 from app.timeutil import riyadh_today, utc_now
-from app.violation_rules import FIELDS, Checked, Invalid, check_item, dates_agree
+from app.violation_rules import (
+    FIELDS,
+    FREE_TEXT,
+    Checked,
+    Invalid,
+    check_item,
+    dates_agree,
+    has_national_id,
+)
 
 log = logging.getLogger(__name__)
 ACTION = "balady_violations"
@@ -73,25 +81,6 @@ def _link(session: Session, tid: str, row: Violation) -> bool:
     return True
 
 
-def _company_cr(session: Session, tid: str, row: Violation, cr: str | None,
-                actor: audit.Actor) -> None:
-    """The Commercial Register number belongs to the company of the linked license's
-    branch. It is written once, while the company has none: a different number later is
-    never a reason to overwrite it (one company row may stand for several registers).
-    Audited (`company.cr_number`, with the number); never in the application log."""
-    if cr is None or row.branch_id is None:
-        return
-    company = session.scalars(select(Company).join(Branch, Branch.company_id == Company.id).where(
-        Company.tenant_id == tid, Branch.tenant_id == tid, Branch.id == row.branch_id)
-        .with_for_update(of=Company)).first()
-    if company is None or company.cr_number:
-        return
-    set_fields(company, cr_number=cr)
-    audit.record(session, tid, actor, "company.cr_number", "company", company.id,
-                 before={"cr_number": None}, after={"cr_number": cr,
-                                                    "violation_id": row.id})
-
-
 def _apply(row: Violation, checked: Checked) -> bool:
     """Write the trusted values; with a fault only empty fields are filled. True if changed."""
     def stored(name: str) -> Any:               # what the merge below would leave
@@ -101,7 +90,12 @@ def _apply(row: Violation, checked: Checked) -> bool:
         checked.values.pop("detected_on", None)
         checked.values.pop("objection_deadline", None)
         checked.fault("dates_inconsistent")
+    if checked.faults:          # shifted columns could put any number in the CR's place
+        checked.values.pop("cr_number", None)
     before = {name: getattr(row, name) for name in FIELDS}
+    for name in FREE_TEXT:      # stored before the platform looked for an ID in it
+        if has_national_id(before[name]):
+            setattr(row, name, None)
     flags = (row.needs_review, row.review_reason)
     for name, value in checked.values.items():
         if not checked.faults or getattr(row, name) is None:
@@ -127,10 +121,10 @@ def _one(session: Session, tid: str, run: ViolationRun, item: dict[str, Any],
     changed = _apply(row, checked)
     changed = _link(session, tid, row) or changed
     session.flush()
-    if not checked.faults:      # shifted columns could put any number in the CR's place
-        _company_cr(session, tid, row, checked.cr_number, actor)
     violation_alerts.after_item(session, row, created, bool(run.first_import), today, at,
                                 before)
+    if violation_alerts.money_state(row)[1] and not before[1]:      # it has become a repeat
+        violation_cases.escalate_running(session, row, at)
     if checked.faults:
         out = _verdict(checked.number, "needs_review", ",".join(checked.faults))
     else:

@@ -55,7 +55,8 @@ def _out(db: Session, row: CaseTrigger) -> CaseTriggerOut:
 def list_case_triggers(principal: Principal = Depends(manage),
                        db: Session = Depends(get_db)) -> list[CaseTriggerOut]:
     """One row per license kind and situation that has a template. Missing rows are created
-    with their defaults: expiring enabled (today's renewal), the others disabled."""
+    with their defaults: expiring enabled (today's renewal), suspended and cancelled
+    disabled, a violation's (unpaid_fine, objection) enabled: a person's button opens them."""
     rows = triggers.ensure_defaults(db, principal.tenant_id)
     db.commit()
     return [_out(db, r) for r in rows]

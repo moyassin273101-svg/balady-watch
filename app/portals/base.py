@@ -5,7 +5,14 @@ app.portals.registry and never names a portal. See docs/ADDING_A_PORTAL.md.
 import re
 from dataclasses import dataclass, field
 
-from app.templates import EXPIRING, TRIGGERS, TemplateDef, outcome_problems, stage_problems
+from app.templates import (
+    EXPIRING,
+    TRIGGERS,
+    VIOLATION_TRIGGERS,
+    TemplateDef,
+    outcome_problems,
+    stage_problems,
+)
 
 ROBOT_ACTIONS: tuple[str, ...] = (       # same list as app.models.robots (DB constraint)
     "submit_renewal", "check_status", "verify_payment", "download_license",
@@ -70,7 +77,8 @@ class PortalAdapter:
     nafath_step: str | None = None
     # Templates of the other situations of this kind (suspended, cancelled): one robot step,
     # then a person's step that also carries the work when no robot is linked. Which one
-    # runs, and with which robot, is the admin's link (case_triggers), not this file.
+    # runs, and with which robot, is the admin's link (case_triggers), not this file. A
+    # violation's situations (unpaid fine, objection) have persons' steps only.
     situation_templates: tuple[TemplateDef, ...] = field(default=())
 
     @property
@@ -160,7 +168,12 @@ class PortalAdapter:
                 out.append(f"template {t.kind}: situation {t.trigger!r} is not allowed here")
             if len(set(keys)) != len(keys) or len(set(seqs)) != len(seqs):
                 out.append(f"template {t.kind} repeats a step key or seq")
-            if len(robots) != 1 or robots[0].key not in ROBOT_ACTIONS:
+            if t.trigger in VIOLATION_TRIGGERS:
+                if any(s.type != "human" or not s.default_role or not s.requires_evidence
+                       for s in t.steps) or not t.steps:
+                    out.append(f"template {t.kind}: every step is a person's, with a role and "
+                               "evidence")
+            elif len(robots) != 1 or robots[0].key not in ROBOT_ACTIONS:
                 out.append(f"template {t.kind} needs exactly one robot step, named after "
                            "its robot action")
             elif not any(s.type == "human" and s.seq > robots[0].seq for s in t.steps):

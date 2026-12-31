@@ -1,7 +1,8 @@
 """Opening cases for the license situations (app.templates.TRIGGERS): a license inside
 the renewal window (DESIGN §2), or one the authority suspended or cancelled. Which template
 and robot run, and whether a case opens at all, is the admin's link (case_triggers). Each
-opened case is written to audit_log (`case.open`) under whoever caused it."""
+opened case is written to audit_log (`case.open`) under whoever caused it. A case about a
+violation is never opened here: a person opens it (violation_cases)."""
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -15,7 +16,7 @@ from app.services.audit import Actor
 from app.services.events import emit
 from app.services.status_plan import STATUS_TRIGGERS, plan_for_status
 from app.services.templates import ensure_template
-from app.templates import EXPIRING, RENEWAL_WINDOW_DAYS
+from app.templates import EXPIRING, RENEWAL_WINDOW_DAYS, VIOLATION_TRIGGERS
 from app.tenancy import current_tenant
 from app.timeutil import riyadh_today, utc_now
 
@@ -95,6 +96,8 @@ def open_due_cases(session: Session, today: date | None = None,
     day = today or riyadh_today()
     opened: list[Case] = []
     for row in case_triggers.ensure_defaults(session, tid):
+        if row.trigger in VIOLATION_TRIGGERS:
+            continue
         link = case_triggers.active_link(session, tid, row.asset_kind, row.trigger)
         if link is None:
             continue

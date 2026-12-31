@@ -35,7 +35,8 @@ export interface paths {
         /**
          * List Case Triggers
          * @description One row per license kind and situation that has a template. Missing rows are created
-         *     with their defaults: expiring enabled (today's renewal), the others disabled.
+         *     with their defaults: expiring enabled (today's renewal), suspended and cancelled
+         *     disabled, a violation's (unpaid_fine, objection) enabled: a person's button opens them.
          */
         get: operations["list_case_triggers_admin_case_triggers_get"];
         put?: never;
@@ -1681,6 +1682,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/violations/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Violation Alerts
+         * @description Alerts about violations, newest first, each with the cases it offers to open. Header
+         *     X-Total-Count. Alerts of unlinked violations: global scope only.
+         */
+        get: operations["get_violation_alerts_violations_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/violations/summary": {
         parameters: {
             query?: never;
@@ -1697,6 +1719,28 @@ export interface paths {
         get: operations["get_violations_summary_violations_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/violations/{violation_id}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Violation Case
+         * @description Open the case about this violation. Its task goes to the accountant (unpaid_fine) or
+         *     the licensing manager (objection, due by the objection deadline) with evidence required;
+         *     a violation repeated twice or more is escalated to the licensing manager.
+         */
+        post: operations["open_violation_case_violations__violation_id__cases_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2510,11 +2554,18 @@ export interface components {
             timeline: components["schemas"]["TaskOut"][];
             /**
              * Trigger
-             * @description The license situation that opened the case
+             * @description The situation that opened the case
              * @default expiring
              * @enum {string}
              */
-            trigger: "expiring" | "suspended" | "cancelled";
+            trigger: "expiring" | "suspended" | "cancelled" | "unpaid_fine" | "objection";
+            /**
+             * Violation Id
+             * @description The violation the case is about (trigger unpaid_fine or objection), else null
+             */
+            violation_id?: number | null;
+            /** Violation No */
+            violation_no?: string | null;
         };
         /** CaseDocument */
         CaseDocument: {
@@ -2593,11 +2644,18 @@ export interface components {
             template_version?: number | null;
             /**
              * Trigger
-             * @description The license situation that opened the case
+             * @description The situation that opened the case
              * @default expiring
              * @enum {string}
              */
-            trigger: "expiring" | "suspended" | "cancelled";
+            trigger: "expiring" | "suspended" | "cancelled" | "unpaid_fine" | "objection";
+            /**
+             * Violation Id
+             * @description The violation the case is about (trigger unpaid_fine or objection), else null
+             */
+            violation_id?: number | null;
+            /** Violation No */
+            violation_no?: string | null;
         };
         /**
          * CaseStateEvent
@@ -2657,7 +2715,7 @@ export interface components {
              * Trigger
              * @enum {string}
              */
-            trigger: "expiring" | "suspended" | "cancelled";
+            trigger: "expiring" | "suspended" | "cancelled" | "unpaid_fine" | "objection";
             /** Trigger Ar */
             trigger_ar: string;
             /**
@@ -3050,7 +3108,7 @@ export interface components {
         ErrorOut: {
             /**
              * Code
-             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired, run_already_live
+             * @description Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired, run_already_live, violation_case_running
              * @default null
              */
             code: string | null;
@@ -4665,7 +4723,7 @@ export interface components {
             name_ar: string;
             /**
              * Robot Step Key
-             * @description The step a robot can be linked to; null: the template (renewal) uses each step's robot from the robot registry
+             * @description The step a robot can be linked to; null: no robot to link (the renewal uses each step's robot from the robot registry; a violation's template has persons' steps only)
              */
             robot_step_key: string | null;
         };
@@ -4721,12 +4779,100 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** ViolationAlertOut */
+        ViolationAlertOut: {
+            /** Asset Id */
+            asset_id: number | null;
+            /** Branch Id */
+            branch_id: number | null;
+            /**
+             * Case Actions
+             * @description unpaid_fine: pay the fine; deadline: object; repeat: both
+             */
+            case_actions: components["schemas"]["ViolationCaseAction"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Level */
+            level: string;
+            /** Message */
+            message: string;
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "new" | "deadline" | "review" | "unpaid_fine" | "repeat";
+            /** Violation Id */
+            violation_id: number;
+            /** Violation No */
+            violation_no: string;
+        };
+        /**
+         * ViolationCaseAction
+         * @description One case button of a violation (or of its alert).
+         */
+        ViolationCaseAction: {
+            /**
+             * Can Open
+             * @description Show the button: POST /violations/{id}/cases
+             */
+            can_open: boolean;
+            /** Label Ar */
+            label_ar: string;
+            /**
+             * Running Case Id
+             * @description The case of this type already running
+             */
+            running_case_id: number | null;
+            /** Running Case Ref */
+            running_case_ref: string | null;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "unpaid_fine" | "objection";
+        };
+        /** ViolationCaseIn */
+        ViolationCaseIn: {
+            /**
+             * Trigger
+             * @description unpaid_fine: pay the fine (accountant); objection: object (licensing manager)
+             * @enum {string}
+             */
+            trigger: "unpaid_fine" | "objection";
+        };
+        /** ViolationCaseOut */
+        ViolationCaseOut: {
+            /** Case Id */
+            case_id: number;
+            /** Ref */
+            ref: string;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "unpaid_fine" | "objection";
+        };
         /** ViolationOut */
         ViolationOut: {
             /** Asset Id */
             asset_id: number | null;
             /** Branch Id */
             branch_id: number | null;
+            /**
+             * Case Actions
+             * @description The cases the caller may open for it, and the running ones
+             */
+            case_actions?: components["schemas"]["ViolationCaseAction"][];
+            /**
+             * Cr Number
+             * @description The Commercial Register on the violation: a company may have several
+             */
+            cr_number?: string | null;
             /** Description */
             description: string | null;
             /** Detected On */
@@ -11913,6 +12059,78 @@ export interface operations {
             };
         };
     };
+    get_violation_alerts_violations_alerts_get: {
+        parameters: {
+            query?: {
+                topic?: ("new" | "deadline" | "review" | "unpaid_fine" | "repeat") | null;
+                /** @description Page size */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViolationAlertOut"][];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     get_violations_summary_violations_summary_get: {
         parameters: {
             query?: never;
@@ -11947,6 +12165,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying (rate limit) */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description A dependency is unavailable (Keycloak, or file storage misconfigured) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    open_violation_case_violations__violation_id__cases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViolationCaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViolationCaseOut"];
+                };
+            };
+            /** @description The request body could not be parsed (or the uploaded file is empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Missing, invalid or expired token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not allowed: role, scope or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found, or outside the caller's scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The violation is not linked, not in this situation, or the case type is disabled; or its case already runs (`code`: violation_case_running) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Invalid input: FastAPI's field errors (a list) or the platform's message (a string) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrors"] | components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds */

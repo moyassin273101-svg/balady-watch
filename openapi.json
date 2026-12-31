@@ -2209,14 +2209,39 @@
           },
           "trigger": {
             "default": "expiring",
-            "description": "The license situation that opened the case",
+            "description": "The situation that opened the case",
             "enum": [
               "expiring",
               "suspended",
-              "cancelled"
+              "cancelled",
+              "unpaid_fine",
+              "objection"
             ],
             "title": "Trigger",
             "type": "string"
+          },
+          "violation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The violation the case is about (trigger unpaid_fine or objection), else null",
+            "title": "Violation Id"
+          },
+          "violation_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Violation No"
           }
         },
         "required": [
@@ -2437,14 +2462,39 @@
           },
           "trigger": {
             "default": "expiring",
-            "description": "The license situation that opened the case",
+            "description": "The situation that opened the case",
             "enum": [
               "expiring",
               "suspended",
-              "cancelled"
+              "cancelled",
+              "unpaid_fine",
+              "objection"
             ],
             "title": "Trigger",
             "type": "string"
+          },
+          "violation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The violation the case is about (trigger unpaid_fine or objection), else null",
+            "title": "Violation Id"
+          },
+          "violation_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Violation No"
           }
         },
         "required": [
@@ -2588,7 +2638,9 @@
             "enum": [
               "expiring",
               "suspended",
-              "cancelled"
+              "cancelled",
+              "unpaid_fine",
+              "objection"
             ],
             "title": "Trigger",
             "type": "string"
@@ -3615,7 +3667,7 @@
               }
             ],
             "default": null,
-            "description": "Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired, run_already_live",
+            "description": "Only on refusals a screen branches on (409/410): a stable machine-readable code, one of case_decision_required, case_robot_busy, several_running_cases, other_case_running, license_unchanged, draft_expired, import_already_committed, import_expired, import_changed, asset_archived, branch_code_taken, branch_has_running_cases, branch_inactive, proof_missing, run_cancelled, run_completed, run_failed, run_expired, run_already_live, violation_case_running",
             "title": "Code"
           },
           "detail": {
@@ -7829,7 +7881,7 @@
                 "type": "null"
               }
             ],
-            "description": "The step a robot can be linked to; null: the template (renewal) uses each step's robot from the robot registry",
+            "description": "The step a robot can be linked to; null: no robot to link (the renewal uses each step's robot from the robot registry; a violation's template has persons' steps only)",
             "title": "Robot Step Key"
           }
         },
@@ -7998,6 +8050,190 @@
         "title": "ValidationIssue",
         "type": "object"
       },
+      "ViolationAlertOut": {
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "case_actions": {
+            "description": "unpaid_fine: pay the fine; deadline: object; repeat: both",
+            "items": {
+              "$ref": "#/components/schemas/ViolationCaseAction"
+            },
+            "title": "Case Actions",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "topic": {
+            "enum": [
+              "new",
+              "deadline",
+              "review",
+              "unpaid_fine",
+              "repeat"
+            ],
+            "title": "Topic",
+            "type": "string"
+          },
+          "violation_id": {
+            "title": "Violation Id",
+            "type": "integer"
+          },
+          "violation_no": {
+            "title": "Violation No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "topic",
+          "level",
+          "message",
+          "created_at",
+          "violation_id",
+          "violation_no",
+          "asset_id",
+          "branch_id",
+          "case_actions"
+        ],
+        "title": "ViolationAlertOut",
+        "type": "object"
+      },
+      "ViolationCaseAction": {
+        "description": "One case button of a violation (or of its alert).",
+        "properties": {
+          "can_open": {
+            "description": "Show the button: POST /violations/{id}/cases",
+            "title": "Can Open",
+            "type": "boolean"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "running_case_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The case of this type already running",
+            "title": "Running Case Id"
+          },
+          "running_case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running Case Ref"
+          },
+          "trigger": {
+            "enum": [
+              "unpaid_fine",
+              "objection"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trigger",
+          "label_ar",
+          "can_open",
+          "running_case_id",
+          "running_case_ref"
+        ],
+        "title": "ViolationCaseAction",
+        "type": "object"
+      },
+      "ViolationCaseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "trigger": {
+            "description": "unpaid_fine: pay the fine (accountant); objection: object (licensing manager)",
+            "enum": [
+              "unpaid_fine",
+              "objection"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trigger"
+        ],
+        "title": "ViolationCaseIn",
+        "type": "object"
+      },
+      "ViolationCaseOut": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "unpaid_fine",
+              "objection"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "ref",
+          "trigger"
+        ],
+        "title": "ViolationCaseOut",
+        "type": "object"
+      },
       "ViolationOut": {
         "properties": {
           "asset_id": {
@@ -8021,6 +8257,26 @@
               }
             ],
             "title": "Branch Id"
+          },
+          "case_actions": {
+            "description": "The cases the caller may open for it, and the running ones",
+            "items": {
+              "$ref": "#/components/schemas/ViolationCaseAction"
+            },
+            "title": "Case Actions",
+            "type": "array"
+          },
+          "cr_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Commercial Register on the violation: a company may have several",
+            "title": "Cr Number"
           },
           "description": {
             "anyOf": [
@@ -8458,7 +8714,7 @@
     },
     "/api/v1/admin/case-triggers": {
       "get": {
-        "description": "One row per license kind and situation that has a template. Missing rows are created\nwith their defaults: expiring enabled (today's renewal), the others disabled.",
+        "description": "One row per license kind and situation that has a template. Missing rows are created\nwith their defaults: expiring enabled (today's renewal), suspended and cancelled\ndisabled, a violation's (unpaid_fine, objection) enabled: a person's button opens them.",
         "operationId": "list_case_triggers_admin_case_triggers_get",
         "responses": {
           "200": {
@@ -19135,6 +19391,154 @@
         ]
       }
     },
+    "/api/v1/violations/alerts": {
+      "get": {
+        "description": "Alerts about violations, newest first, each with the cases it offers to open. Header\nX-Total-Count. Alerts of unlinked violations: global scope only.",
+        "operationId": "get_violation_alerts_violations_alerts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "deadline",
+                    "review",
+                    "unpaid_fine",
+                    "repeat"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          {
+            "description": "Page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ViolationAlertOut"
+                  },
+                  "title": "Response Get Violation Alerts Violations Alerts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Get Violation Alerts",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
     "/api/v1/violations/summary": {
       "get": {
         "description": "Counts over the caller's scope: open, objection deadline within 7 days (trusted\ndeadlines only), total fines of open violations, needs review, unpaid fines (count and\ntotal), repeated (repeat count of 2 or more), unlinked.",
@@ -19206,6 +19610,152 @@
           }
         ],
         "summary": "Get Violations Summary",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/api/v1/violations/{violation_id}/cases": {
+      "post": {
+        "description": "Open the case about this violation. Its task goes to the accountant (unpaid_fine) or\nthe licensing manager (objection, due by the objection deadline) with evidence required;\na violation repeated twice or more is escalated to the licensing manager.",
+        "operationId": "open_violation_case_violations__violation_id__cases_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "violation_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Violation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViolationCaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViolationCaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The request body could not be parsed (or the uploaded file is empty)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed: role, scope or a suspended account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not found, or outside the caller's scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The violation is not linked, not in this situation, or the case type is disabled; or its case already runs (`code`: violation_case_running)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorOut"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Invalid input: FastAPI's field errors (a list) or the platform's message (a string)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too many requests (the caller's rate limit, or the LLM provider's); retry after the Retry-After header's seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (rate limit)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A dependency is unavailable (Keycloak, or file storage misconfigured)"
+          }
+        },
+        "security": [
+          {
+            "KeycloakBearer": []
+          }
+        ],
+        "summary": "Open Violation Case",
         "tags": [
           "violations"
         ]

@@ -22,7 +22,7 @@ from app.timeutil import utc_now
 
 class CaseTrigger(TenantScoped, Base):
     """One row per asset kind and situation. No row, or `enabled` false: no case opens (the
-    alert still fires). A change affects new cases only: a case keeps its own template and
+    alert still fires; a violation's case cannot be opened with the button either). A change affects new cases only: a case keeps its own template and
     robot (cases.template_id, cases.robot_definition_id)."""
     __tablename__ = "case_triggers"
     __table_args__ = (

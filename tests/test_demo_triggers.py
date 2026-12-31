@@ -88,7 +88,8 @@ def test_the_links_are_audited_and_a_second_seed_repeats_nothing(session_factory
         assert _links(s) == first
         assert {t: v[:2] for t, v in first.items()} == {
             "expiring": ("balady_renewal", True), "suspended": ("balady_suspension_lift", True),
-            "cancelled": ("balady_reissue", True)}
+            "cancelled": ("balady_reissue", True),
+        "unpaid_fine": ("balady_pay_fine", True), "objection": ("balady_file_objection", True)}
         keys = [link[2] for link in SITUATION_LINKS]
         made = s.scalars(select(RobotDefinition).where(RobotDefinition.key.in_(keys))).all()
         assert len(made) == 2 and all(r.is_active and r.provider == "mock" for r in made)

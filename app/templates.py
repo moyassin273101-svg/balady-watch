@@ -122,14 +122,18 @@ def stage_problems(steps: tuple[StepDef, ...], stages: tuple[StageDef, ...]) -> 
     return problems
 
 
-# The license situations that can open a case (owner, 2026-12-14). The list is code: an
-# admin links each situation of a kind to a template and a robot (case_triggers), and cannot
-# invent a situation.
+# The situations that can open a case (owner, 2026-12-14). The list is code: an admin links
+# each situation of a kind to a template and a robot (case_triggers), and cannot invent one.
 EXPIRING, SUSPENDED, CANCELLED = "expiring", "suspended", "cancelled"
-TRIGGERS: tuple[str, ...] = (EXPIRING, SUSPENDED, CANCELLED)
+# Of a violation of the license (owner, 2026-12-31): a person opens the case with a button
+# (app.services.violation_cases); the daily check and a status change never do.
+UNPAID_FINE, OBJECTION = "unpaid_fine", "objection"
+VIOLATION_TRIGGERS: tuple[str, ...] = (UNPAID_FINE, OBJECTION)
+TRIGGERS: tuple[str, ...] = (EXPIRING, SUSPENDED, CANCELLED, *VIOLATION_TRIGGERS)
 TRIGGER_LABELS_AR: dict[str, str] = {
     EXPIRING: "اقتراب الانتهاء (90 يومًا أو أقل)", SUSPENDED: "رخصة موقوفة",
-    CANCELLED: "رخصة ملغاة",
+    CANCELLED: "رخصة ملغاة", UNPAID_FINE: "غرامة مخالفة غير مسددة",
+    OBJECTION: "مخالفة قابلة للاعتراض",
 }
 
 

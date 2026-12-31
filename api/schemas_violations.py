@@ -19,6 +19,8 @@ class SnapshotIn(BaseModel):
                                         "that found no violation still counts as a run")
 
 
+ViolationTrigger = Literal["unpaid_fine", "objection"]
+AlertTopic = Literal["new", "deadline", "review", "unpaid_fine", "repeat"]
 SnapshotVerdictName = Literal["created", "updated", "unchanged", "needs_review", "duplicate",
                               "invalid"]
 
@@ -31,6 +33,15 @@ class SnapshotVerdict(BaseModel):
 
 class SnapshotOut(BaseModel):
     items: list[SnapshotVerdict]
+
+
+class ViolationCaseAction(BaseModel):
+    """One case button of a violation (or of its alert)."""
+    trigger: ViolationTrigger
+    label_ar: str
+    can_open: bool = Field(description="Show the button: POST /violations/{id}/cases")
+    running_case_id: int | None = Field(description="The case of this type already running")
+    running_case_ref: str | None
 
 
 class ViolationOut(BaseModel):
@@ -51,6 +62,8 @@ class ViolationOut(BaseModel):
     fine_amount: Decimal | None
     invoice_status: str | None
     invoice_no: str | None = None
+    cr_number: str | None = Field(None, description="The Commercial Register on the "
+                                  "violation: a company may have several")
     establishment_name: str | None = None
     license_type: str | None = None
     notes: str | None = None
@@ -59,6 +72,35 @@ class ViolationOut(BaseModel):
     review_reason: str | None
     first_seen_at: UtcDateTime
     last_seen_at: UtcDateTime
+    case_actions: list[ViolationCaseAction] = Field(
+        default_factory=list, description="The cases the caller may open for it, and the "
+                                          "running ones")
+
+
+class ViolationAlertOut(BaseModel):
+    id: int
+    topic: AlertTopic
+    level: str
+    message: str
+    created_at: UtcDateTime
+    violation_id: int
+    violation_no: str
+    asset_id: int | None
+    branch_id: int | None
+    case_actions: list[ViolationCaseAction] = Field(
+        description="unpaid_fine: pay the fine; deadline: object; repeat: both")
+
+
+class ViolationCaseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    trigger: ViolationTrigger = Field(description="unpaid_fine: pay the fine (accountant); "
+                                      "objection: object (licensing manager)")
+
+
+class ViolationCaseOut(BaseModel):
+    case_id: int
+    ref: str
+    trigger: ViolationTrigger
 
 
 class ViolationSummary(BaseModel):

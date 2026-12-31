@@ -1,11 +1,12 @@
 """Balady violations, the extended snapshot (SNAPSHOT_CONTRACT.md §3, owner 2026-12-31): the
-invoice number, establishment, license type, notes and raw status; the company's CR; the
+invoice number, establishment, license type, notes and raw status; the CR number; no
+national ID in the free text; the
 `unpaid_fine` and `repeat` alerts. Fake data only; ID-looking values are invented."""
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Alert, Asset, AuditLog, Branch, Company, Tenant, Violation
+from app.models import Alert, Asset, AuditLog, Branch, Tenant, Violation
 from app.services import audit
 from app.services import robot_clients as clients
 from app.services.violation_alerts import money_state
@@ -28,6 +29,7 @@ DETAILS = {"invoice_no": "INV-2026-0042", "establishment_name": "مؤسسة تج
            "license_type": "رخصة تجارية", "notes": "ملاحظة المراقب", "raw_status": "معتمدة - مقبولة"}
 CR = "7" + "0" * 9                      # invented
 FAKE_ID = "1" + "0" * 8 + "7"           # invented, shaped like a national ID
+ARABIC = str.maketrans("0123456789", "".join(chr(0x0660 + n) for n in range(10)))
 PAID = {"invoice_status": "paid"}
 
 
@@ -91,62 +93,72 @@ def test_a_new_field_over_its_limit_is_one_invalid_item(api_client: TestClient,
     assert verdicts(out) == ["invalid", "created"]
 
 
-# --- the company's Commercial Register number ---------------------------------------------
+# --- the Commercial Register number, on the violation --------------------------------------
 
 
-def test_the_cr_goes_to_the_company_once_and_is_never_overwritten(
-        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
-    send(api_client, token, [item(cr_number=CR)])
-    session.expire_all()
-    company = session.get(Company, branch.company_id)
-    assert company.cr_number == CR
-    written = session.query(AuditLog).filter_by(action="company.cr_number").one()
-    assert written.tenant_id == company.tenant_id and written.after["cr_number"] == CR
-    other = "4" + "0" * 9
-    assert verdicts(send(api_client, token, [item(cr_number=other)])) == ["unchanged"]
-    session.expire_all()
-    assert session.get(Company, branch.company_id).cr_number == CR
-    assert session.query(AuditLog).filter_by(action="company.cr_number").count() == 1
+def test_each_violation_keeps_its_own_cr(api_client: TestClient, session: Session,
+                                         token: str, grant) -> None:  # noqa: ANN001, F811
+    other = "4" + "0" * 9           # the company has several registers
+    send(api_client, token, [item("V-1", cr_number=CR), item("V-2", cr_number=other),
+                             item("V-3", license_no="NOT-OURS", cr_number=CR)])
+    assert [row(session, f"V-{n}").cr_number for n in (1, 2, 3)] == [CR, other, CR]
+    assert row(session, "V-3").branch_id is None
+    assert verdicts(send(api_client, token, [item("V-1")])) == ["unchanged"]    # not sent: kept
+    grant("admin@v.test", "admin")
+    listed = api_client.get("/api/v1/violations", headers=auth("admin@v.test")).json()
+    assert {v["violation_no"]: v["cr_number"] for v in listed}["V-2"] == other
 
 
-def test_a_cr_alone_on_an_unchanged_violation_still_reaches_the_company(
-        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
+def test_the_cr_of_an_item_with_a_fault_is_not_trusted(
+        api_client: TestClient, session: Session, token: str) -> None:  # noqa: F811
+    out = send(api_client, token, [item(cr_number=CR, fine_amount="2026-12-01")])
+    assert "shifted_columns" in out[0]["detail"]
+    assert row(session).cr_number is None
+
+
+@pytest.mark.parametrize("bad", ["CR-12", "7" * 40, 7000000000])
+def test_a_cr_that_is_not_ten_digits_is_a_fault_not_an_invalid_item(
+        api_client: TestClient, session: Session, token: str, bad: object) -> None:  # noqa: F811
+    out = send(api_client, token, [item(cr_number=bad)])
+    assert verdicts(out) == ["needs_review"] and "cr_unreadable" in out[0]["detail"]
+    assert row(session).cr_number is None
+
+
+# --- a national ID in the portal's free text ------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["description", "municipality", "regulation_item"])
+@pytest.mark.parametrize("written", [FAKE_ID, FAKE_ID.translate(ARABIC)])
+def test_a_national_id_in_the_free_text_is_never_stored(
+        api_client: TestClient, session: Session, token: str, name: str,  # noqa: F811
+        written: str, caplog: pytest.LogCaptureFixture) -> None:
+    out = send(api_client, token, [item(**{name: f"المخالف {written} في الموقع"})])
+    assert verdicts(out) == ["needs_review"] and "value_is_national_id" in out[0]["detail"]
+    assert getattr(row(session), name) is None
+    assert written not in caplog.text and written not in str(out)
+    assert all(written not in str(a.after) for a in session.query(AuditLog))
+    assert all(written not in a.message for a in session.query(Alert))
+
+
+def test_an_id_stored_before_the_rule_goes_with_the_next_reading(
+        api_client: TestClient, session: Session, token: str) -> None:  # noqa: F811
     send(api_client, token, [item()])
-    for _ in range(2):              # the second time writes nothing again
-        assert verdicts(send(api_client, token, [item(cr_number=CR)])) == ["unchanged"]
-    session.expire_all()
-    assert session.get(Company, branch.company_id).cr_number == CR
-    assert session.query(AuditLog).filter_by(action="company.cr_number").count() == 1
+    row(session).description = f"المخالف {FAKE_ID}"
+    session.commit()
+    send(api_client, token, [item(description=f"المخالف {FAKE_ID}")])
+    assert row(session).description is None
+
+
+def test_a_number_in_arabic_digits_is_a_valid_regulation_item(
+        api_client: TestClient, session: Session, token: str) -> None:  # noqa: F811
+    assert verdicts(send(api_client, token, [item(regulation_item="١٢")])) == ["created"]
+    assert row(session).regulation_item == "١٢"
 
 
 def test_an_empty_row_is_neither_unpaid_nor_repeated() -> None:
     assert not unpaid_fine(None, None) and not repeated(None)
     assert not unpaid_fine("unpaid", None)
     assert money_state(Violation()) == (False, False)
-
-
-def test_the_cr_of_an_unlinked_violation_is_stored_nowhere(
-        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
-    send(api_client, token, [item(license_no="NOT-OURS", cr_number=CR)])
-    session.expire_all()
-    assert session.get(Company, branch.company_id).cr_number is None
-    assert row(session).branch_id is None
-
-
-def test_the_cr_of_an_item_with_a_fault_is_not_trusted(
-        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
-    out = send(api_client, token, [item(cr_number=CR, fine_amount="2026-12-01")])
-    assert "shifted_columns" in out[0]["detail"]
-    session.expire_all()
-    assert session.get(Company, branch.company_id).cr_number is None
-
-
-def test_a_cr_that_is_not_ten_digits_is_a_fault(api_client: TestClient, session: Session,
-                                                token: str, branch: Branch) -> None:  # noqa: F811
-    out = send(api_client, token, [item(cr_number="CR-12")])
-    assert verdicts(out) == ["needs_review"] and "cr_unreadable" in out[0]["detail"]
-    session.expire_all()
-    assert session.get(Company, branch.company_id).cr_number is None
 
 
 # --- alerts: unpaid_fine, repeat ---------------------------------------------------------
@@ -241,8 +253,8 @@ def test_the_summary_and_the_filter_count_unpaid_and_repeated_in_scope(
 # --- tenancy -----------------------------------------------------------------------------
 
 
-def test_another_tenants_robot_never_writes_our_company_or_alerts_us(
-        api_client: TestClient, session: Session, token: str, branch: Branch) -> None:  # noqa: F811
+def test_another_tenants_robot_writes_and_alerts_only_its_own_tenant(
+        api_client: TestClient, session: Session, token: str) -> None:  # noqa: F811
     session.add(Tenant(id="other-co", name="شركة أخرى"))
     session.commit()
     theirs = clients.create(session, "other-co", audit.CLI, key="their_robot",
@@ -252,8 +264,6 @@ def test_another_tenants_robot_never_writes_our_company_or_alerts_us(
     send(api_client, theirs.token, [item(cr_number=CR, repeat_count=4, **DETAILS)])
     v = row(session)
     assert (v.tenant_id, v.asset_id, v.invoice_no) == ("other-co", None, DETAILS["invoice_no"])
-    session.expire_all()
-    assert session.get(Company, branch.company_id).cr_number is None     # ours: untouched
     made = session.query(Alert).filter(Alert.topic.in_(("unpaid_fine", "repeat"))).all()
     assert len(made) == 2 and {a.tenant_id for a in made} == {"other-co"}
 

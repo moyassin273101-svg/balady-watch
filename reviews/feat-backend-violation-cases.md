@@ -1,6 +1,6 @@
 # Review: feat/backend-violation-cases
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: opencode (opencode/deepseek-v4.1-flash-free)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -44,3 +44,21 @@ changes requested
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: opencode (opencode/deepseek-v4.1-flash-free) - origin/main...df3a75f75bbc on 2026-12-31 14:36._
+
+### Verdict
+approve with nits
+
+### Findings
+1. **[minor]** `app/services/violation_cases.py:81` (with `:185-186`) — rule 3.4 / 1.1: `open_case` checks `_may_open(principal, row.branch_id)` against the branch stored on the violation, which is only repaired from `asset.branch_id` later (lines 88-91); `actions()` then requires `_may_open` on both the violation's row branch and the asset's branch. If a violation's persisted `branch_id` is stale relative to its linked asset, a user scoped only to the asset's current branch gets a 404 and no "open case" action, even though the case, once opened, belongs to that branch; only a global or multi-branch user can open it. No production path in this diff moves `Asset.branch_id` (only the test sets it directly), which is why this is minor. Fix: compute the effective branch once (asset's `branch_id` when linked, else `row.branch_id` before the NOT_LINKED refusal) and use that same effective branch in both `open_case` and `actions()`.
+2. **[nit]** `app/violation_rules.py:215` — rule 1.1: `_choice` is reused for both `status` (line 65) and `invoice_status` (line 66), so an unknown `invoice_status` records the fault code `status_unknown`, which names the wrong field in the review/stored reason. Fix: pass the fault code (or field name) into `_choice`, e.g. `f"{name}_unknown"` with a `status_unknown` alias kept for `status` to stay compatible with stored rows.
+
+### Notes
+- Scope reviewed: the extended snapshot (migration 0032, rules/alerts/CR on violations) and violation cases (migration 0033, `POST /violations/{violation_id}/cases`, `GET /violations/alerts`, `escalated` state, CR move). `docs/features/violations.md` matches `app/authz.py` (licensing_manager / accountant, admin `*`), the routes, the 404/409 codes (`violation_case_running`), and the audit actions (`case.open`, `case.transfer`, `violation.snapshot`); `docs/DECISIONS.md` records the two-PR split.
+- Contract: `openapi.json` is covered by `tests/test_openapi_export.py::test_committed_contract_is_up_to_date`; `tests/test_audit_api.py` lists `("POST", "/violations/{violation_id}/cases"): "case.open"` and the snapshot route, so the new changing routes are accounted for under rule 10.1.
+- Migrations: 0032 and 0033 both have working downgrades that refuse rather than drop data (0033 refuses on cases, trigger changes or migrated CR numbers), and 0033's constraint/index names match `app/models/cases.py` (rule 4.1-4.3); upgrade locks and CR-move preconditions are handled.
+- Tests: roles, tenant isolation, branch scope, 409 on a running case, escalation and migration round-trips are covered (`tests/test_violation_cases.py`, `tests/test_violations_extend.py`, `tests/test_authz_matrix.py`); the moved-license test proves the old branch is refused and a global accountant can open, but the new-branch scoped caller is not exercised (finding 1).
+- Sizes and security: code files ≤300 lines and functions ≤60 (rule 2.5); no tenant-filter, secret, Arabic-copy or audit gaps found in the diff (rule 3.0).

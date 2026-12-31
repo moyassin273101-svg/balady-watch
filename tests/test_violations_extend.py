@@ -5,9 +5,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Alert, Asset, AuditLog, Branch, Company, Tenant
+from app.models import Alert, Asset, AuditLog, Branch, Company, Tenant, Violation
 from app.services import audit
 from app.services import robot_clients as clients
+from app.services.violation_alerts import money_state
 from app.violation_rules import repeated, unpaid_fine
 from tests.conftest import auth
 
@@ -67,8 +68,9 @@ def test_a_value_shaped_like_a_national_id_is_never_stored_or_logged(
     assert all(FAKE_ID not in str(a.after) for a in session.query(AuditLog))
 
 
-@pytest.mark.parametrize("written", [FAKE_ID, FAKE_ID.translate(
-    str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))])
+@pytest.mark.parametrize("written", [FAKE_ID, *(
+    FAKE_ID.translate(str.maketrans("0123456789", "".join(chr(zero + n) for n in range(10))))
+    for zero in (0x0660, 0x06F0, 0xFF10))])        # Arabic-Indic, Persian, fullwidth
 def test_a_national_id_inside_the_notes_is_never_stored(
         api_client: TestClient, session: Session, token: str, written: str) -> None:  # noqa: F811
     out = send(api_client, token, [item(notes=f"صاحب المنشأة ({written}) لم يحضر")])
@@ -119,6 +121,8 @@ def test_a_cr_alone_on_an_unchanged_violation_still_reaches_the_company(
 
 def test_an_empty_row_is_neither_unpaid_nor_repeated() -> None:
     assert not unpaid_fine(None, None) and not repeated(None)
+    assert not unpaid_fine("unpaid", None)
+    assert money_state(Violation()) == (False, False)
 
 
 def test_the_cr_of_an_unlinked_violation_is_stored_nowhere(
@@ -225,9 +229,9 @@ def test_the_summary_and_the_filter_count_unpaid_and_repeated_in_scope(
     grant("officer@v.test", "branch_officer", "branch", branch.code)
     s = api_client.get("/api/v1/violations/summary", headers=auth("admin@v.test")).json()
     assert (s["unpaid_fines"], s["repeated"]) == (2, 1)
-    assert float(s["unpaid_fines_total"]) == 1750.50
+    assert s["unpaid_fines_total"] == "1750.50"            # a string, as the contract says
     s = api_client.get("/api/v1/violations/summary", headers=auth("officer@v.test")).json()
-    assert (s["unpaid_fines"], float(s["unpaid_fines_total"]), s["repeated"]) == (1, 1500.0, 1)
+    assert (s["unpaid_fines"], s["unpaid_fines_total"], s["repeated"]) == (1, "1500.00", 1)
     r = api_client.get("/api/v1/violations?invoice_status=paid", headers=auth("admin@v.test"))
     assert [v["violation_no"] for v in r.json()] == ["V-2"]
     r = api_client.get("/api/v1/violations?invoice_status=x", headers=auth("admin@v.test"))

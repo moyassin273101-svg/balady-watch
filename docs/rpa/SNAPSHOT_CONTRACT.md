@@ -98,7 +98,7 @@ Each item is checked on its own. A **fault** keeps the item but stores it for re
 | `details_read: false` or an empty description | `details_unread` | no description |
 | `license_no` that looks like a national ID (10 digits starting with 1 or 2) | `license_is_national_id` | **nothing of it**, never logged |
 | an unknown `status` or `invoice_status` | `status_unknown` | not that field |
-| `invoice_no`, `establishment_name`, `license_type`, `notes` or `raw_status` with a number that looks like a national ID anywhere in it (10 digits starting with 1 or 2, in any digits), or that is only a number in Arabic-Indic digits | `value_is_national_id` | **nothing of it**, never logged |
+| `invoice_no`, `establishment_name`, `license_type`, `notes` or `raw_status` with a number that looks like a national ID anywhere in it (10 digits starting with 1 or 2, in any digits), or that is only a number in non-ASCII digits | `value_is_national_id` | **nothing of it**, never logged |
 | `cr_number` that is not 10 ASCII digits | `cr_unreadable` | no CR |
 
 - **Good values win:** an item with a fault never overwrites a value already stored; it only

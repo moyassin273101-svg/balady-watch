@@ -4,6 +4,7 @@ No DB, no clock of its own: `today` is passed in. The result splits the item int
 the platform trusts and the reason codes of what it will not guess at.
 """
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -17,7 +18,6 @@ LOOKS_LIKE_DATE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,
 NATIONAL_ID = re.compile(r"^[12][0-9]{9}$")      # checked on ASCII digits (see _ascii)
 ID_INSIDE = re.compile(r"(?<![0-9])[12][0-9]{9}(?![0-9])")     # one written inside a text
 CR_NUMBER = re.compile(r"^[0-9]{10}$")           # a Commercial Register number
-DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 MAX_FINE = Decimal("10000000")
 MAX_OBJECTION_DAYS = 90
 REPEAT_FROM = 2                 # a repeat count from which the violation is escalated
@@ -97,9 +97,14 @@ def _license(out: Checked, value: object) -> None:
     out.values["license_no"] = text
 
 
+def _ascii(text: str) -> str:
+    """The text with every Unicode decimal digit (Arabic-Indic, fullwidth...) as ASCII."""
+    return "".join(str(unicodedata.decimal(c, c)) for c in text)
+
+
 def _is_national_id(text: str) -> bool:
-    """A national ID, or any number written in Arabic-Indic digits: never stored."""
-    ascii_text = text.translate(DIGITS)
+    """A national ID, or any number not written in ASCII digits: never stored."""
+    ascii_text = _ascii(text)
     return bool(NATIONAL_ID.match(ascii_text) or (ascii_text != text and ascii_text.isdigit()))
 
 
@@ -110,7 +115,7 @@ def _details(out: Checked, item: dict[str, Any]) -> None:
         text = _clean(item.get(name))
         if text is None:
             continue
-        if _is_national_id(text) or ID_INSIDE.search(text.translate(DIGITS)):
+        if _is_national_id(text) or ID_INSIDE.search(_ascii(text)):
             out.fault("value_is_national_id")       # never stored, never logged
         else:
             out.values[name] = text
@@ -124,11 +129,13 @@ def _details(out: Checked, item: dict[str, Any]) -> None:
 
 
 def unpaid_fine(invoice_status: object, fine_amount: object) -> bool:
-    """A fine the portal says is not paid: invoice `unpaid` and an amount above zero."""
+    """A fine the portal says is not paid: invoice `unpaid` and an amount above zero.
+    False for a value that is not set (None), as on a new row."""
     return invoice_status == "unpaid" and isinstance(fine_amount, Decimal) and fine_amount > 0
 
 
 def repeated(repeat_count: object) -> bool:
+    """A repeat count of REPEAT_FROM or more; False when it is not set (None)."""
     return type(repeat_count) is int and repeat_count >= REPEAT_FROM
 
 

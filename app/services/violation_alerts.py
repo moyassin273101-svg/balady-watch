@@ -55,7 +55,8 @@ def deadline_soon(row: Violation, today: date) -> bool:
 
 
 def money_state(row: Violation) -> tuple[bool, bool]:
-    """(the fine is unpaid, the violation is a repeat) as the row stands now."""
+    """(the fine is unpaid, the violation is a repeat) as the row stands now.
+    (False, False) on a new row: both rules take unset values."""
     return unpaid_fine(row.invoice_status, row.fine_amount), repeated(row.repeat_count)
 
 

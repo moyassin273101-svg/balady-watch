@@ -1,7 +1,8 @@
 # Review: feat/backend-violations-extend
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free)  
-**Checklist:** docs/REVIEW_CHECKLIST.md
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli); round 4: opencode (opencode/deepseek-v4.1-flash-free); round 5: owner (Mohamed Yassin <moyassin273101@gmail.com>)  
+**Checklist:** docs/REVIEW_CHECKLIST.md  
+**Round 5:** owner approval by Mohamed Yassin <moyassin273101@gmail.com> (not an AI review)
 
 ## Round 1
 
@@ -76,3 +77,19 @@ approve with nits
 - The two choices listed in `docs/DECISIONS.md` 2026-12-31 are implemented exactly as written and are still marked "for the owner to confirm": the CR is exempt from the national-ID shape check (a 10-digit CR starting with 1 or 2 is written to `companies.cr_number` and into `audit_log.after`), and one company row keeps only the first CR seen.
 - `GET /violations?invoice_status=none` filters on the stored value `none`; rows whose `invoice_status` is NULL (older data, or a faulty item) are not returned by it. That matches the contract's enum but is worth a line in the feature doc for the web screen.
 - Everything else on the checklist is clean: files within limits (longest touched code file `app/violation_rules.py` 201 lines, new test file 259), `openapi.json` plus the two generated web outputs regenerated in the same PR with no other `web/` change, additive only, new audit action `company.cr_number` documented in `docs/AUDIT.md` and tested, invented CR/ID values only, no item data in logs or verdicts.
+
+## Round 5
+
+_Reviewer: owner (Mohamed Yassin <moyassin273101@gmail.com>; owner approval, not an AI review) - origin/main...38d95dda6648 on 2026-12-31 22:45._
+
+### Verdict
+owner approval
+
+### Reason
+merge of main only (#178, #179); DECISIONS.md conflict, both rows kept; AI rounds used up
+
+### Approved commits
+- 38d95dd Merge remote-tracking branch 'origin/main' into feat/backend-violations-extend
+
+### Findings
+None.

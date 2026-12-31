@@ -1,6 +1,6 @@
 # Review: feat/backend-violations-extend
 
-**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli)  
+**Reviewed by:** round 1: coderabbit-cli (coderabbit-cli); round 2: coderabbit-cli (coderabbit-cli); round 3: coderabbit-cli (coderabbit-cli)  
 **Checklist:** docs/REVIEW_CHECKLIST.md
 
 ## Round 1
@@ -30,6 +30,20 @@ changes requested
 1. **[major]** app/services/violation_alerts.py:59 — rule coderabbit: Question: Do `unpaid_fine` and `repeated` accept unset values? For every new violation, `app/services/violation_snapshot.py:122-126` calls `money_state` before `_apply` fills the nullable fields. If either predicate compares `None` with a number, the exception reaches `app/services/violation_snapshot.py:170-174`, and ingestion rejects the item. Check: Inspect both predicates in `app/violation_rules.py`. Confirm that `money_state(Violation())` returns `(False, False)` and that an unpaid invoice with `fine_amount=None` does not raise. Null guards refute this concern. The predicate implementations were not supplied, and retrieval at the reviewed revision failed.
 2. **[major]** app/violation_rules.py:113 — rule coderabbit: **Normalize all Unicode decimal digits before checking for national IDs.** A `notes` value containing a national-ID-shaped number in fullwidth digits passes both checks. `DIGITS` translates only Arabic-Indic and Persian digits, while both regexes match ASCII digits. Line 116 therefore adds the value to the trusted fields without a fault. Normalize Unicode decimal digits before both checks. Keep the original text only when the normalized text passes validation. This must also reject an ID embedded in surrounding text. The contract explicitly requires rejection “in any digits” at docs/rpa/SNAPSHOT_CONTRACT.md:101.
 3. **[minor]** tests/test_violations_extend.py:228 — rule coderabbit: **Check the monetary response type before conversion.** Both assertions accept a JSON number because `float()` accepts numbers and strings. A regression that returns `unpaid_fines_total` as a number would pass these checks, although `web/src/types/api.d.ts:4815` declares a string. Assert that `unpaid_fines_total` is a string before comparing its value. Apply this check to both responses. Also applies to: 230-230 <!-- coderabbit-global-learning v1 gid=7a681623d1223da0 scope=practice -->
+
+### Notes
+- Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.
+
+## Round 3
+
+_Reviewer: coderabbit-cli (coderabbit-cli) - origin/main...db7479cfa242 on 2026-12-31 11:47._
+
+### Verdict
+changes requested
+
+### Findings
+1. **[major]** app/services/violation_snapshot.py:131 — rule coderabbit: Question: Does `check_item` return a `Checked` object with `cr_number=None` when an otherwise valid snapshot item omits the new CR field? This attribute access runs for every fault-free item, including existing snapshot payloads without CR data. If the attribute is absent, `ingest` catches the exception, rolls back the violation, and returns an invalid verdict (`app/services/violation_snapshot.py:164-174`). Check: Inspect `Checked` and `check_item`. Ingest a previously valid payload without `cr_number` and confirm that it still succeeds. Confirm that CR data stays outside `checked.values`, because `_apply` assigns those values to `Violation` (`app/services/violation_snapshot.py:106-108`). The validation definitions were not supplied.
+2. **[major]** app/services/violation_alerts.py:60 — rule coderabbit: Question: Do `unpaid_fine` and `repeated` accept unset model values and return `False`? For a new violation, `app/services/violation_snapshot.py:123-126` calls `money_state` before `_apply` sets the invoice status, fine amount, or repeat count. If either rule raises on `None`, ingestion rolls back the item and returns an invalid verdict. Check: Inspect `app/violation_rules.py`. Confirm that `unpaid_fine(None, None)` and `repeated(None)` return `False`. Also check ingestion of a new violation through this path. The rule implementations were not supplied and could not be retrieved.
 
 ### Notes
 - Reviewed by the CodeRabbit CLI 1.20261221.1 (`review --agent --fresh --base`, project rules passed with `-c`); severities mapped as in docs/REVIEW_GATE.md.

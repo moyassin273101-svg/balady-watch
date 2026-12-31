@@ -10,6 +10,8 @@ class Company(TenantScoped, Base):
     __tablename__ = "companies"
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
+    # Commercial Register number. One CR covers several branches: never a branch's key.
+    cr_number = Column(String(10))
     branches = relationship("Branch", back_populates="company")
 
 

@@ -353,3 +353,17 @@ def test_0031_downgrade_refuses_while_a_staged_template_is_stored(sqlite_engine:
         assert "stage" not in {col["name"] for col in inspect(c).get_columns("template_steps")}
         assert "portal_request_no" not in {col["name"]
                                            for col in inspect(c).get_columns("cases")}
+
+
+def test_0032_downgrade_refuses_while_a_new_column_holds_a_value(sqlite_engine: Engine) -> None:
+    with sqlite_engine.begin() as c:
+        command.upgrade(alembic_config(c), "0032_violation_details")
+        c.execute(text("INSERT INTO companies (tenant_id, name, cr_number) "
+                       "VALUES ('deraah', 'x', '7000000000')"))
+    with sqlite_engine.begin() as c, pytest.raises(RuntimeError, match="1 company row"):
+        command.downgrade(alembic_config(c), "0031_renewal_stages")
+    with sqlite_engine.begin() as c:
+        assert "cr_number" in {col["name"] for col in inspect(c).get_columns("companies")}
+        c.execute(text("UPDATE companies SET cr_number = NULL"))
+        command.downgrade(alembic_config(c), "0031_renewal_stages")
+        assert "invoice_no" not in {col["name"] for col in inspect(c).get_columns("violations")}

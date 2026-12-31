@@ -4,6 +4,7 @@ No DB, no clock of its own: `today` is passed in. The result splits the item int
 the platform trusts and the reason codes of what it will not guess at.
 """
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -15,14 +16,19 @@ NUMBER = re.compile(r"^[A-Za-z0-9/-]{1,64}$")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LOOKS_LIKE_DATE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}")
 NATIONAL_ID = re.compile(r"^[12][0-9]{9}$")      # checked on ASCII digits (see _ascii)
-DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+ID_INSIDE = re.compile(r"(?<![0-9])[12][0-9]{9}(?![0-9])")     # one written inside a text
+CR_NUMBER = re.compile(r"^[0-9]{10}$")           # a Commercial Register number
 MAX_FINE = Decimal("10000000")
 MAX_OBJECTION_DAYS = 90
+REPEAT_FROM = 2                 # a repeat count from which the violation is escalated
 TEXT_LIMITS = {"description": 2000, "municipality": 200, "regulation_item": 500,
-               "license_no": 64}
+               "license_no": 64, "invoice_no": 64, "establishment_name": 200,
+               "license_type": 100, "notes": 2000, "raw_status": 100, "cr_number": 16}
+# Text stored as it is, unless a number that looks like a national ID is anywhere in it.
+DETAIL_FIELDS = ("invoice_no", "establishment_name", "license_type", "notes", "raw_status")
 FIELDS = ("description", "detected_on", "license_no", "municipality", "regulation_item",
           "repeat_count", "units", "objection_deadline", "status", "fine_amount",
-          "invoice_status")
+          "invoice_status", *DETAIL_FIELDS)
 
 
 class Invalid(Exception):
@@ -34,6 +40,7 @@ class Checked:
     number: str
     values: dict[str, Any] = field(default_factory=dict)   # trusted values only
     faults: list[str] = field(default_factory=list)        # reason codes, in order
+    cr_number: str | None = None        # the company's, never a column of the violation
 
     def fault(self, code: str) -> None:
         if code not in self.faults:
@@ -51,6 +58,7 @@ def check_item(item: dict[str, Any], today: date) -> Checked:
             raise Invalid(f"الحقل {name} نص حتى {limit} حرف")
     _text(out, item)
     _license(out, item.get("license_no"))
+    _details(out, item)
     _dates(out, item, today)
     _fine(out, item.get("fine_amount"))
     _choice(out, item, "status", VIOLATION_STATUSES)
@@ -83,12 +91,52 @@ def _license(out: Checked, value: object) -> None:
     text = _clean(value)
     if text is None:
         return
-    ascii_text = text.translate(DIGITS)
-    if NATIONAL_ID.match(ascii_text) or (ascii_text != text and ascii_text.isdigit()):
-        # A national ID, or any number written in Arabic-Indic digits: never stored.
+    if _is_national_id(text):
         out.fault("license_is_national_id")         # never stored, never logged
         return
     out.values["license_no"] = text
+
+
+def _ascii(text: str) -> str:
+    """The text with every Unicode decimal digit (Arabic-Indic, fullwidth...) as ASCII."""
+    return "".join(str(unicodedata.decimal(c, c)) for c in text)
+
+
+def _is_national_id(text: str) -> bool:
+    """A national ID, or any number not written in ASCII digits: never stored."""
+    ascii_text = _ascii(text)
+    return bool(NATIONAL_ID.match(ascii_text) or (ascii_text != text and ascii_text.isdigit()))
+
+
+def _details(out: Checked, item: dict[str, Any]) -> None:
+    """The invoice number, the establishment, the license type, the notes and the portal's
+    own status text; and the Commercial Register number, which is the company's."""
+    for name in DETAIL_FIELDS:
+        text = _clean(item.get(name))
+        if text is None:
+            continue
+        if _is_national_id(text) or ID_INSIDE.search(_ascii(text)):
+            out.fault("value_is_national_id")       # never stored, never logged
+        else:
+            out.values[name] = text
+    cr = _clean(item.get("cr_number"))
+    if cr is None:
+        return
+    if CR_NUMBER.fullmatch(cr):      # the field is the CR: the national-ID shape overlaps it
+        out.cr_number = cr
+    else:
+        out.fault("cr_unreadable")
+
+
+def unpaid_fine(invoice_status: object, fine_amount: object) -> bool:
+    """A fine the portal says is not paid: invoice `unpaid` and an amount above zero.
+    False for a value that is not set (None), as on a new row."""
+    return invoice_status == "unpaid" and isinstance(fine_amount, Decimal) and fine_amount > 0
+
+
+def repeated(repeat_count: object) -> bool:
+    """A repeat count of REPEAT_FROM or more; False when it is not set (None)."""
+    return type(repeat_count) is int and repeat_count >= REPEAT_FROM
 
 
 def _date(out: Checked, value: object) -> date | None:

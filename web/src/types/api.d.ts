@@ -1691,7 +1691,8 @@ export interface paths {
         /**
          * Get Violations Summary
          * @description Counts over the caller's scope: open, objection deadline within 7 days (trusted
-         *     deadlines only), total fines of open violations, needs review, unlinked.
+         *     deadlines only), total fines of open violations, needs review, unpaid fines (count and
+         *     total), repeated (repeat count of 2 or more), unlinked.
          */
         get: operations["get_violations_summary_violations_summary_get"];
         put?: never;
@@ -4730,6 +4731,8 @@ export interface components {
             description: string | null;
             /** Detected On */
             detected_on: string | null;
+            /** Establishment Name */
+            establishment_name?: string | null;
             /** Fine Amount */
             fine_amount: string | null;
             /**
@@ -4739,6 +4742,8 @@ export interface components {
             first_seen_at: string;
             /** Id */
             id: number;
+            /** Invoice No */
+            invoice_no?: string | null;
             /** Invoice Status */
             invoice_status: string | null;
             /**
@@ -4748,12 +4753,21 @@ export interface components {
             last_seen_at: string;
             /** License No */
             license_no: string | null;
+            /** License Type */
+            license_type?: string | null;
             /** Municipality */
             municipality: string | null;
             /** Needs Review */
             needs_review: boolean;
+            /** Notes */
+            notes?: string | null;
             /** Objection Deadline */
             objection_deadline: string | null;
+            /**
+             * Raw Status
+             * @description The portal's own words for the status
+             */
+            raw_status?: string | null;
             /** Regulation Item */
             regulation_item: string | null;
             /** Repeat Count */
@@ -4778,10 +4792,27 @@ export interface components {
             /** Open Fines Total */
             open_fines_total: string;
             /**
+             * Repeated
+             * @description Repeat count of 2 or more
+             * @default 0
+             */
+            repeated: number;
+            /**
              * Unlinked
              * @description Not linked to a license (global scope only sees them)
              */
             unlinked: number;
+            /**
+             * Unpaid Fines
+             * @description Invoice unpaid and a fine above zero
+             * @default 0
+             */
+            unpaid_fines: number;
+            /**
+             * Unpaid Fines Total
+             * @default 0.00
+             */
+            unpaid_fines_total: string;
         };
     };
     responses: never;
@@ -11809,6 +11840,7 @@ export interface operations {
                 branch_id?: number | null;
                 needs_review?: boolean | null;
                 linked?: boolean | null;
+                invoice_status?: ("unpaid" | "paid" | "none") | null;
                 /** @description Days */
                 deadline_within?: number | null;
                 /** @description Violation or license number */

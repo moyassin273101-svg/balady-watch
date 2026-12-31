@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Asset, RobotClient, Tenant, Violation, ViolationRun
+from app.models import Asset, Branch, Company, RobotClient, Tenant, Violation, ViolationRun
 from app.services import audit, violation_alerts
 from app.services.masar_work import set_fields
 from app.timeutil import riyadh_today, utc_now
@@ -73,6 +73,25 @@ def _link(session: Session, tid: str, row: Violation) -> bool:
     return True
 
 
+def _company_cr(session: Session, tid: str, row: Violation, cr: str | None,
+                actor: audit.Actor) -> None:
+    """The Commercial Register number belongs to the company of the linked license's
+    branch. It is written once, while the company has none: a different number later is
+    never a reason to overwrite it (one company row may stand for several registers).
+    Audited (`company.cr_number`, with the number); never in the application log."""
+    if cr is None or row.branch_id is None:
+        return
+    company = session.scalars(select(Company).join(Branch, Branch.company_id == Company.id).where(
+        Company.tenant_id == tid, Branch.tenant_id == tid, Branch.id == row.branch_id)
+        .with_for_update(of=Company)).first()
+    if company is None or company.cr_number:
+        return
+    set_fields(company, cr_number=cr)
+    audit.record(session, tid, actor, "company.cr_number", "company", company.id,
+                 before={"cr_number": None}, after={"cr_number": cr,
+                                                    "violation_id": row.id})
+
+
 def _apply(row: Violation, checked: Checked) -> bool:
     """Write the trusted values; with a fault only empty fields are filled. True if changed."""
     def stored(name: str) -> Any:               # what the merge below would leave
@@ -104,10 +123,14 @@ def _one(session: Session, tid: str, run: ViolationRun, item: dict[str, Any],
         row = Violation(tenant_id=tid, violation_no=checked.number, first_seen_at=at)
         session.add(row)
     set_fields(row, last_seen_at=at)
+    before = violation_alerts.money_state(row)
     changed = _apply(row, checked)
     changed = _link(session, tid, row) or changed
     session.flush()
-    violation_alerts.after_item(session, row, created, bool(run.first_import), today, at)
+    if not checked.faults:      # shifted columns could put any number in the CR's place
+        _company_cr(session, tid, row, checked.cr_number, actor)
+    violation_alerts.after_item(session, row, created, bool(run.first_import), today, at,
+                                before)
     if checked.faults:
         out = _verdict(checked.number, "needs_review", ",".join(checked.faults))
     else:

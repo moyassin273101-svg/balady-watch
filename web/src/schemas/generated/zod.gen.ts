@@ -2004,15 +2004,20 @@ export const zViolationOut = z.object({
     branch_id: z.int().nullable(),
     description: z.string().nullable(),
     detected_on: z.iso.date().nullable(),
+    establishment_name: z.string().nullish(),
     fine_amount: z.string().nullable(),
     first_seen_at: z.iso.datetime({ offset: true, local: true }),
     id: z.int(),
+    invoice_no: z.string().nullish(),
     invoice_status: z.string().nullable(),
     last_seen_at: z.iso.datetime({ offset: true, local: true }),
     license_no: z.string().nullable(),
+    license_type: z.string().nullish(),
     municipality: z.string().nullable(),
     needs_review: z.boolean(),
+    notes: z.string().nullish(),
     objection_deadline: z.iso.date().nullable(),
+    raw_status: z.string().nullish(),
     regulation_item: z.string().nullable(),
     repeat_count: z.int().nullable(),
     review_reason: z.string().nullable(),
@@ -2029,7 +2034,10 @@ export const zViolationSummary = z.object({
     needs_review: z.int(),
     open: z.int(),
     open_fines_total: z.string(),
-    unlinked: z.int()
+    repeated: z.int().optional().default(0),
+    unlinked: z.int(),
+    unpaid_fines: z.int().optional().default(0),
+    unpaid_fines_total: z.string().optional().default('0.00')
 });
 
 export const zListAuditLogAdminAuditLogGetQuery = z.object({
@@ -2903,6 +2911,11 @@ export const zGetViolationsViolationsGetQuery = z.object({
     branch_id: z.int().gte(1).lte(2147483647).nullish(),
     needs_review: z.boolean().nullish(),
     linked: z.boolean().nullish(),
+    invoice_status: z.enum([
+        'unpaid',
+        'paid',
+        'none'
+    ]).nullish(),
     deadline_within: z.int().gte(0).lte(365).nullish(),
     q: z.string().max(64).nullish(),
     limit: z.int().gte(1).lte(200).optional().default(50),

@@ -3,7 +3,8 @@
 One row per (tenant, violation number). A row with a fault the platform will not guess at is
 kept with `needs_review` and its reason; a fault never overwrites a value already stored.
 `asset_id`/`branch_id` are set when the license number matches a current license; an
-unlinked row is visible to global scope only. No national ID is ever stored here.
+unlinked row is visible to global scope only. No national ID is ever stored here. The
+Commercial Register number is not a column here: it is the company's (`companies.cr_number`).
 """
 from sqlalchemy import (
     Boolean,
@@ -45,12 +46,18 @@ class Violation(TenantScoped, Base):
     status = Column(String(16))
     fine_amount = Column(Numeric(14, 2))
     invoice_status = Column(String(16))
+    invoice_no = Column(String(64))
+    establishment_name = Column(String(200))
+    license_type = Column(String(100))
+    notes = Column(Text)
+    raw_status = Column(String(100))            # the portal's own words for the status
     needs_review = Column(Boolean, nullable=False, default=False)
     review_reason = Column(String(200))
     first_seen_at = Column(DateTime, nullable=False)
     last_seen_at = Column(DateTime, nullable=False)
     alerted_at = Column(DateTime)               # the "new violation" alert
     deadline_alerted_at = Column(DateTime)      # the "objection deadline within 7 days" alert
+    # The `unpaid_fine` and `repeat` alerts have no column: the alert row is the record.
 
 
 class ViolationRun(TenantScoped, Base):

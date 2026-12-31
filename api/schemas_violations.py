@@ -50,6 +50,11 @@ class ViolationOut(BaseModel):
     status: str | None
     fine_amount: Decimal | None
     invoice_status: str | None
+    invoice_no: str | None = None
+    establishment_name: str | None = None
+    license_type: str | None = None
+    notes: str | None = None
+    raw_status: str | None = Field(None, description="The portal's own words for the status")
     needs_review: bool
     review_reason: str | None
     first_seen_at: UtcDateTime
@@ -61,4 +66,7 @@ class ViolationSummary(BaseModel):
     deadline_within_7_days: int
     open_fines_total: Decimal
     needs_review: int
+    unpaid_fines: int = Field(0, description="Invoice unpaid and a fine above zero")
+    unpaid_fines_total: Decimal = Decimal("0.00")
+    repeated: int = Field(0, description="Repeat count of 2 or more")
     unlinked: int = Field(description="Not linked to a license (global scope only sees them)")

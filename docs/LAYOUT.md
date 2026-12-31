@@ -233,6 +233,8 @@ alembic/             migrations (0001 baseline MVP → 0002 tenants → 0003 reg
                      → 0030 robot_consoles, console reservations on robot_runs
                      → 0031 template_steps.stage / proof; cases.portal_request_no;
                        robot actions read_nafath_status, attach_documents (renewal v5)
+                     → 0032 violations.invoice_no / establishment_name / license_type /
+                       notes / raw_status; companies.cr_number
 orchestrator/        robot contract in code (contract.py, ROBOT_CONTRACT_VERSION) and the mock
                      robot (mock.py); mock_batch.py: the mock Masar batch robot
 agents/renewal/      Agent Core (Pydantic AI): run_check() in runner.py, the five tools in

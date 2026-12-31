@@ -15,6 +15,7 @@ from sqlalchemy.sql import Select
 from app.models import Violation
 from app.services.violation_alerts import DEADLINE_DAYS
 from app.timeutil import riyadh_today
+from app.violation_rules import REPEAT_FROM
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class ViolationFilters:
     branch_id: int | None = None
     needs_review: bool | None = None
     linked: bool | None = None
+    invoice_status: str | None = None
     deadline_within: int | None = None
     q: str | None = None
 
@@ -44,6 +46,8 @@ def list_violations(session: Session, tid: str, scope: frozenset[int] | None,
         q = q.where(Violation.branch_id == f.branch_id)
     if f.needs_review is not None:
         q = q.where(Violation.needs_review.is_(f.needs_review))
+    if f.invoice_status:
+        q = q.where(Violation.invoice_status == f.invoice_status)
     if f.linked is not None:
         q = q.where(Violation.asset_id.is_not(None) if f.linked else Violation.asset_id.is_(None))
     if f.deadline_within is not None:
@@ -77,5 +81,10 @@ def summary(session: Session, tid: str, scope: frozenset[int] | None,
             v.objection_deadline.between(day, day + timedelta(days=DEADLINE_DAYS))),
         "open_fines_total": Decimal(str(fines or 0)).quantize(Decimal("0.01")),
         "needs_review": count(v.needs_review.is_(True)),
+        "unpaid_fines": count(v.invoice_status == "unpaid", v.fine_amount > 0),
+        "unpaid_fines_total": Decimal(str(session.scalar(
+            select(func.coalesce(func.sum(v.fine_amount), 0)).select_from(base).where(
+                v.invoice_status == "unpaid", v.fine_amount > 0)) or 0)).quantize(Decimal("0.01")),
+        "repeated": count(v.repeat_count >= REPEAT_FROM),
         "unlinked": count(v.asset_id.is_(None)),
     }

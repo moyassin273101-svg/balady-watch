@@ -8045,6 +8045,17 @@
             ],
             "title": "Detected On"
           },
+          "establishment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Establishment Name"
+          },
           "fine_amount": {
             "anyOf": [
               {
@@ -8064,6 +8075,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "invoice_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice No"
           },
           "invoice_status": {
             "anyOf": [
@@ -8092,6 +8114,17 @@
             ],
             "title": "License No"
           },
+          "license_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Type"
+          },
           "municipality": {
             "anyOf": [
               {
@@ -8107,6 +8140,17 @@
             "title": "Needs Review",
             "type": "boolean"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "objection_deadline": {
             "anyOf": [
               {
@@ -8118,6 +8162,18 @@
               }
             ],
             "title": "Objection Deadline"
+          },
+          "raw_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The portal's own words for the status",
+            "title": "Raw Status"
           },
           "regulation_item": {
             "anyOf": [
@@ -8221,10 +8277,27 @@
             "title": "Open Fines Total",
             "type": "string"
           },
+          "repeated": {
+            "default": 0,
+            "description": "Repeat count of 2 or more",
+            "title": "Repeated",
+            "type": "integer"
+          },
           "unlinked": {
             "description": "Not linked to a license (global scope only sees them)",
             "title": "Unlinked",
             "type": "integer"
+          },
+          "unpaid_fines": {
+            "default": 0,
+            "description": "Invoice unpaid and a fine above zero",
+            "title": "Unpaid Fines",
+            "type": "integer"
+          },
+          "unpaid_fines_total": {
+            "default": "0.00",
+            "title": "Unpaid Fines Total",
+            "type": "string"
           }
         },
         "required": [
@@ -18883,6 +18956,27 @@
             }
           },
           {
+            "in": "query",
+            "name": "invoice_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unpaid",
+                    "paid",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice Status"
+            }
+          },
+          {
             "description": "Days",
             "in": "query",
             "name": "deadline_within",
@@ -19043,7 +19137,7 @@
     },
     "/api/v1/violations/summary": {
       "get": {
-        "description": "Counts over the caller's scope: open, objection deadline within 7 days (trusted\ndeadlines only), total fines of open violations, needs review, unlinked.",
+        "description": "Counts over the caller's scope: open, objection deadline within 7 days (trusted\ndeadlines only), total fines of open violations, needs review, unpaid fines (count and\ntotal), repeated (repeat count of 2 or more), unlinked.",
         "operationId": "get_violations_summary_violations_summary_get",
         "responses": {
           "200": {
